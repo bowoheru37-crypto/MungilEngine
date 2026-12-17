@@ -201,19 +201,15 @@ Never cast untrusted request JSON to `GenerationContext`. Use `sanitizeGeneratio
 
 The JSON Schema is strict: unknown properties are rejected, required keys must be present, and the local validator remains authoritative after every provider response. Do not treat a provider's successful HTTP status as a valid prompt package. The full field types, bounds and enums live in `promptDirector.ts`.
 
-### Text provider routing
+### Web text provider routing
 
-Supported provider IDs are `meta-model-api`, `lm-studio`, `google-gemini`, `groq`, `cloudflare-workers-ai`, and `openrouter`.
+The canonical Web text router in `src/engine/aiPromptRouter.ts` supports these provider IDs: `meta-model-api`, `google-gemini`, `groq`, `cloudflare-workers-ai`, `openrouter`, `nvidia-nim`, and `cohere`. Server-configured credentials, approved model allow-lists, bounded attempts, response validation and fallback policy remain authoritative.
 
-- `auto` uses only server-configured provider credentials and follows the bounded fallback order.
-- `lm-studio` uses the official `@lmstudio/sdk` (`v2.1.0`) client over `ws:` / `wss:` with clean OpenAI-compatible HTTP fallback (`GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/embeddings`) when connecting to `http:` / `https:` endpoints that do not expose LM Studio WebSocket RPC.
-- LM Studio endpoint origins (`LM_STUDIO_WS_URL`, `LM_STUDIO_BASE_URL`, or per-session `X-Mungil-AI-Endpoint`) reject embedded credentials, queries, paths, link-local metadata addresses (`169.254.0.0/16`), unspecified/multicast addresses, and plain HTTP/loopback/private-LAN targets on hosted deployments (`VERCEL=1` or production without explicit insecure-local opt-in). Private LAN access in local development requires explicit opt-in (`LM_STUDIO_ALLOW_PRIVATE_NETWORK=true` or request opt-in).
-- Additional bounded backend routes (`/api/ai/lm-studio/probe`, `/models/load`, `/models/unload`, `/complete` with SSE cancellation, `/tokenize`, `/embeddings`) share the Origin/token gate, rate limiter, concurrency guard, `256 KiB` response cap, and `8,192` token output ceiling.
-- Explicit provider selection is request-scoped. User-supplied keys and LM Studio session endpoints are held in the Generator Studio component's React memory only and sent in request headers; they are not written to localStorage, project records or API responses.
-- When a server-side key is used, browser model overrides are restricted to the configured/default model and safe provider allow-list. Custom model IDs require a per-session user-supplied key.
-- Provider responses are streamed under a 256 KiB response cap, parsed, and passed through the local schema validator. The 24-second provider budget is shared across configured attempts; a single-provider request is capped at 20 seconds.
-- On Android, `LmStudioProvider.kt` and `HybridGamePlanner.kt` remain optional and execute off the main thread (`Dispatchers.IO`); `LocalAiCore` Tier 0 remains authoritative offline.
-- Provider registry status means configured, not live-verified. A live test requires a valid credential (or reachable LM Studio daemon) and an actual upstream request.
+- Ollama is listed in `src/engine/aiProviderRegistry.ts` for capability/configuration visibility, but its `implementedTasks` array is empty and it is not part of `TextAiProviderId`. A configured `OLLAMA_BASE_URL` is not a working inference adapter. Do not route Web generation to Ollama until an adapter is added to the existing router and passes bounded HTTP, model/response validation, timeout, cancellation, structured-output and security tests.
+- The Web `@lmstudio/sdk` integration and its Zod dependency path have been retired. The canonical Web manifest/lockfile and `verify:no-zod` CI policy prohibit the affected packages/imports. Do not restore the old SDK or force an incompatible Zod override.
+- Android retains a separate Kotlin LM Studio HTTP provider. It is not a Web adapter and does not imply Web feature parity. See [LM Studio integration status](./ai/LM_STUDIO_INTEGRATION.md).
+- Provider registry entries describe declared capabilities/configuration, not live availability or a successful upstream inference. Only adapters listed in the canonical router and covered by exact-head contract tests may be advertised as routable.
+- Provider responses must remain bounded, parsed and validated against the local structured-output contract. Browser-supplied model IDs or prompt content must never grant provider, filesystem, network or tool capabilities.
 
 ### Image provider routing
 
