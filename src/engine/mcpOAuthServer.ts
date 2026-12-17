@@ -513,11 +513,8 @@ export class McpOAuthAuthorizationServer {
     const kept = this.store.signingKeys.filter(
       (entry) => entry.kid === active.kid || entry.expiresAtMs === undefined || entry.expiresAtMs > nowMs,
     );
-    while (kept.length > MAX_RETAINED_SIGNING_KEYS) {
-      const oldestIdx = kept.findIndex((k) => k.kid !== active.kid);
-      if (oldestIdx === -1) break;
-      kept.splice(oldestIdx, 1);
-    }
+    // Never evict a still-valid verification key: access tokens signed by a
+    // retired key remain valid until their expiry, including across rotations.
     this.store.signingKeys = kept;
     this.store.activeKeyIndex = Math.max(0, kept.findIndex((k) => k.kid === active.kid));
   }
@@ -531,6 +528,12 @@ export class McpOAuthAuthorizationServer {
     activeKid: string;
     retainedKids: string[];
   } {
+    // Prune only expired keys. If the bounded key ring is full, reject
+    // rotation rather than invalidating tokens that are still within their lifetime.
+    this.pruneRetiredKeys(nowMs);
+    if (this.store.signingKeys.length >= MAX_RETAINED_SIGNING_KEYS) {
+      throw new Error('Signing-key rotation is temporarily unavailable: retained key limit reached.');
+    }
     const current = this.getActiveSigningKey();
     current.retiredAtMs = nowMs;
     current.expiresAtMs = graceWindowMs > 0 ? nowMs + graceWindowMs : nowMs;
