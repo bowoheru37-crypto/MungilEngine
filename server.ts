@@ -257,6 +257,7 @@ function getRequestProviderEnv(req: Request, allowedEnvKeys: readonly string[]):
           const value = (parsed as Record<string, unknown>)[field];
           if (typeof value !== 'string') continue;
           const cleaned = value.trim();
+          if (field === 'cloudflareAccountId' && !/^[A-Za-z0-9_-]{1,128}$/.test(cleaned)) continue;
           if (cleaned.length > 0 && cleaned.length <= 512 && /^[ -~]+$/.test(cleaned)) {
             env[envKey] = cleaned;
           }
