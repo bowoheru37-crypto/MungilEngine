@@ -969,7 +969,6 @@ export class McpOAuthAuthorizationServer {
         errorDescription: 'Authorization code replay detected; associated tokens revoked.',
       };
     }
-    record.consumed = true;
     if (record.expiresAtMs <= nowMs) {
       this.store.authCodes.delete(codeHash);
       return { ok: false, status: 400, error: 'invalid_grant', errorDescription: 'Authorization code expired.' };
@@ -986,6 +985,8 @@ export class McpOAuthAuthorizationServer {
       return { ok: false, status: 400, error: 'invalid_grant', errorDescription: 'PKCE code_verifier mismatch.' };
     }
 
+    // Consume only after all request bindings validate; successful exchange remains single-use.
+    record.consumed = true;
     const tokens = this.issueTokenPair({
       issuer: params.issuer,
       clientId: record.clientId,
