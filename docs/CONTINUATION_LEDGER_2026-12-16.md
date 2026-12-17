@@ -2,7 +2,7 @@
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Source checkpoint before documentation refresh:** `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`  
+**Current main checkpoint:** `9f59650f006ba788931b19183e1e3430a1483e52`  
 **Checkpoint date:** 17 December 2026 (Asia/Jakarta)  
 **Release disposition:** HOLD
 
@@ -26,7 +26,8 @@
 | #330 | Open, Draft, non-mergeable | `ab0ad313377ebc1fcd6faab2cda858253d92dd6a` | Integration workspace only; extract unique tested changes, never bulk-merge. |
 | #426 | **Closed — superseded, not merged** | `6d53ee59986c4c04fe4079db594d77c0d0f7eb22` | Complete tree comparison found no unique Web application/runtime source. Branch retained; residual docs/workflow/research differences not bulk-integrated. |
 | #429 | **Merged** | `7e4444944b3accce23e162ca5ec7c3394a17e273` | Squash-merged to main as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`. Exact-head Web CI and CodeQL/Dependency Review checks passed in run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700). |
-| #431 | Open, ready for review; exact-head checks pending | `85a1a342ec3ccc18cb441878040f0c0c57c3c89d` | Focused canonical Asset Registry path normalization/collision hardening; no new registry or UI owner. Merge only after exact-head Web/CodeQL/Dependency Review/Cloud Run checks pass. |
+| #431 | **Merged** | `00938604f2832ee865e6855ea84d2c5beb2d3b77` | Squash-merged as `9f59650f006ba788931b19183e1e3430a1483e52`. Asset Registry portability, Unicode/case collision protection and Asset Workshop conflict-policy integration; exact PR-head Web/CodeQL/Dependency Review/Gradle/Cloud Run image checks passed. IndexedDB persistence cases were skipped in Node. |
+| #432 | **Merged** | `c77ec802d59eeb4097f801982a7758ebd6aba453` | Squash-merged as `0b8dcd7370b5d7055fdbfb2eff5a78b3dd542588`. Scope-aware required Android check reporting; Android jobs remain mandatory for Android-affecting changes and skip explicitly for Web-only changes. |
 
 ## Open issue checkpoint
 
@@ -40,7 +41,7 @@
 
 ## Exact verification snapshot
 
-- Main HEAD after PR #429 merge: `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`.
+- Current main HEAD after PR #431 merge: `9f59650f006ba788931b19183e1e3430a1483e52`.
 - PR #429 exact head `7e4444944b3accce23e162ca5ec7c3394a17e273`: Web CI Node 22/24/26, tests, token tests, type-check, Firestore rules lint, production build, failover smoke, repository policy scan, static analysis, CodeQL (JS/TS, C/C++, Actions, Python) and Dependency Review all passed in run **49949162700**.
 - No push-triggered workflow run was returned for the squash merge SHA at checkpoint time; do not claim a separate post-merge CI run. The PR checks validate the exact merged content SHA.
 - PR #330 exact-head Web/Android/Cloud Run runs **48792652684**, **48792652693**, **48792652740** passed, but its API 21 result is not feature-equivalent to main because Firebase Android integration is absent on that branch.
@@ -56,9 +57,8 @@
 ## Next actions
 
 1. P0: resolve #110 OAuth durable transactional storage, identity/session, CSRF, tenant/project authorization and production evidence. Do not reuse the run journal as an OAuth store.
-2. Reconcile PR #426 against current main; retain only genuinely missing, narrowly testable changes.
-3. Resolve #265 API 21 through full dependency/AAR/API audit and a feature-preserving architecture.
-4. Continue #113/#114/#121/#134/#183/#328/#353/#382/#386 in dependency order.
+2. Resolve #265 API 21 through full dependency/AAR/API audit and a feature-preserving architecture.
+3. Continue #110 OAuth durable transactional storage/authorization; #183 provider capability parity; #113/#114/#121 contracts/language/MCP; #328 remaining asset I/O; #353 toolchain; #382/#386 generator acceptance; and #106 quality governance in dependency order.
 
 
 ## Latest continuation checkpoint — 17 December 2026, 14:51 Asia/Jakarta
@@ -81,3 +81,14 @@
 - PR #431 exact head `85a1a342ec3ccc18cb441878040f0c0c57c3c89d`: 2 files changed; Dependency Review passed, Web CI/CodeQL/Cloud Run/Gradle checks were still running at audit time.
 - Current open PRs: #330 and #431. Current open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
 - Continue P0 #110; do not attempt speculative production OAuth persistence or secret changes. The small #431 path-collision improvement is independent of the P0 security work.
+
+
+## Post-merge checkpoint — 17 December 2026, 15:20 Asia/Jakarta
+
+- Current main SHA: 9f59650f006ba788931b19183e1e3430a1483e52.
+- PR #432 merged as 0b8dcd7370b5d7055fdbfb2eff5a78b3dd542588; exact PR-head CI run 50006732278 passed Web 22/24/26, CodeQL Actions/JS-TS/C-C++/Python and Dependency Review. Android scope run 50006732318 passed with the three Android build/test jobs correctly skipped for workflow-only changes. Gradle submission 50006701354 passed.
+- PR #431 merged as 9f59650f006ba788931b19183e1e3430a1483e52; exact PR-head Web run 50007225515, Android scope run 50007225465, Gradle submission 50007214039 and Cloud Run image smoke 50007225458 passed. Actual Cloud Run deployment was skipped due absent configuration.
+- PR #431 exact Node 22/24/26 tests passed; pure path/collision tests passed. IndexedDB persistence-specific cases are skipped in Node because IndexedDB is unavailable. Browser-backed persistence remains an explicit validation gap.
+- Open PRs: #330 only. Open issues remain 12: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
+- Main post-merge runs: Web 50007634199, Android scope 50007634145, Gradle dependency submission 50007633211, Cloud Run smoke 50007634212, Pages 50007632838. Android scope passed with Android-specific jobs skipped; other jobs were pending or in progress at checkpoint creation.
+- Release remains HOLD. No production secrets, Vercel settings, minSdk, branch rules or deployments were changed.

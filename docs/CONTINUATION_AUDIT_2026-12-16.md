@@ -466,3 +466,44 @@ Do not merge #431 until all required exact-head checks finish successfully and t
 6. #382/#386 prompt-to-playable generation reliability; #106 quality governance.
 
 **Release disposition remains HOLD.** No production secrets, Vercel configuration, minSdk, branch-protection rules or deployment settings were changed.
+
+
+---
+
+## PR #431/#432 merge closeout — 17 December 2026, 15:20 Asia/Jakarta
+
+### PR #432 — required Android status contexts
+
+PR #432 merged as 0b8dcd7370b5d7055fdbfb2eff5a78b3dd542588.
+
+- Removed top-level Android workflow path filters so the ruleset-required android, android-instrumentation and android-api21-compatibility contexts are always reported.
+- Added a path-scope job that compares exact base/head commits and runs the existing full Android checks when app, Gradle, buildSrc, portable-core, canonical contracts or Android scripts change.
+- The classifier fails safe: if it cannot compare base/head, it runs Android checks.
+- The classifier validated Android/Gradle/shared-contract fixture paths as true and Web/docs/workflow-only paths as false.
+- Exact PR-head CI run 50006732278 passed Web/Node 22/24/26, CodeQL Actions/JS-TS/C-C++/Python and Dependency Review. Android workflow run 50006732318 passed, with the three Android jobs explicitly skipped. Gradle submission 50006701354 passed.
+- No branch rules, required check names, Android commands, Firebase requirements, SDK levels or API 21 commands were weakened.
+
+### PR #431 — Asset Registry path and import conflict hardening
+
+PR #431 merged as 9f59650f006ba788931b19183e1e3430a1483e52; exact PR head was 00938604f2832ee865e6855ea84d2c5beb2d3b77.
+
+Three existing owners were extended:
+- src/engine/runtime/assetRegistry.ts: Unicode NFC path normalization, C0/C1 control rejection, Windows reserved device-name and trailing-dot/space rejection, case/Unicode collision keys, batch duplicate checks and existing-record collision checks.
+- src/game/assetRegistry.test.ts: pure regression coverage for path/collision validation and conditional IndexedDB integration cases.
+- src/components/AssetWorkshopPanel.tsx: overwrite maps to registry replace; skip/keep_both map to reject, preventing a late collision between staging preflight and persistence from silently replacing another tab's asset.
+
+Exact PR-head checks:
+- Web/TypeScript CI run 50007225515: Node 22/24/26, unit tests, token tests, type-check, Firestore rules lint, production build, failover smoke, repository security policy scan, static analysis, CodeQL JS/TS/C-C++/Actions/Python and Dependency Review passed.
+- Android scope run 50007225465: scope classifier passed and all three Android jobs were explicitly skipped because this PR changed only Web/Asset code.
+- Gradle dependency submission 50007214039 passed.
+- Cloud Run image build/smoke run 50007225458 passed. Actual backup deployment was skipped because production deployment configuration was unavailable; do not claim a live deploy.
+
+**Test limitation:** Node CI does not expose IndexedDB, so IndexedDB persistence-specific tests (including transactional rollback) are marked skipped. Pure path normalization, Unicode/case collision and invalid-path tests passed. A browser-backed persistence test remains a follow-up validation item; it is not claimed as passed.
+
+### Current repository checkpoint
+
+- Canonical main: 9f59650f006ba788931b19183e1e3430a1483e52.
+- Open PRs: #330 only; keep it as a divergent integration workspace, never bulk-merge.
+- Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386.
+- Main post-merge workflow runs at this checkpoint: Web 50007634199, Android scope 50007634145, Gradle submission 50007633211, Cloud Run smoke 50007634212, Pages 50007632838. Android scope passed; other jobs were pending/in progress.
+- Release remains HOLD due #110 production OAuth/identity/authorization and #265 API 21 incompatibility, among the other documented acceptance gaps.

@@ -1,10 +1,10 @@
 # Live repository status — 17 December 2026 (Asia/Jakarta)
 
-> **Source checkpoint before this documentation-only refresh:** `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`. Main Web/TypeScript CI run [50004749842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50004749842) passed all eight Web, Node 22/24/26, CodeQL and Dependency Review jobs on this exact source checkpoint. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
+> **Canonical main:** `9f59650f006ba788931b19183e1e3430a1483e52`. PR #431 and PR #432 are merged. Exact PR-head Web/TypeScript, CodeQL, Dependency Review, Gradle dependency submission and Cloud Run image smoke passed; see runs [50007225515](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50007225515), [50007225465](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50007225465), [50007214039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50007214039) and [50007225458](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50007225458). Main post-merge Web CI run **50007634199** and Cloud Run image smoke **50007634212** are running; Android scope run **50007634145** passed with the three Android jobs correctly skipped for this Web/asset-only merge. This is source/CI evidence, not production deployment, Android API21 or physical-device certification.
 >
 > **Product scope:** Web Project is the active workstream; Android is separate. Preserve both current platform trees and share only tested versioned contracts. Do not reset main or bulk-merge recovery branches.
 >
-> **Open PRs (2):** #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge); #431 focused Asset Registry path-collision hardening (open, exact-head CI pending). PR #426 is **closed as superseded, not merged** after complete tree comparison found no unique Web application/runtime source remaining; its branch is retained. PR #429 is merged as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`; exact-head run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700) passed.
+> **Open PRs (1):** #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge). PR #431 (Asset Registry path/collision hardening) merged as `9f59650f006ba788931b19183e1e3430a1483e52`; PR #432 (Android required-check scope gating) merged as `0b8dcd7370b5d7055fdbfb2eff5a78b3dd542588`. PR #426 remains **closed as superseded, not merged**; its branch is retained. PR #429 is merged as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`.
 >
 > **Open issues (12):** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. #425 is closed after the scope decision and source-tree reconciliation; its remaining API21, security, provider and generator work stays in the dedicated issues. #110 remains a production security blocker; #265 API21 target remains unresolved because main minSdk is 24 and Firebase App Check requires API24; #183's Web SDK/Zod path is removed but Web REST parity is not implemented.
 >
@@ -768,3 +768,17 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
 - Open PRs: #330 (Draft integration workspace; never bulk-merge) and #431 (focused Asset Registry hardening).
 - Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
 - Release remains **HOLD**. #110 remains the production security blocker; #265 remains API 21 compatibility blocker; #183 remains provider capability parity work. Passing Web CI does not prove production security, live deployment, Android API21 or physical device performance.
+
+
+---
+
+## Post-merge update — 17 December 2026, 15:20 Asia/Jakarta
+
+- Canonical main is 9f59650f006ba788931b19183e1e3430a1483e52.
+- PR #432 merged as 0b8dcd7370b5d7055fdbfb2eff5a78b3dd542588. The Android workflow now always publishes the ruleset-required check contexts and uses a fail-safe source-scope classifier. Android/JVM, instrumentation and API 21 jobs continue to run for Android/Gradle/portable-core/canonical-contract changes; they report explicit skipped-success statuses for Web-only/docs-only changes. Ruleset enforcement remains active.
+- PR #431 merged as 9f59650f006ba788931b19183e1e3430a1483e52. The Asset Registry now normalizes Unicode paths, rejects non-portable path segments, detects case/Unicode aliases and supports an atomic reject-vs-replace policy. Asset Workshop maps overwrite to replace and skip/keep_both to reject to prevent late-write collisions.
+- Exact PR-head validation passed: PR #431 Web/TypeScript Node 22/24/26, CodeQL JS/TS/C-C++/Actions/Python, Dependency Review, Gradle dependency submission and Cloud Run image build/smoke. Actual Cloud Run deployment was skipped because deployment configuration is unavailable. PR #432 Web/TypeScript, CodeQL, Dependency Review, Gradle submission and scope-gate validation passed.
+- The new pure path/collision validation tests passed. IndexedDB-dependent persistence tests remain conditionally skipped in Node CI because the Node runtime used by the workflow does not expose IndexedDB; do not state that these checks were executed against a live browser database.
+- Main post-merge Web/TypeScript run 50007634199, Cloud Run image/smoke run 50007634212, Gradle dependency submission 50007633211, Android scope run 50007634145, and Pages build/deployment 50007632838 were launched for this merge checkpoint. Android scope passed; the other workflows were pending/in progress at this documentation update.
+- Open PRs: #330 only. Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
+- Release remains **HOLD**. #110 production OAuth/identity/authorization and deployment controls remain unresolved; #265 API 21 remains unmet (minSdk = 24); #183 provider parity remains open; #328 contains additional asset I/O phases beyond this merged slice.
