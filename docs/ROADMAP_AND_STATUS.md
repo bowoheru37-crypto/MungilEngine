@@ -792,3 +792,16 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
 - Branch-only code includes retired LM Studio SDK adapters/tests (must not restore due current no-Zod dependency policy), a second glTF package resolver, a separate zeroGc runtime, an Autonomous Game Factory implementation with overlapping prompt-playable owners, and legacy Android source/test copies.
 - Main-only files include newer Firebase/App Check integration, MungilServerHub/current Android UI, SoA/prepared register VM owners, production run journal, archive export, prompt templates and the no-Zod policy guard.
 - No additional branch-only code was identified as independently merge-ready in this pass. Keep PR #330 Draft; do not bulk-merge, wholesale-rebase or delete it. Extract only uniquely useful behavior after owner/dependency/API review and exact-head validation on a fresh branch from latest main.
+
+## OAuth durable-storage continuation — 17 December 2026
+
+PR [#443](https://github.com/bowoheru37-crypto/MungilEngine/pull/443) implements the first durable-storage slice in the existing OAuth owner: pending Google OIDC state.
+
+- Asynchronous `McpOAuthStore` boundary and dedicated Upstash Redis REST storage.
+- SHA-256 hashed state keys under `mungil:oauth:v1:google-state:`.
+- AES-256-GCM encryption for OIDC nonce, PKCE verifier and pending MCP authorization data.
+- Redis TTL, `SET NX` creation and Lua compare-and-consume to prevent state replay across instances.
+- Existing Google authorization routes now await state persistence; storage outages return generic 503 responses.
+- Production Google OIDC requires server-only `MUNGIL_REDIS_REST_URL`, `MUNGIL_REDIS_REST_TOKEN` and `MUNGIL_OAUTH_ENCRYPTION_KEY`.
+
+This is **partial implementation only**. Dynamic clients, authorization codes, refresh tokens, sessions, revocation records, signing keys and Google JWKS cache remain process-local. PR #443 is Draft pending exact-head validation. Issue #110 remains OPEN and release remains HOLD. Real Upstash multi-process/restart validation and production secret/deployment evidence are not yet available.
