@@ -1,6 +1,6 @@
 # Live repository status — 17 December 2026 (Asia/Jakarta)
 
-> **Canonical main:** `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`. Current main contains both Web and Android trees. Web CI run [49886096590](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49886096590) passed on this exact SHA. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
+> **Canonical main:** `a92aad273f32c08f8805a07de344f0ea5aabc60d`. Current main contains both Web and Android trees. Web CI run [49952556542](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49952556542) and Gradle Automatic Dependency Submission run [49952555409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49952555409) passed on this exact SHA. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
 >
 > **Product scope:** Web Project is the active workstream; Android is separate. Preserve both current platform trees and share only tested versioned contracts. Do not reset main or bulk-merge recovery branches.
 >
@@ -743,3 +743,15 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
 - **Durable run journal:** main contains `productionRunJournal.ts` and `upstashProductionRunJournalStore.ts`, including bounded event validation, Redis Streams append/load and sequence checks. This is a reusable persistence slice, not proof that the multi-agent pipeline is durably orchestrated: issue #386 still requires wiring, idempotency, DAG validation, cancellation, partial resume and artifact-backed acceptance.
 - **OAuth durability blocker:** main `src/engine/mcpOAuthServer.ts` still stores pending states, clients, auth codes, refresh tokens, sessions, revocations and signing keys in a process-local `globalThis` Map-backed store. This cannot guarantee continuity across restarts or multiple instances. Issue #110 remains a production blocker alongside live identity, tenant/project authorization, CSRF and deployment-secret verification. Do not substitute the run journal for an OAuth transactional store.
 - **Release decision:** HOLD. No production deployment, multi-instance OAuth persistence, live tenant-isolation test or authenticated production smoke has been verified in this checkpoint.
+
+
+## Live checkpoint correction — 17 December 2026, 14:51 Asia/Jakarta
+
+- Latest canonical `main`: `a92aad273f32c08f8805a07de344f0ea5aabc60d` (documentation-only reconciliation commit).
+- Exact `main` push workflow run **49952556542** (Mungil Web & TypeScript CI): completed successfully. Gradle Automatic Dependency Submission **49952555409** and Pages build/deployment **49952555678** also completed successfully on the same SHA.
+- Open PR inventory rechecked through GitHub: #330 and #426; both remain Draft and non-mergeable. Do not bulk-merge either branch.
+- Open issue inventory remains 13: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425.
+- Correction for #183: current Web `package.json` contains `verify:no-zod`; `scripts/verify-no-zod.mjs` rejects Zod/LM Studio packages and imports. The old Web SDK files are absent on main. This removes that dependency path but does not deliver LM Studio REST/SSE capability parity; keep #183 open.
+- Android `app/build.gradle.kts` still has `minSdk = 24`; API 21 remains unmet. Do not lower it until dependency/AAR/API and Firebase capability compatibility is demonstrated.
+- #110 remains a production release blocker: OAuth durable transactional storage, live identity/session and tenant authorization, production CSRF/edge controls, shared Redis verification and billing limits are not proven. No secrets or production settings were changed.
+- Release remains **HOLD**. This checkpoint is source CI evidence, not a live production deployment or physical-device certification.
