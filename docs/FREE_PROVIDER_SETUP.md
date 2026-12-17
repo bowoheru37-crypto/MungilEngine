@@ -15,8 +15,9 @@ This guide follows the environment template and adapters in the MungilEngine rep
 
 ## Local SDK and image backends
 
-- `@google/genai` and `@lmstudio/sdk` are already declared in `package.json`.
-- LM Studio uses `LM_STUDIO_BASE_URL` or `LM_STUDIO_WS_URL`, optionally `LM_STUDIO_API_TOKEN` and `LM_STUDIO_MODEL`. This is local inference, not a hosted free API. A Vercel function cannot reach a private LAN endpoint.
+- `@google/genai` is declared in the Web `package.json`; `@lmstudio/sdk` is not present in the canonical Web dependency tree.
+- LM Studio currently has a native Android Kotlin HTTP integration only. The Web SDK integration was retired; no Web LM Studio REST/SSE adapter is currently available. See [LM Studio integration status](./ai/LM_STUDIO_INTEGRATION.md).
+- Ollama is listed in the Web provider registry for configuration visibility, but it has no accepted Web request adapter yet and is not routable as a working Web provider. A configured URL alone does not mean inference works. A future adapter must pass the Web provider contract and security tests before this guide lists it as supported.
 - Stable Diffusion WebUI and ComfyUI use local/self-hosted URLs and optional workflow configuration. They are not cloud API keys and cannot be reached from Vercel when bound only to localhost/private LAN.
 - Cloudflare Workers AI is the hosted image-generation adapter currently supported by the repository; Stability AI is also supported.
 
