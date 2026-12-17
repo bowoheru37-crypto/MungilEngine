@@ -4,29 +4,9 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "**/*.gradle"
-      - "**/*.gradle.kts"
-      - "build.gradle*"
-      - "settings.gradle*"
-      - "gradle.properties"
-      - ".github/scripts/android-*"
-      - "scripts/android-*"
   pull_request:
     branches:
       - main
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "**/*.gradle"
-      - "**/*.gradle.kts"
-      - "build.gradle*"
-      - "settings.gradle*"
-      - "gradle.properties"
-      - ".github/scripts/android-*"
-      - "scripts/android-*"
 
 permissions:
   contents: read
@@ -39,7 +19,81 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Always publish the three ruleset-required Android check contexts. Web-only
+  # changes skip Android work explicitly instead of leaving required checks pending.
+  android-scope:
+    runs-on: ubuntu-latest
+    outputs:
+      android_changed: ${{ steps.filter.outputs.android_changed }}
+    steps:
+      - name: Checkout full history for reliable base/head comparison
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths (fail safe to running Android checks)
+        id: filter
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+
+          is_android_path() {
+            local path="$1"
+            case "$path" in
+              app/*|gradle/*|buildSrc/*|portable-core/*|contracts/canonical/*|gradle.properties|build.gradle|build.gradle.kts|settings.gradle|settings.gradle.kts|.github/scripts/android-*|scripts/android-*)
+                return 0
+                ;;
+            esac
+            [[ "$path" =~ (^|/)[^/]+\.gradle(\.kts)?$ ]]
+          }
+
+          # Guard the matcher itself against both false skips and false runs.
+          fixtures=(
+            "app/src/main/AndroidManifest.xml:true"
+            "gradle/libs.versions.toml:true"
+            "buildSrc/src/main/kotlin/Plugin.kt:true"
+            "portable-core/src/runtime.c:true"
+            "contracts/canonical/v1/fixtures/project.json:true"
+            "settings.gradle.kts:true"
+            "modules/sample/build.gradle.kts:true"
+            "src/engine/runtime.ts:false"
+            "docs/ROADMAP_AND_STATUS.md:false"
+            ".github/workflows/android-ci.yml:false"
+          )
+          for fixture in "${fixtures[@]}"; do
+            path="${fixture%:*}"
+            expected="${fixture##*:}"
+            actual=false
+            if is_android_path "$path"; then actual=true; fi
+            if [[ "$actual" != "$expected" ]]; then
+              echo "Android path matcher regression: $path expected=$expected actual=$actual" >&2
+              exit 1
+            fi
+          done
+
+          android_changed=true
+          if [[ -n "$BASE_SHA" && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" || true
+            if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
+              android_changed=false
+              while IFS= read -r path; do
+                if is_android_path "$path"; then
+                  android_changed=true
+                  break
+                fi
+              done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+            fi
+          fi
+
+          echo "android_changed=$android_changed" >> "$GITHUB_OUTPUT"
+          echo "Android source/configuration changed: $android_changed"
+
   android:
+    needs: android-scope
+    if: ${{ always() && (needs.android-scope.result != 'success' || needs.android-scope.outputs.android_changed == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -118,6 +172,8 @@ jobs:
           retention-days: 14
 
   android-instrumentation:
+    needs: android-scope
+    if: ${{ always() && (needs.android-scope.result != 'success' || needs.android-scope.outputs.android_changed == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -176,7 +232,8 @@ jobs:
           retention-days: 14
 
   android-api21-compatibility:
-    needs: android
+    needs: [android-scope, android]
+    if: ${{ always() && needs.android.result == 'success' && (needs.android-scope.result != 'success' || needs.android-scope.outputs.android_changed == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
