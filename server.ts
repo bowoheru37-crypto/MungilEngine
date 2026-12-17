@@ -499,6 +499,7 @@ export async function createApp(options: {
     const bearer = extractBearerToken(authHeader);
     const expectedToken = process.env.MUNGIL_API_TOKEN?.trim() || '';
     const issuer = resolveOAuthIssuer();
+
     if (expectedToken && bearer && verifyApiBearerToken(authHeader, expectedToken)) {
       next();
       return;
@@ -998,7 +999,8 @@ export async function createApp(options: {
     if (!promptValidation.ok) {
       res.status(promptValidation.status).json({ error: promptValidation.error });
       return;
-    }    const rawPrompt = promptValidation.prompt;
+    }
+    const rawPrompt = promptValidation.prompt;
 
     const kindRaw = typeof body.kind === 'string' ? body.kind : 'sprite';
     const allowedKinds: GenerationJobRecord['kind'][] = ['sprite', 'blueprint', 'guide', 'audio', 'haiku', 'creative'];
@@ -1497,7 +1499,8 @@ export async function createApp(options: {
       }
       if (imageKeyHeader.trim().length < 9 || imageKeyHeader.length > 512 || hasHeaderControlChars(imageKeyHeader)) {
         res.status(400).json({ error: 'Image API key must contain 9-512 characters without control characters.', code: 'IMAGE_API_KEY_INVALID' });
-        return;      }
+        return;
+      }
       if (imageAccountHeader !== undefined && !isValidAccountIdentifier(imageAccountHeader)) {
         res.status(400).json({ error: 'Image provider account ID format is invalid.', code: 'IMAGE_ACCOUNT_ID_INVALID' });
         return;
@@ -1996,7 +1999,8 @@ export async function createApp(options: {
   };
 
   const videoProxySecret = () =>
-    process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||    process.env.MUNGIL_API_TOKEN?.trim() ||
+    process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
+    process.env.MUNGIL_API_TOKEN?.trim() ||
     process.env.GEMINI_API_KEY?.trim() ||
     '';
 
@@ -2495,7 +2499,8 @@ export async function createApp(options: {
 
   // --- OAuth 2.1 Authorization Server + Google OpenID Connect (MCP & Studio) ---
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/api/mcp'], (_req: Request, res: Response) => {
-    res.json(mcpOAuth.getProtectedResourceMetadata(resolveOAuthIssuer()));  });
+    res.json(mcpOAuth.getProtectedResourceMetadata(resolveOAuthIssuer()));
+  });
 
   app.get(['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'], (_req: Request, res: Response) => {
     res.json(mcpOAuth.getAuthorizationServerMetadata(resolveOAuthIssuer()));
@@ -3011,6 +3016,7 @@ export async function createApp(options: {
       res.status(502).json({ error: 'Meta MCP request failed.' });
     }
   });
+
   app.delete('/api/mcp', (req: Request, res: Response) => {
     res.setHeader('Vary', 'Accept, MCP-Protocol-Version, Mcp-Session-Id');
     const rawProto = req.get('mcp-protocol-version');
@@ -3141,4 +3147,11 @@ async function startServer(): Promise<void> {
   };
   process.once('SIGTERM', () => shutdown('SIGTERM'));
   process.once('SIGINT', () => shutdown('SIGINT'));
+}
+
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('[Mungil Engine] Failed to start server:', err);
+    process.exit(1);
+  });
 }
