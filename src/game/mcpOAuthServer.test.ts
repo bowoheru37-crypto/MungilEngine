@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import test from 'node:test';
 import {
+  InMemoryMcpOAuthStore,
   McpOAuthAuthorizationServer,
   UpstashMcpOAuthStore,
   parseCookieHeader,
   renderOAuthCallbackHtml,
-  resetMcpOAuthStoreForTests,
   verifyPkceS256,
 } from '../engine/mcpOAuthServer.ts';
 
@@ -21,9 +21,8 @@ function makePkcePair(verifier: string) {
   };
 }
 
-test('McpOAuthAuthorizationServer publishes RFC 9728 / RFC 8414 metadata and registers public/confidential clients', () => {
-  resetMcpOAuthStoreForTests();
-  const server = new McpOAuthAuthorizationServer();
+test('McpOAuthAuthorizationServer publishes RFC 9728 / RFC 8414 metadata and registers public/confidential clients', async () => {
+  const server = new McpOAuthAuthorizationServer(new InMemoryMcpOAuthStore());
   const issuer = 'https://studio.example.com';
 
   const prm = server.getProtectedResourceMetadata(issuer);
@@ -36,10 +35,10 @@ test('McpOAuthAuthorizationServer publishes RFC 9728 / RFC 8414 metadata and reg
   assert.equal(asm.jwks_uri, 'https://studio.example.com/oauth/jwks');
 
   // Reject wildcard / non-loopback http redirect URIs
-  const badReg = server.registerClient({ redirectUris: ['http://evil.example.com/cb'] });
+  const badReg = await server.registerClient({ redirectUris: ['http://evil.example.com/cb'] });
   assert.equal(badReg.ok, false);
 
-  const pubReg = server.registerClient({
+  const pubReg = await server.registerClient({
     clientName: 'MCP Test CLI',
     redirectUris: ['http://127.0.0.1:4100/callback'],
     tokenEndpointAuthMethod: 'none',
@@ -51,7 +50,7 @@ test('McpOAuthAuthorizationServer publishes RFC 9728 / RFC 8414 metadata and reg
     assert.equal(pubReg.client.token_endpoint_auth_method, 'none');
   }
 
-  const confReg = server.registerClient({
+  const confReg = await server.registerClient({
     clientName: 'Confidential MCP Bridge',
     redirectUris: ['https://bridge.example.com/cb'],
     tokenEndpointAuthMethod: 'client_secret_basic',
@@ -62,13 +61,12 @@ test('McpOAuthAuthorizationServer publishes RFC 9728 / RFC 8414 metadata and reg
   }
 });
 
-test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh replay, and enforces scope & key rotation', () => {
-  resetMcpOAuthStoreForTests();
-  const server = new McpOAuthAuthorizationServer();
-  const issuer = 'https://studio.example.com';
+test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh replay, and enforces scope & key rotation', async () => {
   const now = 1_700_000_000_000;
+  const server = new McpOAuthAuthorizationServer(new InMemoryMcpOAuthStore(now));
+  const issuer = 'https://studio.example.com';
 
-  const reg = server.registerClient(
+  const reg = await server.registerClient(
     {
       clientName: 'PKCE Client',
       redirectUris: ['https://app.example.com/oauth/cb'],
@@ -84,7 +82,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   assert.equal(verifyPkceS256(pkce.verifier, pkce.challenge), true);
 
   // Reject plain PKCE method
-  const plainRejected = server.validateAuthorizeRequest(
+  const plainRejected = await server.validateAuthorizeRequest(
     {
       responseType: 'code',
       clientId: reg.client.client_id,
@@ -98,7 +96,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   );
   assert.equal(plainRejected.ok, false);
 
-  const authCheck = server.validateAuthorizeRequest(
+  const authCheck = await server.validateAuthorizeRequest(
     {
       responseType: 'code',
       clientId: reg.client.client_id,
@@ -114,7 +112,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   );
   assert.equal(authCheck.ok, true);
 
-  const oversizedResource = server.validateAuthorizeRequest(
+  const oversizedResource = await server.validateAuthorizeRequest(
     {
       responseType: 'code',
       clientId: reg.client.client_id,
@@ -130,7 +128,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   assert.equal(oversizedResource.ok, false);
   if (!authCheck.ok) return;
 
-  const authCode = server.issueAuthorizationCode(
+  const authCode = await server.issueAuthorizationCode(
     authCheck.auth,
     {
       sub: 'google:12345',
@@ -144,7 +142,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
     now,
   );
 
-  const rejectedVerifier = server.exchangeAuthorizationCode({
+  const rejectedVerifier = await server.exchangeAuthorizationCode({
     code: authCode,
     clientId: reg.client.client_id,
     clientSecret: reg.client.client_secret,
@@ -156,7 +154,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   assert.equal(rejectedVerifier.ok, false);
 
   // A rejected PKCE attempt must not consume a code before its bindings validate.
-  const firstExchange = server.exchangeAuthorizationCode({
+  const firstExchange = await server.exchangeAuthorizationCode({
     code: authCode,
     clientId: reg.client.client_id,
     clientSecret: reg.client.client_secret,
@@ -170,7 +168,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   assert.ok(firstExchange.tokens.id_token);
 
   // Verify ES256 access token and scope checks
-  const verifiedTool = server.verifyAccessToken(firstExchange.tokens.access_token, {
+  const verifiedTool = await server.verifyAccessToken(firstExchange.tokens.access_token, {
     expectedIssuer: issuer,
     expectedAudience: `${issuer}/api/mcp`,
     requiredScope: 'mcp:tools',
@@ -178,7 +176,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   });
   assert.equal(verifiedTool.ok, true);
 
-  const insufficientScope = server.verifyAccessToken(firstExchange.tokens.access_token, {
+  const insufficientScope = await server.verifyAccessToken(firstExchange.tokens.access_token, {
     expectedIssuer: issuer,
     requiredScope: 'mcp:prompts',
     nowMs: now + 2000,
@@ -187,18 +185,20 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   if (!insufficientScope.ok) assert.equal(insufficientScope.status, 403);
 
   // Rotate ES256 signing key with grace window; old token stays valid until grace expires
-  const rotatedKeys = server.rotateSigningKeys(60_000, now + 3000);
+  const rotatedKeys = await server.rotateSigningKeys(60_000, now + 3000);
   assert.equal(rotatedKeys.retainedKids.length, 2);
   assert.equal(
-    server.verifyAccessToken(firstExchange.tokens.access_token, {
-      expectedIssuer: issuer,
-      nowMs: now + 4000,
-    }).ok,
+    (
+      await server.verifyAccessToken(firstExchange.tokens.access_token, {
+        expectedIssuer: issuer,
+        nowMs: now + 4000,
+      })
+    ).ok,
     true,
   );
 
   // Refresh token rotation
-  const refreshed = server.refreshAccessToken({
+  const refreshed = await server.refreshAccessToken({
     refreshToken: firstExchange.tokens.refresh_token,
     clientId: reg.client.client_id,
     clientSecret: reg.client.client_secret,
@@ -209,7 +209,7 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
   if (!refreshed.ok) return;
 
   // Replay consumed refresh token -> revokes entire token family
-  const replayRefresh = server.refreshAccessToken({
+  const replayRefresh = await server.refreshAccessToken({
     refreshToken: firstExchange.tokens.refresh_token,
     clientId: reg.client.client_id,
     clientSecret: reg.client.client_secret,
@@ -217,34 +217,33 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
     nowMs: now + 6000,
   });
   assert.equal(replayRefresh.ok, false);
-  const revokedAfterReplay = server.verifyAccessToken(refreshed.tokens.access_token, {
+  const revokedAfterReplay = await server.verifyAccessToken(refreshed.tokens.access_token, {
     expectedIssuer: issuer,
     nowMs: now + 7000,
   });
   assert.equal(revokedAfterReplay.ok, false);
 
   // Client secret rotation with grace window
-  const rotSec = server.rotateClientCredentials(reg.client.client_id, {
+  const rotSec = await server.rotateClientCredentials(reg.client.client_id, {
     graceWindowMs: 30_000,
     nowMs: now + 8000,
   });
   assert.equal(rotSec.ok, true);
   if (rotSec.ok) {
-    assert.equal(server.authenticateClient(reg.client.client_id, reg.client.client_secret, now + 9000).ok, true);
-    assert.equal(server.authenticateClient(reg.client.client_id, rotSec.clientSecret, now + 9000).ok, true);
-    assert.equal(server.authenticateClient(reg.client.client_id, reg.client.client_secret, now + 45_000).ok, false);
+    assert.equal((await server.authenticateClient(reg.client.client_id, reg.client.client_secret, now + 9000)).ok, true);
+    assert.equal((await server.authenticateClient(reg.client.client_id, rotSec.clientSecret, now + 9000)).ok, true);
+    assert.equal((await server.authenticateClient(reg.client.client_id, reg.client.client_secret, now + 45_000)).ok, false);
   }
 });
 
 test('Google OIDC callback verifies state cookie binding, RS256 ID token signature, and OIDC nonce', async () => {
-  resetMcpOAuthStoreForTests();
   const prevId = process.env['GOOGLE_CLIENT_ID'];
   const prevSec = process.env['GOOGLE_CLIENT_SECRET'];
   process.env['GOOGLE_CLIENT_ID'] = 'test-google-client-id.apps.googleusercontent.com';
   process.env['GOOGLE_CLIENT_SECRET'] = 'test-google-client-secret-value';
 
   try {
-    const server = new McpOAuthAuthorizationServer();
+    const server = new McpOAuthAuthorizationServer(new InMemoryMcpOAuthStore());
     const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
     const pubJwk = { ...(publicKey.export({ format: 'jwk' }) as Record<string, unknown>), kid: 'goog_test_k1', alg: 'RS256', use: 'sig' };
 
@@ -300,7 +299,7 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
       jwksOverride: [pubJwk],
     });
     assert.equal(validAfterRejectedCookie.ok, true);
-    if (validAfterRejectedCookie.ok) server.deleteSession(validAfterRejectedCookie.sessionId);
+    if (validAfterRejectedCookie.ok) await server.deleteSession(validAfterRejectedCookie.sessionId);
 
     // A successfully consumed state cannot be reused.
     const replayedState = await server.completeGoogleCallback({
@@ -336,9 +335,9 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
     if (okCb.ok) {
       assert.equal(okCb.user.sub, 'google:goog_user_999');
       assert.equal(okCb.user.email, 'player@example.com');
-      assert.ok(server.getSession(okCb.sessionId));
-      server.deleteSession(okCb.sessionId);
-      assert.equal(server.getSession(okCb.sessionId), null);
+      assert.ok(await server.getSession(okCb.sessionId));
+      await server.deleteSession(okCb.sessionId);
+      assert.equal(await server.getSession(okCb.sessionId), null);
     }
 
     assert.deepEqual(parseCookieHeader('oauth_state_nonce=abc; oauth_session=xyz%3D1'), {
@@ -356,26 +355,35 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
   }
 });
 
-
-
-test('Upstash OAuth state store encrypts state payloads and atomically consumes them across instances', async () => {
+test('Upstash OAuth state store encrypts state payloads with AAD and atomically consumes them across instances', async () => {
   const redis = new Map<string, string>();
+  const serverNow = Date.now();
   const fetchImpl: typeof fetch = async (_input, init) => {
     const command = JSON.parse(String(init?.body)) as unknown[];
     let result: unknown = null;
-    if (command[0] === 'SET') {
-      const key = String(command[1]);
-      if (redis.has(key)) result = null;
-      else { redis.set(key, String(command[2])); result = 'OK'; }
-    } else if (command[0] === 'EVAL') {
+    if (command[0] === 'EVAL') {
+      const script = String(command[1]);
       const key = String(command[3]);
-      const nonceHash = String(command[4]);
-      const raw = redis.get(key);
-      if (!raw) result = [0];
-      else {
-        const stored = JSON.parse(raw) as { nonceHash: string };
-        if (stored.nonceHash !== nonceHash) result = [0];
-        else { redis.delete(key); result = [1, raw]; }
+      if (script.includes('doc.expiresAtMs = nowMs + ttlMs')) {
+        if (redis.has(key)) result = null;
+        else {
+          const doc = JSON.parse(String(command[4])) as Record<string, unknown>;
+          doc.expiresAtMs = serverNow + Number(command[5]);
+          redis.set(key, JSON.stringify(doc));
+          result = 'OK';
+        }
+      } else {
+        const nonceHash = String(command[4]);
+        const raw = redis.get(key);
+        if (!raw) result = [0];
+        else {
+          const stored = JSON.parse(raw) as { nonceHash: string };
+          if (stored.nonceHash !== nonceHash) result = [0];
+          else {
+            redis.delete(key);
+            result = [1, raw];
+          }
+        }
       }
     } else {
       return new Response(JSON.stringify({ error: 'unsupported' }), { status: 400 });
@@ -397,7 +405,7 @@ test('Upstash OAuth state store encrypts state payloads and atomically consumes 
     nonceHash,
     oidcNonce: 'private-oidc-nonce',
     codeVerifier: 'private-code-verifier',
-    expiresAtMs: Date.now() + 600_000,
+    expiresAtMs: serverNow + 600_000,
     pendingMcpAuth: {
       clientId: 'client-test',
       redirectUri: 'https://client.example/callback',
@@ -429,33 +437,33 @@ test('Upstash OAuth state store encrypts state payloads and atomically consumes 
   assert.equal(results.filter(Boolean).length, 1, 'exactly one concurrent consumer may win');
 });
 
-test('signing-key rotation never evicts an unexpired verification key', () => {
-  resetMcpOAuthStoreForTests();
-  const server = new McpOAuthAuthorizationServer();
+test('signing-key rotation never evicts an unexpired verification key', async () => {
   const now = 1_800_000_000_000;
-  const initialKid = server.getActiveSigningKey().kid;
+  const server = new McpOAuthAuthorizationServer(new InMemoryMcpOAuthStore(now));
+  const initialKid = (await server.getActiveSigningKey(now)).kid;
 
-  const first = server.rotateSigningKeys(60_000, now + 1_000);
-  const second = server.rotateSigningKeys(60_000, now + 2_000);
-  const third = server.rotateSigningKeys(60_000, now + 3_000);
+  const first = await server.rotateSigningKeys(60_000, now + 1_000);
+  const second = await server.rotateSigningKeys(60_000, now + 2_000);
+  const third = await server.rotateSigningKeys(60_000, now + 3_000);
 
   assert.equal(third.retainedKids.length, 4);
   assert.ok(third.retainedKids.includes(initialKid));
   assert.ok(first.retainedKids.every((kid) => third.retainedKids.includes(kid)));
-  assert.throws(
+  await assert.rejects(
     () => server.rotateSigningKeys(60_000, now + 4_000),
     /retained key limit reached/,
   );
 
   // A rejected rotation must not mutate the active key or unexpired JWKS set.
-  assert.equal(server.getActiveSigningKey().kid, third.activeKid);
+  assert.equal((await server.getActiveSigningKey(now + 4_000)).kid, third.activeKid);
   assert.deepEqual(
-    server.getJwks(now + 4_000).keys.map((key) => key['kid']).sort(),
+    (await server.getJwks(now + 4_000)).keys.map((key) => key['kid']).sort(),
     third.retainedKids.slice().sort(),
   );
 
   // After the grace period, expired keys can be pruned and rotation resumes.
-  const resumed = server.rotateSigningKeys(60_000, now + 65_000);
+  const resumed = await server.rotateSigningKeys(60_000, now + 65_000);
   assert.equal(resumed.retainedKids.length, 2);
   assert.ok(resumed.retainedKids.includes(resumed.activeKid));
+  assert.ok(second.activeKid !== resumed.activeKid);
 });

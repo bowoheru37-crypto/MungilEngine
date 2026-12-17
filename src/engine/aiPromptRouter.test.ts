@@ -283,4 +283,97 @@ test('google-gemini omits sampling knobs for Gemini 4 compliance and router perf
   assert.match(secondContents, /scenes: expected 2\.\.8 scenes/);
 });
 
+test('router supports Cerebras, Mistral, Hugging Face, GitHub Models, and markdown-wrapped JSON output', async () => {
+  const seenUrls: string[] = [];
+  const fetchMock: typeof fetch = async (input) => {
+    seenUrls.push(String(input));
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '```json\n{"providerRouted":true,"scenes":["s1","s2"]}\n```' } }],
+    }), { status: 200 });
+  };
+
+  for (const [provider, expectedHost, apiKey] of [
+    ['cerebras', 'api.cerebras.ai', 'csk_test_1'],
+    ['mistral', 'api.mistral.ai', 'mst_test_1'],
+    ['huggingface', 'router.huggingface.co', 'hf_test_1'],
+    ['github-models', 'models.github.ai', 'ghp_test_1'],
+  ] as const) {
+    const res = await generateStructuredPrompt(
+      { prompt: 'Compact dungeon game' },
+      (text) => {
+        try {
+          const parsed = JSON.parse(text) as { providerRouted?: boolean };
+          return parsed.providerRouted === true;
+        } catch {
+          return false;
+        }
+      },
+      {},
+      fetchMock,
+      { provider, apiKey },
+    );
+    assert.equal(res?.provider, provider);
+    assert.match(seenUrls.at(-1) ?? '', new RegExp(expectedHost.replace('.', '\\.')));
+    assert.equal(JSON.stringify(res).includes(apiKey), false);
+  }
+});
+
+test('SSRF-safe Ollama resolver permits localhost/loopback locally and rejects metadata/private/plaintext-remote hosts', async () => {
+  const { resolveSafeOllamaBaseUrl } = await import('./aiPromptRouter');
+  assert.equal(resolveSafeOllamaBaseUrl('http://127.0.0.1:11434'), 'http://127.0.0.1:11434');
+  assert.equal(resolveSafeOllamaBaseUrl('http://localhost:11434/'), 'http://localhost:11434');
+  assert.equal(resolveSafeOllamaBaseUrl('http://169.254.169.254/latest'), null);
+  assert.equal(resolveSafeOllamaBaseUrl('https://169.254.169.254/latest'), null);
+  assert.equal(resolveSafeOllamaBaseUrl('http://10.0.0.8:11434'), null);
+  assert.equal(resolveSafeOllamaBaseUrl('http://evil.example.com:11434'), null);
+  assert.equal(resolveSafeOllamaBaseUrl('http://127.0.0.1:11434', '1'), null);
+  assert.equal(resolveSafeOllamaBaseUrl('https://ollama.example.com:11434', '1'), 'https://ollama.example.com:11434');
+});
+
+test('bounded transient retry honors Retry-After and detailed outcome reports non-secret telemetry', async () => {
+  const { generateStructuredPromptDetailed } = await import('./aiPromptRouter');
+  let calls = 0;
+  const retryFetch: typeof fetch = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response('{}', { status: 503, headers: { 'Retry-After': '0' } });
+    }
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '{"retriedOnce":true}' } }],
+    }), { status: 200 });
+  };
+
+  const okOutcome = await generateStructuredPromptDetailed(
+    { prompt: 'Action survival' },
+    (text) => text.includes('"retriedOnce":true'),
+    { MISTRAL_API_KEY: 'mst_retry_secret' },
+    retryFetch,
+  );
+  assert.equal(okOutcome.ok, true);
+  assert.equal(calls, 2);
+
+  const noCredOutcome = await generateStructuredPromptDetailed({ prompt: 'test' }, () => true, {});
+  assert.deepEqual(noCredOutcome, {
+    ok: false,
+    attempts: [],
+    errorCode: 'NO_ELIGIBLE_PROVIDER',
+  });
+
+  const failFetch: typeof fetch = async () => new Response('unauthorized', { status: 401 });
+  const failOutcome = await generateStructuredPromptDetailed(
+    { prompt: 'test' },
+    () => true,
+    { CEREBRAS_API_KEY: 'csk_secret_never_leak' },
+    failFetch,
+  );
+  assert.equal(failOutcome.ok, false);
+  if (!failOutcome.ok) {
+    assert.equal(failOutcome.errorCode, 'ALL_PROVIDERS_FAILED');
+    assert.equal(failOutcome.attempts.length, 1);
+    assert.equal(failOutcome.attempts[0]?.provider, 'cerebras');
+    assert.equal(failOutcome.attempts[0]?.outcome, 'auth_error');
+    assert.equal(failOutcome.attempts[0]?.httpStatus, 401);
+    assert.equal(JSON.stringify(failOutcome).includes('csk_secret_never_leak'), false);
+  }
+});
 

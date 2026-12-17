@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
-import { clampFinite, clampInt, readBoundedResponseBytes } from './runtime/core.ts';
+import { clampFinite, clampInt, isPublicHttpsOriginUrl, readBoundedResponseBytes } from './runtime/core.ts';
 
 export type ImageProviderId =
   | 'auto'
@@ -83,22 +83,7 @@ export function deriveImageVariationSeed(baseSeed: number, variationSalt: number
   const digest = createHash('sha256').update(String(baseSeed >>> 0)).update(':').update(String(variationSalt >>> 0)).digest();
   return (digest.readUInt32BE(0) >>> 0) || 1;
 }
-function isPublicHttpsImageEndpoint(value: string | undefined): boolean {
-  if (!value) return false;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '')) return false;
-    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-    if (host === 'localhost' || host === '::1' || host.endsWith('.localhost') || host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:'))) return false;
-    const octets = host.split('.').map(Number);
-    const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
-      (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-        (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254) || octets[0] === 127);
-    return !privateIpv4;
-  } catch {
-    return false;
-  }
-}
+const isPublicHttpsImageEndpoint = isPublicHttpsOriginUrl;
 function safeBaseUrl(value: string | undefined, label: string): URL {
   if (!value) throw new Error(label + '_NOT_CONFIGURED');
   let url: URL;

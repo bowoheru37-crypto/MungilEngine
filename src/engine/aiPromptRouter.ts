@@ -2,6 +2,7 @@ import {
   PROMPT_DIRECTOR_JSON_SCHEMA,
   PROMPT_DIRECTOR_MODEL,
   PROMPT_DIRECTOR_SYSTEM_PROMPT,
+  extractJsonFromModelText,
   extractMetaResponseText,
 } from './promptDirector.ts';
 import { isPlainRecord, readBoundedResponseText } from './runtime/core.ts';
@@ -22,6 +23,7 @@ export interface StructuredPromptAttemptTelemetry {
   durationMs: number;
   outcome: 'ok' | AiFailureKind;
   repaired?: boolean;
+  httpStatus?: number;
 }
 
 export interface StructuredPromptResult {
@@ -33,6 +35,14 @@ export interface StructuredPromptResult {
   attempts?: StructuredPromptAttemptTelemetry[];
 }
 
+export type StructuredPromptDetailedOutcome =
+  | { ok: true; result: StructuredPromptResult }
+  | {
+      ok: false;
+      attempts: StructuredPromptAttemptTelemetry[];
+      errorCode: 'NO_ELIGIBLE_PROVIDER' | 'ALL_PROVIDERS_FAILED';
+    };
+
 export interface StructuredPromptOptions {
   diagnoseText?: (text: string) => string[];
   maxRepairAttempts?: number;
@@ -42,45 +52,81 @@ export type TextAiProviderId =
   | 'meta-model-api'
   | 'google-gemini'
   | 'groq'
-  | 'cloudflare-workers-ai'
-  | 'openrouter'
+  | 'cerebras'
   | 'nvidia-nim'
-  | 'cohere';
+  | 'mistral'
+  | 'cohere'
+  | 'cloudflare-workers-ai'
+  | 'huggingface'
+  | 'github-models'
+  | 'openrouter'
+  | 'ollama';
+
+export const SUPPORTED_TEXT_AI_PROVIDERS: readonly TextAiProviderId[] = [
+  'meta-model-api',
+  'google-gemini',
+  'groq',
+  'cerebras',
+  'nvidia-nim',
+  'mistral',
+  'cohere',
+  'cloudflare-workers-ai',
+  'huggingface',
+  'github-models',
+  'openrouter',
+  'ollama',
+] as const;
 
 export interface TextAiProviderOverride {
   provider: TextAiProviderId;
   apiKey?: string;
   accountId?: string;
   model?: string;
+  endpointUrl?: string;
 }
 
 const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
   'meta-model-api': PROMPT_DIRECTOR_MODEL,
   'google-gemini': 'gemini-4-hydrogen',
   groq: 'openai/gpt-oss-120b',
-  'cloudflare-workers-ai': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-  openrouter: 'openrouter/free',
+  cerebras: 'llama3.3-70b',
   'nvidia-nim': 'openai/gpt-oss-20b',
+  mistral: 'mistral-small-latest',
   cohere: 'command-r7b-12-2024',
+  'cloudflare-workers-ai': '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+  huggingface: 'meta-llama/Llama-3.3-70B-Instruct',
+  'github-models': 'openai/gpt-4o-mini',
+  openrouter: 'openrouter/free',
+  ollama: 'llama3.2',
 };
 
 const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> = {
   'google-gemini': ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
   groq: ['openai/gpt-oss-120b'],
-  'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
-  openrouter: ['openrouter/free'],
+  cerebras: ['llama3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'],
   'nvidia-nim': ['openai/gpt-oss-20b'],
+  mistral: ['mistral-small-latest', 'open-mistral-nemo'],
   cohere: ['command-r7b-12-2024'],
+  'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+  huggingface: ['meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen2.5-72B-Instruct'],
+  'github-models': ['openai/gpt-4o-mini', 'meta/Llama-3.3-70B-Instruct'],
+  openrouter: ['openrouter/free'],
+  ollama: ['llama3.2', 'qwen2.5:7b', 'gemma3:4b', 'mistral'],
 };
 
 const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
   'meta-model-api': ['muse-wonder-1.0'],
   'google-gemini': ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
   groq: ['openai/gpt-oss-120b'],
-  'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
-  openrouter: ['openrouter/free'],
+  cerebras: ['llama3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'],
   'nvidia-nim': ['openai/gpt-oss-20b'],
+  mistral: ['mistral-small-latest', 'open-mistral-nemo'],
   cohere: ['command-r7b-12-2024'],
+  'cloudflare-workers-ai': ['@cf/meta/llama-3.3-70b-instruct-fp8-fast'],
+  huggingface: ['meta-llama/Llama-3.3-70B-Instruct', 'Qwen/Qwen2.5-72B-Instruct'],
+  'github-models': ['openai/gpt-4o-mini', 'meta/Llama-3.3-70B-Instruct'],
+  openrouter: ['openrouter/free'],
+  ollama: ['llama3.2', 'qwen2.5:7b', 'gemma3:4b', 'mistral'],
 };
 
 type ProviderAttempt = {
@@ -88,7 +134,7 @@ type ProviderAttempt = {
   provider: string;
   model: string;
   url: string;
-  apiKey: string;
+  apiKey?: string;
   buildBody: (repairInstruction?: string) => unknown;
   readText: (payload: unknown) => string;
   headers?: Record<string, string>;
@@ -120,7 +166,85 @@ function cohereText(payload: unknown): string {
   return payload.message.content.flatMap((part) => isRecord(part) && part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
 }
 
+function normalizeModelOutputText(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^```/i.test(trimmed) || trimmed.includes('```json')) {
+    return extractJsonFromModelText(trimmed);
+  }
+  return trimmed;
+}
+
+export function resolveSafeOllamaBaseUrl(rawUrl: string | undefined, vercelFlag?: string | undefined): string | null {
+  const raw = rawUrl?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    const octets = host.split('.').map(Number);
+    const isPrivateIpv4 =
+      octets.length === 4 &&
+      octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
+      (octets[0] === 10 ||
+        (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
+        (octets[0] === 192 && octets[1] === 168) ||
+        (octets[0] === 169 && octets[1] === 254) ||
+        octets[0] === 127 ||
+        octets[0] === 0);
+    const isPrivateHost =
+      host === 'localhost' ||
+      host === '::1' ||
+      host.endsWith('.localhost') ||
+      (host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:'))) ||
+      isPrivateIpv4;
+    if (vercelFlag) {
+      if (parsed.protocol !== 'https:' || isPrivateHost) return null;
+    } else if (parsed.protocol === 'https:') {
+      if (isPrivateHost) return null;
+    } else {
+      if (parsed.protocol !== 'http:') return null;
+      const isAllowedLocalHttp = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '10.0.2.2';
+      if (!isAllowedLocalHttp) return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
 const readBoundedResponse = readBoundedResponseText;
+
+function buildOpenAiAttempt(
+  provider: TextAiProviderId,
+  model: string,
+  url: string,
+  apiKey: string | undefined,
+  serializedInput: string,
+  extra?: { responseFormat?: boolean; headers?: Record<string, string> },
+): ProviderAttempt {
+  return {
+    kind: 'http',
+    provider,
+    model,
+    url,
+    ...(apiKey ? { apiKey } : {}),
+    ...(extra?.headers ? { headers: extra.headers } : {}),
+    buildBody: (repairInstruction?: string) => ({
+      model,
+      temperature: 0.6,
+      max_tokens: 6500,
+      ...(extra?.responseFormat === false ? {} : { response_format: { type: 'json_object' } }),
+      messages: [
+        { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
+        { role: 'user', content: repairInstruction ?? serializedInput },
+      ],
+    }),
+    readText: openAiText,
+  };
+}
 
 function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): ProviderAttempt[] {
   let effectiveEnv = env;
@@ -128,31 +252,45 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     const scopedEnv: Record<string, string | undefined> = { ...env };
     for (const key of [
       'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY',
-      'GROQ_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
-      'OPENROUTER_API_KEY', 'NVIDIA_API_KEY', 'COHERE_API_KEY',
+      'GROQ_API_KEY', 'CEREBRAS_API_KEY', 'NVIDIA_API_KEY', 'MISTRAL_API_KEY',
+      'COHERE_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
+      'HF_TOKEN', 'HUGGINGFACE_API_KEY', 'GITHUB_MODELS_TOKEN', 'OPENROUTER_API_KEY',
+      'OLLAMA_BASE_URL',
     ]) scopedEnv[key] = undefined;
     const keyMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_MODEL_API_KEY',
       'google-gemini': 'GEMINI_API_KEY',
       groq: 'GROQ_API_KEY',
-      'cloudflare-workers-ai': 'CLOUDFLARE_API_TOKEN',
-      openrouter: 'OPENROUTER_API_KEY',
+      cerebras: 'CEREBRAS_API_KEY',
       'nvidia-nim': 'NVIDIA_API_KEY',
+      mistral: 'MISTRAL_API_KEY',
       cohere: 'COHERE_API_KEY',
+      'cloudflare-workers-ai': 'CLOUDFLARE_API_TOKEN',
+      huggingface: 'HF_TOKEN',
+      'github-models': 'GITHUB_MODELS_TOKEN',
+      openrouter: 'OPENROUTER_API_KEY',
+      ollama: 'OLLAMA_BASE_URL',
     };
     const modelMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_TEXT_MODEL',
       'google-gemini': 'GEMINI_TEXT_MODEL',
       groq: 'GROQ_TEXT_MODEL',
-      'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
-      openrouter: 'OPENROUTER_FREE_MODEL',
+      cerebras: 'CEREBRAS_TEXT_MODEL',
       'nvidia-nim': 'NVIDIA_TEXT_MODEL',
+      mistral: 'MISTRAL_TEXT_MODEL',
       cohere: 'COHERE_TEXT_MODEL',
+      'cloudflare-workers-ai': 'CLOUDFLARE_TEXT_MODEL',
+      huggingface: 'HF_TEXT_MODEL',
+      'github-models': 'GITHUB_MODELS_TEXT_MODEL',
+      openrouter: 'OPENROUTER_FREE_MODEL',
+      ollama: 'OLLAMA_TEXT_MODEL',
     };
     const sessionKey = override.apiKey?.trim();
     const serverKey = override.provider === 'meta-model-api'
       ? env.META_MODEL_API_KEY?.trim() || env.META_API_KEY?.trim() || env.MODEL_API_KEY?.trim()
-      : env[keyMap[override.provider]]?.trim();
+      : override.provider === 'huggingface'
+        ? env.HF_TOKEN?.trim() || env.HUGGINGFACE_API_KEY?.trim()
+        : env[keyMap[override.provider]]?.trim();
     const requestedModel = override.model?.trim();
     const configuredModel = override.provider === 'meta-model-api'
       ? env.META_TEXT_MODEL?.trim() || env.MUSE_WONDER_MODEL?.trim() || DEFAULT_MODEL_IDS['meta-model-api']
@@ -162,12 +300,17 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       && !SAFE_SERVER_MODEL_OVERRIDES[override.provider].includes(requestedModel)) {
       return [];
     }
-    scopedEnv[keyMap[override.provider]] = sessionKey || serverKey;
+    if (override.provider === 'ollama') {
+      scopedEnv.OLLAMA_BASE_URL = override.endpointUrl?.trim() || env.OLLAMA_BASE_URL;
+      if (sessionKey) scopedEnv.OLLAMA_API_KEY = sessionKey;
+    } else {
+      scopedEnv[keyMap[override.provider]] = sessionKey || serverKey;
+    }
     if (override.provider === 'cloudflare-workers-ai') {
       scopedEnv.CLOUDFLARE_ACCOUNT_ID = override.accountId?.trim() || env.CLOUDFLARE_ACCOUNT_ID;
     }
 
-    if (override.model?.trim()) scopedEnv[modelMap[override.provider]] = override.model.trim();
+    if (requestedModel) scopedEnv[modelMap[override.provider]] = requestedModel;
     effectiveEnv = scopedEnv;
   }
 
@@ -199,14 +342,14 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     });
   }
 
-
   const geminiKey = effectiveEnv.GEMINI_API_KEY?.trim();
   if (geminiKey) {
+    const geminiModel = effectiveEnv.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini'];
     attempts.push({
       kind: 'http',
       provider: 'google-gemini',
-      model: effectiveEnv.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini'],
-      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(effectiveEnv.GEMINI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['google-gemini']) + ':generateContent',
+      model: geminiModel,
+      url: 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(geminiModel) + ':generateContent',
       apiKey: geminiKey,
       headers: { 'x-goog-api-key': geminiKey },
       buildBody: (repairInstruction?: string) => ({
@@ -220,35 +363,21 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
 
   const groqKey = effectiveEnv.GROQ_API_KEY?.trim();
   if (groqKey) {
-    attempts.push({
-      kind: 'http',
-      provider: 'groq',
-      model: effectiveEnv.GROQ_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.groq,
-      url: 'https://api.groq.com/openai/v1/chat/completions',
-      apiKey: groqKey,
-      buildBody: (repairInstruction?: string) => ({
-        model: effectiveEnv.GROQ_TEXT_MODEL?.trim() || 'openai/gpt-oss-120b',
-        temperature: 0.6,
-        max_tokens: 6500,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: repairInstruction ?? serialized },
-        ],
-      }),
-      readText: openAiText,
-    });
+    const model = effectiveEnv.GROQ_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.groq;
+    attempts.push(buildOpenAiAttempt('groq', model, 'https://api.groq.com/openai/v1/chat/completions', groqKey, serialized));
+  }
+
+  const cerebrasKey = effectiveEnv.CEREBRAS_API_KEY?.trim();
+  if (cerebrasKey) {
+    const model = effectiveEnv.CEREBRAS_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.cerebras;
+    attempts.push(buildOpenAiAttempt('cerebras', model, 'https://api.cerebras.ai/v1/chat/completions', cerebrasKey, serialized));
   }
 
   const nvidiaKey = effectiveEnv.NVIDIA_API_KEY?.trim();
   if (nvidiaKey) {
     const model = effectiveEnv.NVIDIA_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['nvidia-nim'];
     attempts.push({
-      kind: 'http',
-      provider: 'nvidia-nim',
-      model,
-      url: 'https://integrate.api.nvidia.com/v1/chat/completions',
-      apiKey: nvidiaKey,
+      ...buildOpenAiAttempt('nvidia-nim', model, 'https://integrate.api.nvidia.com/v1/chat/completions', nvidiaKey, serialized),
       buildBody: (repairInstruction?: string) => ({
         model,
         temperature: 0.6,
@@ -260,8 +389,13 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
           { role: 'user', content: repairInstruction ?? serialized },
         ],
       }),
-      readText: openAiText,
     });
+  }
+
+  const mistralKey = effectiveEnv.MISTRAL_API_KEY?.trim();
+  if (mistralKey) {
+    const model = effectiveEnv.MISTRAL_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.mistral;
+    attempts.push(buildOpenAiAttempt('mistral', model, 'https://api.mistral.ai/v1/chat/completions', mistralKey, serialized));
   }
 
   const cohereKey = effectiveEnv.COHERE_API_KEY?.trim();
@@ -292,49 +426,62 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
   const cloudflareAccount = effectiveEnv.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (cloudflareToken && cloudflareAccount) {
     const model = effectiveEnv.CLOUDFLARE_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['cloudflare-workers-ai'];
-    attempts.push({
-      kind: 'http',
-      provider: 'cloudflare-workers-ai',
-      model,
-      url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cloudflareAccount) + '/ai/v1/chat/completions',
-      apiKey: cloudflareToken,
-      buildBody: (repairInstruction?: string) => ({
+    attempts.push(
+      buildOpenAiAttempt(
+        'cloudflare-workers-ai',
         model,
-        temperature: 0.6,
-        max_tokens: 6500,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: repairInstruction ?? serialized },
-        ],
+        'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cloudflareAccount) + '/ai/v1/chat/completions',
+        cloudflareToken,
+        serialized,
+      ),
+    );
+  }
+
+  const hfKey = effectiveEnv.HF_TOKEN?.trim() || effectiveEnv.HUGGINGFACE_API_KEY?.trim();
+  if (hfKey) {
+    const model = effectiveEnv.HF_TEXT_MODEL?.trim() || effectiveEnv.HUGGINGFACE_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.huggingface;
+    attempts.push(
+      buildOpenAiAttempt('huggingface', model, 'https://router.huggingface.co/v1/chat/completions', hfKey, serialized, {
+        responseFormat: false,
       }),
-      readText: openAiText,
-    });
+    );
+  }
+
+  const githubModelsToken = effectiveEnv.GITHUB_MODELS_TOKEN?.trim();
+  if (githubModelsToken) {
+    const model = effectiveEnv.GITHUB_MODELS_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS['github-models'];
+    attempts.push(
+      buildOpenAiAttempt('github-models', model, 'https://models.github.ai/inference/chat/completions', githubModelsToken, serialized),
+    );
   }
 
   const openRouterKey = effectiveEnv.OPENROUTER_API_KEY?.trim();
   if (openRouterKey) {
     const model = effectiveEnv.OPENROUTER_FREE_MODEL?.trim() || DEFAULT_MODEL_IDS.openrouter;
-    attempts.push({
-      kind: 'http',
-      provider: 'openrouter',
-      model,
-      url: 'https://openrouter.ai/api/v1/chat/completions',
-      apiKey: openRouterKey,
-      buildBody: (repairInstruction?: string) => ({
-        model,
-        temperature: 0.6,
-        max_tokens: 6500,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: PROMPT_DIRECTOR_SYSTEM_PROMPT },
-          { role: 'user', content: repairInstruction ?? serialized },
-        ],
-      }),
-      readText: openAiText,
-    });
+    attempts.push(buildOpenAiAttempt('openrouter', model, 'https://openrouter.ai/api/v1/chat/completions', openRouterKey, serialized));
   }
-  const priority: Record<string, number> = { 'meta-model-api': 10, 'google-gemini': 20, groq: 30, 'nvidia-nim': 35, cohere: 40, 'cloudflare-workers-ai': 45, openrouter: 50 };
+
+  const ollamaOrigin = resolveSafeOllamaBaseUrl(effectiveEnv.OLLAMA_BASE_URL, effectiveEnv.VERCEL);
+  if (ollamaOrigin) {
+    const model = effectiveEnv.OLLAMA_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.ollama;
+    const ollamaKey = effectiveEnv.OLLAMA_API_KEY?.trim() || undefined;
+    attempts.push(buildOpenAiAttempt('ollama', model, `${ollamaOrigin}/v1/chat/completions`, ollamaKey, serialized));
+  }
+
+  const priority: Record<string, number> = {
+    'meta-model-api': 10,
+    ollama: 16,
+    'google-gemini': 20,
+    groq: 30,
+    cerebras: 32,
+    'nvidia-nim': 35,
+    mistral: 38,
+    cohere: 40,
+    'cloudflare-workers-ai': 45,
+    huggingface: 46,
+    'github-models': 48,
+    openrouter: 50,
+  };
   const freeOnly = env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
   const eligibleAttempts = freeOnly
     ? attempts.filter((attempt) => attempt.provider !== 'meta-model-api' &&
@@ -348,6 +495,23 @@ function classifyHttpFailure(status: number): AiFailureKind {
   if (status === 401 || status === 403) return 'auth_error';
   if (status === 402 || status === 409) return 'budget_exceeded';
   return 'network_error';
+}
+
+function parseRetryAfterMs(headerValue: string | null): number | null {
+  if (!headerValue) return null;
+  const trimmed = headerValue.trim();
+  if (/^\d{1,4}$/.test(trimmed)) {
+    return Math.min(1_500, Math.max(50, Number(trimmed) * 1000));
+  }
+  return null;
+}
+
+function isRetryableTransientStatus(status: number): boolean {
+  return status === 429 || status === 502 || status === 503 || status === 504;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function buildRepairMessage(rawInput: unknown, brokenOutput: string, issues: string[]): string {
@@ -364,26 +528,28 @@ function buildRepairMessage(rawInput: unknown, brokenOutput: string, issues: str
 }
 
 /**
- * Routes one structured prompt request through configured text providers in priority order.
- * Supports a bounded 1-turn diagnostic schema repair loop before falling through to the next provider.
- * No secret is returned.
+ * Routes one structured prompt request through configured text providers in priority order,
+ * preserving full attempt diagnostics even when all providers fail.
  */
-export async function generateStructuredPrompt(
+export async function generateStructuredPromptDetailed(
   input: unknown,
   validateText: (text: string) => boolean,
   env: Record<string, string | undefined> = process.env,
   fetchImpl: typeof fetch = fetch,
   providerOverride?: TextAiProviderOverride,
   options?: StructuredPromptOptions,
-): Promise<StructuredPromptResult | null> {
+): Promise<StructuredPromptDetailedOutcome> {
   const deadline = Date.now() + 24_000;
   const attempts = buildAttempts(input, env, providerOverride);
+  if (attempts.length === 0) {
+    return { ok: false, attempts: [], errorCode: 'NO_ELIGIBLE_PROVIDER' };
+  }
   const telemetry: StructuredPromptAttemptTelemetry[] = [];
   const maxRepairs = Math.max(0, Math.min(1, Math.floor(options?.maxRepairAttempts ?? (options?.diagnoseText ? 1 : 0))));
   let totalRepairAttempts = 0;
 
   for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
-    const attempt = attempts[attemptIndex];
+    const attempt = attempts[attemptIndex]!;
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) break;
     const remainingAttempts = attempts.length - attemptIndex;
@@ -392,34 +558,54 @@ export async function generateStructuredPrompt(
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const attemptStart = Date.now();
 
-    const recordAttempt = (outcome: 'ok' | AiFailureKind, model: string, repaired = false) => {
+    const recordAttempt = (outcome: 'ok' | AiFailureKind, model: string, repaired = false, httpStatus?: number) => {
       telemetry.push({
         provider: attempt.provider,
         model,
         durationMs: Math.max(0, Date.now() - attemptStart),
         outcome,
         ...(repaired ? { repaired } : {}),
+        ...(httpStatus !== undefined ? { httpStatus } : {}),
       });
     };
 
     try {
-
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + attempt.apiKey,
+        ...(attempt.apiKey ? { Authorization: 'Bearer ' + attempt.apiKey } : {}),
         ...(attempt.headers ?? {}),
       };
       // Gemini's native generateContent endpoint uses x-goog-api-key, not Bearer auth.
       if (attempt.provider === 'google-gemini') delete headers.Authorization;
-      const response = await fetchImpl(attempt.url, {
+
+      const bodyJson = JSON.stringify(attempt.buildBody());
+      let response = await fetchImpl(attempt.url, {
         method: 'POST',
         headers,
         signal: controller.signal,
-        body: JSON.stringify(attempt.buildBody()),
+        body: bodyJson,
       });
+
+      // Bounded single transient retry only when upstream provides Retry-After (or 503) and ample deadline remains.
+      if (!response.ok && isRetryableTransientStatus(response.status)) {
+        const retryWait = parseRetryAfterMs(response.headers?.get('retry-after') ?? null);
+        if (retryWait !== null && deadline - Date.now() > retryWait + 3_000) {
+          await response.body?.cancel().catch(() => undefined);
+          await sleepMs(retryWait);
+          if (deadline - Date.now() > 1_000) {
+            response = await fetchImpl(attempt.url, {
+              method: 'POST',
+              headers,
+              signal: controller.signal,
+              body: bodyJson,
+            });
+          }
+        }
+      }
+
       if (!response.ok) {
         await response.body?.cancel().catch(() => undefined);
-        recordAttempt(classifyHttpFailure(response.status), attempt.model, false);
+        recordAttempt(classifyHttpFailure(response.status), attempt.model, false, response.status);
         continue;
       }
       const responseText = await readBoundedResponse(response, 256 * 1024);
@@ -432,15 +618,18 @@ export async function generateStructuredPrompt(
         recordAttempt('invalid_json', attempt.model, false);
         continue;
       }
-      const text = attempt.readText(payload);
+      const text = normalizeModelOutputText(attempt.readText(payload));
       if (text && validateText(text)) {
         recordAttempt('ok', attempt.model, false);
         return {
-          provider: attempt.provider,
-          model: attempt.model,
-          text,
-          repairAttempts: totalRepairAttempts,
-          attempts: telemetry,
+          ok: true,
+          result: {
+            provider: attempt.provider,
+            model: attempt.model,
+            text,
+            repairAttempts: totalRepairAttempts,
+            attempts: telemetry,
+          },
         };
       }
 
@@ -459,16 +648,19 @@ export async function generateStructuredPrompt(
             if (repairRaw !== null) {
               try {
                 const repairPayload = JSON.parse(repairRaw) as unknown;
-                const repairedText = attempt.readText(repairPayload);
+                const repairedText = normalizeModelOutputText(attempt.readText(repairPayload));
                 if (repairedText && validateText(repairedText)) {
                   recordAttempt('ok', attempt.model, true);
                   return {
-                    provider: attempt.provider,
-                    model: attempt.model,
-                    text: repairedText,
-                    repaired: true,
-                    repairAttempts: totalRepairAttempts,
-                    attempts: telemetry,
+                    ok: true,
+                    result: {
+                      provider: attempt.provider,
+                      model: attempt.model,
+                      text: repairedText,
+                      repaired: true,
+                      repairAttempts: totalRepairAttempts,
+                      attempts: telemetry,
+                    },
                   };
                 }
               } catch {
@@ -488,5 +680,22 @@ export async function generateStructuredPrompt(
       clearTimeout(timeout);
     }
   }
-  return null;
+  return { ok: false, attempts: telemetry, errorCode: 'ALL_PROVIDERS_FAILED' };
+}
+
+/**
+ * Routes one structured prompt request through configured text providers in priority order.
+ * Supports a bounded 1-turn diagnostic schema repair loop before falling through to the next provider.
+ * No secret is returned.
+ */
+export async function generateStructuredPrompt(
+  input: unknown,
+  validateText: (text: string) => boolean,
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+  providerOverride?: TextAiProviderOverride,
+  options?: StructuredPromptOptions,
+): Promise<StructuredPromptResult | null> {
+  const outcome = await generateStructuredPromptDetailed(input, validateText, env, fetchImpl, providerOverride, options);
+  return outcome.ok ? outcome.result : null;
 }

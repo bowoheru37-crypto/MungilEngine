@@ -38,24 +38,11 @@ import type {
   RenderMode,
   SceneEntityNode,
 } from './types';
-
-export type SupportedExternalEngine =
-  | 'mungil'
-  | 'godot'
-  | 'unity'
-  | 'unreal'
-  | 'rpgmaker'
-  | 'gdevelop'
-  | 'construct3'
-  | 'tiled'
-  | 'renpy'
-  | 'love2d'
-  | 'phaser'
-  | 'pico8'
-  | 'bitsy'
-  | 'defold'
-  | 'gamemaker'
-  | 'twine';
+import {
+  SUPPORTED_ENGINE_FORMATS,
+  type SupportedExternalEngine,
+} from './runtime/core';
+export { SUPPORTED_ENGINE_FORMATS, type SupportedExternalEngine };
 
 export interface ImportedEngineStats {
   players: number;
@@ -179,29 +166,6 @@ export type EngineImportResult =
       ok: false;
       error: string;
     };
-
-export const SUPPORTED_ENGINE_FORMATS: ReadonlyArray<{
-  id: SupportedExternalEngine;
-  label: string;
-  extensions: string;
-}> = [
-  { id: 'godot', label: 'Godot 3/4', extensions: '.tscn, project.godot' },
-  { id: 'unity', label: 'Unity', extensions: '.unity, .prefab, .asset' },
-  { id: 'unreal', label: 'Unreal Engine', extensions: '.uproject, .t3d' },
-  { id: 'rpgmaker', label: 'RPG Maker MV/MZ', extensions: 'System.json, Map*.json' },
-  { id: 'gdevelop', label: 'GDevelop 5', extensions: 'game.json' },
-  { id: 'construct3', label: 'Construct 3', extensions: '.c3proj, .json' },
-  { id: 'tiled', label: 'Tiled Map', extensions: '.tmj, .tmx' },
-  { id: 'renpy', label: "Ren'Py", extensions: '.rpy' },
-  { id: 'love2d', label: 'LÖVE2D', extensions: 'conf.lua, .lua' },
-  { id: 'phaser', label: 'Phaser 3', extensions: '.json' },
-  { id: 'pico8', label: 'PICO-8', extensions: '.p8' },
-  { id: 'bitsy', label: 'Bitsy', extensions: '.bitsy, .txt' },
-  { id: 'defold', label: 'Defold Engine', extensions: 'game.project' },
-  { id: 'gamemaker', label: 'GameMaker', extensions: '.yyp' },
-  { id: 'twine', label: 'Twine / Twee', extensions: '.twee, .tw' },
-  { id: 'mungil', label: 'Mungil Engine', extensions: '.json, .mpak7, .mungil-bundle.zip' },
-];
 
 export const MAX_PROJECT_IMPORT_BYTES = 8 * 1024 * 1024;
 export const MAX_PROJECT_ARCHIVE_IMPORT_BYTES = ZIP_IMPORT_LIMITS.maxArchiveBytes;

@@ -24,9 +24,14 @@ export interface MetaGenerationResult {
   model: string;
 }
 
-export function getMetaApiKey(): string | null {
-  const key = process.env.META_MODEL_API_KEY?.trim() || process.env.META_API_KEY?.trim() || process.env.MODEL_API_KEY?.trim();
-  return key && key.length > 8 && key.length <= 512 ? key : null;
+export function getMetaApiKey(overrideKey?: string): string | null {
+  const override = typeof overrideKey === 'string' ? overrideKey.trim() : '';
+  const key = override ||
+    process.env.META_MODEL_API_KEY?.trim() ||
+    process.env.META_API_KEY?.trim() ||
+    process.env.MODEL_API_KEY?.trim();
+  if (!key || key.length <= 8 || key.length > 512 || !/^[ -~]+$/.test(key)) return null;
+  return key;
 }
 
 /**
@@ -35,10 +40,10 @@ export function getMetaApiKey(): string | null {
  */
 export async function callMetaMuse(
   prompt: string,
-  options: { timeoutMs?: number; maxOutputChars?: number } = {},
+  options: { timeoutMs?: number; maxOutputChars?: number; apiKeyOverride?: string } = {},
   fetchImpl: typeof fetch = fetch,
 ): Promise<MetaGenerationResult | null> {
-  const apiKey = getMetaApiKey();
+  const apiKey = getMetaApiKey(options.apiKeyOverride);
   if (!apiKey) return null;
 
   const timeoutMs = Math.min(20_000, Math.max(1_000, Math.floor(options.timeoutMs ?? 12_000)));

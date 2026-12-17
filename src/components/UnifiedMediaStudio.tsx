@@ -27,7 +27,8 @@ import {
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
-import { backendFetch, backendFetchOnce, backendUrl } from '../engine/backendConfig';
+import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
+import { AccountAiKeysCard } from './AccountAiKeysCard';
 import { uint8ToBase64 } from '../engine/runtime/core';
 import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
@@ -363,6 +364,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   onSelectStyle,
 }) => {
   const [section, setSection] = useState<StudioSection>('images');
+  const [vaultExpandTrigger, setVaultExpandTrigger] = useState(0);
   const [carouselSource, setCarouselSource] = useState<'scene' | 'raster'>('scene');
   const carouselRef = useRef<HTMLDivElement | null>(null);
 
@@ -430,7 +432,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     fetcher: (input, init) => typeof input === 'string'
       ? backendFetchOnce(input, init, { timeoutMs: 25_000 })
       : fetch(input, init),
-    downloader: (route, init) => fetch(backendUrl(route), init),
+    downloader: (route, init) => backendFetchOnce(route, init, { timeoutMs: 120_000 }),
   }), []);
   const [videoSourceImage, setVideoSourceImage] = useState<AttachedMediaImage | null>(null);
   const videoUploadInputRef = useRef<HTMLInputElement | null>(null);
@@ -438,8 +440,35 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const videoAbortRef = useRef<AbortController | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [generatedVideo, setGeneratedVideo] = useState<GeneratedVideoState | null>(null);
+  const [videoObjectUrl, setVideoObjectUrl] = useState<string>('');
 
   useEffect(() => () => { videoAbortRef.current?.abort(); }, []);
+
+  useEffect(() => {
+    const uri = !generatedVideo?.dataUrl ? generatedVideo?.videoUri : '';
+    if (!uri) {
+      setVideoObjectUrl('');
+      return;
+    }
+    const controller = new AbortController();
+    let activeObjectUrl = '';
+    void videoSdk
+      .download(uri, controller.signal)
+      .then((blob) => {
+        if (controller.signal.aborted) return;
+        activeObjectUrl = URL.createObjectURL(blob);
+        setVideoObjectUrl(activeObjectUrl);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+        setVideoObjectUrl('');
+        setVideoError(err instanceof Error ? err.message : 'Unable to stream video preview.');
+      });
+    return () => {
+      controller.abort();
+      if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+    };
+  }, [generatedVideo?.dataUrl, generatedVideo?.videoUri, videoSdk]);
 
   // --- Playable Worlds State (Offline Interactive World + Online Genie 4 WebRTC) ---
   const [worldEngine, setWorldEngine] = useState<PlayableWorldEngineChoice>(OFFLINE_WORLD_MODEL_ID);
@@ -1496,7 +1525,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     worldControllerRef.current?.sendAction(action, phase);
   };
 
-  const videoSrc = generatedVideo?.dataUrl || (generatedVideo?.videoUri ? backendUrl(generatedVideo.videoUri) : '');
+  const videoSrc = generatedVideo?.dataUrl || videoObjectUrl;
+  const openAccountKeyVault = () => setVaultExpandTrigger((n) => n + 1);
+  const isMissingKeyMessage = (text: string | null | undefined): boolean =>
+    Boolean(text && /api key|gemini_api_key|not configured|permission_denied/i.test(text));
 
   return (
     <section className="h-full min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
@@ -1533,6 +1565,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             })}
           </div>
         </div>
+
+        <AccountAiKeysCard compact expandTrigger={vaultExpandTrigger} />
 
         <section
           aria-label="Art style filters"
@@ -1858,7 +1892,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               {imageNotice && (
                 <div
                   role={imageNotice.tone === 'err' ? 'alert' : 'status'}
-                  className={`rounded-xl border px-3 py-2 text-xs ${
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
                     imageNotice.tone === 'err'
                       ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-200'
                       : imageNotice.tone === 'ok'
@@ -1866,7 +1900,16 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                         : 'border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                   }`}
                 >
-                  {imageNotice.text}
+                  <span>{imageNotice.text}</span>
+                  {imageNotice.tone === 'err' && isMissingKeyMessage(imageNotice.text) && (
+                    <button
+                      type="button"
+                      onClick={openAccountKeyVault}
+                      className="min-h-8 rounded-lg bg-amber-500 px-2.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                    >
+                      Isi Gemini API Key Akun
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -2114,8 +2157,17 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               </div>
 
               {musicError && (
-                <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
-                  {musicError}
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                  <span>{musicError}</span>
+                  {isMissingKeyMessage(musicError) && (
+                    <button
+                      type="button"
+                      onClick={openAccountKeyVault}
+                      className="min-h-8 rounded-lg bg-amber-500 px-2.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                    >
+                      Isi Gemini API Key Akun
+                    </button>
+                  )}
                 </div>
               )}
               {musicNotice && !musicError && (
@@ -2377,8 +2429,17 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               </div>
 
               {videoError && (
-                <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
-                  {videoError}
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                  <span>{videoError}</span>
+                  {isMissingKeyMessage(videoError) && (
+                    <button
+                      type="button"
+                      onClick={openAccountKeyVault}
+                      className="min-h-8 rounded-lg bg-amber-500 px-2.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                    >
+                      Isi Gemini API Key Akun
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -2562,8 +2623,17 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               </div>
 
               {worldError && (
-                <div role="alert" className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
-                  {worldError}
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-200">
+                  <span>{worldError}</span>
+                  {isMissingKeyMessage(worldError) && (
+                    <button
+                      type="button"
+                      onClick={openAccountKeyVault}
+                      className="min-h-8 rounded-lg bg-amber-500 px-2.5 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                    >
+                      Isi Gemini API Key Akun
+                    </button>
+                  )}
                 </div>
               )}
             </div>

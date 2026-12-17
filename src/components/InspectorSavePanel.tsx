@@ -27,6 +27,7 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react';
+import { AccountAiKeysCard } from './AccountAiKeysCard';
 import {
   GRID_PRESET_SIZES,
   WORLD_SNAP_BOUNDS,
@@ -1383,6 +1384,8 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
               </div>
             )}
           </div>
+
+          <AccountAiKeysCard />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 bg-white dark:bg-[#101725] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3">

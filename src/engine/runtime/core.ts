@@ -908,4 +908,89 @@ export async function readBoundedResponseText(
   return new TextDecoder('utf-8', options?.fatalUtf8 ? { fatal: true } : undefined).decode(bytes);
 }
 
+/** Determine whether a hostname refers to loopback or a non-public RFC1918/ULA/link-local address. */
+export function isLocalOrPrivateHostname(hostname: string, includeLinkLocalAndTrailingDot = true): boolean {
+  let host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (includeLinkLocalAndTrailingDot) host = host.replace(/\.$/, '');
+  if (host === 'localhost' || host === '::1' || host.endsWith('.localhost')) return true;
+  if (host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || (includeLinkLocalAndTrailingDot && host.startsWith('fe80:')))) {
+    return true;
+  }
+  const parts = host.split('.');
+  if (parts.length !== 4 || !parts.every((part) => /^\d{1,3}$/.test(part))) return false;
+  const octets = parts.map(Number);
+  if (!octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) return false;
+  return (
+    octets[0] === 10 ||
+    octets[0] === 127 ||
+    (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
+    (octets[0] === 192 && octets[1] === 168) ||
+    (includeLinkLocalAndTrailingDot && octets[0] === 169 && octets[1] === 254)
+  );
+}
+
+/** Verify a root HTTPS origin URL with no credentials, query, fragment, path segments, or private host. */
+export function isPublicHttpsOriginUrl(value: string | undefined): boolean {
+  if (!value) return false;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== 'https:' ||
+      url.username !== '' ||
+      url.password !== '' ||
+      url.search !== '' ||
+      url.hash !== '' ||
+      (url.pathname !== '/' && url.pathname !== '')
+    ) {
+      return false;
+    }
+    return !isLocalOrPrivateHostname(url.hostname, true);
+  } catch {
+    return false;
+  }
+}
+
+export type SupportedExternalEngine =
+  | 'mungil'
+  | 'godot'
+  | 'unity'
+  | 'unreal'
+  | 'rpgmaker'
+  | 'gdevelop'
+  | 'construct3'
+  | 'tiled'
+  | 'renpy'
+  | 'love2d'
+  | 'phaser'
+  | 'pico8'
+  | 'bitsy'
+  | 'defold'
+  | 'gamemaker'
+  | 'twine';
+
+export const SUPPORTED_ENGINE_FORMATS: ReadonlyArray<{
+  id: SupportedExternalEngine;
+  label: string;
+  extensions: string;
+}> = [
+  { id: 'godot', label: 'Godot 3/4', extensions: '.tscn, project.godot' },
+  { id: 'unity', label: 'Unity', extensions: '.unity, .prefab, .asset' },
+  { id: 'unreal', label: 'Unreal Engine', extensions: '.uproject, .t3d' },
+  { id: 'rpgmaker', label: 'RPG Maker MV/MZ', extensions: 'System.json, Map*.json' },
+  { id: 'gdevelop', label: 'GDevelop 5', extensions: 'game.json' },
+  { id: 'construct3', label: 'Construct 3', extensions: '.c3proj, .json' },
+  { id: 'tiled', label: 'Tiled Map', extensions: '.tmj, .tmx' },
+  { id: 'renpy', label: "Ren'Py", extensions: '.rpy' },
+  { id: 'love2d', label: 'LÖVE2D', extensions: 'conf.lua, .lua' },
+  { id: 'phaser', label: 'Phaser 3', extensions: '.json' },
+  { id: 'pico8', label: 'PICO-8', extensions: '.p8' },
+  { id: 'bitsy', label: 'Bitsy', extensions: '.bitsy, .txt' },
+  { id: 'defold', label: 'Defold Engine', extensions: 'game.project' },
+  { id: 'gamemaker', label: 'GameMaker', extensions: '.yyp' },
+  { id: 'twine', label: 'Twine / Twee', extensions: '.twee, .tw' },
+  { id: 'mungil', label: 'Mungil Engine', extensions: '.json, .mpak7, .mungil-bundle.zip' },
+];
+
+
+
 

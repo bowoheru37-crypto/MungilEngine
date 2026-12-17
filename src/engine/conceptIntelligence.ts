@@ -96,7 +96,7 @@ const STYLE_TERMS: LexiconEntry[] = [
 ];
 
 const MECHANIC_TERMS: LexiconEntry[] = [
-  { id: 'movement', label: 'Movement', terms: ['movement', 'gerakan', 'dash', 'lompatan', 'jump', 'parkour'] },
+  { id: 'movement', label: 'Movement', terms: ['movement', 'gerakan', 'dash', 'lompat', 'melompat', 'lompatan', 'jump', 'parkour'] },
   { id: 'combat', label: 'Combat mechanics', terms: ['attack', 'serangan', 'parry', 'dodge', 'menghindar', 'combo', 'skill', 'ability'] },
   { id: 'ai', label: 'AI behavior', terms: ['ai', 'artificial intelligence', 'behavior tree', 'fsm', 'perilaku', 'pathfinding'] },
   { id: 'interaction', label: 'Interaction', terms: ['interaction', 'interaksi', 'dialogue', 'dialog', 'interact'] },

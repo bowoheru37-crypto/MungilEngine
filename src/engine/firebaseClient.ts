@@ -10,6 +10,7 @@ import {
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -30,6 +31,12 @@ import {
   type CloudSaveRecord,
   type CloudSaveRemoteTransport,
 } from './cloudSaveSync.ts';
+import {
+  sanitizeUserProviderVaultData,
+  userProviderKeyVault,
+  type UserProviderVaultData,
+  type UserProviderVaultTransport,
+} from './userProviderKeys.ts';
 
 export enum OperationType {
   CREATE = 'create',
@@ -63,6 +70,7 @@ let authInstance: Auth | null = null;
 let runtimeBootstrapped = false;
 
 const createdAtCache = new Map<string, Timestamp>();
+const vaultCreatedAtCache = new Map<string, Timestamp>();
 
 function hasValidConfig(): boolean {
   return Boolean(
@@ -137,6 +145,77 @@ function toCloudSaveRecord(data: Record<string, unknown>): CloudSaveRecord {
     updatedAtIso,
     pendingSync: false,
   });
+}
+
+export function createFirestoreUserProviderVaultTransport(): UserProviderVaultTransport {
+  return {
+    async fetchVault(uid: string): Promise<UserProviderVaultData | null> {
+      const services = getFirebaseServices();
+      if (!services) return null;
+      const docPath = `userProviderKeys/${uid}`;
+      try {
+        const snap = await getDoc(doc(services.db, 'userProviderKeys', uid));
+        if (!snap.exists()) return null;
+        const raw = snap.data() as Record<string, unknown>;
+        if (raw.createdAt instanceof Timestamp) {
+          vaultCreatedAtCache.set(uid, raw.createdAt);
+        }
+        return sanitizeUserProviderVaultData(raw);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, docPath);
+      }
+    },
+    async saveVault(uid: string, data: UserProviderVaultData): Promise<void> {
+      const services = getFirebaseServices();
+      if (!services) return;
+      const docPath = `userProviderKeys/${uid}`;
+      const docRef = doc(services.db, 'userProviderKeys', uid);
+      const clean = sanitizeUserProviderVaultData(data);
+
+      let existingCreatedAt = vaultCreatedAtCache.get(uid) ?? null;
+      if (!existingCreatedAt) {
+        try {
+          const existingSnap = await getDoc(docRef);
+          if (existingSnap.exists()) {
+            const rawCreated = existingSnap.data()?.createdAt;
+            if (rawCreated instanceof Timestamp) {
+              existingCreatedAt = rawCreated;
+              vaultCreatedAtCache.set(uid, rawCreated);
+            }
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.GET, docPath);
+        }
+      }
+
+      const payload = {
+        ownerId: uid,
+        preferUserKeys: clean.preferUserKeys,
+        preferredTextProvider: clean.preferredTextProvider,
+        preferredImageProvider: clean.preferredImageProvider,
+        keys: clean.keys,
+        createdAt: existingCreatedAt ?? serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await setDoc(docRef, payload);
+      } catch (error) {
+        handleFirestoreError(error, existingCreatedAt ? OperationType.UPDATE : OperationType.CREATE, docPath);
+      }
+    },
+    async clearVault(uid: string): Promise<void> {
+      const services = getFirebaseServices();
+      if (!services) return;
+      const docPath = `userProviderKeys/${uid}`;
+      try {
+        await deleteDoc(doc(services.db, 'userProviderKeys', uid));
+        vaultCreatedAtCache.delete(uid);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, docPath);
+      }
+    },
+  };
 }
 
 export function createFirestoreCloudTransport(): CloudSaveRemoteTransport {
@@ -272,6 +351,7 @@ export function bootstrapFirebaseCloudSave(): () => void {
   }
 
   cloudSaveManager.setTransport(createFirestoreCloudTransport());
+  userProviderKeyVault.setTransport(createFirestoreUserProviderVaultTransport());
   void testConnection();
 
   const unsubAuth = onAuthStateChanged(services.auth, (user) => {
@@ -281,8 +361,15 @@ export function bootstrapFirebaseCloudSave(): () => void {
         displayName: user.displayName || user.email || 'Player',
         photoUrl: user.photoURL || null,
       });
+      void userProviderKeyVault.setUser({
+        uid: user.uid,
+        displayName: user.displayName || user.email || 'Player',
+        email: user.email || null,
+        photoUrl: user.photoURL || null,
+      });
     } else {
       cloudSaveManager.setUser(null);
+      void userProviderKeyVault.setUser(null);
     }
   });
 
@@ -314,5 +401,8 @@ export async function signOutFromCloudSave(): Promise<void> {
   const services = getFirebaseServices();
   if (!services) return;
   createdAtCache.clear();
+  vaultCreatedAtCache.clear();
+  await userProviderKeyVault.setUser(null);
   await signOut(services.auth);
 }
+

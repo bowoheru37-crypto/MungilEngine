@@ -147,12 +147,108 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserProviderVault": {
+      "title": "UserProviderVault",
+      "description": "Authenticated user-owned AI provider credentials and routing preferences linked to their Google account UID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "preferUserKeys": {
+          "type": "boolean",
+          "description": "Whether personal account API keys take priority over server shared credentials."
+        },
+        "preferredTextProvider": {
+          "type": "string",
+          "description": "Preferred Prompt Director / text AI provider identifier or auto.",
+          "minLength": 2,
+          "maxLength": 48,
+          "pattern": "^(auto|google-gemini|groq|cerebras|cloudflare-workers-ai|openrouter|nvidia-nim|mistral|cohere|huggingface|github-models|meta-model-api|lm-studio|ollama)$"
+        },
+        "preferredImageProvider": {
+          "type": "string",
+          "description": "Preferred image provider identifier or auto.",
+          "minLength": 2,
+          "maxLength": 48,
+          "pattern": "^(auto|local-fast-raster|google-gemini|cloudflare-workers-ai|stability-ai|huggingface|stable-diffusion-webui|comfyui)$"
+        },
+        "keys": {
+          "type": "object",
+          "description": "Fixed map of bounded printable-ASCII API credentials and optional LM Studio endpoint.",
+          "properties": {
+            "geminiApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "groqApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "cerebrasApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "cloudflareApiToken": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "cloudflareAccountId": { "type": "string", "minLength": 0, "maxLength": 128, "pattern": "^[A-Za-z0-9_\\-]{0,128}$" },
+            "openrouterApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "nvidiaApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "mistralApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "cohereApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "huggingfaceApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "githubModelsToken": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "stabilityApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "braveApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "metaApiKey": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "lmStudioEndpoint": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" },
+            "lmStudioApiToken": { "type": "string", "minLength": 0, "maxLength": 512, "pattern": "^[ -~]{0,512}$" }
+          },
+          "required": [
+            "geminiApiKey",
+            "groqApiKey",
+            "cerebrasApiKey",
+            "cloudflareApiToken",
+            "cloudflareAccountId",
+            "openrouterApiKey",
+            "nvidiaApiKey",
+            "mistralApiKey",
+            "cohereApiKey",
+            "huggingfaceApiKey",
+            "githubModelsToken",
+            "stabilityApiKey",
+            "braveApiKey",
+            "metaApiKey",
+            "lmStudioEndpoint",
+            "lmStudioApiToken"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last vault update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "preferUserKeys",
+        "preferredTextProvider",
+        "preferredImageProvider",
+        "keys",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/cloudSaves/{saveId}": {
       "schema": { "$ref": "#/entities/CloudSave" },
       "description": "Owner-isolated cloud save documents for player progress, level unlocks, and high scores."
+    },
+    "/userProviderKeys/{userId}": {
+      "schema": { "$ref": "#/entities/UserProviderVault" },
+      "description": "Owner-only personal AI provider API key vault bound strictly to Firebase Auth UID with list disabled."
     }
   }
 }
+

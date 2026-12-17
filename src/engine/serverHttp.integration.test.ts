@@ -1683,6 +1683,139 @@ test('MCP OAuth 2.1 server exposes RFC 9728/8414 metadata, enforces PKCE + scope
   assert.equal(okLogout.status, 200);
 });
 
+test('Per-user vault headers enable AI provider registry, Gemini, and Brave routes without server env keys and never mutate process.env', async () => {
+  const prevGemini = process.env.GEMINI_API_KEY;
+  const prevBrave = process.env.BRAVE_SEARCH_API_KEY;
+  const prevCerebras = process.env.CEREBRAS_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.BRAVE_SEARCH_API_KEY;
+  delete process.env.CEREBRAS_API_KEY;
+
+  try {
+    // 1. Without user vault header, providers stay unconfigured and Gemini image returns 503 GEMINI_API_KEY_NOT_CONFIGURED
+    const noKeysProviders = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
+      headers: { Origin: 'https://studio.example.com' },
+    });
+    assert.equal(noKeysProviders.status, 200);
+    const noKeysJson = await noKeysProviders.json() as {
+      configuredForTask: string[];
+      aiStudio: { geminiConfigured: boolean };
+    };
+    assert.equal(noKeysJson.aiStudio.geminiConfigured, false);
+    assert.equal(noKeysJson.configuredForTask.includes('cerebras'), false);
+
+    // 2. With user vault header, /api/ai/providers reports user-configured providers immediately (even while server env is empty)
+    const vaultHeader = JSON.stringify({
+      geminiApiKey: 'AIzaUserVaultKeyTest123456',
+      cerebrasApiKey: 'csk_user_vault_key_123456',
+      mistralApiKey: 'mistral_user_vault_123456',
+      huggingfaceApiKey: 'hf_user_vault_token_123456',
+      braveApiKey: 'BSA_user_vault_key_123456',
+    });
+    const withKeysProviders = await fetch(`${baseUrl}/api/ai/providers?task=text`, {
+      headers: {
+        Origin: 'https://studio.example.com',
+        'X-Mungil-Provider-Keys': vaultHeader,
+      },
+    });
+    assert.equal(withKeysProviders.status, 200);
+    const withKeysJson = await withKeysProviders.json() as {
+      configuredForTask: string[];
+      aiStudio: { geminiConfigured: boolean };
+    };
+    assert.equal(withKeysJson.aiStudio.geminiConfigured, true);
+    assert.equal(withKeysJson.configuredForTask.includes('google-gemini'), true);
+    assert.equal(withKeysJson.configuredForTask.includes('cerebras'), true);
+    assert.equal(withKeysJson.configuredForTask.includes('mistral'), true);
+    assert.equal(withKeysJson.configuredForTask.includes('huggingface'), true);
+
+    // Verify server process.env was NEVER mutated by request vault headers
+    assert.equal(process.env.GEMINI_API_KEY, undefined);
+    assert.equal(process.env.CEREBRAS_API_KEY, undefined);
+
+    // 3. Passing X-Mungil-Gemini-Key bypasses the 503 GEMINI_API_KEY_NOT_CONFIGURED guard and reaches upstream client execution
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+        return new Response(JSON.stringify({
+          candidates: [{
+            content: {
+              parts: [{
+                inlineData: {
+                  mimeType: 'image/png',
+                  data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+                },
+              }],
+            },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.startsWith('https://api.search.brave.com/')) {
+        const token = new Headers(init?.headers).get('X-Subscription-Token');
+        assert.equal(token, 'BSA_user_search_override_999');
+        return new Response(JSON.stringify({
+          web: { results: [{ title: 'User Key Search OK', url: 'https://example.org/docs', description: 'Personal key used.' }] },
+          query: { more_results_available: false },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    try {
+      const gemImgRes = await fetch(`${baseUrl}/api/images/gemini`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://studio.example.com',
+          'Content-Type': 'application/json',
+          'X-Mungil-Gemini-Key': 'AIzaPersonalTestKeyForGemini99',
+        },
+        body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1' }),
+      });
+      assert.equal(gemImgRes.status, 201);
+      const gemImgJson = await gemImgRes.json() as { provider?: string; dataUrl?: string };
+      assert.equal(gemImgJson.provider, 'google-genai');
+      assert.match(gemImgJson.dataUrl ?? '', /^data:image\/png;base64,/);
+
+      // 4. Passing X-Mungil-Search-Key routes Brave search with user's key when server env is empty
+      const searchRes = await fetch(`${baseUrl}/api/ai/web/search`, {
+        method: 'POST',
+        headers: {
+          Origin: 'https://studio.example.com',
+          'Content-Type': 'application/json',
+          'X-Mungil-Search-Key': 'BSA_user_search_override_999',
+        },
+        body: JSON.stringify({ query: 'mungil engine architecture' }),
+      });
+      assert.equal(searchRes.status, 200);
+      const searchJson = await searchRes.json() as { ok?: boolean; results?: Array<{ title: string }> };
+      assert.equal(searchJson.ok, true);
+      assert.equal(searchJson.results?.[0]?.title, 'User Key Search OK');
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // 5. Reject/ignore malformed control-char user keys cleanly (never throw 500)
+    const malformedRes = await fetch(`${baseUrl}/api/images/gemini`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        'Content-Type': 'application/json',
+        'X-Mungil-Provider-Keys': '{not-valid-json',
+      },
+      body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create' }),
+    });
+    assert.equal(malformedRes.status, 503);
+    const malformedJson = await malformedRes.json() as { code?: string };
+    assert.equal(malformedJson.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+  } finally {
+    if (prevGemini !== undefined) process.env.GEMINI_API_KEY = prevGemini;
+    if (prevBrave !== undefined) process.env.BRAVE_SEARCH_API_KEY = prevBrave;
+    if (prevCerebras !== undefined) process.env.CEREBRAS_API_KEY = prevCerebras;
+  }
+});
+
+
 
 
 

@@ -471,6 +471,7 @@ export function sanitizeSafeErrorMessage(
   const cleaned = stripControlChars(value)
     .replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted-url]')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redacted]')
+    .replace(/\b(?:AIza[0-9A-Za-z_-]{12,}|(?:sk|gsk|hf|nvapi|csk|github_pat)[-_][0-9A-Za-z._-]{10,}|BSA[0-9A-Za-z._-]{12,})/g, '[redacted-key]')
     .replace(/\s+/g, ' ')
     .trim();
   if (!cleaned) return fallback;

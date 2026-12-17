@@ -709,3 +709,7 @@ export function verifyCrossSubsystemConformance(
   };
 }
 
+export { SUPPORTED_ENGINE_FORMATS, type SupportedExternalEngine } from './runtime/core.ts';
+
+
+

@@ -217,5 +217,142 @@ service cloud.firestore {
         isValidId(saveId) &&
         existing().ownerId == request.auth.uid;
     }
+
+    function isValidProviderKeyValue(v) {
+      return v is string && v.size() <= 512 && v.matches('^[ -~]{0,512}$');
+    }
+
+    function isValidProviderKeysMap(k) {
+      return k is map &&
+        k.keys().hasAll([
+          'geminiApiKey',
+          'groqApiKey',
+          'cerebrasApiKey',
+          'cloudflareApiToken',
+          'cloudflareAccountId',
+          'openrouterApiKey',
+          'nvidiaApiKey',
+          'mistralApiKey',
+          'cohereApiKey',
+          'huggingfaceApiKey',
+          'githubModelsToken',
+          'stabilityApiKey',
+          'braveApiKey',
+          'metaApiKey',
+          'lmStudioEndpoint',
+          'lmStudioApiToken'
+        ]) &&
+        k.keys().hasOnly([
+          'geminiApiKey',
+          'groqApiKey',
+          'cerebrasApiKey',
+          'cloudflareApiToken',
+          'cloudflareAccountId',
+          'openrouterApiKey',
+          'nvidiaApiKey',
+          'mistralApiKey',
+          'cohereApiKey',
+          'huggingfaceApiKey',
+          'githubModelsToken',
+          'stabilityApiKey',
+          'braveApiKey',
+          'metaApiKey',
+          'lmStudioEndpoint',
+          'lmStudioApiToken'
+        ]) &&
+        isValidProviderKeyValue(k.geminiApiKey) &&
+        isValidProviderKeyValue(k.groqApiKey) &&
+        isValidProviderKeyValue(k.cerebrasApiKey) &&
+        isValidProviderKeyValue(k.cloudflareApiToken) &&
+        k.cloudflareAccountId is string &&
+        k.cloudflareAccountId.size() <= 128 &&
+        k.cloudflareAccountId.matches('^[A-Za-z0-9_\\-]{0,128}$') &&
+        isValidProviderKeyValue(k.openrouterApiKey) &&
+        isValidProviderKeyValue(k.nvidiaApiKey) &&
+        isValidProviderKeyValue(k.mistralApiKey) &&
+        isValidProviderKeyValue(k.cohereApiKey) &&
+        isValidProviderKeyValue(k.huggingfaceApiKey) &&
+        isValidProviderKeyValue(k.githubModelsToken) &&
+        isValidProviderKeyValue(k.stabilityApiKey) &&
+        isValidProviderKeyValue(k.braveApiKey) &&
+        isValidProviderKeyValue(k.metaApiKey) &&
+        isValidProviderKeyValue(k.lmStudioEndpoint) &&
+        isValidProviderKeyValue(k.lmStudioApiToken);
+    }
+
+    function isValidUserProviderVault(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'preferUserKeys',
+          'preferredTextProvider',
+          'preferredImageProvider',
+          'keys',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'preferUserKeys',
+          'preferredTextProvider',
+          'preferredImageProvider',
+          'keys',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId is string &&
+        data.ownerId.size() >= 1 &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.preferUserKeys is bool &&
+        data.preferredTextProvider is string &&
+        data.preferredTextProvider.size() >= 2 &&
+        data.preferredTextProvider.size() <= 48 &&
+        data.preferredTextProvider.matches('^(auto|google-gemini|groq|cerebras|cloudflare-workers-ai|openrouter|nvidia-nim|mistral|cohere|huggingface|github-models|meta-model-api|lm-studio|ollama)$') &&
+        data.preferredImageProvider is string &&
+        data.preferredImageProvider.size() >= 2 &&
+        data.preferredImageProvider.size() <= 48 &&
+        data.preferredImageProvider.matches('^(auto|local-fast-raster|google-gemini|cloudflare-workers-ai|stability-ai|huggingface|stable-diffusion-webui|comfyui)$') &&
+        isValidProviderKeysMap(data.keys) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /userProviderKeys/{userId} {
+      allow get: if isSignedIn() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        (resource == null || existing().ownerId == request.auth.uid);
+
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidUserProviderVault(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        userId == request.auth.uid &&
+        existing().ownerId == request.auth.uid &&
+        isValidUserProviderVault(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'preferUserKeys',
+          'preferredTextProvider',
+          'preferredImageProvider',
+          'keys',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() &&
+        isValidId(userId) &&
+        existing().ownerId == request.auth.uid;
+    }
   }
 }
+

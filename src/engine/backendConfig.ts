@@ -1,3 +1,6 @@
+import { isLocalOrPrivateHostname } from './runtime/core.ts';
+import { userProviderKeyVault } from './userProviderKeys.ts';
+
 /**
  * Single source of truth for browser-to-backend URLs and automatic primary->backup failover.
  * VITE_BACKEND_URL and VITE_FAILOVER_BACKEND_URL are public routing configuration, never secrets.
@@ -27,15 +30,7 @@ const failoverState: BackendFailoverState = {
 };
 
 function isLocalOrPrivateHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (host === 'localhost' || host === '::1' || host.endsWith('.localhost')) return true;
-  const octets = host.split('.').map(Number);
-  if (octets.length === 4 && octets.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)) {
-    return octets[0] === 10 || octets[0] === 127 ||
-      (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-      (octets[0] === 192 && octets[1] === 168);
-  }
-  return host.startsWith('fc') || host.startsWith('fd');
+  return isLocalOrPrivateHostname(hostname, false);
 }
 
 function normalizeBackendBaseUrl(value: string, label = 'VITE_BACKEND_URL'): string {
@@ -137,6 +132,20 @@ function mergeSignalWithTimeout(signal: AbortSignal | null | undefined, timeoutM
   };
 }
 
+function mergeUserAiRequestInit(route: string, init?: RequestInit): RequestInit | undefined {
+  const injected = userProviderKeyVault.buildHeadersForRoute(route);
+  const injectedEntries = Object.entries(injected);
+  if (injectedEntries.length === 0) return init;
+
+  const headers = new Headers(init?.headers);
+  for (const [name, value] of injectedEntries) {
+    if (!headers.has(name)) {
+      headers.set(name, value);
+    }
+  }
+  return { ...init, headers };
+}
+
 /**
  * Execute a backend request against the primary target and automatically fail over
  * to the configured backup backend (for example Google Cloud Run when Vercel has an outage)
@@ -148,6 +157,7 @@ export async function fetchWithBackendFailover(
   init?: RequestInit,
   options: FailoverFetchOptions = {},
 ): Promise<Response> {
+  const effectiveInit = mergeUserAiRequestInit(route, init);
   const fetchFn = options.fetchImpl ?? fetch;
   const now = options.nowMs ? options.nowMs() : Date.now();
   const cooldownMs = Math.max(1_000, Math.min(300_000, options.cooldownMs ?? DEFAULT_FAILOVER_COOLDOWN_MS));
@@ -164,7 +174,7 @@ export async function fetchWithBackendFailover(
     : null;
 
   if (!backupUrl || backupUrl === primaryUrl) {
-    return fetchFn(primaryUrl, init);
+    return fetchFn(primaryUrl, effectiveInit);
   }
 
   const backupWarm =
@@ -186,10 +196,10 @@ export async function fetchWithBackendFailover(
   let lastError: unknown;
 
   for (const attempt of attemptOrder) {
-    const timed = mergeSignalWithTimeout(init?.signal, timeoutMs);
+    const timed = mergeSignalWithTimeout(effectiveInit?.signal, timeoutMs);
     try {
       const response = await fetchFn(attempt.url, {
-        ...init,
+        ...effectiveInit,
         signal: timed.signal,
       });
       timed.cleanup();
@@ -238,11 +248,12 @@ export function backendFetchOnce(
   init?: RequestInit,
   options: { timeoutMs?: number; fetchImpl?: typeof fetch; baseUrl?: string } = {},
 ): Promise<Response> {
+  const effectiveInit = mergeUserAiRequestInit(route, init);
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = Math.max(250, Math.min(60_000, Math.floor(options.timeoutMs ?? 25_000)));
   const url = resolveBackendUrl(route, options.baseUrl ?? configuredBaseUrl, 'VITE_BACKEND_URL');
-  const timed = mergeSignalWithTimeout(init?.signal, timeoutMs);
-  return fetchFn(url, { ...init, signal: timed.signal }).finally(timed.cleanup);
+  const timed = mergeSignalWithTimeout(effectiveInit?.signal, timeoutMs);
+  return fetchFn(url, { ...effectiveInit, signal: timed.signal }).finally(timed.cleanup);
 }
 
 /** Fetch wrapper used by browser-facing backend integrations with automatic failover when configured. */

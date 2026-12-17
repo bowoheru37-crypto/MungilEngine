@@ -23,3 +23,20 @@
 10. Negative or overflowing scores (`highScore: -10` or `highScore: 1e15`), `maxHp: 0`, or out-of-range `settings.audioVolume` (`-1` or `150`) / invalid `settings.layoutMode`.
 11. Regression bypass attempt via `affectedKeys` injection of an unauthorized key (`slotId` change).
 12. Accessing undeclared collections (`/test/connection`, `/users/abc`, `/admin/config`).
+
+## 3. User Provider Key Vault (`/userProviderKeys/{userId}`) Invariants
+
+1. Document ID `{userId}` MUST strictly match `request.auth.uid` (`email_verified == true`), and `ownerId` MUST match `request.auth.uid` (immutable on update).
+2. `list` queries on `/userProviderKeys` are strictly forbidden (`allow list: if false`) so credentials can never be queried or enumerated in bulk.
+3. Every `keys` entry MUST belong strictly to the fixed 16-provider schema (`hasAll` + `hasOnly`), contain printable ASCII only (`^[ -~]{0,512}$`), and cap `cloudflareAccountId` to `^[A-Za-z0-9_-]{0,128}$`.
+4. `preferredTextProvider` and `preferredImageProvider` MUST match the exact allowlisted provider enums.
+5. `createdAt` is immutable (`== request.time` on create) and `updatedAt == request.time` on both create and update.
+
+### Adversarial Rejections (UserProviderVault)
+
+1. User B attempting `get`, `create`, `update`, or `delete` on `/userProviderKeys/UserA`.
+2. Any user attempting `list` on `/userProviderKeys`.
+3. Injecting an extra key into `keys` (e.g., `keys.rogueSecret`) or top-level shadow field (`isAdmin`).
+4. Control character / CRLF header-smuggling injection (`"AIza...\r\nX-Injected: 1"`) or oversized key (`> 512` chars) inside `keys`.
+5. Unverified account (`email_verified == false`) or unauthenticated write/read to `/userProviderKeys/{uid}`.
+

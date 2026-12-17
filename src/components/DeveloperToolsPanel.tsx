@@ -494,7 +494,7 @@ export function DeveloperToolsPanel() {
 
   return (
     <section className="h-full min-h-0 overflow-y-auto bg-slate-50 dark:bg-[#090d16] p-3 text-slate-900 dark:text-slate-100 sm:p-5" aria-label="Developer tools">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
+      <div className="mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-lg font-extrabold text-slate-900 dark:text-white">Tools</h1>
           <div className="flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-1" role="tablist" aria-label="Developer tool">

@@ -7,7 +7,14 @@
  */
 
 import { MAX_AUDIO_VOICES } from './audio.ts';
-import { CANONICAL_MOBILE_BUDGETS, verifyCanonicalContractInvariants } from './canonicalContracts.ts';
+import {
+  CANONICAL_MOBILE_BUDGETS,
+  verifyCanonicalContractInvariants,
+} from './canonicalContracts.ts';
+import {
+  SUPPORTED_ENGINE_FORMATS,
+  type SupportedExternalEngine,
+} from './runtime/core.ts';
 import { SPACE3D_CONSTANTS } from './qolbuSpace3d.ts';
 import { WORLD_CELL_METERS } from './worldScale.ts';
 
@@ -737,5 +744,55 @@ export function resolveUnifiedEcosystemBridge(
     maxManagedHeapMb: tier === 'eco' ? CANONICAL_MOBILE_BUDGETS.maxManagedHeapMb : tier === 'mid' ? 512 : 1024,
   };
 }
+
+export interface EcosystemEngineMigrationAdapter {
+  readonly id: SupportedExternalEngine;
+  readonly label: string;
+  readonly extensions: string;
+}
+
+/** Canonical view of supported cross-engine migration formats owned by projectImporters.ts. */
+export const TOP_ECOSYSTEM_ENGINE_ADAPTERS: readonly EcosystemEngineMigrationAdapter[] =
+  SUPPORTED_ENGINE_FORMATS;
+
+/** Resolves a file name, extension, or engine identifier to its canonical migration adapter. */
+export function resolveEngineMigrationAdapter(
+  fileNameOrHint: string,
+): EcosystemEngineMigrationAdapter | null {
+  const normalized = fileNameOrHint.trim().toLowerCase();
+  if (!normalized) return null;
+  const basename = normalized.split(/[\\/]/).pop() ?? normalized;
+
+  // Prefer specific multi-part/exact markers before generic `.json` or `.txt` fallbacks.
+  for (const entry of TOP_ECOSYSTEM_ENGINE_ADAPTERS) {
+    const tokens = entry.extensions
+      .toLowerCase()
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0 && t !== '.json' && t !== '.txt');
+    for (const token of tokens) {
+      if (token.startsWith('map*') && /^map\d*\.json$/.test(basename)) {
+        return entry;
+      }
+      if (basename === token || basename.endsWith(token) || normalized === entry.id) {
+        return entry;
+      }
+    }
+  }
+
+  for (const entry of TOP_ECOSYSTEM_ENGINE_ADAPTERS) {
+    const tokens = entry.extensions
+      .toLowerCase()
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (tokens.some((token) => basename.endsWith(token))) {
+      return entry;
+    }
+  }
+
+  return null;
+}
+
 
 

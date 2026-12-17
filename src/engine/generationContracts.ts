@@ -1,3 +1,5 @@
+import { preflightGltf } from './gltfPreflight.ts';
+import { compileMungilSource } from './mungilLang.ts';
 import { buildEngineGenerationSystemPrompt } from './promptTemplates.ts';
 import { isStrictOwnDataRecord as isRecord } from './runtime/core.ts';
 
@@ -366,6 +368,283 @@ function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): 
   }
 }
 
+export type GenerationMaturityLevel =
+  | 'template-only'
+  | 'adapter-integrated'
+  | 'artifact-validated'
+  | 'engine-integrated'
+  | 'runtime-verified';
+
+export interface GenerationArtifactModalityMetrics {
+  format: EngineArtifactFormat;
+  width?: number;
+  height?: number;
+  bitDepth?: number;
+  colorType?: number;
+  sampleRateHz?: number;
+  channels?: number;
+  bitsPerSample?: number;
+  durationSec?: number;
+  meshes?: number;
+  nodes?: number;
+  materials?: number;
+  estimatedTriangles?: number;
+  mgInstructionCount?: number;
+  jsonKeys?: number;
+}
+
+export type EngineArtifactInspectionResult =
+  | {
+      ok: true;
+      byteLength: number;
+      sha256: string;
+      maturity: GenerationMaturityLevel;
+      metrics: GenerationArtifactModalityMetrics;
+      warnings: string[];
+    }
+  | { ok: false; error: string; details?: string };
+
+function inspectPngStructure(bytes: Uint8Array): { ok: true; metrics: GenerationArtifactModalityMetrics } | { ok: false; details: string } {
+  if (bytes.length < 33) return { ok: false, details: 'PNG truncated before IHDR chunk.' };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const ihdrLen = view.getUint32(8, false);
+  const ihdrTag = String.fromCharCode(...bytes.subarray(12, 16));
+  if (ihdrTag !== 'IHDR' || ihdrLen !== 13) {
+    return { ok: false, details: 'PNG missing valid 13-byte IHDR header.' };
+  }
+  const width = view.getUint32(16, false);
+  const height = view.getUint32(20, false);
+  const bitDepth = bytes[24]!;
+  const colorType = bytes[25]!;
+  if (width === 0 || height === 0 || width > ENGINE_GENERATION_LIMITS.maxTextureDimension || height > ENGINE_GENERATION_LIMITS.maxTextureDimension) {
+    return { ok: false, details: `PNG dimensions ${width}x${height} exceed bounds (1..${ENGINE_GENERATION_LIMITS.maxTextureDimension}).` };
+  }
+  let offset = 8;
+  let sawIend = false;
+  let chunks = 0;
+  while (offset + 12 <= bytes.byteLength && chunks++ < 4096) {
+    const chunkLen = view.getUint32(offset, false);
+    const chunkType = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+    if (chunkLen > bytes.byteLength - offset - 12) {
+      return { ok: false, details: `PNG chunk ${chunkType} overflows file bounds.` };
+    }
+    offset += 12 + chunkLen;
+    if (chunkType === 'IEND') {
+      sawIend = true;
+      break;
+    }
+  }
+  if (!sawIend) {
+    return { ok: false, details: 'PNG missing terminal IEND chunk.' };
+  }
+  return { ok: true, metrics: { format: 'png', width, height, bitDepth, colorType } };
+}
+
+function inspectWebpStructure(bytes: Uint8Array): { ok: true; metrics: GenerationArtifactModalityMetrics } | { ok: false; details: string } {
+  if (bytes.length < 30) return { ok: false, details: 'WebP container too small.' };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const riffPayload = view.getUint32(4, true);
+  if (riffPayload + 8 > bytes.byteLength) {
+    return { ok: false, details: 'WebP RIFF size exceeds buffer length.' };
+  }
+  const chunkTag = String.fromCharCode(...bytes.subarray(12, 16));
+  let width = 0;
+  let height = 0;
+  if (chunkTag === 'VP8X') {
+    width = 1 + (bytes[24]! | (bytes[25]! << 8) | (bytes[26]! << 16));
+    height = 1 + (bytes[27]! | (bytes[28]! << 8) | (bytes[29]! << 16));
+  } else if (chunkTag === 'VP8L') {
+    const bits = view.getUint32(21, true);
+    width = (bits & 0x3fff) + 1;
+    height = ((bits >> 14) & 0x3fff) + 1;
+  } else if (chunkTag === 'VP8 ') {
+    width = view.getUint16(26, true) & 0x3fff;
+    height = view.getUint16(28, true) & 0x3fff;
+  } else {
+    return { ok: false, details: `Unsupported WebP chunk ${chunkTag}.` };
+  }
+  if (width === 0 || height === 0 || width > ENGINE_GENERATION_LIMITS.maxTextureDimension || height > ENGINE_GENERATION_LIMITS.maxTextureDimension) {
+    return { ok: false, details: `WebP dimensions ${width}x${height} out of bounds.` };
+  }
+  return { ok: true, metrics: { format: 'webp', width, height } };
+}
+
+function inspectWavStructure(bytes: Uint8Array): { ok: true; metrics: GenerationArtifactModalityMetrics } | { ok: false; details: string } {
+  if (bytes.length < 44) return { ok: false, details: 'WAV file truncated before fmt/data chunks.' };
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let offset = 12;
+  let channels = 0;
+  let sampleRateHz = 0;
+  let bitsPerSample = 0;
+  let byteRate = 0;
+  let dataBytes = 0;
+  let chunks = 0;
+  while (offset + 8 <= bytes.byteLength && chunks++ < 256) {
+    const id = String.fromCharCode(...bytes.subarray(offset, offset + 4));
+    const size = view.getUint32(offset + 4, true);
+    const dataStart = offset + 8;
+    if (size > bytes.byteLength - dataStart) {
+      return { ok: false, details: `WAV chunk "${id}" overflows file bounds.` };
+    }
+    if (id === 'fmt ' && size >= 16) {
+      channels = view.getUint16(dataStart + 2, true);
+      sampleRateHz = view.getUint32(dataStart + 4, true);
+      byteRate = view.getUint32(dataStart + 8, true);
+      bitsPerSample = view.getUint16(dataStart + 14, true);
+    } else if (id === 'data') {
+      dataBytes += size;
+    }
+    offset = dataStart + size + (size % 2);
+  }
+  if (channels < 1 || sampleRateHz < 8000 || bitsPerSample < 8 || dataBytes < 1) {
+    return { ok: false, details: 'WAV missing valid fmt parameters or audio data payload.' };
+  }
+  const durationSec = byteRate > 0 ? Number((dataBytes / byteRate).toFixed(3)) : Number((dataBytes / (sampleRateHz * channels * (bitsPerSample / 8))).toFixed(3));
+  if (!Number.isFinite(durationSec) || durationSec > ENGINE_GENERATION_LIMITS.maxAudioSeconds) {
+    return { ok: false, details: `WAV duration ${durationSec}s exceeds ${ENGINE_GENERATION_LIMITS.maxAudioSeconds}s cap.` };
+  }
+  return { ok: true, metrics: { format: 'wav', channels, sampleRateHz, bitsPerSample, durationSec } };
+}
+
+/**
+ * Synchronous structural decoder verification for generated binary/text artifacts
+ * (PNG/WebP/SVG/WAV/OGG/GLB/.mg/JSON) without requiring WebCrypto hashing.
+ */
+export function inspectGenerationArtifactStructureSync(
+  format: EngineArtifactFormat,
+  bytes: Uint8Array,
+  sha256 = '',
+): EngineArtifactInspectionResult {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 1 || bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+    return { ok: false, error: 'INVALID_GENERATION_ARTIFACT_BYTES', details: 'Artifact bytes empty or exceed size limit.' };
+  }
+  if (!hasArtifactSignature(format, bytes)) {
+    return { ok: false, error: 'GENERATION_ARTIFACT_SIGNATURE_MISMATCH', details: `Bytes failed ${format} container signature.` };
+  }
+  const warnings: string[] = [];
+
+  switch (format) {
+    case 'png': {
+      const parsed = inspectPngStructure(bytes);
+      if (!parsed.ok) return { ok: false, error: 'GENERATION_ARTIFACT_DECODE_FAILED', details: parsed.details };
+      return { ok: true, byteLength: bytes.byteLength, sha256, maturity: 'artifact-validated', metrics: parsed.metrics, warnings };
+    }
+    case 'webp': {
+      const parsed = inspectWebpStructure(bytes);
+      if (!parsed.ok) return { ok: false, error: 'GENERATION_ARTIFACT_DECODE_FAILED', details: parsed.details };
+      return { ok: true, byteLength: bytes.byteLength, sha256, maturity: 'artifact-validated', metrics: parsed.metrics, warnings };
+    }
+    case 'svg': {
+      const svg = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      if (!/<\/svg>\s*$/i.test(svg)) {
+        return { ok: false, error: 'GENERATION_ARTIFACT_DECODE_FAILED', details: 'SVG missing closing </svg> tag.' };
+      }
+      const vbMatch = svg.match(/\bviewBox\s*=\s*["']\s*[-.\d]+\s+[-.\d]+\s+([\d.]+)\s+([\d.]+)/i);
+      const width = vbMatch ? Math.round(Number(vbMatch[1])) : undefined;
+      const height = vbMatch ? Math.round(Number(vbMatch[2])) : undefined;
+      return {
+        ok: true,
+        byteLength: bytes.byteLength,
+        sha256,
+        maturity: 'artifact-validated',
+        metrics: { format: 'svg', ...(width ? { width } : {}), ...(height ? { height } : {}) },
+        warnings,
+      };
+    }
+    case 'wav': {
+      const parsed = inspectWavStructure(bytes);
+      if (!parsed.ok) return { ok: false, error: 'GENERATION_ARTIFACT_DECODE_FAILED', details: parsed.details };
+      return { ok: true, byteLength: bytes.byteLength, sha256, maturity: 'artifact-validated', metrics: parsed.metrics, warnings };
+    }
+    case 'ogg': {
+      if (bytes.length < 28 || bytes[4] !== 0) {
+        return { ok: false, error: 'GENERATION_ARTIFACT_DECODE_FAILED', details: 'Invalid Ogg stream structure version.' };
+      }
+      if ((bytes[5]! & 0x02) === 0) {
+        warnings.push('OGG_FIRST_PAGE_NO_BOS_FLAG');
+      }
+      return { ok: true, byteLength: bytes.byteLength, sha256, maturity: 'artifact-validated', metrics: { format: 'ogg' }, warnings };
+    }
+    case 'glb': {
+      const preflight = preflightGltf(bytes, { requireEmbeddedResources: false });
+      if (!preflight.ok) {
+        const firstErr = preflight.issues.find((i) => i.severity === 'error');
+        return {
+          ok: false,
+          error: 'GENERATION_ARTIFACT_DECODE_FAILED',
+          details: firstErr ? `${firstErr.code}: ${firstErr.message}` : 'GLB preflight validation failed.',
+        };
+      }
+      return {
+        ok: true,
+        byteLength: bytes.byteLength,
+        sha256,
+        maturity: 'engine-integrated',
+        metrics: {
+          format: 'glb',
+          meshes: preflight.stats.meshes,
+          nodes: preflight.stats.nodes,
+          materials: preflight.stats.materials,
+          estimatedTriangles: preflight.stats.estimatedTriangles,
+        },
+        warnings: preflight.issues.filter((i) => i.severity === 'warning').map((i) => i.code),
+      };
+    }
+    case 'mg': {
+      const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      const compiled = compileMungilSource(source);
+      if (!compiled.ok) {
+        const firstErr = compiled.diagnostics.find((d) => d.severity === 'error');
+        return {
+          ok: false,
+          error: 'GENERATION_ARTIFACT_COMPILE_FAILED',
+          details: firstErr?.message ?? 'Mungil compilation failed.',
+        };
+      }
+      return {
+        ok: true,
+        byteLength: bytes.byteLength,
+        sha256,
+        maturity: 'engine-integrated',
+        metrics: {
+          format: 'mg',
+          mgInstructionCount: compiled.assembly?.instructions.length ?? 0,
+        },
+        warnings,
+      };
+    }
+    case 'json': {
+      const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown;
+      const jsonKeys = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+        ? Object.keys(parsed).length
+        : Array.isArray(parsed) ? parsed.length : 0;
+      return {
+        ok: true,
+        byteLength: bytes.byteLength,
+        sha256,
+        maturity: 'artifact-validated',
+        metrics: { format: 'json', jsonKeys },
+        warnings,
+      };
+    }
+    default:
+      return { ok: false, error: 'GENERATION_ARTIFACT_DECODE_FAILED', details: `Unsupported format ${format}` };
+  }
+}
+
+/**
+ * Deeper post-hash structural decoder verification for generated binary/text artifacts.
+ * Upgrades validation from header-only magic bytes to container/mesh/audio/compiler verification.
+ */
+export async function verifyAndInspectGenerationArtifact(
+  artifact: EngineGenerationArtifact,
+  bytes: Uint8Array,
+): Promise<EngineArtifactInspectionResult> {
+  const base = await verifyEngineGenerationArtifactBytes(artifact, bytes);
+  if (!base.ok) return base;
+  return inspectGenerationArtifactStructureSync(artifact.format, bytes, base.sha256);
+}
+
 /**
  * Verify provider-declared artifact metadata against the bytes actually retrieved.
  * This is an integrity/signature gate, not a substitute for full image/audio/GLB
@@ -409,4 +688,5 @@ export async function verifyEngineGenerationArtifactBytes(
     return { ok: false, error: 'GENERATION_ARTIFACT_HASH_FAILED' };
   }
 }
+
 

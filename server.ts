@@ -449,26 +449,42 @@ export async function createApp(options: {
 
 
 
-  const mcpOAuth = options.oauthServer ?? new McpOAuthAuthorizationServer(undefined, createProductionMcpOAuthStore());
+  const mcpOAuth =
+    options.oauthServer ??
+    new McpOAuthAuthorizationServer(
+      createProductionMcpOAuthStore(process.env, { allowFailClosedInProduction: true }),
+    );
 
   // Origin, Referer and Fetch Metadata are browser/CORS signals only, never authentication.
   // Browser API access requires a server-verified OAuth session; machine clients use the
   // server-only gateway bearer token.
-  const requireBrowserOrApiToken = (req: Request, res: Response, next: NextFunction) => {
+  const requireBrowserOrApiToken = async (req: Request, res: Response, next: NextFunction) => {
     const sessionId = parseCookieHeader(req.get('cookie'))[OAUTH_SESSION_COOKIE_NAME];
-    const session = sessionId ? mcpOAuth.getSession(sessionId) : null;
-    if (session) {
-      const isMutation = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
-      const origin = req.get('origin');
-      const originAllowed = isAllowedCookieMutationOrigin(origin, PORT) ||
-        Boolean(origin && backendAllowedOrigins.has(origin));
-      if (isMutation && !originAllowed) {
-        res.status(403).json({ error: 'Forbidden: valid Origin required for cookie-authenticated mutations.' });
+    if (sessionId) {
+      let session: Awaited<ReturnType<McpOAuthAuthorizationServer['getSession']>> = null;
+      try {
+        session = await mcpOAuth.getSession(sessionId);
+      } catch (error) {
+        if (error instanceof McpOAuthStoreUnavailableError) {
+          res.status(503).json({ error: 'OAuth storage is temporarily unavailable.' });
+          return;
+        }
+        res.status(500).json({ error: 'OAuth session lookup failed.' });
         return;
       }
-      res.locals.authPrincipal = { kind: 'user', subject: session.user.sub } satisfies AuthenticatedPrincipal;
-      next();
-      return;
+      if (session) {
+        const isMutation = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
+        const origin = req.get('origin');
+        const originAllowed = isAllowedCookieMutationOrigin(origin, PORT) ||
+          Boolean(origin && backendAllowedOrigins.has(origin));
+        if (isMutation && !originAllowed) {
+          res.status(403).json({ error: 'Forbidden: valid Origin required for cookie-authenticated mutations.' });
+          return;
+        }
+        res.locals.authPrincipal = { kind: 'user', subject: session.user.sub } satisfies AuthenticatedPrincipal;
+        next();
+        return;
+      }
     }
     requireApiToken(req, res, () => {
       // The shared server-only bearer token is an explicitly privileged service principal.
@@ -494,7 +510,7 @@ export async function createApp(options: {
     if (method === 'prompts/list' || method === 'prompts/get') return 'mcp:prompts';
     return null;
   };
-  const requireMcpAuth = (req: Request, res: Response, next: NextFunction) => {
+  const requireMcpAuth = async (req: Request, res: Response, next: NextFunction) => {
     const authHeader = req.get('authorization');
     const bearer = extractBearerToken(authHeader);
     const expectedToken = process.env.MUNGIL_API_TOKEN?.trim() || '';
@@ -506,10 +522,28 @@ export async function createApp(options: {
     }
 
     if (bearer) {
-      const verified = mcpOAuth.verifyAccessToken(bearer, {
-        expectedIssuer: issuer,
-        expectedAudience: `${issuer}/api/mcp`,
-      });
+      let verified: Awaited<ReturnType<McpOAuthAuthorizationServer['verifyAccessToken']>>;
+      try {
+        verified = await mcpOAuth.verifyAccessToken(bearer, {
+          expectedIssuer: issuer,
+          expectedAudience: `${issuer}/api/mcp`,
+        });
+      } catch (error) {
+        if (error instanceof McpOAuthStoreUnavailableError) {
+          res.status(503).json({
+            jsonrpc: '2.0',
+            id: null,
+            error: { code: -32002, message: 'OAuth verification storage is temporarily unavailable.' },
+          });
+          return;
+        }
+        res.status(500).json({
+          jsonrpc: '2.0',
+          id: null,
+          error: { code: -32002, message: 'OAuth verification failed.' },
+        });
+        return;
+      }
       if (verified.ok) {
         (req as Request & { mcpOAuthClaims?: VerifiedMcpAccessToken }).mcpOAuthClaims = verified.claims;
         next();
@@ -634,6 +668,7 @@ export async function createApp(options: {
 
   let cachedMungilCheck: { checkedAt: number; ok: boolean; trap: string; steps: number } | null = null;
   let cachedRedisCheck: { checkedAt: number; ok: boolean } | null = null;
+  let cachedOauthRedisCheck: { checkedAt: number; ok: boolean } | null = null;
 
   const evaluateReadiness = async (): Promise<{ ready: boolean; checks: RuntimeReadinessChecks }> => {
     const now = Date.now();
@@ -691,6 +726,20 @@ export async function createApp(options: {
       quotaOk = cachedRedisCheck.ok;
     }
 
+    const oauthMode = mcpOAuth.getStoreMode();
+    let oauthOk = oauthMode !== 'fail-closed';
+    if (oauthMode === 'upstash-redis') {
+      if (!cachedOauthRedisCheck || now - cachedOauthRedisCheck.checkedAt > 5_000) {
+        const pong = await mcpOAuth.pingStore();
+        cachedOauthRedisCheck = { checkedAt: now, ok: pong };
+      }
+      oauthOk = cachedOauthRedisCheck.ok;
+    }
+    const oauthGateRequired =
+      oauthMode === 'upstash-redis' ||
+      mcpOAuth.isGoogleOidcConfigured() ||
+      Boolean(process.env.MUNGIL_OAUTH_ENCRYPTION_KEY?.trim());
+
     const tokenConfigured = isProductionApiTokenConfigured(process.env.MUNGIL_API_TOKEN, process.env.NODE_ENV);
     const tokenPresent = Boolean(process.env.MUNGIL_API_TOKEN?.trim());
     const usableToken = tokenPresent && tokenConfigured;
@@ -719,6 +768,10 @@ export async function createApp(options: {
         ok: quotaOk,
         mode: sharedQuotaConfigured ? 'upstash-redis' : 'process-local',
       },
+      oauthStore: {
+        ok: oauthOk,
+        mode: oauthMode,
+      },
       apiAuth,
       aiProviders: {
         ok: true,
@@ -738,6 +791,7 @@ export async function createApp(options: {
       checks.canonicalContracts.ok &&
       checks.mungilCompiler.ok &&
       checks.quotaStore.ok &&
+      (!oauthGateRequired || oauthOk) &&
       checks.apiAuth.ok;
 
     return { ready, checks };
@@ -2498,6 +2552,17 @@ export async function createApp(options: {
   });
 
   // --- OAuth 2.1 Authorization Server + Google OpenID Connect (MCP & Studio) ---
+  const sendOAuthStoreUnavailable = (res: Response, asHtml = false): void => {
+    if (asHtml) {
+      res.status(503).type('html').send(renderOAuthCallbackHtml(false, 'Authentication service is temporarily unavailable.'));
+      return;
+    }
+    res.status(503).json({
+      error: 'temporarily_unavailable',
+      error_description: 'OAuth storage is temporarily unavailable.',
+    });
+  };
+
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/api/mcp'], (_req: Request, res: Response) => {
     res.json(mcpOAuth.getProtectedResourceMetadata(resolveOAuthIssuer()));
   });
@@ -2506,57 +2571,86 @@ export async function createApp(options: {
     res.json(mcpOAuth.getAuthorizationServerMetadata(resolveOAuthIssuer()));
   });
 
-  app.get(['/oauth/jwks', '/.well-known/jwks.json'], (_req: Request, res: Response) => {
-    res.json(mcpOAuth.getJwks());
+  app.get(['/oauth/jwks', '/.well-known/jwks.json'], async (_req: Request, res: Response) => {
+    try {
+      res.json(await mcpOAuth.getJwks());
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      res.status(500).json({ error: 'server_error', error_description: 'Unable to publish JWKS.' });
+    }
   });
 
-  app.post('/oauth/register', (req: Request, res: Response) => {
+  app.post('/oauth/register', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body)) {
       res.status(400).json({ error: 'invalid_client_metadata', error_description: 'JSON object required.' });
       return;
     }
-    const result = mcpOAuth.registerClient({
-      clientName: req.body.client_name,
-      redirectUris: req.body.redirect_uris,
-      tokenEndpointAuthMethod: req.body.token_endpoint_auth_method,
-      scope: req.body.scope,
-    });
-    if (!result.ok) {
-      res.status(400).json({ error: result.error, error_description: result.errorDescription });
-      return;
+    try {
+      const result = await mcpOAuth.registerClient({
+        clientName: req.body.client_name,
+        redirectUris: req.body.redirect_uris,
+        tokenEndpointAuthMethod: req.body.token_endpoint_auth_method,
+        scope: req.body.scope,
+      });
+      if (!result.ok) {
+        res.status(400).json({ error: result.error, error_description: result.errorDescription });
+        return;
+      }
+      res.status(201).json(result.client);
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      res.status(500).json({ error: 'server_error', error_description: 'Client registration failed.' });
     }
-    res.status(201).json(result.client);
   });
 
   app.get('/oauth/authorize', async (req: Request, res: Response) => {
     const issuer = resolveOAuthIssuer();
-    const check = mcpOAuth.validateAuthorizeRequest(
-      {
-        responseType: req.query.response_type,
-        clientId: req.query.client_id,
-        redirectUri: req.query.redirect_uri,
-        codeChallenge: req.query.code_challenge,
-        codeChallengeMethod: req.query.code_challenge_method,
-        state: req.query.state,
-        scope: req.query.scope,
-        nonce: req.query.nonce,
-        resource: req.query.resource,
-      },
-      issuer,
-    );
-    if (!check.ok) {
-      res.status(400).json({ error: check.error, error_description: check.errorDescription });
-      return;
-    }
+    let check: Awaited<ReturnType<McpOAuthAuthorizationServer['validateAuthorizeRequest']>>;
+    let session: Awaited<ReturnType<McpOAuthAuthorizationServer['getSession']>>;
+    try {
+      check = await mcpOAuth.validateAuthorizeRequest(
+        {
+          responseType: req.query.response_type,
+          clientId: req.query.client_id,
+          redirectUri: req.query.redirect_uri,
+          codeChallenge: req.query.code_challenge,
+          codeChallengeMethod: req.query.code_challenge_method,
+          state: req.query.state,
+          scope: req.query.scope,
+          nonce: req.query.nonce,
+          resource: req.query.resource,
+        },
+        issuer,
+      );
+      if (!check.ok) {
+        res.status(400).json({ error: check.error, error_description: check.errorDescription });
+        return;
+      }
 
-    const cookies = parseCookieHeader(req.get('cookie'));
-    const session = mcpOAuth.getSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
-    if (session) {
-      const code = mcpOAuth.issueAuthorizationCode(check.auth, session.user, issuer);
-      const target = new URL(check.auth.redirectUri);
-      target.searchParams.set('code', code);
-      target.searchParams.set('state', check.auth.state);
-      res.redirect(302, target.toString());
+      const cookies = parseCookieHeader(req.get('cookie'));
+      session = await mcpOAuth.getSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
+      if (session) {
+        const code = await mcpOAuth.issueAuthorizationCode(check.auth, session.user, issuer, {
+          sessionId: session.sessionId,
+        });
+        const target = new URL(check.auth.redirectUri);
+        target.searchParams.set('code', code);
+        target.searchParams.set('state', check.auth.state);
+        res.redirect(302, target.toString());
+        return;
+      }
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      res.status(500).json({ error: 'server_error', error_description: 'Authorization request failed.' });
       return;
     }
 
@@ -2567,7 +2661,7 @@ export async function createApp(options: {
         pendingMcpAuth: check.auth,
       });
     } catch {
-      res.status(503).json({ error: 'temporarily_unavailable', error_description: 'Google login storage is temporarily unavailable.' });
+      sendOAuthStoreUnavailable(res);
       return;
     }
     if (!googleReq.ok) {
@@ -2606,7 +2700,7 @@ export async function createApp(options: {
     return { clientId, clientSecret };
   };
 
-  app.post('/oauth/token', (req: Request, res: Response) => {
+  app.post('/oauth/token', async (req: Request, res: Response) => {
     if (!isPlainJsonObject(req.body)) {
       res.status(400).json({ error: 'invalid_request', error_description: 'Request body required.' });
       return;
@@ -2615,69 +2709,94 @@ export async function createApp(options: {
     const { clientId, clientSecret } = extractOAuthClientCreds(req);
     const issuer = resolveOAuthIssuer();
 
-    if (grantType === 'authorization_code') {
-      const code = typeof req.body.code === 'string' ? req.body.code : '';
-      const redirectUri = typeof req.body.redirect_uri === 'string' ? req.body.redirect_uri : '';
-      const codeVerifier = typeof req.body.code_verifier === 'string' ? req.body.code_verifier : '';
-      const exchanged = mcpOAuth.exchangeAuthorizationCode({
-        code,
-        clientId,
-        clientSecret,
-        redirectUri,
-        codeVerifier,
-        issuer,
-      });
-      if (!exchanged.ok) {
-        res.status(exchanged.status).json({ error: exchanged.error, error_description: exchanged.errorDescription });
+    try {
+      if (grantType === 'authorization_code') {
+        const code = typeof req.body.code === 'string' ? req.body.code : '';
+        const redirectUri = typeof req.body.redirect_uri === 'string' ? req.body.redirect_uri : '';
+        const codeVerifier = typeof req.body.code_verifier === 'string' ? req.body.code_verifier : '';
+        const exchanged = await mcpOAuth.exchangeAuthorizationCode({
+          code,
+          clientId,
+          clientSecret,
+          redirectUri,
+          codeVerifier,
+          issuer,
+        });
+        if (!exchanged.ok) {
+          res.status(exchanged.status).json({ error: exchanged.error, error_description: exchanged.errorDescription });
+          return;
+        }
+        res.status(200).json(exchanged.tokens);
         return;
       }
-      res.status(200).json(exchanged.tokens);
-      return;
-    }
 
-    if (grantType === 'refresh_token') {
-      const refreshToken = typeof req.body.refresh_token === 'string' ? req.body.refresh_token : '';
-      const scope = typeof req.body.scope === 'string' ? req.body.scope : undefined;
-      const refreshed = mcpOAuth.refreshAccessToken({
-        refreshToken,
-        clientId,
-        clientSecret,
-        scope,
-        issuer,
-      });
-      if (!refreshed.ok) {
-        res.status(refreshed.status).json({ error: refreshed.error, error_description: refreshed.errorDescription });
+      if (grantType === 'refresh_token') {
+        const refreshToken = typeof req.body.refresh_token === 'string' ? req.body.refresh_token : '';
+        const scope = typeof req.body.scope === 'string' ? req.body.scope : undefined;
+        const refreshed = await mcpOAuth.refreshAccessToken({
+          refreshToken,
+          clientId,
+          clientSecret,
+          scope,
+          issuer,
+        });
+        if (!refreshed.ok) {
+          res.status(refreshed.status).json({ error: refreshed.error, error_description: refreshed.errorDescription });
+          return;
+        }
+        res.status(200).json(refreshed.tokens);
         return;
       }
-      res.status(200).json(refreshed.tokens);
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      res.status(500).json({ error: 'server_error', error_description: 'Token issuance failed.' });
       return;
     }
 
     res.status(400).json({ error: 'unsupported_grant_type', error_description: 'Use authorization_code or refresh_token.' });
   });
 
-  app.post('/oauth/revoke', (req: Request, res: Response) => {
+  app.post('/oauth/revoke', async (req: Request, res: Response) => {
     const body = isPlainJsonObject(req.body) ? req.body : {};
     const { clientId, clientSecret } = extractOAuthClientCreds(req);
-    if (clientId) {
-      const auth = mcpOAuth.authenticateClient(clientId, clientSecret);
-      if (!auth.ok) {
-        res.status(401).json({ error: 'invalid_client' });
+    try {
+      if (clientId) {
+        const auth = await mcpOAuth.authenticateClient(clientId, clientSecret);
+        if (!auth.ok) {
+          res.status(401).json({ error: 'invalid_client' });
+          return;
+        }
+      }
+      const token = typeof body.token === 'string' ? body.token : '';
+      if (token) await mcpOAuth.revokeToken(token);
+      res.status(200).json({ revoked: true });
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
         return;
       }
+      res.status(500).json({ error: 'server_error', error_description: 'Token revocation failed.' });
     }
-    const token = typeof body.token === 'string' ? body.token : '';
-    if (token) mcpOAuth.revokeToken(token);
-    res.status(200).json({ revoked: true });
   });
 
-  app.post('/oauth/introspect', (req: Request, res: Response) => {
+  app.post('/oauth/introspect', async (req: Request, res: Response) => {
     const body = isPlainJsonObject(req.body) ? req.body : {};
     const token = typeof body.token === 'string' ? body.token : '';
-    res.status(200).json(mcpOAuth.introspectToken(token, resolveOAuthIssuer()));
+    try {
+      res.status(200).json(await mcpOAuth.introspectToken(token, resolveOAuthIssuer()));
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      res.status(500).json({ error: 'server_error', error_description: 'Token introspection failed.' });
+    }
   });
 
-  app.get('/oauth/userinfo', (req: Request, res: Response) => {
+  app.get('/oauth/userinfo', async (req: Request, res: Response) => {
     const issuer = resolveOAuthIssuer();
     const bearer = extractBearerToken(req.get('authorization'));
     if (!bearer) {
@@ -2685,40 +2804,57 @@ export async function createApp(options: {
       res.status(401).json({ error: 'invalid_token' });
       return;
     }
-    const verified = mcpOAuth.verifyAccessToken(bearer, { expectedIssuer: issuer });
-    if (!verified.ok) {
-      res.setHeader('WWW-Authenticate', mcpOAuth.buildWwwAuthenticateHeader(issuer, { error: verified.error }));
-      res.status(verified.status).json({ error: verified.error });
-      return;
+    try {
+      const verified = await mcpOAuth.verifyAccessToken(bearer, { expectedIssuer: issuer });
+      if (!verified.ok) {
+        res.setHeader('WWW-Authenticate', mcpOAuth.buildWwwAuthenticateHeader(issuer, { error: verified.error }));
+        res.status(verified.status).json({ error: verified.error });
+        return;
+      }
+      res.json({
+        sub: verified.claims.sub,
+        email: verified.claims.email,
+        name: verified.claims.name,
+        scope: verified.claims.scope,
+      });
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      res.status(500).json({ error: 'server_error', error_description: 'Userinfo lookup failed.' });
     }
-    res.json({
-      sub: verified.claims.sub,
-      email: verified.claims.email,
-      name: verified.claims.name,
-      scope: verified.claims.scope,
-    });
   });
 
-  app.post('/oauth/rotate', requireApiToken, (req: Request, res: Response) => {
+  app.post('/oauth/rotate', requireApiToken, async (req: Request, res: Response) => {
     const body = isPlainJsonObject(req.body) ? req.body : {};
     const action = typeof body.action === 'string' ? body.action : 'rotate_signing_key';
     const graceWindowMs = typeof body.graceWindowMs === 'number' && Number.isFinite(body.graceWindowMs)
       ? Math.max(0, Math.min(3_600_000, body.graceWindowMs))
       : undefined;
 
-    if (action === 'rotate_client_secret') {
-      const clientId = typeof body.clientId === 'string' ? body.clientId : '';
-      const rotated = mcpOAuth.rotateClientCredentials(clientId, { graceWindowMs });
-      if (!rotated.ok) {
-        res.status(404).json({ ok: false, error: rotated.error });
+    try {
+      if (action === 'rotate_client_secret') {
+        const clientId = typeof body.clientId === 'string' ? body.clientId : '';
+        const rotated = await mcpOAuth.rotateClientCredentials(clientId, { graceWindowMs });
+        if (!rotated.ok) {
+          res.status(404).json({ ok: false, error: rotated.error });
+          return;
+        }
+        res.json({ action, ...rotated });
         return;
       }
-      res.json({ action, ...rotated });
-      return;
-    }
 
-    const rotated = mcpOAuth.rotateSigningKeys(graceWindowMs);
-    res.json({ ok: true, action: 'rotate_signing_key', ...rotated });
+      const rotated = await mcpOAuth.rotateSigningKeys(graceWindowMs);
+      res.json({ ok: true, action: 'rotate_signing_key', ...rotated });
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      const message = error instanceof Error ? error.message : 'Rotation failed.';
+      res.status(409).json({ ok: false, error: message });
+    }
   });
 
   app.get('/api/auth/google/url', async (_req: Request, res: Response) => {
@@ -2787,7 +2923,9 @@ export async function createApp(options: {
       });
       if (done.pendingMcpAuth) {
         const issuer = resolveOAuthIssuer();
-        const mcpCode = mcpOAuth.issueAuthorizationCode(done.pendingMcpAuth, done.user, issuer);
+        const mcpCode = await mcpOAuth.issueAuthorizationCode(done.pendingMcpAuth, done.user, issuer, {
+          sessionId: done.sessionId,
+        });
         const redirectTarget = new URL(done.pendingMcpAuth.redirectUri);
         redirectTarget.searchParams.set('code', mcpCode);
         redirectTarget.searchParams.set('state', done.pendingMcpAuth.state);
@@ -2797,38 +2935,52 @@ export async function createApp(options: {
       res.status(200).type('html').send(renderOAuthCallbackHtml(true));
     } catch (error) {
       if (error instanceof McpOAuthStoreUnavailableError) {
-        res.status(503).type('html').send(renderOAuthCallbackHtml(false, 'Google login is temporarily unavailable.'));
+        sendOAuthStoreUnavailable(res, true);
         return;
       }
       res.status(500).type('html').send(renderOAuthCallbackHtml(false, 'Google token exchange failed.'));
     }
   });
 
-  app.get('/api/auth/status', (req: Request, res: Response) => {
+  app.get('/api/auth/status', async (req: Request, res: Response) => {
     const cookies = parseCookieHeader(req.get('cookie'));
-    const session = mcpOAuth.getSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
-    const issuer = resolveOAuthIssuer();
-    res.json({
-      ok: true,
-      authenticated: Boolean(session),
-      googleOidcConfigured: mcpOAuth.isGoogleOidcConfigured(),
-      redirectUri: getGoogleOidcRedirectUri(PORT),
-      issuer,
-      jwksUri: `${issuer}/oauth/jwks`,
-      activeKid: mcpOAuth.getActiveSigningKey().kid,
-      user: session
-        ? {
-            sub: session.user.sub,
-            email: session.user.email,
-            name: session.user.name,
-            picture: session.user.picture ?? null,
-            provider: session.user.provider,
-          }
-        : null,
-    });
+    try {
+      const session = await mcpOAuth.getSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
+      const issuer = resolveOAuthIssuer();
+      const activeKey = await mcpOAuth.getActiveSigningKey();
+      res.json({
+        ok: true,
+        authenticated: Boolean(session),
+        googleOidcConfigured: mcpOAuth.isGoogleOidcConfigured(),
+        redirectUri: getGoogleOidcRedirectUri(PORT),
+        issuer,
+        jwksUri: `${issuer}/oauth/jwks`,
+        activeKid: activeKey.kid,
+        user: session
+          ? {
+              sub: session.user.sub,
+              email: session.user.email,
+              name: session.user.name,
+              picture: session.user.picture ?? null,
+              provider: session.user.provider,
+            }
+          : null,
+      });
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        res.status(503).json({
+          ok: false,
+          authenticated: false,
+          error: 'OAuth storage is temporarily unavailable.',
+          code: 'OAUTH_STORAGE_UNAVAILABLE',
+        });
+        return;
+      }
+      res.status(500).json({ ok: false, authenticated: false, error: 'Failed to load authentication status.' });
+    }
   });
 
-  app.post('/api/auth/logout', (req: Request, res: Response) => {
+  app.post('/api/auth/logout', async (req: Request, res: Response) => {
     const origin = req.get('origin');
     const originAllowed =
       isAllowedCookieMutationOrigin(origin, PORT) ||
@@ -2838,14 +2990,22 @@ export async function createApp(options: {
       return;
     }
     const cookies = parseCookieHeader(req.get('cookie'));
-    mcpOAuth.deleteSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
-    res.clearCookie(OAUTH_SESSION_COOKIE_NAME, {
-      path: '/',
-      httpOnly: true,
-      secure: true,
-      sameSite: 'none',
-    });
-    res.status(200).json({ ok: true, authenticated: false });
+    try {
+      await mcpOAuth.deleteSession(cookies[OAUTH_SESSION_COOKIE_NAME]);
+      res.clearCookie(OAUTH_SESSION_COOKIE_NAME, {
+        path: '/',
+        httpOnly: true,
+        secure: true,
+        sameSite: 'none',
+      });
+      res.status(200).json({ ok: true, authenticated: false });
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        sendOAuthStoreUnavailable(res);
+        return;
+      }
+      res.status(500).json({ ok: false, error: 'Logout failed.' });
+    }
   });
 
   const mcpSessions = new McpSessionStore();
