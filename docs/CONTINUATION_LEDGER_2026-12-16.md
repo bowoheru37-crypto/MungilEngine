@@ -2,7 +2,7 @@
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Checkpoint SHA:** `a92aad273f32c08f8805a07de344f0ea5aabc60d`  
+**Source checkpoint before documentation refresh:** `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`  
 **Checkpoint date:** 17 December 2026 (Asia/Jakarta)  
 **Release disposition:** HOLD
 
@@ -24,12 +24,13 @@
 | PR | State | Head SHA | Action |
 |---:|---|---|---|
 | #330 | Open, Draft, non-mergeable | `ab0ad313377ebc1fcd6faab2cda858253d92dd6a` | Integration workspace only; extract unique tested changes, never bulk-merge. |
-| #426 | Open, Draft, non-mergeable | `6d53ee59986c4c04fe4079db594d77c0d0f7eb22` | Stale-base recovery proposal; current main already contains Web; reconcile unique changes only. |
+| #426 | **Closed — superseded, not merged** | `6d53ee59986c4c04fe4079db594d77c0d0f7eb22` | Complete tree comparison found no unique Web application/runtime source. Branch retained; residual docs/workflow/research differences not bulk-integrated. |
 | #429 | **Merged** | `7e4444944b3accce23e162ca5ec7c3394a17e273` | Squash-merged to main as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`. Exact-head Web CI and CodeQL/Dependency Review checks passed in run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700). |
+| #431 | Open, ready for review; exact-head checks pending | `85a1a342ec3ccc18cb441878040f0c0c57c3c89d` | Focused canonical Asset Registry path normalization/collision hardening; no new registry or UI owner. Merge only after exact-head Web/CodeQL/Dependency Review/Cloud Run checks pass. |
 
 ## Open issue checkpoint
 
-13 open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425.
+12 open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. Issue #425 was closed as completed after scope and source reconciliation.
 
 - #110 remains the production security blocker: OAuth state/code/token/session/revocation/signing-key records remain process-local; production identity, CSRF, tenant/project authorization, shared storage and deployment evidence remain incomplete.
 - #183: Web LM Studio SDK/Zod path is removed and guarded; Web REST/SSE capability parity is not implemented; Android Kotlin HTTP integration is separate and needs acceptance.
@@ -70,3 +71,13 @@
 - #265: Android `minSdk` remains 24; API 21 is not yet satisfied.
 - #110: OAuth records remain process-local per source audit; production identity, authorization, CSRF, shared Redis and edge/billing evidence remain blockers.
 - No production secrets, deployment configuration, Vercel settings, minSdk, branch rules, or runtime source code were changed by this documentation checkpoint.
+
+
+## Continuation update — 17 December 2026, 15:00 Asia/Jakarta
+
+- Web CI exact source checkpoint `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`: run **50004749842**, all eight jobs passed.
+- PR #426 closed as superseded (not merged); full tree comparison found no unique application/runtime source not already in main. Branch retained.
+- Issue #425 closed as completed; remaining distinct requirements continue under #110, #183 and #265, plus generator/quality issues.
+- PR #431 exact head `85a1a342ec3ccc18cb441878040f0c0c57c3c89d`: 2 files changed; Dependency Review passed, Web CI/CodeQL/Cloud Run/Gradle checks were still running at audit time.
+- Current open PRs: #330 and #431. Current open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
+- Continue P0 #110; do not attempt speculative production OAuth persistence or secret changes. The small #431 path-collision improvement is independent of the P0 security work.

@@ -419,3 +419,50 @@ This section supersedes earlier live-status statements in this file that describ
 5. Continue contracts/language/MCP, cross-platform asset I/O, Android toolchain coordination and prompt-to-playable acceptance in dependency order.
 
 **Release disposition: HOLD.** Passing source CI does not establish production deployment, durable OAuth, Android API 21, physical-device performance, or full generator acceptance.
+
+
+---
+
+## Continuation closeout and focused asset hardening — 17 December 2026, 15:00 Asia/Jakarta
+
+### Verified repository state
+
+- Source checkpoint before this documentation-only refresh: `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`.
+- Web & TypeScript CI run [50004749842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50004749842) passed all eight jobs: Node 22/24/26, CodeQL Actions, JavaScript/TypeScript, C/C++, Python, and Dependency Review.
+- Open PRs are #330 and #431. Open issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386.
+
+### Reconciliation decisions
+
+- PR #426 was closed as **superseded, not merged**. Complete Git tree comparison found no unique Web application/runtime source on its branch that was absent from canonical main. The residual differences are docs, workflow/configuration changes and research artifacts. The branch remains available; no branch deletion or force update occurred.
+- The PR's CodeQL change that excludes `:app:processDebugGoogleServices` was deliberately not adopted as a way to bypass missing Firebase configuration.
+- Issue #425 was closed as **completed** because the Web-active/Android-separate scope decision is documented, both platform trees are present on main, and Web source CI is green. Distinct API21, security, provider and generator work remains open in #110, #183, #265, #382 and #386.
+
+### New focused implementation — PR #431
+
+PR [#431](https://github.com/bowoheru37-crypto/MungilEngine/pull/431) ports the remaining canonical Asset Registry path-hardening gap as a small, separately testable change:
+- NFC path normalization and case-insensitive collision keys at the IndexedDB write boundary.
+- Cross-platform filename restrictions for C0/C1 controls, reserved Windows device names, whitespace-padded segments and trailing dot/space.
+- Duplicate detection within save batches and collision detection against existing stored paths.
+- An optional atomic `collisionPolicy: 'reject'` mode; default `replace` preserves existing upsert behavior.
+- Regression tests cover normalized duplicate inputs, portable path constraints, atomic reject behavior and existing Unicode/case aliases.
+
+Only `src/engine/runtime/assetRegistry.ts` and `src/game/assetRegistry.test.ts` are changed. This extends the existing registry owner and does not introduce a parallel registry or staging pipeline.
+
+Exact-head commit: `85a1a342ec3ccc18cb441878040f0c0c57c3c89d`.
+At the latest inspection:
+- Dependency Review: **success**.
+- Web/TypeScript CI, CodeQL languages, Cloud Run image build/smoke and Gradle dependency submission: **in progress**.
+- IndexedDB integration tests are conditionally skipped when the environment does not provide IndexedDB; pure path normalization and input-validation tests are not skipped.
+
+Do not merge #431 until all required exact-head checks finish successfully and the changed-file review remains limited to the intended registry/test scope.
+
+### Remaining priority order
+
+1. #110 production security/OAuth durability and tenant authorization (release blocker).
+2. #265 Android API21 compatibility and #353 Android/Kotlin toolchain (separate platform workstream).
+3. #183 provider capability decision and tested replacement/retirement boundaries.
+4. #328 remaining full asset I/O acceptance beyond this focused registry slice.
+5. #113/#114/#121 canonical contracts, Mungil Language and MCP protocol acceptance.
+6. #382/#386 prompt-to-playable generation reliability; #106 quality governance.
+
+**Release disposition remains HOLD.** No production secrets, Vercel configuration, minSdk, branch-protection rules or deployment settings were changed.
