@@ -454,7 +454,12 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
               mime: asset.mime,
               size: asset.size,
               bytes: asset.bytes,
-            }))
+            })),
+            {
+              // Staging already applies the user's conflict choice. Reject any
+              // new collision introduced before persistence for skip/keep_both.
+              collisionPolicy: conflictPolicy === 'overwrite' ? 'replace' : 'reject',
+            }
           );
           persistedSaveCompleted = true;
           const records = await listRegisteredAssetMetadata();
