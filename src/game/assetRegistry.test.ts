@@ -4,6 +4,7 @@ import {
   ASSET_REGISTRY_DB_NAME,
   deleteRegisteredAssets,
   getRegisteredAssetBytes,
+  getAssetRegistryPathCollisionKey,
   listRegisteredAssetMetadata,
   saveRegisteredAssets,
 } from '../engine/runtime/assetRegistry';
@@ -134,6 +135,85 @@ test('AssetRegistry corrects legacy size metadata from stored byte length', { sk
     assert.equal(metadata[0]?.size, 3);
     const updated = await saveRegisteredAssets([record('models/legacy.glb', [1, 2, 3, 4, 5])]);
     assert.equal(updated.totalBytes, 5);
+  } finally {
+    await resetRegistry();
+  }
+});
+
+
+test('AssetRegistry collision keys normalize Unicode and case consistently', () => {
+  assert.equal(
+    getAssetRegistryPathCollisionKey('Textures/Café.png'),
+    getAssetRegistryPathCollisionKey('textures/cafe\u0301.PNG')
+  );
+});
+
+test('AssetRegistry rejects Unicode and case-equivalent duplicate paths before persistence', async () => {
+  await assert.rejects(
+    saveRegisteredAssets([
+      record('Textures/Café.png', [1]),
+      record('textures/cafe\u0301.PNG', [2]),
+    ]),
+    /ASSET_REGISTRY_DUPLICATE_PATH/
+  );
+});
+
+test('AssetRegistry rejects non-portable Windows path segments and C1 controls', async () => {
+  for (const path of [
+    'CON.txt',
+    'models/PRN.glb',
+    'models/trailing./hero.glb',
+    'models/trailing /hero.glb',
+    'models/control\u007fname.glb',
+    'models/control\u0085name.glb',
+  ]) {
+    await assert.rejects(
+      saveRegisteredAssets([record(path, [1])]),
+      /ASSET_REGISTRY_INVALID_PATH/
+    );
+  }
+});
+
+test('AssetRegistry reject policy is atomic and preserves existing bytes', { skip: !hasIndexedDb }, async () => {
+  await resetRegistry();
+  try {
+    await saveRegisteredAssets([record('textures/hero.png', [1, 2, 3])]);
+    await assert.rejects(
+      saveRegisteredAssets([
+        record('models/new.glb', [9, 8, 7]),
+        record('textures/hero.png', [4, 5, 6]),
+      ], { collisionPolicy: 'reject' }),
+      /ASSET_REGISTRY_PATH_EXISTS/
+    );
+
+    const metadata = await listRegisteredAssetMetadata();
+    assert.deepEqual(metadata.map((item) => item.path), ['textures/hero.png']);
+    assert.deepEqual(
+      Array.from((await getRegisteredAssetBytes('textures/hero.png')) ?? []),
+      [1, 2, 3]
+    );
+    assert.equal(await getRegisteredAssetBytes('models/new.glb'), null);
+  } finally {
+    await resetRegistry();
+  }
+});
+
+test('AssetRegistry rejects stored Unicode/case path aliases without overwriting bytes', { skip: !hasIndexedDb }, async () => {
+  await resetRegistry();
+  try {
+    await saveRegisteredAssets([record('Textures/Café.png', [1, 2, 3])]);
+    await assert.rejects(
+      saveRegisteredAssets([record('textures/cafe\u0301.PNG', [7, 8, 9])], { collisionPolicy: 'reject' }),
+      /ASSET_REGISTRY_PATH_COLLISION/
+    );
+
+    const metadata = await listRegisteredAssetMetadata();
+    assert.equal(metadata.length, 1);
+    assert.equal(metadata[0]?.path, 'Textures/Café.png');
+    assert.deepEqual(
+      Array.from((await getRegisteredAssetBytes('Textures/Café.png')) ?? []),
+      [1, 2, 3]
+    );
   } finally {
     await resetRegistry();
   }
