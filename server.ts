@@ -79,6 +79,8 @@ import {
   getGoogleOidcRedirectUri,
   isAllowedCookieMutationOrigin,
   McpOAuthAuthorizationServer,
+  createProductionMcpOAuthStore,
+  McpOAuthStoreUnavailableError,
   OAUTH_SESSION_COOKIE_NAME,
   OAUTH_SESSION_TTL_MS,
   OAUTH_STATE_COOKIE_NAME,
@@ -447,7 +449,7 @@ export async function createApp(options: {
 
 
 
-  const mcpOAuth = options.oauthServer ?? new McpOAuthAuthorizationServer();
+  const mcpOAuth = options.oauthServer ?? new McpOAuthAuthorizationServer(undefined, createProductionMcpOAuthStore());
 
   // Origin, Referer and Fetch Metadata are browser/CORS signals only, never authentication.
   // Browser API access requires a server-verified OAuth session; machine clients use the
@@ -497,7 +499,6 @@ export async function createApp(options: {
     const bearer = extractBearerToken(authHeader);
     const expectedToken = process.env.MUNGIL_API_TOKEN?.trim() || '';
     const issuer = resolveOAuthIssuer();
-
     if (expectedToken && bearer && verifyApiBearerToken(authHeader, expectedToken)) {
       next();
       return;
@@ -997,8 +998,7 @@ export async function createApp(options: {
     if (!promptValidation.ok) {
       res.status(promptValidation.status).json({ error: promptValidation.error });
       return;
-    }
-    const rawPrompt = promptValidation.prompt;
+    }    const rawPrompt = promptValidation.prompt;
 
     const kindRaw = typeof body.kind === 'string' ? body.kind : 'sprite';
     const allowedKinds: GenerationJobRecord['kind'][] = ['sprite', 'blueprint', 'guide', 'audio', 'haiku', 'creative'];
@@ -1497,8 +1497,7 @@ export async function createApp(options: {
       }
       if (imageKeyHeader.trim().length < 9 || imageKeyHeader.length > 512 || hasHeaderControlChars(imageKeyHeader)) {
         res.status(400).json({ error: 'Image API key must contain 9-512 characters without control characters.', code: 'IMAGE_API_KEY_INVALID' });
-        return;
-      }
+        return;      }
       if (imageAccountHeader !== undefined && !isValidAccountIdentifier(imageAccountHeader)) {
         res.status(400).json({ error: 'Image provider account ID format is invalid.', code: 'IMAGE_ACCOUNT_ID_INVALID' });
         return;
@@ -1997,8 +1996,7 @@ export async function createApp(options: {
   };
 
   const videoProxySecret = () =>
-    process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
-    process.env.MUNGIL_API_TOKEN?.trim() ||
+    process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||    process.env.MUNGIL_API_TOKEN?.trim() ||
     process.env.GEMINI_API_KEY?.trim() ||
     '';
 
@@ -2497,8 +2495,7 @@ export async function createApp(options: {
 
   // --- OAuth 2.1 Authorization Server + Google OpenID Connect (MCP & Studio) ---
   app.get(['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/api/mcp'], (_req: Request, res: Response) => {
-    res.json(mcpOAuth.getProtectedResourceMetadata(resolveOAuthIssuer()));
-  });
+    res.json(mcpOAuth.getProtectedResourceMetadata(resolveOAuthIssuer()));  });
 
   app.get(['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'], (_req: Request, res: Response) => {
     res.json(mcpOAuth.getAuthorizationServerMetadata(resolveOAuthIssuer()));
@@ -2526,7 +2523,7 @@ export async function createApp(options: {
     res.status(201).json(result.client);
   });
 
-  app.get('/oauth/authorize', (req: Request, res: Response) => {
+  app.get('/oauth/authorize', async (req: Request, res: Response) => {
     const issuer = resolveOAuthIssuer();
     const check = mcpOAuth.validateAuthorizeRequest(
       {
@@ -2558,10 +2555,16 @@ export async function createApp(options: {
       return;
     }
 
-    const googleReq = mcpOAuth.createGoogleOidcAuthRequest({
-      fallbackPort: PORT,
-      pendingMcpAuth: check.auth,
-    });
+    let googleReq: Awaited<ReturnType<McpOAuthAuthorizationServer['createGoogleOidcAuthRequest']>>;
+    try {
+      googleReq = await mcpOAuth.createGoogleOidcAuthRequest({
+        fallbackPort: PORT,
+        pendingMcpAuth: check.auth,
+      });
+    } catch {
+      res.status(503).json({ error: 'temporarily_unavailable', error_description: 'Google login storage is temporarily unavailable.' });
+      return;
+    }
     if (!googleReq.ok) {
       res.status(503).json({
         error: 'google_oidc_not_configured',
@@ -2713,8 +2716,14 @@ export async function createApp(options: {
     res.json({ ok: true, action: 'rotate_signing_key', ...rotated });
   });
 
-  app.get('/api/auth/google/url', (_req: Request, res: Response) => {
-    const googleReq = mcpOAuth.createGoogleOidcAuthRequest({ fallbackPort: PORT });
+  app.get('/api/auth/google/url', async (_req: Request, res: Response) => {
+    let googleReq: Awaited<ReturnType<McpOAuthAuthorizationServer['createGoogleOidcAuthRequest']>>;
+    try {
+      googleReq = await mcpOAuth.createGoogleOidcAuthRequest({ fallbackPort: PORT });
+    } catch {
+      res.status(503).json({ ok: false, error: 'Google login storage is temporarily unavailable.', code: 'OAUTH_STORAGE_UNAVAILABLE' });
+      return;
+    }
     if (!googleReq.ok) {
       res.status(503).json({ ok: false, error: googleReq.error, code: 'GOOGLE_OIDC_NOT_CONFIGURED' });
       return;
@@ -2781,7 +2790,11 @@ export async function createApp(options: {
         return;
       }
       res.status(200).type('html').send(renderOAuthCallbackHtml(true));
-    } catch {
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        res.status(503).type('html').send(renderOAuthCallbackHtml(false, 'Google login is temporarily unavailable.'));
+        return;
+      }
       res.status(500).type('html').send(renderOAuthCallbackHtml(false, 'Google token exchange failed.'));
     }
   });
@@ -2998,7 +3011,6 @@ export async function createApp(options: {
       res.status(502).json({ error: 'Meta MCP request failed.' });
     }
   });
-
   app.delete('/api/mcp', (req: Request, res: Response) => {
     res.setHeader('Vary', 'Accept, MCP-Protocol-Version, Mcp-Session-Id');
     const rawProto = req.get('mcp-protocol-version');
@@ -3129,11 +3141,4 @@ async function startServer(): Promise<void> {
   };
   process.once('SIGTERM', () => shutdown('SIGTERM'));
   process.once('SIGINT', () => shutdown('SIGINT'));
-}
-
-if (!process.env.VERCEL) {
-  startServer().catch((err) => {
-    console.error('[Mungil Engine] Failed to start server:', err);
-    process.exit(1);
-  });
 }
