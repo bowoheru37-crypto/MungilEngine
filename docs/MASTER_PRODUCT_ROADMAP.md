@@ -15,7 +15,7 @@
 
 # MungilEngine Master Product & Engineering Roadmap
 
-> **Live verified status — 17 December 2026 (Asia/Jakarta):** Canonical main is `45f43b21d42db05e61ce542c51f5d355740a047f`. Web Studio/runtime/API/assets have been restored alongside Android by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`; current main Web CI passed on that exact main SHA. Open draft PRs are #330 (divergent integration workspace) and #426 (stale-base Web recovery duplicate); do not bulk-merge either. Open engineering issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**.
+> **Historical snapshot — superseded by the post-merge checkpoint above.** The following dated roadmap section is retained for audit history; use the live status at the top of this document for current PR, issue and CI state. Web Studio/runtime/API/assets have been restored alongside Android by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`; current main Web CI passed on that exact main SHA. Open draft PRs are #330 (divergent integration workspace) and #426 (stale-base Web recovery duplicate); do not bulk-merge either. Open engineering issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**.
 >
 > **Security/dependency correction:** Current main Web `package.json` and `bun.lock` no longer contain `@lmstudio/sdk` or Zod; Web CI runs `verify:no-zod`. This is SDK retirement, not a feature-parity REST replacement. Android retains a separate Kotlin LM Studio HTTP provider. Issue #183 remains open pending Android/provider acceptance and a documented Web capability decision. Do not use historical snapshots below as current dependency evidence.
 >
