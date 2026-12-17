@@ -92,6 +92,11 @@ export const DEFAULT_MAX_SINGLE_ASSET_BYTES = 24 * 1024 * 1024;
 export const DEFAULT_MAX_REGISTRY_BYTES = 256 * 1024 * 1024;
 export const DEFAULT_MAX_REGISTRY_COUNT = 2048;
 
+// Bound glTF companion embedding before base64 expansion and JSON serialization.
+const MAX_GLTF_COMPANION_RESOURCE_BYTES = 16 * 1024 * 1024;
+const MAX_GLTF_TOTAL_COMPANION_BYTES = 24 * 1024 * 1024;
+const MAX_GLTF_BUNDLED_BYTES = 32 * 1024 * 1024;
+
 const STRICT_WORKSHOP_INTAKE_EXTENSIONS = new Set([
   'glb', 'gltf', 'obj', 'svg', 'gif', 'json', 'png', 'jpg', 'jpeg',
   'webp', 'avif', 'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm',
@@ -379,6 +384,21 @@ export function resolveGltfWithCompanions(
 
   const missingDependencies: MissingCompanionDiagnostic[] = [];
   const resolvedCompanions: string[] = [];
+  let totalCompanionBytes = 0;
+  let totalEncodedCompanionBytes = 0;
+  const reserveCompanion = (bytes: Uint8Array): boolean => {
+    const encodedBytes = 4 * Math.ceil(bytes.byteLength / 3);
+    if (
+      bytes.byteLength < 1 ||
+      bytes.byteLength > MAX_GLTF_COMPANION_RESOURCE_BYTES ||
+      bytes.byteLength > MAX_GLTF_TOTAL_COMPANION_BYTES - totalCompanionBytes ||
+      encodedBytes > MAX_GLTF_BUNDLED_BYTES - totalEncodedCompanionBytes ||
+      gltfBytes.byteLength > MAX_GLTF_BUNDLED_BYTES - totalEncodedCompanionBytes - encodedBytes
+    ) return false;
+    totalCompanionBytes += bytes.byteLength;
+    totalEncodedCompanionBytes += encodedBytes;
+    return true;
+  };
 
   if (Array.isArray(parsed.buffers)) {
     for (const entry of parsed.buffers) {
@@ -389,6 +409,14 @@ export function resolveGltfWithCompanions(
         if (!hit) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: buf.uri, kind: 'buffer' });
           continue;
+        }
+        if (!reserveCompanion(hit.bytes)) {
+          return {
+            ok: false,
+            missingDependencies,
+            issues: [],
+            error: 'GLTF_COMPANION_RESOURCE_BUDGET_EXCEEDED',
+          };
         }
         const declaredByteLength = buf.byteLength;
         if (typeof declaredByteLength !== 'number' || !Number.isSafeInteger(declaredByteLength) ||
@@ -417,6 +445,14 @@ export function resolveGltfWithCompanions(
         if (!hit) {
           missingDependencies.push({ assetPath: gltfPath, missingUri: img.uri, kind: 'image' });
           continue;
+        }
+        if (!reserveCompanion(hit.bytes)) {
+          return {
+            ok: false,
+            missingDependencies,
+            issues: [],
+            error: 'GLTF_COMPANION_RESOURCE_BUDGET_EXCEEDED',
+          };
         }
         const mime = detectGltfImageMime(hit.path, hit.bytes);
         if (!mime) {
@@ -453,6 +489,14 @@ export function resolveGltfWithCompanions(
   }
 
   const bundledBytes = new TextEncoder().encode(JSON.stringify(parsed));
+  if (bundledBytes.byteLength > MAX_GLTF_BUNDLED_BYTES) {
+    return {
+      ok: false,
+      missingDependencies: [],
+      issues: [],
+      error: 'GLTF_BUNDLED_OUTPUT_BUDGET_EXCEEDED',
+    };
+  }
   const preflight = preflightGltf(bundledBytes, { requireEmbeddedResources: true });
   if (!preflight.ok) {
     return {

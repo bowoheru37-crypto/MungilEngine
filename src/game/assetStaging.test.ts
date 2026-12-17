@@ -97,6 +97,31 @@ test('resolveGltfWithCompanions bundles external .bin buffer and texture image i
   assert.equal(missing.missingDependencies[0]!.missingUri, 'mesh.bin');
 });
 
+test('glTF companion embedding enforces per-resource and aggregate expansion budgets', () => {
+  const source = (uris: string[]) => new TextEncoder().encode(JSON.stringify({
+    asset: { version: '2.0' },
+    buffers: uris.map((uri) => ({ uri, byteLength: 1 })),
+  }));
+  const oversized = resolveGltfWithCompanions(
+    'models/hero.gltf',
+    source(['oversized.bin']),
+    new Map([['models/oversized.bin', new Uint8Array(16 * 1024 * 1024 + 1)]])
+  );
+  assert.equal(oversized.ok, false);
+  if (!oversized.ok) assert.equal(oversized.error, 'GLTF_COMPANION_RESOURCE_BUDGET_EXCEEDED');
+
+  const aggregate = resolveGltfWithCompanions(
+    'models/hero.gltf',
+    source(['one.bin', 'two.bin']),
+    new Map([
+      ['models/one.bin', new Uint8Array(12 * 1024 * 1024)],
+      ['models/two.bin', new Uint8Array(12 * 1024 * 1024 + 1)],
+    ])
+  );
+  assert.equal(aggregate.ok, false);
+  if (!aggregate.ok) assert.equal(aggregate.error, 'GLTF_COMPANION_RESOURCE_BUDGET_EXCEEDED');
+});
+
 test('stageWorkshopAssetBatch enforces conflict policies, quota prechecks, ZIP expansion, and atomic rollback', async () => {
   const zipBytes = createZipArchive([
     { path: 'models/hero.obj', bytes: new TextEncoder().encode('mtllib hero.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n') },
