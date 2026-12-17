@@ -105,6 +105,10 @@ jobs:
         run: bun ci
       - name: Enforce repository Zod removal policy
         run: npm run verify:no-zod
+      - name: Validate Mungil Language artifact size report
+        run: |
+          npx tsx scripts/mungillang-size-report.ts > "$RUNNER_TEMP/mungillang-size-report.json"
+          node --input-type=module -e "import fs from 'node:fs'; const report = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); if (report.schemaVersion !== 'mungillang-size-report-v1' || report.measurements.length !== 3 || report.allCorpusPipelinesSucceeded !== true) throw new Error('Mungil size report corpus validation failed'); for (const item of report.measurements) { if (!item.targetAvailability || typeof item.compilerPipelineSucceeded !== 'boolean' || item.artifacts.nativeExecutableBytes !== null) throw new Error('Mungil size report schema/measurement validation failed'); }" "$RUNNER_TEMP/mungillang-size-report.json"
       - name: Run unit tests
         run: npm test
       - name: Run API token generator tests
