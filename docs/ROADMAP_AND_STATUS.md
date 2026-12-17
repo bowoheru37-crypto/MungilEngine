@@ -1,10 +1,10 @@
 # Live repository status — 17 December 2026 (Asia/Jakarta)
 
-> **Canonical main:** `45f43b21d42db05e61ce542c51f5d355740a047f`. Current main contains both Web and Android trees. Web CI run [49886096590](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49886096590) passed on this exact SHA. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
+> **Canonical main:** `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`. Current main contains both Web and Android trees. Web CI run [49886096590](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49886096590) passed on this exact SHA. This is source-CI evidence only, not production deployment, Android/API21 or physical-device certification.
 >
 > **Product scope:** Web Project is the active workstream; Android is separate. Preserve both current platform trees and share only tested versioned contracts. Do not reset main or bulk-merge recovery branches.
 >
-> **Open PRs (3):** #429 documentation update (open, ready for review; earlier head checks passed, rerun after this update); #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge); #426 stale-base Web recovery (Draft, non-mergeable; current main already contains Web tree; its exact-head Web and Android workflows failed).
+> **Open PRs (2):** #330 large divergent integration workspace (Draft, non-mergeable; never bulk-merge); #426 stale-base Web recovery (Draft, non-mergeable; current main already contains Web tree; its exact-head Web and Android workflows failed). PR #429 is merged as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`; exact-head run [49949162700](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/49949162700) passed.
 >
 > **Open issues (13):** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386, #425. #110 remains a production security blocker; #265 API21 target remains unresolved because main minSdk is 24 and Firebase App Check requires API24; #183's Web SDK/Zod path is removed but Web REST parity is not implemented.
 >
@@ -18,7 +18,7 @@
 
 > **Current main:** `45f43b21d42db05e61ce542c51f5d355740a047f`. The Web Studio/runtime/API/assets have been restored alongside Android on main by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`. Main Web CI run 49886096590 passed on the current SHA. This is source-CI evidence, not production deployment or Android revalidation.
 >
-> **Open PRs:** #330 and #426, both Draft. #330 is a divergent integration workspace and must not be bulk-merged. #426 is based on stale main and diverged; Web checks passed on its checked SHA, but Android JVM, GLES3 instrumentation and Java/Kotlin CodeQL failed, while API 21/deployment jobs were skipped. Main already contains the Web restoration, so reconcile unique deltas rather than merging the stale 400-file PR.
+> **Open PRs:** #330 and #426, both Draft. PR #429 merged on 17 December 2026 as `ed5765e8b39ce8bc905081f1a363b6dcde8f12f3`. #330 is a divergent integration workspace and must not be bulk-merged. #426 is based on stale main and diverged; Web checks passed on its checked SHA, but Android JVM, GLES3 instrumentation and Java/Kotlin CodeQL failed, while API 21/deployment jobs were skipped. Main already contains the Web restoration, so reconcile unique deltas rather than merging the stale 400-file PR.
 >
 > **Open issues:** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**. Critical unresolved items include production identity/tenant authorization and shared Redis/edge/billing evidence (#110), dependency-free LM Studio REST capability parity (#183), Android API 21 mismatch (Gradle minSdk is still 24; #265), cross-platform asset I/O (#328), and prompt-to-playable acceptance (#382/#386).
 >
