@@ -1776,6 +1776,7 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           Origin: 'https://studio.example.com',
           'Content-Type': 'application/json',
           'X-Mungil-Gemini-Key': 'AIzaPersonalTestKeyForGemini99',
+          'X-Forwarded-For': '198.51.100.31',
         },
         body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1' }),
       });
@@ -1791,6 +1792,7 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           Origin: 'https://studio.example.com',
           'Content-Type': 'application/json',
           'X-Mungil-Search-Key': 'BSA_user_search_override_999',
+          'X-Forwarded-For': '198.51.100.32',
         },
         body: JSON.stringify({ query: 'mungil engine architecture' }),
       });
