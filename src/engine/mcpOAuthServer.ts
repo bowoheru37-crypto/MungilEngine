@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { readBoundedResponseText } from './runtime/core.ts';
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const OAUTH_CODE_TTL_MS = 120 * 1000; // 2 minutes (OAuth 2.1 short-lived single-use auth code)
@@ -49,7 +50,7 @@ export interface PendingMcpAuthorization {
   resource?: string;
 }
 
-interface PendingGoogleStateEntry {
+export interface PendingGoogleStateEntry {
   nonceHash: string;
   oidcNonce: string;
   codeVerifier: string;
@@ -435,11 +436,195 @@ function signEs256Jwt(
   return `${signingInput}.${sig.toString('base64url')}`;
 }
 
+export interface McpOAuthStore {
+  putPendingGoogleState(state: string, entry: PendingGoogleStateEntry, ttlMs: number): Promise<void>;
+  consumePendingGoogleState(state: string, nonceHash: string): Promise<PendingGoogleStateEntry | null>;
+}
+
+export class McpOAuthStoreUnavailableError extends Error {
+  constructor() {
+    super('OAuth state storage is temporarily unavailable.');
+    this.name = 'McpOAuthStoreUnavailableError';
+  }
+}
+
+interface UpstashMcpOAuthStoreOptions {
+  url: string;
+  token: string;
+  encryptionKey: string;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}
+
+const CONSUME_GOOGLE_STATE_SCRIPT = `
+local raw = redis.call('GET', KEYS[1])
+if not raw then return {0} end
+local ok, record = pcall(cjson.decode, raw)
+if not ok or type(record) ~= 'table' then return {-1} end
+if record.nonceHash ~= ARGV[1] then return {0} end
+redis.call('DEL', KEYS[1])
+return {1, raw}
+`;
+
+function decodeOAuthEncryptionKey(raw: string): Buffer {
+  const value = raw.trim();
+  const key = /^[a-f0-9]{64}$/i.test(value)
+    ? Buffer.from(value, 'hex')
+    : Buffer.from(value, 'base64url');
+  if (key.length !== 32) throw new TypeError('MUNGIL_OAUTH_ENCRYPTION_KEY must encode exactly 32 bytes.');
+  return key;
+}
+
+/** Dedicated durable Google-state slice of the canonical OAuth store. */
+export class UpstashMcpOAuthStore implements McpOAuthStore {
+  private readonly url: string;
+  private readonly token: string;
+  private readonly encryptionKey: Buffer;
+  private readonly timeoutMs: number;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: UpstashMcpOAuthStoreOptions) {
+    const parsed = new URL(options.url);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new TypeError('OAuth Redis REST URL must be HTTPS without credentials, query or fragment.');
+    }
+    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
+      throw new TypeError('OAuth Redis REST token is invalid.');
+    }
+    this.timeoutMs = options.timeoutMs ?? 1_500;
+    if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs < 100 || this.timeoutMs > 10_000) {
+      throw new RangeError('OAuth Redis timeout must be between 100 and 10000ms.');
+    }
+    this.url = parsed.toString().replace(/\/$/, '');
+    this.token = options.token.trim();
+    this.encryptionKey = decodeOAuthEncryptionKey(options.encryptionKey);
+    this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  private key(state: string): string {
+    if (!/^[a-f0-9]{64}$/i.test(state)) throw new TypeError('Invalid OAuth state identifier.');
+    return `mungil:oauth:v1:google-state:${sha256Hex(state)}`;
+  }
+
+  private async command<T>(command: unknown[]): Promise<T> {
+    try {
+      const response = await this.fetchImpl(this.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(command),
+        signal: AbortSignal.timeout(this.timeoutMs),
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('Redis HTTP failure');
+      const raw = (await readBoundedResponseText(response, 64 * 1024, {
+        checkContentLength: true,
+        emptyIfNoBody: true,
+        onExceedError: () => new Error('OAuth Redis response exceeded 64 KiB.'),
+      })) ?? '';
+      let payload: unknown;
+      try { payload = JSON.parse(raw); } catch { throw new Error('Redis returned invalid JSON'); }
+      if (!payload || typeof payload !== 'object' || !('result' in payload) ||
+          ('error' in payload && typeof payload.error === 'string')) {
+        throw new Error('Redis returned an invalid command response');
+      }
+      return (payload as { result: T }).result;
+    } catch {
+      throw new McpOAuthStoreUnavailableError();
+    }
+  }
+
+  async putPendingGoogleState(state: string, entry: PendingGoogleStateEntry, ttlMs: number): Promise<void> {
+    if (!Number.isSafeInteger(ttlMs) || ttlMs < 1_000 || ttlMs > OAUTH_STATE_TTL_MS) {
+      throw new RangeError('Google OAuth state TTL is outside the allowed bound.');
+    }
+    if (!/^[a-f0-9]{64}$/i.test(entry.nonceHash) ||
+        typeof entry.oidcNonce !== 'string' || typeof entry.codeVerifier !== 'string') {
+      throw new TypeError('Google OAuth state record is invalid.');
+    }
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', this.encryptionKey, iv);
+    const plaintext = JSON.stringify({
+      oidcNonce: entry.oidcNonce,
+      codeVerifier: entry.codeVerifier,
+      expiresAtMs: entry.expiresAtMs,
+      pendingMcpAuth: entry.pendingMcpAuth,
+    });
+    const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const stored = JSON.stringify({
+      v: 1,
+      nonceHash: entry.nonceHash,
+      iv: iv.toString('base64url'),
+      tag: cipher.getAuthTag().toString('base64url'),
+      ciphertext: ciphertext.toString('base64url'),
+    });
+    const result = await this.command<string>(['SET', this.key(state), stored, 'PX', String(ttlMs), 'NX']);
+    if (result !== 'OK') throw new McpOAuthStoreUnavailableError();
+  }
+
+  async consumePendingGoogleState(state: string, nonceHash: string): Promise<PendingGoogleStateEntry | null> {
+    if (!/^[a-f0-9]{64}$/i.test(nonceHash)) return null;
+    const result = await this.command<unknown>([
+      'EVAL', CONSUME_GOOGLE_STATE_SCRIPT, '1', this.key(state), nonceHash,
+    ]);
+    if (!Array.isArray(result) || result.length < 1) throw new McpOAuthStoreUnavailableError();
+    const status = Number(result[0]);
+    if (status === 0) return null;
+    if (status !== 1 || typeof result[1] !== 'string') throw new McpOAuthStoreUnavailableError();
+    try {
+      const stored = JSON.parse(result[1]) as Record<string, unknown>;
+      if (stored.v !== 1 || typeof stored.iv !== 'string' || typeof stored.tag !== 'string' ||
+          typeof stored.ciphertext !== 'string' || typeof stored.nonceHash !== 'string' ||
+          !/^[a-f0-9]{64}$/i.test(stored.nonceHash)) {
+        throw new Error('Invalid encrypted state envelope');
+      }
+      const decipher = crypto.createDecipheriv('aes-256-gcm', this.encryptionKey, Buffer.from(stored.iv, 'base64url'));
+      decipher.setAuthTag(Buffer.from(stored.tag, 'base64url'));
+      const plaintext = Buffer.concat([
+        decipher.update(Buffer.from(stored.ciphertext, 'base64url')),
+        decipher.final(),
+      ]).toString('utf8');
+      const entry = JSON.parse(plaintext) as Record<string, unknown>;
+      if (typeof entry.oidcNonce !== 'string' || typeof entry.codeVerifier !== 'string' ||
+          typeof entry.expiresAtMs !== 'number' || !Number.isFinite(entry.expiresAtMs)) {
+        throw new Error('Invalid decrypted state payload');
+      }
+      return {
+        nonceHash: stored.nonceHash,
+        oidcNonce: entry.oidcNonce,
+        codeVerifier: entry.codeVerifier,
+        expiresAtMs: entry.expiresAtMs,
+        ...(entry.pendingMcpAuth && typeof entry.pendingMcpAuth === 'object'
+          ? { pendingMcpAuth: entry.pendingMcpAuth as PendingMcpAuthorization }
+          : {}),
+      };
+    } catch {
+      throw new McpOAuthStoreUnavailableError();
+    }
+  }
+}
+
+export function createProductionMcpOAuthStore(env: NodeJS.ProcessEnv = process.env): McpOAuthStore | undefined {
+  const googleId = env['GOOGLE_CLIENT_ID']?.trim();
+  const googleSecret = env['GOOGLE_CLIENT_SECRET']?.trim();
+  if (!googleId && !googleSecret) return undefined;
+  if (!googleId || !googleSecret) throw new Error('Both Google OIDC credentials must be configured together.');
+  const url = env['MUNGIL_REDIS_REST_URL']?.trim();
+  const token = env['MUNGIL_REDIS_REST_TOKEN']?.trim();
+  const encryptionKey = env['MUNGIL_OAUTH_ENCRYPTION_KEY']?.trim();
+  if (!url && !token && !encryptionKey && env['NODE_ENV'] !== 'production') return undefined;
+  if (!url || !token || !encryptionKey) {
+    throw new Error('Google OIDC requires MUNGIL_REDIS_REST_URL, MUNGIL_REDIS_REST_TOKEN and MUNGIL_OAUTH_ENCRYPTION_KEY.');
+  }
+  return new UpstashMcpOAuthStore({ url, token, encryptionKey });
+}
+
 export class McpOAuthAuthorizationServer {
   private readonly store: GlobalOAuthBackingStore;
+  private readonly oauthStore?: McpOAuthStore;
 
-  constructor(store?: GlobalOAuthBackingStore) {
+  constructor(store?: GlobalOAuthBackingStore, oauthStore?: McpOAuthStore) {
     this.store = store ?? getGlobalStore();
+    this.oauthStore = oauthStore;
   }
 
   getProtectedResourceMetadata(issuer: string): Record<string, unknown> {
@@ -1231,11 +1416,11 @@ export class McpOAuthAuthorizationServer {
     return Boolean(process.env['GOOGLE_CLIENT_ID']?.trim() && process.env['GOOGLE_CLIENT_SECRET']?.trim());
   }
 
-  createGoogleOidcAuthRequest(options: {
+  async createGoogleOidcAuthRequest(options: {
     fallbackPort?: number;
     pendingMcpAuth?: PendingMcpAuthorization;
     nowMs?: number;
-  } = {}):
+  } = {}): Promise<
     | {
         ok: true;
         url: string;
@@ -1244,7 +1429,7 @@ export class McpOAuthAuthorizationServer {
         oidcNonce: string;
         redirectUri: string;
       }
-    | { ok: false; error: string } {
+    | { ok: false; error: string }> {
     const clientId = process.env['GOOGLE_CLIENT_ID']?.trim();
     if (!clientId) {
       return { ok: false, error: 'GOOGLE_CLIENT_ID is not configured on the server.' };
@@ -1259,13 +1444,18 @@ export class McpOAuthAuthorizationServer {
     const codeChallenge = sha256Base64Url(codeVerifier);
     const redirectUri = getGoogleOidcRedirectUri(options.fallbackPort);
 
-    this.store.pendingGoogleStates.set(state, {
+    const pendingState: PendingGoogleStateEntry = {
       nonceHash: sha256Hex(cookieNonce),
       oidcNonce,
       codeVerifier,
       expiresAtMs: nowMs + OAUTH_STATE_TTL_MS,
       pendingMcpAuth: options.pendingMcpAuth,
-    });
+    };
+    if (this.oauthStore) {
+      await this.oauthStore.putPendingGoogleState(state, pendingState, OAUTH_STATE_TTL_MS);
+    } else {
+      this.store.pendingGoogleStates.set(state, pendingState);
+    }
 
     const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
     authUrl.searchParams.set('client_id', clientId);
@@ -1288,12 +1478,15 @@ export class McpOAuthAuthorizationServer {
     };
   }
 
-  consumePendingGoogleState(
+  async consumePendingGoogleState(
     incomingState: string | undefined,
     cookieNonce: string | undefined,
     nowMs = Date.now(),
-  ): PendingGoogleStateEntry | null {
-    if (!incomingState || !cookieNonce) return null;
+  ): Promise<PendingGoogleStateEntry | null> {
+    if (!incomingState || !cookieNonce || !/^[a-f0-9]{64}$/i.test(incomingState)) return null;
+    if (this.oauthStore) {
+      return this.oauthStore.consumePendingGoogleState(incomingState, sha256Hex(cookieNonce));
+    }
     const entry = this.store.pendingGoogleStates.get(incomingState);
     if (!entry) return null;
     if (entry.expiresAtMs <= nowMs) {
@@ -1429,7 +1622,7 @@ export class McpOAuthAuthorizationServer {
     | { ok: false; error: string }
   > {
     const nowMs = params.nowMs ?? Date.now();
-    const pending = this.consumePendingGoogleState(params.state, params.cookieNonce, nowMs);
+    const pending = await this.consumePendingGoogleState(params.state, params.cookieNonce, nowMs);
     if (!pending) return { ok: false, error: 'Invalid or expired OAuth CSRF state or browser nonce.' };
     if (!params.code || !params.code.trim()) return { ok: false, error: 'Authorization code is missing.' };
 

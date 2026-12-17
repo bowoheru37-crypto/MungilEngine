@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import test from 'node:test';
 import {
   McpOAuthAuthorizationServer,
+  UpstashMcpOAuthStore,
   parseCookieHeader,
   renderOAuthCallbackHtml,
   resetMcpOAuthStoreForTests,
@@ -247,7 +248,7 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
     const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
     const pubJwk = { ...(publicKey.export({ format: 'jwk' }) as Record<string, unknown>), kid: 'goog_test_k1', alg: 'RS256', use: 'sig' };
 
-    const authReq = server.createGoogleOidcAuthRequest({ fallbackPort: 3000 });
+    const authReq = await server.createGoogleOidcAuthRequest({ fallbackPort: 3000 });
     assert.equal(authReq.ok, true);
     if (!authReq.ok) return;
 
@@ -312,7 +313,7 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
     assert.equal(replayedState.ok, false);
 
     // Issue a fresh request for the next full valid flow.
-    const authReq2 = server.createGoogleOidcAuthRequest({ fallbackPort: 3000 });
+    const authReq2 = await server.createGoogleOidcAuthRequest({ fallbackPort: 3000 });
     assert.equal(authReq2.ok, true);
     if (!authReq2.ok) return;
     const header2 = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'goog_test_k1' }));
@@ -355,6 +356,78 @@ test('Google OIDC callback verifies state cookie binding, RS256 ID token signatu
   }
 });
 
+
+
+test('Upstash OAuth state store encrypts state payloads and atomically consumes them across instances', async () => {
+  const redis = new Map<string, string>();
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    const command = JSON.parse(String(init?.body)) as unknown[];
+    let result: unknown = null;
+    if (command[0] === 'SET') {
+      const key = String(command[1]);
+      if (redis.has(key)) result = null;
+      else { redis.set(key, String(command[2])); result = 'OK'; }
+    } else if (command[0] === 'EVAL') {
+      const key = String(command[3]);
+      const nonceHash = String(command[4]);
+      const raw = redis.get(key);
+      if (!raw) result = [0];
+      else {
+        const stored = JSON.parse(raw) as { nonceHash: string };
+        if (stored.nonceHash !== nonceHash) result = [0];
+        else { redis.delete(key); result = [1, raw]; }
+      }
+    } else {
+      return new Response(JSON.stringify({ error: 'unsupported' }), { status: 400 });
+    }
+    return new Response(JSON.stringify({ result }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const options = {
+    url: 'https://redis.example.com',
+    token: 'test-upstash-token-long-enough',
+    encryptionKey: 'a'.repeat(64),
+    fetchImpl,
+  };
+  const writer = new UpstashMcpOAuthStore(options);
+  const reader = new UpstashMcpOAuthStore(options);
+  const state = 'b'.repeat(64);
+  const cookieNonce = 'c'.repeat(64);
+  const nonceHash = crypto.createHash('sha256').update(cookieNonce).digest('hex');
+  const pending = {
+    nonceHash,
+    oidcNonce: 'private-oidc-nonce',
+    codeVerifier: 'private-code-verifier',
+    expiresAtMs: Date.now() + 600_000,
+    pendingMcpAuth: {
+      clientId: 'client-test',
+      redirectUri: 'https://client.example/callback',
+      codeChallenge: 'd'.repeat(43),
+      codeChallengeMethod: 'S256' as const,
+      scope: 'openid mcp:tools',
+      state: 'client-state',
+    },
+  };
+  await writer.putPendingGoogleState(state, pending, 600_000);
+  assert.equal(redis.size, 1);
+  const storedValue = Array.from(redis.values())[0]!;
+  assert.equal(storedValue.includes(pending.oidcNonce), false);
+  assert.equal(storedValue.includes(pending.codeVerifier), false);
+
+  assert.equal(await reader.consumePendingGoogleState(state, 'f'.repeat(64)), null);
+  assert.equal(redis.size, 1, 'invalid cookie nonce must not consume state');
+
+  const consumed = await reader.consumePendingGoogleState(state, nonceHash);
+  assert.deepEqual(consumed, pending);
+  assert.equal(redis.size, 0);
+  assert.equal(await writer.consumePendingGoogleState(state, nonceHash), null, 'state is single-use after restart/replica handoff');
+
+  const concurrentState = 'e'.repeat(64);
+  await writer.putPendingGoogleState(concurrentState, pending, 600_000);
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () => reader.consumePendingGoogleState(concurrentState, nonceHash)),
+  );
+  assert.equal(results.filter(Boolean).length, 1, 'exactly one concurrent consumer may win');
+});
 
 test('signing-key rotation never evicts an unexpired verification key', () => {
   resetMcpOAuthStoreForTests();

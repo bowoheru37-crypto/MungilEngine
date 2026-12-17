@@ -79,6 +79,8 @@ import {
   getGoogleOidcRedirectUri,
   isAllowedCookieMutationOrigin,
   McpOAuthAuthorizationServer,
+  createProductionMcpOAuthStore,
+  McpOAuthStoreUnavailableError,
   OAUTH_SESSION_COOKIE_NAME,
   OAUTH_SESSION_TTL_MS,
   OAUTH_STATE_COOKIE_NAME,
@@ -447,7 +449,7 @@ export async function createApp(options: {
 
 
 
-  const mcpOAuth = options.oauthServer ?? new McpOAuthAuthorizationServer();
+  const mcpOAuth = options.oauthServer ?? new McpOAuthAuthorizationServer(undefined, createProductionMcpOAuthStore());
 
   // Origin, Referer and Fetch Metadata are browser/CORS signals only, never authentication.
   // Browser API access requires a server-verified OAuth session; machine clients use the
@@ -2526,7 +2528,7 @@ export async function createApp(options: {
     res.status(201).json(result.client);
   });
 
-  app.get('/oauth/authorize', (req: Request, res: Response) => {
+  app.get('/oauth/authorize', async (req: Request, res: Response) => {
     const issuer = resolveOAuthIssuer();
     const check = mcpOAuth.validateAuthorizeRequest(
       {
@@ -2558,10 +2560,16 @@ export async function createApp(options: {
       return;
     }
 
-    const googleReq = mcpOAuth.createGoogleOidcAuthRequest({
-      fallbackPort: PORT,
-      pendingMcpAuth: check.auth,
-    });
+    let googleReq: Awaited<ReturnType<McpOAuthAuthorizationServer['createGoogleOidcAuthRequest']>>;
+    try {
+      googleReq = await mcpOAuth.createGoogleOidcAuthRequest({
+        fallbackPort: PORT,
+        pendingMcpAuth: check.auth,
+      });
+    } catch {
+      res.status(503).json({ error: 'temporarily_unavailable', error_description: 'Google login storage is temporarily unavailable.' });
+      return;
+    }
     if (!googleReq.ok) {
       res.status(503).json({
         error: 'google_oidc_not_configured',
@@ -2713,8 +2721,14 @@ export async function createApp(options: {
     res.json({ ok: true, action: 'rotate_signing_key', ...rotated });
   });
 
-  app.get('/api/auth/google/url', (_req: Request, res: Response) => {
-    const googleReq = mcpOAuth.createGoogleOidcAuthRequest({ fallbackPort: PORT });
+  app.get('/api/auth/google/url', async (_req: Request, res: Response) => {
+    let googleReq: Awaited<ReturnType<McpOAuthAuthorizationServer['createGoogleOidcAuthRequest']>>;
+    try {
+      googleReq = await mcpOAuth.createGoogleOidcAuthRequest({ fallbackPort: PORT });
+    } catch {
+      res.status(503).json({ ok: false, error: 'Google login storage is temporarily unavailable.', code: 'OAUTH_STORAGE_UNAVAILABLE' });
+      return;
+    }
     if (!googleReq.ok) {
       res.status(503).json({ ok: false, error: googleReq.error, code: 'GOOGLE_OIDC_NOT_CONFIGURED' });
       return;
@@ -2781,7 +2795,11 @@ export async function createApp(options: {
         return;
       }
       res.status(200).type('html').send(renderOAuthCallbackHtml(true));
-    } catch {
+    } catch (error) {
+      if (error instanceof McpOAuthStoreUnavailableError) {
+        res.status(503).type('html').send(renderOAuthCallbackHtml(false, 'Google login is temporarily unavailable.'));
+        return;
+      }
       res.status(500).type('html').send(renderOAuthCallbackHtml(false, 'Google token exchange failed.'));
     }
   });
