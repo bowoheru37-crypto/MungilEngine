@@ -143,6 +143,18 @@ test('OAuth 2.1 enforces S256 PKCE, revokes token family on auth-code or refresh
     now,
   );
 
+  const rejectedVerifier = server.exchangeAuthorizationCode({
+    code: authCode,
+    clientId: reg.client.client_id,
+    clientSecret: reg.client.client_secret,
+    redirectUri: 'https://app.example.com/oauth/cb',
+    codeVerifier: 'wrong_verifier_value_that_is_long_enough_to_pass_shape_check_123',
+    issuer,
+    nowMs: now + 900,
+  });
+  assert.equal(rejectedVerifier.ok, false);
+
+  // A rejected PKCE attempt must not consume a code before its bindings validate.
   const firstExchange = server.exchangeAuthorizationCode({
     code: authCode,
     clientId: reg.client.client_id,
