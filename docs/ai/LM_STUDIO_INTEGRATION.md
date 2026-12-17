@@ -68,3 +68,15 @@ CI additionally runs the policy on Node 22/24/26 and inspects installed package 
 - [LM Studio OpenAI compatibility](https://lmstudio.ai/docs/developer/openai-compat)
 - [LM Studio server settings](https://lmstudio.ai/docs/developer/core/server/settings)
 - [LM Studio server start / CORS](https://lmstudio.ai/docs/cli/serve/server-start)
+
+
+## Live reconciliation — 17 December 2026
+
+The current canonical Web tree no longer includes the retired `@lmstudio/sdk` / Zod dependency path, and Web CI enforces `verify:no-zod`. This is a security-motivated retirement of the Web SDK integration; it is **not** a dependency-free Web REST/SSE replacement and does not preserve the former browser SDK capabilities.
+
+The Android Kotlin HTTP provider is a separate platform implementation. Its source presence does not prove live endpoint interoperability, model lifecycle parity, streaming/tool/vision parity or compatibility with every LM Studio version. Keep issue #183 open until:
+- Android provider capability and live-server tests pass on its supported API/model matrix;
+- the Web product decision is explicit (no adapter, or a separately scoped REST/OpenAI-compatible adapter with tested capability flags);
+- exact dependency scans and Web/Android CI pass on the accepted mainline SHA.
+
+Do not reintroduce the old SDK, Zod 3 path, or an unverified forced Zod 4 override. Do not describe SDK removal as a complete feature-preserving remediation.
