@@ -4,6 +4,8 @@ This directory contains maintained product, architecture, implementation-contrac
 
 ## Canonical product and engineering documents
 
+- [18 December 2026 continuation audit](CONTINUATION_AUDIT_2026-12-18.md) — exact mainline SHA, changed-file scope, CI disposition, dependency finding and prioritized follow-up.
+
 | Subject | Canonical owner | Boundary |
 |---|---|---|
 | Repository entry point and quick start | [Root README](../README.md) | Product overview and getting started; detailed contracts live in their subject documents. |
