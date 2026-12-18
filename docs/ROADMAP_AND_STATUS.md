@@ -1,16 +1,17 @@
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Main baseline inspected for this update:** `c16bc37e3ffbd6312a18bb80c041f132e87c0582`. This snapshot records facts rechecked against GitHub immediately before this documentation-only status update; it is a dated baseline, not a dynamically updated dashboard. Historical checkpoints below are retained as provenance.
+> **Main baseline inspected for this update:** `445a6f9085fbd45ce40e5477e0c5996912358b1a`. This snapshot records the canonical `main` base used by the active PRs audited on 18 December 2026 (Asia/Jakarta); it is a dated baseline, not a dynamically updated dashboard. Historical checkpoints below are retained as provenance.
 
 ## Current pull requests
 
-- **Merged #481** — consolidated canonical Firebase/MungilLang/procedural shared runtime guards: `c16bc37e3ffbd6312a18bb80c041f132e87c0582`. Exact-head Web/TypeScript Node 22/24/26, CodeQL, Dependency Review, Android and Cloud Run workflows passed.
+- **PR #484 (Draft)** — focused production media/AI regression restoration. Exact head `09083ade894b95fd0487b3344f4a76e17f710c87`: Web/TypeScript Node 22/24/26, CodeQL analyzers and Dependency Review passed. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped. Cloud Run image build/smoke passed; actual deployment was skipped for missing deployment configuration. Review and merge approval remain outstanding.
+- **PR #485 (Draft)** — Firebase Provider Vault migration and mobile Google sign-in. Exact head `0ed1ba48bd533b260ac11a3dc79ce5b2f9461028`: Web unit tests failed on Node 22/24/26 (18 failures in the observed 906-test run); CodeQL and Dependency Review passed. Android scope classification passed but Android build/instrumentation/API 21 were skipped. Cloud Run image build/smoke passed; deployment was skipped. Reconcile against #484 after its acceptance, then rerun all exact-head checks. Do not merge yet.
+- **PR #330 (Draft)** — ecosystem and zero-GC integration workspace; non-mergeable/divergent. Retain for selective extraction only; do not bulk-merge.
+- **Merged #483** — Provider Vault/live-status documentation reconciliation.
+- **Merged #481** — consolidated canonical Firebase/MungilLang/procedural shared runtime guards: `c16bc37e3ffbd6312a18bb80c041f132e87c0582`.
 - **Merged #480** — documentation index duplicate removed and ownership table repaired: `d8d288c275bf1e9e1400df6f07b2a9614b25e9fc`.
-- **PR #483** — this current-main Provider Vault/live-status documentation reconciliation; exact-head checks are required before merge.
-- **PR #472 and #476** — stale documentation-only PRs superseded by #483; close only after #483 passes and merges.
-- **PR #482** — stale-base predecessor of #483; do not merge separately. Close after #483 passes and merges.
+- **PRs #472, #476 and #482** — superseded by merged #483; retain their historical provenance.
 - **PRs #477, #478 and #479** — closed as superseded after their unique changes were integrated by #481.
-- **PR #330** — ecosystem and zero-GC integration workspace, Draft and divergent; retain as an extraction workspace and do not bulk-merge.
 - **Merged #475** — Provider Vault crypto reuses the canonical plain-record guard: `d652c8b5732bbb388d127f18c0114d5033108fe1`.
 - **Merged #473** — canonical documentation ownership and redundancy cleanup: `9368cd495098f5246501cac574d9332e9dfa3f38`.
 - **Merged #474** — adaptive plan validator reuses the canonical `isPlainRecord` helper: `392a5d1037eb8ad304776f9a6d1dbe1052e8d4e4`.
@@ -32,7 +33,7 @@ The Zod/LM Studio SDK dependency path is retired from canonical manifests and th
 
 ## Provider Vault and OAuth boundaries
 
-PR #465 provides the Firebase identity/revocation boundary only. The AES-256-GCM envelope and Firebase token verifier are foundations, not a completed vault data plane. Server-owned Firestore transport for the configured non-default database, keyring provisioning, encrypted CRUD, provider request credential resolution, migration/read-back/rollback, browser plaintext-header retirement and staged Firestore Rules cutover remain outstanding. Preserve legacy data until migration acceptance is proven.
+PR #465 provides the Firebase identity/revocation boundary. PR #485 is the current Draft implementation for Firebase-authenticated Provider Vault CRUD, encrypted server storage, account-status checks, migration/read-back gating and mobile Google redirect fallback; its exact-head Web test suite currently fails and the implementation is not accepted or merged. Production Firestore/Redis/keyring configuration, migration verification on a non-production Firebase project, cross-replica persistence, browser plaintext-header retirement and staged Firestore Rules cutover remain release gates. Preserve legacy data until verified migration acceptance is proven.
 
 MCP OAuth durable storage is a separate subsystem from Firebase Provider Vault. Simulated adapter tests do not replace real Upstash, independent-process, restart, cross-replica concurrency/revocation/replay or canonical deployment-secret acceptance.
 
