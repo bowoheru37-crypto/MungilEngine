@@ -6,6 +6,7 @@ import {
   inferShapeLanguage,
 } from './constructiveDrawing.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
+import { buildCreativeVariationPlan } from './creativeVariation.ts';
 
 test('classifies all supported constructive drawing families', () => {
   const cases = [
@@ -142,4 +143,48 @@ test('classical atelier methodologies, shape language inference, and photorealis
 
   const vehicle = buildConstructiveDrawingPlan('futuristic motorcycle racer', 31);
   assert.ok(vehicle.masterMethods.some((m) => /Scott Robertson/i.test(m)));
+});
+
+
+test('creative variation plans are reproducible and diversify the visual interpretation without changing prompt constraints', () => {
+  const prompt = 'a fantasy girl in an elegant red dress standing in a magical garden';
+  const variants = Array.from({ length: 12 }, (_, variationIndex) =>
+    buildCreativeVariationPlan({ prompt, seed: 2026, variationIndex }),
+  );
+  assert.deepEqual(variants[0], buildCreativeVariationPlan({ prompt, seed: 2026, variationIndex: 0 }));
+  assert.equal(new Set(variants.map((variant) => variant.styleId)).size, 12);
+  assert.equal(new Set(variants.map((variant) => variant.camera)).size, 7);
+  assert.ok(new Set(variants.map((variant) => variant.palette)).size > 1);
+  assert.ok(new Set(variants.map((variant) => variant.composition)).size > 1);
+  assert.ok(variants.every((variant) => variant.promptConstraints.some((constraint) => constraint.includes('red'))));
+  assert.ok(variants.every((variant) => variant.direction.includes('Keep the prompt subject')));
+});
+
+test('explicit art direction locks requested style and framing while other axes remain variable', () => {
+  const prompt = 'photorealistic full-body portrait of a woman wearing a blue silk dress';
+  const first = buildCreativeVariationPlan({ prompt, seed: 88, variationIndex: 0 });
+  const second = buildCreativeVariationPlan({ prompt, seed: 88, variationIndex: 1 });
+  assert.equal(first.styleId, 'realistis');
+  assert.equal(second.styleId, 'realistis');
+  assert.equal(first.camera, 'full-body');
+  assert.equal(second.camera, 'full-body');
+  assert.notEqual(first.lineLanguage, second.lineLanguage);
+  assert.ok(first.promptConstraints.some((constraint) => constraint.includes('blue')));
+});
+
+test('explicit creative overrides remain locked and invalid variation inputs fail closed', () => {
+  const locked = buildCreativeVariationPlan({
+    prompt: 'a fantasy castle',
+    seed: 4,
+    variationIndex: 0,
+    styleId: 'watercolor',
+    camera: 'wide-cinematic',
+    palette: 'earth-muted',
+  });
+  assert.equal(locked.styleId, 'watercolor');
+  assert.equal(locked.camera, 'wide-cinematic');
+  assert.equal(locked.palette, 'earth-muted');
+  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: Number.NaN, variationIndex: 0 }), /CREATIVE_SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: -1 }), /CREATIVE_VARIATION_INDEX_MUST_BE_A_NON_NEGATIVE_SAFE_INTEGER/);
+  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: 0, styleId: 'unknown' as never }), /CREATIVE_STYLE_ID_UNSUPPORTED/);
 });
