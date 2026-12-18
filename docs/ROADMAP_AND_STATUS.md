@@ -856,13 +856,13 @@ This section supersedes earlier point-in-time PR inventories and validation snap
 
 - Canonical repository: `bowoheru37-crypto/MungilEngine`.
 - Main checkpoint reconciled: `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`.
-- Open PRs: #330, #458, #460 and #461.
-- #450 was closed as superseded by clean-mainline documentation PR #461.
-- #452, #453 and #454 were closed as superseded by consolidated implementation PR #458. They were not merged.
+- Open PRs: #330 and #462.
+- #458 was closed as superseded by clean-mainline implementation PR #462.
+- #450 was closed as superseded by documentation PR #461.
+- #452, #453 and #454 were closed as superseded by #458. They were not merged.
+- #460 (self-contained glTF staging/preview) and #461 (Provider Vault security/migration contract) are merged.
 - #330 remains a divergent extraction workspace; do not bulk-merge or wholesale-rebase it.
-- #460 is a narrow current-main fix for self-contained glTF staging/preview.
-- #461 is the Provider Vault security and migration contract rebased onto current main.
-- #458 remains a foundation-only implementation PR.
+- #462 is a foundation-only implementation PR.
 
 ### PR #458 — Provider Vault foundations
 
