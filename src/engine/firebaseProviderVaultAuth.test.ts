@@ -78,7 +78,7 @@ test('Firebase Provider Vault middleware accepts only verified, active, non-revo
 });
 
 test('Firebase Provider Vault middleware rejects missing, malformed and oversized bearer tokens', async () => {
-  for (const header of [undefined, 'Basic abc', 'Bearer abc extra', `Bearer ${'a'.repeat(16_385)}`]) {
+  for (const header of [undefined, 'Basic abc', 'Bearer abc extra', 'Bearer test-mungil-service-token', `Bearer ${'a'.repeat(16_385)}`]) {
     const result = await runMiddleware(header);
     assert.equal(result.nextCalled, false);
     assert.equal(result.state.status, 401);
