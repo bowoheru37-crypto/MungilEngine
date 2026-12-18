@@ -1,17 +1,10 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { readBoundedResponseText } from './runtime/core.ts';
-import { FirebaseIdTokenVerifier, type VerifiedFirebaseIdToken } from './firebaseIdToken.ts';
+import { FirebaseIdTokenVerifier, lookupFirebaseAccountStatus, type FirebaseAccountStatus as CanonicalFirebaseAccountStatus, type VerifiedFirebaseIdToken } from './firebaseIdToken.ts';
 
 const FIREBASE_ACCOUNT_LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup';
-const MAX_FIREBASE_ACCOUNT_RESPONSE_BYTES = 32 * 1024;
 const MAX_FIREBASE_ID_TOKEN_CHARS = 16_384;
 
-export interface FirebaseAccountStatus {
-  uid: string;
-  disabled: boolean;
-  emailVerified: boolean;
-  validSince: number;
-}
+export type FirebaseAccountStatus = CanonicalFirebaseAccountStatus;
 
 export interface FirebaseProviderVaultPrincipal {
   kind: 'firebase-user';
@@ -73,75 +66,6 @@ function parseBearer(req: Request): string | null {
     return null;
   }
   return token;
-}
-
-export async function lookupFirebaseAccountStatus(
-  idToken: string,
-  options: { webApiKey: string; fetchImpl?: typeof fetch },
-): Promise<FirebaseAccountStatus> {
-  const apiKey = options.webApiKey.trim();
-  if (!apiKey || apiKey.length > 256 || /[\r\n]/.test(apiKey)) {
-    throw new TypeError('Firebase Web API key is not configured.');
-  }
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const response = await fetchImpl(`${FIREBASE_ACCOUNT_LOOKUP_URL}?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ idToken }),
-    signal: AbortSignal.timeout(5_000),
-  });
-  if (!response.ok) {
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
-      let errorCode = '';
-      try {
-        const errorText = await readBoundedResponseText(response, 8 * 1024, {
-          checkContentLength: true,
-          emptyIfNoBody: false,
-          onExceedError: () => new Error('Firebase account error response exceeded its size limit.'),
-        });
-        const errorBody: unknown = JSON.parse(errorText ?? '{}');
-        if (isRecord(errorBody) && isRecord(errorBody.error) && typeof errorBody.error.message === 'string') {
-          errorCode = errorBody.error.message;
-        }
-      } catch {
-        throw new Error('Firebase account status service is unavailable.');
-      }
-      if (/^(INVALID_ID_TOKEN|USER_DISABLED|USER_NOT_FOUND|TOKEN_EXPIRED)$/i.test(errorCode)) {
-        throw Object.assign(new Error('Firebase account token is no longer valid.'), { code: 'INVALID_ACCOUNT_TOKEN' });
-      }
-    }
-    throw new Error('Firebase account status service is unavailable.');
-  }
-  const bodyText = await readBoundedResponseText(response, MAX_FIREBASE_ACCOUNT_RESPONSE_BYTES, {
-    checkContentLength: true,
-    emptyIfNoBody: false,
-    onExceedError: () => new Error('Firebase account response exceeded its size limit.'),
-  });
-  let body: unknown;
-  try {
-    body = JSON.parse(bodyText ?? '{}');
-  } catch {
-    throw new Error('Firebase account response is malformed.');
-  }
-  if (!isRecord(body) || !Array.isArray(body.users) || body.users.length !== 1) {
-    throw new Error('Firebase account response is invalid.');
-  }
-  const user = body.users[0];
-  if (!isRecord(user) || typeof user.localId !== 'string' ||
-      typeof user.disabled !== 'boolean' || typeof user.emailVerified !== 'boolean' ||
-      typeof user.validSince !== 'string' || !/^\d{1,16}$/.test(user.validSince)) {
-    throw new Error('Firebase account status claims are incomplete.');
-  }
-  const validSince = Number(user.validSince);
-  if (!Number.isSafeInteger(validSince) || validSince < 0) {
-    throw new Error('Firebase account revocation timestamp is invalid.');
-  }
-  return {
-    uid: user.localId,
-    disabled: user.disabled,
-    emailVerified: user.emailVerified,
-    validSince,
-  };
 }
 
 export function createFirebaseProviderVaultAuth(
