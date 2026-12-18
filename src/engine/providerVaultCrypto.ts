@@ -43,8 +43,7 @@ export interface ProviderVaultEnvelopeV1 {
 
 const SECRET_FIELD_SET = new Set<string>(PROVIDER_VAULT_SECRET_FIELDS);
 const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
-const OWNER_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const DOCUMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const SAFE_ID_PATTERN = /^[^\\u0000-\\u001f\\u007f/]{1,128}$/;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -65,10 +64,10 @@ function decodeCanonicalBase64(value: unknown, expectedBytes: number): Buffer {
 }
 
 function assertIdentity(ownerId: string, documentId: string): void {
-  if (typeof ownerId !== 'string' || !OWNER_ID_PATTERN.test(ownerId)) {
+  if (typeof ownerId !== 'string' || !SAFE_ID_PATTERN.test(ownerId)) {
     throw new TypeError('Provider Vault owner ID is invalid.');
   }
-  if (typeof documentId !== 'string' || !DOCUMENT_ID_PATTERN.test(documentId)) {
+  if (typeof documentId !== 'string' || !SAFE_ID_PATTERN.test(documentId)) {
     throw new TypeError('Provider Vault document ID is invalid.');
   }
 }
@@ -111,7 +110,7 @@ export function parseProviderVaultKeyring(raw: string): ProviderVaultKeyring {
   } catch {
     throw new TypeError('Provider Vault keyring must contain valid JSON.');
   }
-  if (!isPlainRecord(parsed) || parsed.schemaVersion !== 1 ||
+  if (!isPlainRecord(parsed) || Object.keys(parsed).some((key) => !['schemaVersion', 'activeKeyId', 'keys'].includes(key)) || parsed.schemaVersion !== 1 ||
       typeof parsed.activeKeyId !== 'string' || !KEY_ID_PATTERN.test(parsed.activeKeyId) ||
       !isPlainRecord(parsed.keys)) {
     throw new TypeError('Provider Vault keyring schema is invalid.');
@@ -173,6 +172,7 @@ export function decryptProviderVaultSecrets(
 ): ProviderVaultSecrets {
   assertIdentity(ownerId, documentId);
   if (!isPlainRecord(rawEnvelope) ||
+      Object.keys(rawEnvelope).some((key) => !['schemaVersion', 'ownerId', 'documentId', 'keyId', 'algorithm', 'iv', 'ciphertext', 'tag'].includes(key)) ||
       rawEnvelope.schemaVersion !== PROVIDER_VAULT_SCHEMA_VERSION ||
       rawEnvelope.ownerId !== ownerId ||
       rawEnvelope.documentId !== documentId ||
