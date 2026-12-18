@@ -155,3 +155,30 @@ Do not mark this system production-ready until the relevant gates pass:
 8. Security, performance, recovery and release acceptance with reproducible CI evidence.
 
 Current implementation must be described accurately in the feature inventory. This contract is a roadmap and test oracle, not evidence that unfinished adapters or services exist.
+
+
+## 11. Current implementation evidence — 19 December 2026
+
+The current `main` implementation has a bounded web Asset Workshop foundation. The following are implemented and have focused regression coverage; they do not imply completion of every format adapter or production file-service workflow.
+
+### Implemented and tested
+
+- **Portable intake:** `assetIntake.ts` validates path segments and filenames with Unicode NFC normalization, case-insensitive portable keys, Windows reserved-name/metacharacter rejection, and bounded filename/path lengths. Duplicate identities are detected before staging.
+- **Media validation:** recognized formats are checked against content signatures rather than extension alone. GIF intake parses the container structure before the browser decoder is used and caps canvas dimensions, total frame pixels and frame count (maximum 120 frames).
+- **Batch safety:** `stageWorkshopAssetBatch` performs quota/expansion prechecks, deduplicates identical content, detects normalized path collisions, validates archive entries and preserves the prior registry on rejected or failed atomic commits. User-facing imports use reject-on-collision behavior; replacement must remain an explicit caller choice.
+- **glTF 2.0 companion resolution:** the existing `resolveGltfWithCompanions` owner resolves external buffers and raster image files relative to the package path only. It rejects remote/data/scheme URLs where not already embedded, root escapes, encoded separators, query/fragment/control characters, missing companions, incorrect declared buffer lengths, unsupported image signatures and declared MIME/signature mismatches. Validated resources are embedded into the staged glTF as data URIs so preview does not fetch arbitrary external URLs.
+- **OBJ/MTL intake:** companion references are checked against package-relative paths; missing MTL files or referenced textures are reported rather than silently guessed from basenames or fetched over the network.
+- **Preview boundary:** the staged self-contained glTF document is the input for the existing preview loader. File recognition by itself is not proof of geometry/material fidelity or support for an extension-specific transcoder.
+
+Focused tests currently cover malformed/truncated and over-budget assets, MP4/WebM container signatures, Unicode NFC/case-fold aliases, Windows reserved names, multi-entry path collisions, archive expansion budgets, rollback, strict package-relative glTF/OBJ/MTL resolution, exact buffer-length preservation, image MIME/signature agreement and KTX2-not-by-extension behavior.
+
+### Explicitly not claimed
+
+- KTX2/Basis transcoding, Draco/Meshopt or arbitrary glTF extension support.
+- Full FBX parsing, Blender/Maya project parsing, complete OBJ/MTL material semantics or animation import fidelity.
+- Animated GIF timeline controls or full audiovisual editing.
+- Remote resumable upload/download, cross-device offline reconciliation or end-to-end cloud project round trips.
+- Native Android/desktop file adapters and API 21 device acceptance.
+- Complete production acceptance of the full Asset I/O workstream.
+
+The canonical implementation remains in `assetIntake.ts`, `assetStaging.ts`, the existing AssetRegistry and the current game-level staging adapters. Do not add a second glTF package resolver, path registry or staging transaction owner. Update this evidence only when code and exact-head tests demonstrate a changed capability.
