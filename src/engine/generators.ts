@@ -1,4 +1,5 @@
 import { getStyleSpec } from './artStyles.ts';
+import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
 import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './proceduralKernel.ts';
 import { computeChecksum } from './bytecode.ts';
@@ -133,6 +134,21 @@ const ART_STYLE_TO_ID: Record<ArtStyle, ArtStyleId> = {
   retro_raycast: 'raycast',
 };
 
+const ART_ID_TO_CONTEXT_STYLE: Record<ArtStyleId, ArtStyle> = {
+  pixel: 'pixel_art',
+  retro: 'retro_8bit',
+  anime: 'anime_cel',
+  clay: 'clay_pastel',
+  cyberpunk: 'cyberpunk_neon',
+  dark: 'dark_gothic',
+  flat: 'flat_vector',
+  vector: 'flat_vector',
+  watercolor: 'watercolor_hand',
+  isometric: 'isometric_tactical',
+  raycast: 'retro_raycast',
+  realistis: 'semi_realistic_pbr',
+};
+
 const PERSPECTIVE_TO_CAMERA_LABEL: Record<CameraPerspective, string> = {
   side_scrolling: 'Side-Scrolling 2D/2.5D',
   top_down: 'Top-Down Tactical',
@@ -217,6 +233,7 @@ export interface MultiPassPromptResult {
   variationSalt: number;
   effectiveSeed: number;
   proceduralKernel?: ProceduralKernelArtifact;
+  creativeDirection: CreativeVariationPlan;
 }
 
 /**
@@ -245,19 +262,67 @@ export function constructMultiPassContext(input: {
   const variationSalt =
     input.variationSalt !== undefined ? (input.variationSalt >>> 0) : allocateVariationSalt();
   const effectiveSeed = ((input.seed >>> 0) ^ Math.imul(variationSalt, 2654435761)) >>> 0;
-  const proceduralKernel = input.includeProceduralKernel
-    ? buildMungilProceduralKernel({
-        seed: effectiveSeed,
-        variationIndex: variationSalt,
-        pointCount: 8,
-        radius: 8,
-      })
-    : undefined;
-
   const styledContext = injectSeededStylisticContext(mergedBase, input.seed, variationSalt, {
     basePrompt: cleanPrompt,
     pinStylisticParams: input.pinStylisticParams,
   });
+
+  const cameraLock = input.context?.CameraPerspective === 'isometric'
+    ? 'isometric'
+    : input.context?.CameraPerspective === 'portrait_bust'
+      ? 'portrait'
+      : input.context?.CameraPerspective === 'first_person' || input.context?.CameraPerspective === 'side_scrolling'
+        ? 'wide-cinematic'
+        : input.context?.CameraPerspective === 'third_person'
+          ? 'three-quarter'
+          : input.context?.CameraPerspective
+            ? 'orthographic'
+            : undefined;
+  const colorMood = input.context?.ColorMood?.toLowerCase() ?? '';
+  const paletteLock = /warm|amber|gold|orange|red/.test(colorMood)
+    ? 'warm-analogous'
+    : /cool|blue|cyan|moon|ice/.test(colorMood)
+      ? 'cool-analogous'
+      : /earth|muted|natural/.test(colorMood)
+        ? 'earth-muted'
+        : /pastel|soft|light/.test(colorMood)
+          ? 'high-key-pastel'
+          : /dark|dramatic|shadow/.test(colorMood)
+            ? 'low-key-dramatic'
+            : undefined;
+  const brushTechniqueLock = input.context?.BrushTechnique === 'painterly_impasto'
+    ? 'dry-brush'
+    : input.context?.BrushTechnique === 'gouache_wash_grain'
+      ? 'layered-wash'
+      : input.context?.BrushTechnique === 'etched_crosshatch'
+        ? 'crosshatch'
+        : input.context?.BrushTechnique === 'faceted_lowpoly_bake'
+          ? 'faceted-shading'
+          : input.context?.BrushTechnique
+            ? 'cel-ramp'
+            : undefined;
+  const creativeSeed = Number.isSafeInteger(input.seed) ? input.seed : (input.seed >>> 0);
+  const creativeDirection = buildCreativeVariationPlan({
+    prompt: cleanPrompt,
+    seed: creativeSeed,
+    variationIndex: variationSalt,
+    styleId: input.context?.ArtStyle ? mapArtStyleToEngineId(input.context.ArtStyle) : undefined,
+    camera: cameraLock,
+    palette: paletteLock,
+    surfaceTechnique: brushTechniqueLock,
+  });
+  if (!input.context?.ArtStyle) styledContext.ArtStyle = ART_ID_TO_CONTEXT_STYLE[creativeDirection.styleId];
+
+  const proceduralKernel = input.includeProceduralKernel
+    ? buildMungilProceduralKernel({
+        seed: effectiveSeed,
+        variationIndex: creativeDirection.variationIndex,
+        pointCount: 8,
+        radius: creativeDirection.detailDensity === 'micro-dense'
+          ? 12
+          : creativeDirection.detailDensity === 'ornamental' ? 10 : 8,
+      })
+    : undefined;
 
   const diversification =
     input.diversification ??
@@ -314,7 +379,7 @@ export function constructMultiPassContext(input: {
     PromptPassTrace: passTrace,
   };
 
-  const descriptivePrompt = buildDescriptivePromptFromContext(cleanPrompt, finalContext, diversification);
+  const descriptivePrompt = buildDescriptivePromptFromContext(cleanPrompt, finalContext, diversification, creativeDirection);
 
   return {
     context: finalContext,
@@ -324,13 +389,15 @@ export function constructMultiPassContext(input: {
     variationSalt,
     effectiveSeed,
     ...(proceduralKernel ? { proceduralKernel } : {}),
+    creativeDirection,
   };
 }
 
 export function buildDescriptivePromptFromContext(
   basePrompt: string,
   context: GenerationContext,
-  diversification?: ConceptDiversificationPackage
+  diversification?: ConceptDiversificationPackage,
+  creativeDirection?: CreativeVariationPlan
 ): string {
   const cleanSubject = basePrompt.trim() || 'Bowo Lantern Guardian';
   const perspectiveLabel = PERSPECTIVE_TO_CAMERA_LABEL[context.CameraPerspective] ?? context.CameraPerspective;
@@ -380,6 +447,7 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Harmony: ${diversification.harmonicTriad.label}` : '',
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
     diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
+    creativeDirection ? `Creative Art Direction: ${creativeDirection.direction}` : '',
     `Construction: ${buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0).promptGuidance}`,
   ]
     .filter(Boolean)
@@ -577,15 +645,7 @@ export function generateCompleteGameBlueprint(
         : /3d|arena|sanctum|guardian/.test(lower)
           ? '3d_action_arena'
           : 'platformer';
-  const styleId: ArtStyleId = context?.ArtStyle
-    ? mapArtStyleToEngineId(context.ArtStyle)
-    : /cyber|neon/.test(lower)
-      ? 'cyberpunk'
-      : /anime|cel/.test(lower)
-        ? 'anime'
-        : /iso/.test(lower)
-          ? 'isometric'
-          : 'pixel';
+  const styleId: ArtStyleId = multiPass.creativeDirection.styleId;
   const styleSpec = getStyleSpec(styleId);
   const fusion = selectFusedEngineStack(prompt, inferredGenre);
   const twistName = diversification.mechanicTwist.name || SALTED_TWISTS[effectiveSeed % SALTED_TWISTS.length]!;
