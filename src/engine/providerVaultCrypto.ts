@@ -11,6 +11,7 @@ export const PROVIDER_VAULT_SECRET_FIELDS = [
   'groqApiKey',
   'cerebrasApiKey',
   'cloudflareApiToken',
+  'cloudflareAccountId',
   'openrouterApiKey',
   'nvidiaApiKey',
   'mistralApiKey',
@@ -90,6 +91,9 @@ function normalizeSecrets(raw: unknown): { secrets: ProviderVaultSecrets; bytes:
     if (!SECRET_FIELD_SET.has(field)) throw new TypeError('Provider Vault contains an unsupported secret field.');
     if (typeof value !== 'string' || value.length > 512 || /[\u0000-\u001f\u007f]/.test(value)) {
       throw new TypeError('Provider Vault secret value is invalid.');
+    }
+    if (field === 'cloudflareAccountId' && value !== '' && !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
+      throw new TypeError('Provider Vault Cloudflare account ID is invalid.');
     }
     if (value.length > 0) secrets[field as ProviderVaultSecretField] = value;
   }
