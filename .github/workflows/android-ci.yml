@@ -7,6 +7,9 @@ on:
   pull_request:
     branches:
       - main
+  # Allow an explicit full Android/API 21 validation run even when the
+  # triggering change only touches web/docs paths.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -74,8 +77,10 @@ jobs:
             fi
           done
 
+          # A manual dispatch is an explicit request to run the complete
+          # Android build, instrumentation and API 21 compatibility matrix.
           android_changed=true
-          if [[ -n "$BASE_SHA" && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+          if [[ "${{ github.event_name }}" != "workflow_dispatch" && -n "$BASE_SHA" && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
             git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA" || true
             if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null && git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null; then
               android_changed=false
