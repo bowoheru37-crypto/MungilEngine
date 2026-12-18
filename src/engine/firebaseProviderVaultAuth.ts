@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { readBoundedResponseText } from './runtime/core.ts';
+import { isPlainRecord, readBoundedResponseText } from './runtime/core.ts';
 import { verifyFirebaseIdToken, type FirebaseIdentityToken } from './firebaseIdToken.ts';
 
 const FIREBASE_ACCOUNT_LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup';
@@ -28,10 +28,6 @@ export interface FirebaseProviderVaultAuthOptions {
   verifyToken?: (token: string, options: { projectId: string; fetchImpl?: typeof fetch }) => Promise<FirebaseIdentityToken>;
   lookupAccount?: (token: string, options: { webApiKey: string; fetchImpl?: typeof fetch }) => Promise<FirebaseAccountStatus>;
   now?: () => number;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isRejectedFirebaseIdToken(error: unknown): boolean {
@@ -66,9 +62,9 @@ function parseBearer(req: Request): string | null {
     const header: unknown = JSON.parse(Buffer.from(segments[0]!, 'base64url').toString('utf8'));
     const payload: unknown = JSON.parse(Buffer.from(segments[1]!, 'base64url').toString('utf8'));
     const signature = Buffer.from(segments[2]!, 'base64url');
-    if (!isRecord(header) || header.alg !== 'RS256' || header.typ !== 'JWT' ||
+    if (!isPlainRecord(header) || header.alg !== 'RS256' || header.typ !== 'JWT' ||
         typeof header.kid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(header.kid) ||
-        !isRecord(payload) || signature.length !== 256) return null;
+        !isPlainRecord(payload) || signature.length !== 256) return null;
   } catch {
     return null;
   }
@@ -100,7 +96,7 @@ export async function lookupFirebaseAccountStatus(
           onExceedError: () => new Error('Firebase account error response exceeded its size limit.'),
         });
         const errorBody: unknown = JSON.parse(errorText ?? '{}');
-        if (isRecord(errorBody) && isRecord(errorBody.error) && typeof errorBody.error.message === 'string') {
+        if (isPlainRecord(errorBody) && isPlainRecord(errorBody.error) && typeof errorBody.error.message === 'string') {
           errorCode = errorBody.error.message;
         }
       } catch {
@@ -123,11 +119,11 @@ export async function lookupFirebaseAccountStatus(
   } catch {
     throw new Error('Firebase account response is malformed.');
   }
-  if (!isRecord(body) || !Array.isArray(body.users) || body.users.length !== 1) {
+  if (!isPlainRecord(body) || !Array.isArray(body.users) || body.users.length !== 1) {
     throw new Error('Firebase account response is invalid.');
   }
   const user = body.users[0];
-  if (!isRecord(user) || typeof user.localId !== 'string' ||
+  if (!isPlainRecord(user) || typeof user.localId !== 'string' ||
       typeof user.disabled !== 'boolean' || typeof user.emailVerified !== 'boolean' ||
       typeof user.validSince !== 'string' || !/^\d{1,16}$/.test(user.validSince)) {
     throw new Error('Firebase account status claims are incomplete.');
@@ -186,7 +182,9 @@ export function createFirebaseProviderVaultAuth(
       } satisfies FirebaseProviderVaultPrincipal;
       next();
     } catch (error) {
-      const code = isRecord(error) ? error.code : undefined;
+      const code = error !== null && typeof error === 'object' && !Array.isArray(error) && 'code' in error
+        ? (error as { code?: unknown }).code
+        : undefined;
       if (code === 'INVALID_ACCOUNT_TOKEN' || isRejectedFirebaseIdToken(error)) {
         res.status(401).json({ error: 'Firebase session is invalid or expired.' });
         return;

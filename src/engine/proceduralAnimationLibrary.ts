@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clamp } from './runtime/core.ts';
 
 export type ProceduralMotionFamily =
   | 'idle' | 'locomotion' | 'crouch' | 'jump' | 'attack' | 'hit'
@@ -73,7 +74,6 @@ export const UNIVERSAL_ANIMATION_PROFILES: readonly ProceduralAnimationProfile[]
 ] as const;
 
 const TAU = Math.PI * 2;
-const clamp = (value: number, min: number, max: number): number => Math.max(min, Math.min(max, value));
 const smooth = (a: number, b: number, value: number): number => {
   const t = clamp((value - a) / Math.max(1e-6, b - a), 0, 1);
   return t * t * (3 - 2 * t);

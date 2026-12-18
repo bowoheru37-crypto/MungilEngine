@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { readBoundedResponseText } from './runtime/core.ts';
+import { isPlainRecord, readBoundedResponseText } from './runtime/core.ts';
 
 export const FIREBASE_ID_TOKEN_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -35,16 +35,12 @@ const jwksCache = new Map<string, FirebaseJwksCacheEntry>();
 const jwksFetchInFlight = new Map<string, Promise<Array<Record<string, unknown>>>>();
 const jwksForcedRefreshAtMs = new Map<string, number>();
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
 function decodeJwtSegment(segment: string): Record<string, unknown> | null {
   if (!segment || segment.length > 16_384 || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
   try {
     const decoded = Buffer.from(segment, 'base64url').toString('utf8');
     const parsed: unknown = JSON.parse(decoded);
-    return isRecord(parsed) ? parsed : null;
+    return isPlainRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -119,12 +115,12 @@ async function fetchFirebaseJwks(
     } catch {
       throw new Error('Firebase signing-key response is malformed.');
     }
-    if (!isRecord(body) || !Array.isArray(body.keys) || body.keys.length < 1 ||
+    if (!isPlainRecord(body) || !Array.isArray(body.keys) || body.keys.length < 1 ||
         body.keys.length > FIREBASE_ID_TOKEN_MAX_JWKS_KEYS) {
       throw new Error('Firebase signing-key response has an invalid key set.');
     }
     const keys = body.keys.filter((key): key is Record<string, unknown> =>
-      isRecord(key) && key.kty === 'RSA' && key.use === 'sig' &&
+      isPlainRecord(key) && key.kty === 'RSA' && key.use === 'sig' &&
       key.alg === 'RS256' && typeof key.kid === 'string' &&
       /^[A-Za-z0-9_-]{1,128}$/.test(key.kid),
     );
@@ -219,7 +215,7 @@ export async function verifyFirebaseIdToken(
     throw new Error('Firebase account email must be verified.');
   }
   if (payload.firebase !== undefined) {
-    if (!isRecord(payload.firebase) ||
+    if (!isPlainRecord(payload.firebase) ||
         (payload.firebase.sign_in_provider !== undefined &&
           (typeof payload.firebase.sign_in_provider !== 'string' ||
            payload.firebase.sign_in_provider.length > 128))) {
@@ -228,7 +224,7 @@ export async function verifyFirebaseIdToken(
   }
 
   const email = typeof payload.email === 'string' && payload.email.length <= 320 ? payload.email : '';
-  const signInProvider = isRecord(payload.firebase) && typeof payload.firebase.sign_in_provider === 'string'
+  const signInProvider = isPlainRecord(payload.firebase) && typeof payload.firebase.sign_in_provider === 'string'
     ? payload.firebase.sign_in_provider
     : undefined;
   return {
