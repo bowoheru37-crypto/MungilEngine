@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import { handleBase44Gateway } from './src/engine/base44Gateway.ts';
 import { createFirebaseProviderVaultAuth } from './src/engine/firebaseProviderVaultAuth.ts';
-import { MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS, validateMungilImageReferencePayloads } from './src/engine/assetIntake.ts';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
@@ -1899,32 +1898,73 @@ export async function createApp(options: {
     const sourceMimeType = body.sourceMimeType === undefined
       ? 'image/png'
       : typeof body.sourceMimeType === 'string' ? body.sourceMimeType : '';
-    const sourceValidation = sourceImageBase64
-      ? validateMungilImageReferencePayloads([{ imageBase64: sourceImageBase64, mimeType: sourceMimeType }])
-      : null;
-    if (sourceValidation && !sourceValidation.ok) {
-      const code = sourceValidation.code === 'IMAGE_REFERENCE_SIGNATURE_MISMATCH'
-        ? 'SOURCE_IMAGE_SIGNATURE_MISMATCH'
-        : sourceValidation.code === 'IMAGE_REFERENCE_MIME_UNSUPPORTED'
-          ? 'SOURCE_IMAGE_MIME_UNSUPPORTED'
-          : 'SOURCE_IMAGE_INVALID';
-      res.status(400).json({ error: sourceValidation.error, code });
+    const MAX_IMAGE_REFERENCE_COUNT = 3;
+    const MAX_IMAGE_INPUT_BASE64_CHARS = 3_200_000;
+    const matchesImageSignature = (base64: string, mimeType: string): boolean => {
+      const prefix = Buffer.from(base64.slice(0, 40), 'base64');
+      return (mimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ) ||
+        (mimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff) ||
+        (mimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP');
+    };
+    if (sourceImageBase64) {
+      if (sourceImageBase64.length < 4 || sourceImageBase64.length > MAX_IMAGE_INPUT_BASE64_CHARS ||
+          sourceImageBase64.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(sourceImageBase64)) {
+        res.status(400).json({ error: 'Source image payload must be valid bounded base64.', code: 'SOURCE_IMAGE_INVALID' });
+        return;
+      }
+      if (!matchesImageSignature(sourceImageBase64, sourceMimeType)) {
+        res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+        return;
+      }
+    } else if (mode !== 'create') {
+      res.status(400).json({ error: 'Edit/remove_bg mode requires a source image.', code: 'SOURCE_IMAGE_REQUIRED' });
       return;
     }
-    const referenceValidation = validateMungilImageReferencePayloads(body.referenceImages);
-    if (!referenceValidation.ok) {
-      res.status(400).json({ error: referenceValidation.error, code: referenceValidation.code });
-      return;
+
+    const referenceImages: Array<{ imageBase64: string; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' }> = [];
+    if (body.referenceImages !== undefined) {
+      if (!Array.isArray(body.referenceImages) || body.referenceImages.length < 1 ||
+          body.referenceImages.length > MAX_IMAGE_REFERENCE_COUNT) {
+        res.status(400).json({ error: 'Provide between 1 and 3 image references.', code: 'IMAGE_REFERENCE_LIST_INVALID' });
+        return;
+      }
+      let totalImageBase64Chars = sourceImageBase64.length;
+      const seenReferences = new Set<string>();
+      for (const item of body.referenceImages) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          res.status(400).json({ error: 'Each image reference must be an object.', code: 'IMAGE_REFERENCE_ITEM_INVALID' });
+          return;
+        }
+        const reference = item as Record<string, unknown>;
+        const imageBase64 = reference.imageBase64;
+        const mimeType = reference.mimeType;
+        if (typeof imageBase64 !== 'string' || imageBase64.length < 4 ||
+            imageBase64.length > MAX_IMAGE_INPUT_BASE64_CHARS || imageBase64.length % 4 !== 0 ||
+            !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(imageBase64)) {
+          res.status(400).json({ error: 'Image reference data must be valid bounded base64.', code: 'IMAGE_REFERENCE_BASE64_INVALID' });
+          return;
+        }
+        if (mimeType !== 'image/png' && mimeType !== 'image/jpeg' && mimeType !== 'image/webp') {
+          res.status(400).json({ error: 'Image references must be PNG, JPEG, or WebP.', code: 'IMAGE_REFERENCE_MIME_UNSUPPORTED' });
+          return;
+        }
+        totalImageBase64Chars += imageBase64.length;
+        if (totalImageBase64Chars > MAX_IMAGE_INPUT_BASE64_CHARS) {
+          res.status(413).json({ error: 'Source and reference images exceed the combined 2.4 MB upload budget.', code: 'IMAGE_INPUT_TOTAL_SIZE_EXCEEDED' });
+          return;
+        }
+        if (!matchesImageSignature(imageBase64, mimeType)) {
+          res.status(400).json({ error: 'Image reference bytes do not match the declared MIME type.', code: 'IMAGE_REFERENCE_SIGNATURE_MISMATCH' });
+          return;
+        }
+        if (!seenReferences.has(imageBase64)) {
+          seenReferences.add(imageBase64);
+          referenceImages.push({ imageBase64, mimeType });
+        }
+      }
     }
-    const referenceImages = referenceValidation.images;
     if (referenceImages.length > 0 && model !== 'gemini-nano-banana-3') {
       res.status(400).json({ error: 'Multiple reference images are supported only by the Nano Banana 3 image model.', code: 'IMAGE_REFERENCE_MODEL_UNSUPPORTED' });
-      return;
-    }
-    const combinedImageBase64Chars = sourceImageBase64.length +
-      referenceImages.reduce((total, image) => total + image.imageBase64.length, 0);
-    if (combinedImageBase64Chars > MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
-      res.status(413).json({ error: 'Source and reference images exceed the combined 2.4 MB upload budget.', code: 'IMAGE_INPUT_TOTAL_SIZE_EXCEEDED' });
       return;
     }
     const camera = boundedString(body.camera, '', 180);
