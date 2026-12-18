@@ -152,7 +152,8 @@ For head `c910ea8a6709e7caa1f6021ddad745ae7c2da4ab`:
 | Web Node 22 / 24 / 26 | success |
 | Dependency Review | success |
 | CodeQL Actions / Python | success |
-| CodeQL JavaScript/TypeScript / C-C++ | in progress |
+| CodeQL C-C++ | success |
+| CodeQL JavaScript/TypeScript | in progress |
 | Cloud Run image build + smoke test | success |
 | Cloud Run deployment | skipped — deployment configuration/credentials unavailable in workflow context |
 
