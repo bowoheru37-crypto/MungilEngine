@@ -1,50 +1,47 @@
-# Live repository status — 18 December 2026 (Asia/Jakarta)
+# Live repository status — 19 December 2026 (Asia/Jakarta)
 
-> **Main baseline inspected for this update:** `c16bc37e3ffbd6312a18bb80c041f132e87c0582`. This snapshot records facts rechecked against GitHub immediately before this documentation-only status update; it is a dated baseline, not a dynamically updated dashboard. Historical checkpoints below are retained as provenance.
+> **Main baseline inspected for this update:** `16adae19e4012807d55bf4d5919260891237fa1f`. This is the base SHA used by the current focused PR #498. This dated snapshot records the verified repository state; it is not a dynamically updated dashboard.
 
 ## Current pull requests
 
-- **Merged #481** — consolidated canonical Firebase/MungilLang/procedural shared runtime guards: `c16bc37e3ffbd6312a18bb80c041f132e87c0582`. Exact-head Web/TypeScript Node 22/24/26, CodeQL, Dependency Review, Android and Cloud Run workflows passed.
-- **Merged #480** — documentation index duplicate removed and ownership table repaired: `d8d288c275bf1e9e1400df6f07b2a9614b25e9fc`.
-- **PR #483** — this current-main Provider Vault/live-status documentation reconciliation; exact-head checks are required before merge.
-- **PR #472 and #476** — stale documentation-only PRs superseded by #483; close only after #483 passes and merges.
-- **PR #482** — stale-base predecessor of #483; do not merge separately. Close after #483 passes and merges.
-- **PRs #477, #478 and #479** — closed as superseded after their unique changes were integrated by #481.
-- **PR #330** — ecosystem and zero-GC integration workspace, Draft and divergent; retain as an extraction workspace and do not bulk-merge.
-- **Merged #475** — Provider Vault crypto reuses the canonical plain-record guard: `d652c8b5732bbb388d127f18c0114d5033108fe1`.
-- **Merged #473** — canonical documentation ownership and redundancy cleanup: `9368cd495098f5246501cac574d9332e9dfa3f38`.
-- **Merged #474** — adaptive plan validator reuses the canonical `isPlainRecord` helper: `392a5d1037eb8ad304776f9a6d1dbe1052e8d4e4`.
-- Earlier selective Open Generative AI adaptations #466–#470 and Firebase identity boundary #465 remain merged; their exact changes and scope are described in the historical integration records below.
+- **PR #498 — Draft, focused Creative Art Direction integration:** based directly on this main SHA; two files changed (`src/engine/generators.ts` and `src/game/conceptDiversificationAndScaler.test.ts`). It reuses the existing `creativeVariation.ts` owner and preserves explicit style/camera/palette/surface constraints. Latest exact-head workflow records for `8485271a7ded323014f4412478aff104b145d502` show Web/TypeScript, Android CI and Cloud Run image/smoke all completed successfully. No independent PR review is recorded yet; keep Draft until review and merge policy are satisfied.
+- **PR #497 — Draft, stale predecessor of #498:** same Creative Art Direction feature on a stale/diverged branch. Keep open only until #498 exact-head validation completes; do not merge both copies.
+- **PR #330 — Draft, divergent ecosystem/zero-GC integration workspace:** retain as an extraction workspace. It remains non-mergeable and must not be bulk-merged. Reconcile each genuinely unique delta against current main and the already merged canonical owners.
 
-## Open issues
+## Recently merged source work
 
-**13 open issues:** #445, #386, #382, #353, #328, #265, #183, #134, #121, #114, #113, #110 and #106.
+- **Merged #487** — Firebase-only Provider Vault identity/account-status integration, verified legacy migration/read-back deletion boundary, and narrow Google Sign-In redirect fallback. Exact-head validation recorded in `docs/PROVIDER_VAULT_MIGRATION_GATES.md`.
+- **Merged #484** — production media/AI pipeline regression fixes and Firebase account-status lookup integration.
+- **Merged #481, #480, #475, #474 and #473** — shared runtime guard consolidation, documentation ownership cleanup, Provider Vault crypto guard reuse and adaptive-plan validation reuse.
+- Earlier selective Open Generative AI adaptations #466–#470 and Firebase identity boundary #465 remain merged; see historical integration records for exact scope and licensing decisions.
 
-- **#110 remains the P0 production security blocker.** Passing component tests or the Firebase identity endpoint does not certify end-to-end authorization, shared storage, provider credential custody or deployment configuration.
-- **#106** tracks quality governance and Provider Vault migration gates.
+## Open issues and release blockers
+
+The tracked priority issues remain open, including #110, #106, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #445.
+
+- **#110 remains the P0 production security blocker.** Route-level identity and ownership controls, shared storage adapters and passing component CI are not equivalent to live deployment acceptance. Live Redis, multi-instance behavior, user/tenant/project authorization, edge protection, provider billing limits, CSRF and authenticated production smoke tests remain to be evidenced.
+- **#106** tracks quality governance and Provider Vault migration/authorization gates.
 - **#328** tracks cross-platform asset I/O completion.
 - **#265** tracks Android API 21 compatibility and platform target verification.
-- **#183** tracks dependency-free LM Studio REST/SSE capability parity; do not restore the retired SDK or Zod.
-
-## Dependency policy
-
-The Zod/LM Studio SDK dependency path is retired from canonical manifests and the Bun lock graph. `scripts/verify-no-zod.mjs` remains wired into Web CI. This does not close #183: dependency-free REST/SSE capability parity is a separate implementation and acceptance task. Historical documentation may mention the retired dependencies to preserve provenance; do not describe them as active dependencies.
+- **#183** tracks dependency-free LM Studio REST/SSE capability parity; do not restore the retired SDK or Zod dependency path.
 
 ## Provider Vault and OAuth boundaries
 
-PR #465 provides the Firebase identity/revocation boundary only. The AES-256-GCM envelope and Firebase token verifier are foundations, not a completed vault data plane. Server-owned Firestore transport for the configured non-default database, keyring provisioning, encrypted CRUD, provider request credential resolution, migration/read-back/rollback, browser plaintext-header retirement and staged Firestore Rules cutover remain outstanding. Preserve legacy data until migration acceptance is proven.
+The Provider Vault source implementation is now integrated on `main`: Firebase ID-token verification plus Identity Toolkit account-status/revocation checks; Firebase-only endpoint authorization; AES-256-GCM owner-bound envelopes; persistent-store adapters; metadata-only reads; server-side CRUD; and legacy Firestore migration with encrypted read-back verification before source deletion. PR #487 is merged. The canonical implementation and migration contract are documented in `docs/PROVIDER_VAULT_FIREBASE_AUTH.md` and `docs/PROVIDER_VAULT_MIGRATION_GATES.md`.
+
+**Production acceptance remains OPEN / HOLD.** A fresh secret-safe inventory of canonical Vercel project `mungil-engine` confirms the `MUNGIL_REDIS_REST_URL` Production/Preview value is populated and the endpoint responded `PONG` to a direct Upstash check. The `MUNGIL_REDIS_REST_TOKEN` exists as a sensitive Production/Preview environment entry; its value is redacted by Vercel metadata, so this inventory does not prove application-level consumption. `FIREBASE_PROJECT_ID` is populated; Firebase API key and `MUNGIL_API_TOKEN` are sensitive entries whose values cannot be verified from redacted metadata. `MUNGIL_OAUTH_ENCRYPTION_KEY` and `MUNGIL_PROVIDER_VAULT_KEYRING` are absent from the current inventory. No redeploy or live application readiness test was performed in this checkpoint. Provision the two distinct encryption key materials only after confirming there is no existing encrypted production data/key-rotation dependency; then run non-production migration/read-back/rollback and multi-user isolation tests before changing Firestore rules or retiring legacy access.
 
 MCP OAuth durable storage is a separate subsystem from Firebase Provider Vault. Simulated adapter tests do not replace real Upstash, independent-process, restart, cross-replica concurrency/revocation/replay or canonical deployment-secret acceptance.
 
-## Open Generative AI reconciliation
+## Dependency policy
 
-The 266-file reference archive was not copied as a second application. Compatible behaviors were selectively integrated into existing owners: bounded video retry lifecycle, cinematic camera/lens prompt controls, first/last video keyframes, Gemini video reference images and Nano Banana image references. Standalone application shells, duplicate registries/runtimes and unverified provider routes remain excluded or gated. Refer to the archive inventory and unification documents for file-level dispositions and license boundaries.
+The Zod/LM Studio SDK dependency path is retired from canonical manifests and the Bun lock graph. `scripts/verify-no-zod.mjs` remains wired into Web CI. This does not close #183: dependency-free REST/SSE capability parity remains a separate implementation and acceptance task.
 
 ## Android and release disposition
 
 Android remains a separate platform tree with a product target of API 21+. The Gradle minSdk/dependency/API compatibility audit remains open under #265. No physical Itel A70 sustained 60 FPS certification is claimed.
 
-**Release: HOLD.** Do not claim production readiness, complete Provider Vault migration, complete OAuth acceptance, Android API 21 compatibility or low-end-device performance without exact, current evidence. Skipped workflows and missing deployment configuration are not passes.
+**Release: HOLD.** Do not claim production readiness, complete Provider Vault migration, complete OAuth acceptance, Android API 21 compatibility or low-end-device performance without exact, current evidence. Skipped workflows, queued jobs and missing deployment configuration are not passes.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against this checkpoint.
 
