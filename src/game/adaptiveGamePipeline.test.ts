@@ -132,6 +132,10 @@ test('rejects malformed nested adaptive plans without throwing', () => {
   const assetErrors = validateAdaptiveGamePlan(malformedAsset);
   assert.ok(assetErrors.includes('Asset plan count is out of bounds'));
   assert.ok(assetErrors.includes('Asset request is malformed at index 0'));
+
+  const inheritedAnalysis = Object.assign(Object.create({ inherited: true }), plan.analysis);
+  const inheritedPrototypePlan = { ...plan, analysis: inheritedAnalysis };
+  assert.deepEqual(validateAdaptiveGamePlan(inheritedPrototypePlan), ['Adaptive plan is missing required structural sections']);
 });
 
 
