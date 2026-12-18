@@ -2595,7 +2595,11 @@ export async function createApp(options: {
     const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target:.*$/i, '').trim();
 
     if (provider !== 'local-fast-raster') {
-      const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation', requestEnv).some((entry) => entry.id !== 'local-fast-raster');
+      const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation', requestEnv).some((entry) =>
+        entry.id !== 'local-fast-raster' &&
+        !(provider === 'auto' && requestEnv.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false' &&
+          (entry.id === 'pollinations-ai' || entry.id === 'stability-ai')),
+      );
       if (!imageCredentials?.apiKey && !imageProviderCtx.usedPersonalCredential && hasHostedServerImageProvider) {
         const budget = await consumeServerUpstreamBudget(true);
         if (!budget.allowed) {
