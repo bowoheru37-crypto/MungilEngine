@@ -54,6 +54,15 @@ The upstream `packages/studio/src/utils/generationLifecycle.js` retries transien
 
 The adaptation intentionally does not port upstream `localStorage` job persistence, API-key handling, or its independent polling runtime.
 
+## Second code adaptation — structured camera optics
+
+The upstream `src/lib/promptUtils.js` provides camera/lens/focal-length/aperture prompt enrichment. The compatible behavior is now represented in the existing prompt contract:
+
+- `src/engine/promptTemplates.ts`: optional typed `lens`, `focalLengthMm`, and `aperture` fields are composed with the existing `camera` field into the existing prioritized `CAMERA / OPTICS` section. Focal length is accepted only when finite and within 0–2000 mm; the original user brief and prompt budget rules remain authoritative.
+- `src/engine/promptTemplates.test.ts`: tests verify all four optics values are included and non-finite focal lengths are ignored.
+
+The upstream standalone prompt maps, preset list, and duplicate prompt composer are not imported.
+
 ## Current state
 
 The integration baseline documentation is merged to `main`. The first behavior adaptation is now proposed on `integration/open-generative-ai-code-adaptations`; it is not yet merged. All other source areas remain under audit and are not claimed integrated. Required CI must pass before this code change can merge.
