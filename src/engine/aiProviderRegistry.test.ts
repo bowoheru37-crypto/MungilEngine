@@ -195,6 +195,10 @@ test('Pollinations is registered as a conditional server-side image adapter with
   assert.equal(JSON.stringify(provider).includes(env.MUNGIL_T2I_02_API_KEY), false);
   assert.equal(
     getAiProviderRegistry({ MUNGIL_T2I_02_API_KEY: 'pk_client_app_id' }).find((item) => item.id === 'pollinations-ai')?.configured,
-    true,
+    false,
+  );
+  assert.equal(
+    getAiProviderRegistry({ MUNGIL_T2I_02_API_KEY: 'sk_valid_secret_123456', MUNGIL_T2I_02_MODEL: 'invalid model' }).find((item) => item.id === 'pollinations-ai')?.configured,
+    false,
   );
 });
