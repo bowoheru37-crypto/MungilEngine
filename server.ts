@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { handleBase44Gateway } from './src/engine/base44Gateway.ts';
+import { createFirebaseProviderVaultAuth } from './src/engine/firebaseProviderVaultAuth.ts';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
@@ -347,6 +348,7 @@ export async function createApp(options: {
   const guideRateStore = createRateLimitStore('guide', 60);
   const promptDirectorRateStore = createRateLimitStore('prompt-director', 12);
   const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
+  const providerVaultIdentityRateStore = createRateLimitStore('provider-vault-identity', 30);
   const webSearchRateStore = createRateLimitStore('web-search', 30);
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
   const imageRateStore = createRateLimitStore('images', 120);
@@ -515,6 +517,10 @@ export async function createApp(options: {
       createProductionMcpOAuthStore(process.env, { allowFailClosedInProduction: true }),
     );
 
+  // Provider Vault has its own Firebase user boundary. It deliberately does not
+  // accept MCP OAuth cookies or the privileged MUNGIL_API_TOKEN service principal.
+  const requireFirebaseProviderVaultAuth = createFirebaseProviderVaultAuth();
+
   // Origin, Referer and Fetch Metadata are browser/CORS signals only, never authentication.
   // Browser API access requires a server-verified OAuth session; machine clients use the
   // server-only gateway bearer token.
@@ -552,6 +558,33 @@ export async function createApp(options: {
       next();
     });
   };
+  app.get(
+    '/api/provider-vault/identity',
+    noStoreMiddleware,
+    rateLimit({
+      windowMs: 60_000,
+      limit: 30,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      ipv6Subnet: 56,
+      store: providerVaultIdentityRateStore,
+      message: { error: 'Provider Vault authentication rate limit exceeded.' },
+    }),
+    requireFirebaseProviderVaultAuth,
+    (_req: Request, res: Response) => {
+      const principal = res.locals.firebaseProviderVaultPrincipal as {
+        uid: string;
+        authTime: number;
+      };
+      res.setHeader('Cache-Control', 'no-store, private');
+      res.status(200).json({
+        authenticated: true,
+        uid: principal.uid,
+        authTime: principal.authTime,
+      });
+    },
+  );
+
   const resolveOAuthIssuer = (): string => {
     const raw = process.env.OAUTH_ISSUER?.trim() || process.env.APP_URL?.trim() || `http://localhost:${PORT}`;
     return raw.replace(/\/+$/, '');

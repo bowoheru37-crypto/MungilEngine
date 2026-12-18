@@ -1825,7 +1825,12 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
 });
 
 
+test('Provider Vault identity endpoint rejects requests without a Firebase ID token and rejects the privileged API token', async () => {
+  const anonymous = await fetch(`${baseUrl}/api/provider-vault/identity`);
+  assert.equal(anonymous.status, 401);
 
-
-
-
+  const serviceToken = await fetch(`${baseUrl}/api/provider-vault/identity`, {
+    headers: { Authorization: `Bearer ${process.env.MUNGIL_API_TOKEN}` },
+  });
+  assert.equal(serviceToken.status, 401);
+});
