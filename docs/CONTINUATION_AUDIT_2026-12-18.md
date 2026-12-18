@@ -261,3 +261,9 @@ Direct inspection of current `main:app/build.gradle.kts` reports `minSdk = 24`, 
 - Release remains **HOLD** while #110's durable identity/session, CSRF, tenant/project authorization, shared multi-instance quota, edge protection, server-only secrets and production smoke evidence remain incomplete.
 - Preserve MBIN2 v2, Typed IR/WASM Host ABI v1 and C99 ABI v1. Keep architecture ownership canonical; no duplicate parser, VM, registry, resolver, provider router, pipeline or OAuth owner.
 - Next: complete PR #469 code/diff review and post-merge decision only after applicable gates; reconcile Issue #265 against actual Gradle dependency constraints; continue the highest-priority narrow #110 security slice with exact tests and production evidence.
+
+## Post-merge image-reference hardening — 18 December 2026
+
+- PR #469 merged Nano Banana 3 image references into canonical main. Post-merge review found that the reference handlers decoded all selected files concurrently before applying the three-image cap, and that the decoder's 12 MiB limit was checked only after `File.arrayBuffer()`.
+- The follow-up extends existing `src/engine/browserMediaDecoder.ts` and `src/components/UnifiedMediaStudio.tsx`: validate file size before reading, process image/video reference batches sequentially, reject batches over three before decoding, and stop after three unique references. The existing 768px decode and 2.4 MB combined request limits remain.
+- Regression coverage verifies oversized metadata rejects before `arrayBuffer()` is called and accepts the exact configured boundary. Draft PR #470 tracks this fix; keep it unmerged until exact-head Web Node 22/24/26, CodeQL, Dependency Review and Cloud Run image smoke complete.
