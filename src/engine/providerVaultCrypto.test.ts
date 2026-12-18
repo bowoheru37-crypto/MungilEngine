@@ -15,6 +15,22 @@ function makeKeyring() {
   }));
 }
 
+test('Provider Vault accepts plain null-prototype records and rejects custom prototypes', () => {
+  const keyring = makeKeyring();
+  const nullPrototypeSecrets = Object.assign(Object.create(null) as Record<string, unknown>, {
+    geminiApiKey: 'null-prototype-secret',
+  });
+  const envelope = encryptProviderVaultSecrets('uid_1', 'uid_1', nullPrototypeSecrets, keyring);
+  assert.deepEqual(decryptProviderVaultSecrets('uid_1', 'uid_1', envelope, keyring), {
+    geminiApiKey: 'null-prototype-secret',
+  });
+
+  class CustomSecretRecord {
+    geminiApiKey = 'custom-prototype-secret';
+  }
+  assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', new CustomSecretRecord(), keyring));
+});
+
 test('Provider Vault AES-256-GCM round-trips allowlisted secrets', () => {
   const keyring = makeKeyring();
   const secrets = {
