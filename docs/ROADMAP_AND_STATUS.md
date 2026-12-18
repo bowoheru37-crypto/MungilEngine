@@ -717,7 +717,7 @@ Continue in dependency order: inspect all open PRs (including Draft and stacked 
 
 **Repository main HEAD at this rebase:** `647b9e14c14470e54f8e767e2ee3de369b5fa664`. PR #385 (artifact byte/signature integrity) merged at `3c1443b3a36634bec389887cb9fa76e19baed12e`; PR #389 (constructive drawing specialist guidance) merged at `647b9e14c14470e54f8e767e2ee3de369b5fa664`. Earlier merges #383, #388, #384 and #381 remain in main.
 
-### Live pull-request inventory
+### Historical pull-request inventory
 
 There are **3 open PRs** at this audit:
  
@@ -729,7 +729,7 @@ There are **3 open PRs** at this audit:
 
 PRs #381, #383, #384 and #388 are closed/merged. Do not close #330 solely to reduce the open PR count; its unresolved delta must be reconciled or explicitly superseded with evidence.
 
-### Live open-issue inventory
+### Historical open-issue inventory
 
 There are **12 open issues**: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. These are implementation/acceptance workstreams, not administrative backlog.
 
