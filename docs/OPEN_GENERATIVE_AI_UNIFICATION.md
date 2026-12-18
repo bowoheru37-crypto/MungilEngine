@@ -45,6 +45,15 @@ Each upstream capability must be mapped to its existing MungilEngine owner, adap
 - Any second model registry, provider router, job orchestrator, asset registry, or workflow runtime.
 - Generated outputs, caches, release binaries, and files whose provenance or licensing is unclear.
 
+## First code adaptation — generation polling
+
+The upstream `packages/studio/src/utils/generationLifecycle.js` retries transient network and server failures while polling asynchronous generation jobs. This behavior was compared with the existing Mungil video SDK and adapted into its existing owner rather than adding another lifecycle module:
+
+- `src/engine/mungilVideo.ts`: bounded retry handling for network errors and HTTP 408/425/429/500/502/503/504 while polling signed jobs; three transient retries with bounded exponential delay; existing overall timeout and cancellation behavior retained.
+- `src/engine/mungilVideo.test.ts`: coverage for recovery after a transient HTTP failure plus network failure, and for exhausting the retry budget.
+
+The adaptation intentionally does not port upstream `localStorage` job persistence, API-key handling, or its independent polling runtime.
+
 ## Current state
 
-This document records the integration boundary only. It does not claim that upstream application code has been merged or that tests have passed. Implementation must proceed as small, reviewable changes in this branch and be proposed to `main` through a pull request after validation.
+The integration baseline documentation is merged to `main`. The first behavior adaptation is now proposed on `integration/open-generative-ai-code-adaptations`; it is not yet merged. All other source areas remain under audit and are not claimed integrated. Required CI must pass before this code change can merge.
