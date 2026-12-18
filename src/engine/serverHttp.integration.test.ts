@@ -1742,9 +1742,11 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
 
     // 3. Passing X-Mungil-Gemini-Key bypasses the 503 GEMINI_API_KEY_NOT_CONFIGURED guard and reaches upstream client execution
     const origFetch = globalThis.fetch;
+    let capturedGeminiRequestBody = '';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+        capturedGeminiRequestBody = String(init?.body ?? '');
         return new Response(JSON.stringify({
           candidates: [{
             content: {
@@ -1778,11 +1780,15 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           'X-Mungil-Gemini-Key': 'AIzaPersonalTestKeyForGemini99',
           'X-Forwarded-For': '198.51.100.31',
         },
-        body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1' }),
+        body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1', camera: 'full-frame digital cinema camera', lens: 'classic anamorphic lens', focalLengthMm: 50, aperture: 'f/1.4' }),
       });
       assert.equal(gemImgRes.status, 201);
       const gemImgJson = await gemImgRes.json() as { provider?: string; dataUrl?: string };
       assert.equal(gemImgJson.provider, 'google-genai');
+      assert.match(capturedGeminiRequestBody, /full-frame digital cinema camera/);
+      assert.match(capturedGeminiRequestBody, /classic anamorphic lens/);
+      assert.match(capturedGeminiRequestBody, /50mm focal length/);
+      assert.match(capturedGeminiRequestBody, /f\\/1\\.4/);
       assert.match(gemImgJson.dataUrl ?? '', /^data:image\/png;base64,/);
 
       // 4. Passing X-Mungil-Search-Key routes Brave search with user's key when server env is empty
