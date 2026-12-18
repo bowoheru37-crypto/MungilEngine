@@ -155,6 +155,19 @@ function section(label: string, value: string): string {
   return value ? label + ':\n' + value : '';
 }
 
+function buildCameraOpticsText(input: MungilPromptTemplateInput): string {
+  const focalLength = typeof input.focalLengthMm === 'number' && Number.isFinite(input.focalLengthMm) &&
+    input.focalLengthMm > 0 && input.focalLengthMm <= 2_000
+    ? (Math.round(input.focalLengthMm * 10) / 10) + 'mm focal length'
+    : '';
+  return [
+    clean(input.camera, 180),
+    clean(input.lens, 180),
+    focalLength,
+    clean(input.aperture, 32),
+  ].filter(Boolean).join(', ');
+}
+
 /** Builds a copy-ready task prompt while retaining the source brief verbatim. */
 export function buildMungilProductionPrompt(
   profile: MungilPromptProfile,
@@ -184,7 +197,7 @@ export function buildMungilProductionPrompt(
     section('IDENTITY / CONTINUITY ANCHORS', clean(input.identityAnchors, 1_200)),
     section('VISUAL STYLE', clean(input.visualStyle, 300)),
     section('PALETTE', palette.join(', ')),
-    section('CAMERA', clean(input.camera, 300)),
+    section('CAMERA / OPTICS', buildCameraOpticsText(input)),
     section('LIGHTING', clean(input.lighting, 300)),
     section('COMPOSITION', clean(input.composition, 500)),
     section('TARGET PLATFORM', clean(input.platform, 120)),
@@ -502,16 +515,7 @@ export function compileMungilPromptProgram(
     input.identityAnchors || (options.identityAnchor ? formatCharacterIdentityAnchor(options.identityAnchor) : ''),
     1_200,
   );
-  const focalLength = typeof input.focalLengthMm === 'number' && Number.isFinite(input.focalLengthMm) &&
-    input.focalLengthMm > 0 && input.focalLengthMm <= 2_000
-    ? (Math.round(input.focalLengthMm * 10) / 10) + 'mm focal length'
-    : '';
-  const cameraOptics = [
-    clean(input.camera, 180),
-    clean(input.lens, 180),
-    focalLength,
-    clean(input.aperture, 32),
-  ].filter(Boolean).join(', ');
+  const cameraOptics = buildCameraOpticsText(input);
 
   const rawSections: Array<PromptIrSection | null> = [
     {
