@@ -163,3 +163,19 @@ Must pass before rollout:
 - No automatic account linking based on matching email or Google provider name.
 - No destructive deletion of legacy data during the first deployment.
 - No claim of production readiness from unit tests alone.
+
+
+## 10. Verified integration constraints from current main
+
+The following constraints were confirmed by inspecting `server.ts`, `src/engine/firebaseClient.ts`, `src/engine/userProviderKeys.ts`, and `src/components/AccountAiKeysCard.tsx` at the baseline commit.
+
+- `requireBrowserOrApiToken` currently authenticates protected application APIs using the MCP OAuth session cookie, or falls back to the privileged `MUNGIL_API_TOKEN` service principal. Do not add Firebase-token handling to this shared middleware globally: that would change the authentication semantics of many unrelated routes.
+- The Provider Vault must have a dedicated route middleware that accepts only a verified Firebase ID token and sets a distinct `res.locals.authPrincipal` user principal. It must reject the machine API token, MCP bearer token, OAuth cookie alone, and request-supplied owner IDs. This prevents a privileged service principal from being mistaken for a personal account.
+- Keep the vault endpoints under a dedicated path (for example `/api/user/provider-vault`) with explicit rate limits, no-store headers, bounded JSON parsing, and the Firebase-only middleware. Do not mount them behind `requireBrowserOrApiToken`.
+- The current app signs users in through Firebase Auth in `firebaseClient.ts`; that login does not create the MCP OAuth session cookie. The current Provider Vault transport directly reads/writes/deletes `userProviderKeys/{uid}` from the browser.
+- Existing generation and provider endpoints use the OAuth-cookie/service-token middleware. A future change that lets generation requests load Firebase-owned credentials must be designed separately: either migrate app browser API authentication to a verified Firebase principal with a carefully staged compatibility plan, or provide a separately reviewed short-lived server-side credential-resolution mechanism. Do not silently treat Firebase UID as OAuth `session.user.sub`.
+- Current provider-key tests explicitly expect `X-Mungil-Provider-Keys`, `X-Mungil-Gemini-Key`, and `X-Mungil-Search-Key` headers. Update those tests only in the same change that replaces the transport and proves equivalent route scoping; do not simply delete assertions while the server still depends on those headers.
+- `package.json` currently has Firebase client SDK but no `firebase-admin` dependency. Before adding Admin SDK, confirm the repository's supported Node runtime and lockfile/package-manager workflow, then add the dependency and tests in a focused implementation commit. Do not commit service-account JSON or keyring values.
+- The current account card keeps draft secret values in React component state for editing. The migrated API must not return stored secret values; UI should show configured metadata and use explicit replacement/clear actions. An empty input must not accidentally erase a previously stored key unless the user explicitly confirms deletion.
+
+These constraints refine the implementation plan and are mandatory review points for PRs touching the listed files. In particular, do not broaden Firebase authentication to all `/api` routes as a shortcut.
