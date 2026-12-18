@@ -18,7 +18,6 @@ Historical RUN reports, overlapping audits, duplicate roadmaps and old project n
 
 Keep machine-readable evaluation fixtures, model catalogs, manifests, source code, tests, build workflows and runtime assets distinct from narrative documentation. File similarity alone is not deletion evidence.
 
-
 ### Current documentation inventory — 18 December 2026
 
 A recursive inventory of canonical `main` at `1377397aecde5b1e0f6f42db59d3c48b4fdc6106` found 724 tracked files, including 82 Markdown files. The Git tree contains no byte-identical Markdown/documentation blobs. It contains three exact-content duplicate groups, all platform assets rather than documentation or source:
@@ -31,7 +30,7 @@ This is a structural/hash inventory, not proof that all semantic overlap has bee
 
 Several similarly named MungilLang math documents are intentionally separate: ABI proposal, M0 implementation inventory, TypeScript reference semantics, C99 numerics, linear algebra, number theory and source-module implementation each have different authority and evidence. Do not combine them into a single oversized file or duplicate their API catalogues. Likewise, dated continuation audits preserve historical evidence; do not copy their old PR/CI inventories into current status.
 
-**Cleanup boundary:** no source, test, asset, manifest, lockfile, workflow, contract version or historical audit was deleted in this pass. No code-level duplicate constructor/variable cleanup is claimed; that requires language-aware reference and symbol analysis plus tests, not a filename/hash heuristic.
+**Cleanup boundary:** no source, test, runtime asset, manifest, lockfile, workflow or contract version was deleted in this pass. Three redirect-only audit stubs with no unique historical facts were removed after redirecting their only live reference; their prior contents remain recoverable in Git history. No code-level duplicate constructor/variable cleanup is claimed; that requires language-aware reference and symbol analysis plus tests, not a filename/hash heuristic.
 
 ## 2. Safe branch retirement policy
 
