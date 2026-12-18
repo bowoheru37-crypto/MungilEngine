@@ -1,5 +1,26 @@
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
+> **Latest audited main source commit:** `02d144d41af96622e49838c5d95fd62cce3f7988` — `feat: integrate LM Studio SDK and add pixel sprite rasterizer`. A follow-up documentation audit was committed as `9ab31bd52e74b8749fb002e96e41a3b2c3b680f0`. The source commit's Android CI passed; Web & TypeScript CI was in progress at audit time; Cloud Run Backup Deployment failed. Do not report the full matrix as green.
+>
+> **New source increments:** procedural pixel/sprite-sheet rasterizer; bounded media decoders (GIF/BMP/SVG/video-container/STL/PLY); tilemap level editor and optional project tilemap persistence; typed Mungil bundle serialization; bounded AI production-pipeline executor/journal replay; itel A70-class automated 30 FPS eco benchmark; PBR AO texture and cache lifecycle integration. These are implementation increments, not blanket production acceptance. Detailed changed-file scope and gates: [18 December continuation audit](CONTINUATION_AUDIT_2026-12-18.md).
+>
+> **Dependency/security regression to resolve:** `package.json` omits `@lmstudio/sdk`, but the current `bun.lock` root workspace still declares it. `scripts/verify-no-zod.mjs` prohibits this SDK/Zod dependency path. Regenerate and verify the lockfile from the approved manifest; do not force a Zod 4 override or restore the affected SDK. Issue #183 remains OPEN.
+>
+> **Open PRs (5):** #330, #450, #452, #453 and #454. All remain Draft. #450/#452/#453/#454 were based on older main and require current-base reconciliation and exact-head revalidation. #330 remains a divergent integration workspace; do not bulk-merge.
+>
+> **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #183 remains a dependency-policy/security blocker; #445 governs each Google AI Studio/main push audit.
+>
+> **Release:** **HOLD**. Preserve Web as the active workstream and Android as a separate platform tree. Keep Android API 21 as the product target, MBIN2 v2 and Mungil Host ABI v1. Automated low-end benchmark results are not physical-device certification or sustained 60 FPS evidence. Source CI is not a production deployment.
+>
+> **Provider Vault:** browser Firestore provider-key transport, server-owned vault API, verified legacy encrypted read-back, owner-isolation tests and staged Firestore rules rollout remain outstanding. Do not tighten Firestore rules before verified migration.
+>
+> **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests, but real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
+
+This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
+
+---
+
+
 > **Latest observed main checkpoint:** `b4f8694dfa104fc84679a302b73edbba5550fe13` — documentation/security-contract reconciliation. The workflow lookup for this documentation commit returned no run records; no CI pass is claimed for this SHA. The preceding source baseline `ebb3c348c9c31bdeceea09a5d7f509932b6518d6` had successful Web/TypeScript, Android-scope and Cloud Run image/smoke evidence recorded in the prior audit; those results do not certify the later commit or production deployment.
 >
 > **Product scope:** Web Project remains the active workstream; Android remains a separate platform tree. Preserve both and share only tested versioned contracts. Do not reset `main` or bulk-merge recovery branches.
