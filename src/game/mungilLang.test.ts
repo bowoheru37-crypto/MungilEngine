@@ -314,6 +314,11 @@ test('verifyTypedIr rejects malformed untrusted IR structures without throwing',
     assert.doesNotThrow(() => verifyTypedIr(value as TypedIrProgram));
     assert.equal(verifyTypedIr(value as TypedIrProgram).valid, false);
   }
+
+  const validIr = compileMungilSource('fn main() -> void {}').ir;
+  assert.ok(validIr);
+  const inheritedRecord = Object.assign(Object.create({ inherited: true }), validIr);
+  assert.equal(verifyTypedIr(inheritedRecord as TypedIrProgram).valid, false);
 });
 
 test('verifyTypedIr checks register typing, calls, and static/dynamic memory intrinsics', () => {
