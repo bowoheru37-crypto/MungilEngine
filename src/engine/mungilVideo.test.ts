@@ -84,6 +84,7 @@ test('Gemini Omni video input maps start and end frames in documented order', ()
   assert.deepEqual(input.map((part) => part.type), ['text', 'image', 'image']);
   assert.equal(input[1]?.type === 'image' ? input[1].data : '', start);
   assert.equal(input[2]?.type === 'image' ? input[2].data : '', end);
+  assert.match(input[0]?.type === 'text' ? input[0].text : '', /opening frame.*ending frame/i);
 });
 
 test('video prompt builder adds temporal continuity and provider-target constraints', () => {
