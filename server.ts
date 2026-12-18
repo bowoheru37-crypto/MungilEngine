@@ -1895,19 +1895,25 @@ export async function createApp(options: {
     const transparentBackground = body.transparentBackground === true || mode === 'remove_bg';
 
     const sourceImageBase64 = typeof body.sourceImageBase64 === 'string' ? body.sourceImageBase64.trim() : '';
-    const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
-      ? body.sourceMimeType
-      : 'image/png';
-    const camera = boundedString(body.camera, '', 180);
-    const lens = boundedString(body.lens, '', 180);
-    const focalLengthMm = typeof body.focalLengthMm === 'number' &&
-      Number.isFinite(body.focalLengthMm) && body.focalLengthMm > 0 && body.focalLengthMm <= 2_000
-      ? Math.round(body.focalLengthMm * 10) / 10
-      : undefined;
-    const aperture = boundedString(body.aperture, '', 32);
+    const sourceMimeType = body.sourceMimeType === undefined
+      ? 'image/png'
+      : typeof body.sourceMimeType === 'string' ? body.sourceMimeType : '';
+    const MAX_IMAGE_REFERENCE_COUNT = 3;
+    const MAX_IMAGE_INPUT_BASE64_CHARS = 3_200_000;
+    const matchesImageSignature = (base64: string, mimeType: string): boolean => {
+      const prefix = Buffer.from(base64.slice(0, 40), 'base64');
+      return (mimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
+        (mimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff) ||
+        (mimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP');
+    };
     if (sourceImageBase64) {
-      if (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64)) {
-        res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
+      if (sourceImageBase64.length < 4 || sourceImageBase64.length > MAX_IMAGE_INPUT_BASE64_CHARS ||
+          sourceImageBase64.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(sourceImageBase64)) {
+        res.status(400).json({ error: 'Source image payload must be valid bounded base64.', code: 'SOURCE_IMAGE_INVALID' });
+        return;
+      }
+      if (!matchesImageSignature(sourceImageBase64, sourceMimeType)) {
+        res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'SOURCE_IMAGE_SIGNATURE_MISMATCH' });
         return;
       }
     } else if (mode !== 'create') {
@@ -1915,6 +1921,59 @@ export async function createApp(options: {
       return;
     }
 
+    const referenceImages: Array<{ imageBase64: string; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' }> = [];
+    if (body.referenceImages !== undefined) {
+      if (!Array.isArray(body.referenceImages) || body.referenceImages.length < 1 ||
+          body.referenceImages.length > MAX_IMAGE_REFERENCE_COUNT) {
+        res.status(400).json({ error: 'Provide between 1 and 3 image references.', code: 'IMAGE_REFERENCE_LIST_INVALID' });
+        return;
+      }
+      let totalImageBase64Chars = sourceImageBase64.length;
+      const seenReferences = new Set<string>();
+      for (const item of body.referenceImages) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) {
+          res.status(400).json({ error: 'Each image reference must be an object.', code: 'IMAGE_REFERENCE_ITEM_INVALID' });
+          return;
+        }
+        const reference = item as Record<string, unknown>;
+        const imageBase64 = reference.imageBase64;
+        const mimeType = reference.mimeType;
+        if (typeof imageBase64 !== 'string' || imageBase64.length < 4 ||
+            imageBase64.length > MAX_IMAGE_INPUT_BASE64_CHARS || imageBase64.length % 4 !== 0 ||
+            !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(imageBase64)) {
+          res.status(400).json({ error: 'Image reference data must be valid bounded base64.', code: 'IMAGE_REFERENCE_BASE64_INVALID' });
+          return;
+        }
+        if (mimeType !== 'image/png' && mimeType !== 'image/jpeg' && mimeType !== 'image/webp') {
+          res.status(400).json({ error: 'Image references must be PNG, JPEG, or WebP.', code: 'IMAGE_REFERENCE_MIME_UNSUPPORTED' });
+          return;
+        }
+        totalImageBase64Chars += imageBase64.length;
+        if (totalImageBase64Chars > MAX_IMAGE_INPUT_BASE64_CHARS) {
+          res.status(413).json({ error: 'Source and reference images exceed the combined 2.4 MB upload budget.', code: 'IMAGE_INPUT_TOTAL_SIZE_EXCEEDED' });
+          return;
+        }
+        if (!matchesImageSignature(imageBase64, mimeType)) {
+          res.status(400).json({ error: 'Image reference bytes do not match the declared MIME type.', code: 'IMAGE_REFERENCE_SIGNATURE_MISMATCH' });
+          return;
+        }
+        if (!seenReferences.has(imageBase64)) {
+          seenReferences.add(imageBase64);
+          referenceImages.push({ imageBase64, mimeType });
+        }
+      }
+    }
+    if (referenceImages.length > 0 && model !== 'gemini-nano-banana-3') {
+      res.status(400).json({ error: 'Multiple reference images are supported only by the Nano Banana 3 image model.', code: 'IMAGE_REFERENCE_MODEL_UNSUPPORTED' });
+      return;
+    }
+    const camera = boundedString(body.camera, '', 180);
+    const lens = boundedString(body.lens, '', 180);
+    const focalLengthMm = typeof body.focalLengthMm === 'number' &&
+      Number.isFinite(body.focalLengthMm) && body.focalLengthMm > 0 && body.focalLengthMm <= 2_000
+      ? Math.round(body.focalLengthMm * 10) / 10
+      : undefined;
+    const aperture = boundedString(body.aperture, '', 32);
     const requestEnv = getRequestProviderEnv(req, ['GEMINI_API_KEY']);
     const ai = getGeminiClient(undefined, requestEnv);
     if (!ai) {
@@ -1969,7 +2028,8 @@ export async function createApp(options: {
         aperture,
         targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
         constraints: [
-          ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
+          ...(sourceImageBase64 ? ['Use the first attached image as the primary source and preserve all unrequested details.'] : []),
+          ...(referenceImages.length > 0 ? ['Use additional attached images in their supplied order as visual references; preserve their subjects, identity and defining design details.'] : []),
           ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
           'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
         ],
@@ -1978,6 +2038,9 @@ export async function createApp(options: {
       const contentParts: Array<{ text: string } | { inlineData: { data: string; mimeType: string } }> = [];
       if (sourceImageBase64) {
         contentParts.push({ inlineData: { data: sourceImageBase64, mimeType: sourceMimeType } });
+      }
+      for (const reference of referenceImages) {
+        contentParts.push({ inlineData: { data: reference.imageBase64, mimeType: reference.mimeType } });
       }
       contentParts.push({ text: instructionPrompt });
 

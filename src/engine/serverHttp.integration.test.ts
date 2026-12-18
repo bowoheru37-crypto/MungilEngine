@@ -1862,7 +1862,15 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           'X-Mungil-Gemini-Key': 'AIzaPersonalTestKeyForGemini99',
           'X-Forwarded-For': '198.51.100.31',
         },
-        body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1', camera: 'full-frame digital cinema camera', lens: 'classic anamorphic lens', focalLengthMm: 50, aperture: 'f/1.4' }),
+        body: JSON.stringify({
+          prompt: 'Lantern sprite', mode: 'create', model: 'gemini-nano-banana-3', aspectRatio: '1:1',
+          camera: 'full-frame digital cinema camera', lens: 'classic anamorphic lens',
+          focalLengthMm: 50, aperture: 'f/1.4',
+          referenceImages: [
+            { imageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', mimeType: 'image/png' },
+            { imageBase64: Buffer.from('RIFF0000WEBP', 'ascii').toString('base64'), mimeType: 'image/webp' },
+          ],
+        }),
       });
       assert.equal(gemImgRes.status, 201);
       const gemImgJson = await gemImgRes.json() as { provider?: string; dataUrl?: string };
@@ -1871,7 +1879,46 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
       assert.match(capturedGeminiRequestBody, /classic anamorphic lens/);
       assert.match(capturedGeminiRequestBody, /50mm focal length/);
       assert.equal(capturedGeminiRequestBody.includes('f/1.4'), true);
+      assert.match(capturedGeminiRequestBody, /iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB/);
+      assert.match(capturedGeminiRequestBody, /UklGRjAwMDBXRUJQ/);
+
       assert.match(gemImgJson.dataUrl ?? '', /^data:image\/png;base64,/);
+
+      const unsupportedReferenceModel = await fetch(`${baseUrl}/api/images/gemini`, {
+        method: 'POST',
+        headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: 'Lantern sprite', mode: 'create', model: 'gemini-3.1-flash-lite-image',
+          referenceImages: [{ imageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', mimeType: 'image/png' }],
+        }),
+      });
+      assert.equal(unsupportedReferenceModel.status, 400);
+      const unsupportedReferenceBody = await unsupportedReferenceModel.json() as { code?: string };
+      assert.equal(unsupportedReferenceBody.code, 'IMAGE_REFERENCE_MODEL_UNSUPPORTED');
+
+      const invalidReferenceMime = await fetch(`${baseUrl}/api/images/gemini`, {
+        method: 'POST',
+        headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: 'Lantern sprite', mode: 'create', model: 'gemini-nano-banana-3',
+          referenceImages: [{ imageBase64: 'bm90IGEgcG5nIGZpbGU=', mimeType: 'image/gif' }],
+        }),
+      });
+      assert.equal(invalidReferenceMime.status, 400);
+      const invalidReferenceBody = await invalidReferenceMime.json() as { code?: string };
+      assert.equal(invalidReferenceBody.code, 'IMAGE_REFERENCE_MIME_UNSUPPORTED');
+
+      const mismatchedReferenceSignature = await fetch(`${baseUrl}/api/images/gemini`, {
+        method: 'POST',
+        headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: 'Lantern sprite', mode: 'create', model: 'gemini-nano-banana-3',
+          referenceImages: [{ imageBase64: 'bm90IGEgcG5nIGZpbGU=', mimeType: 'image/png' }],
+        }),
+      });
+      assert.equal(mismatchedReferenceSignature.status, 400);
+      const mismatchedReferenceBody = await mismatchedReferenceSignature.json() as { code?: string };
+      assert.equal(mismatchedReferenceBody.code, 'IMAGE_REFERENCE_SIGNATURE_MISMATCH');
 
       // 4. Passing X-Mungil-Search-Key routes Brave search with user's key when server env is empty
       const searchRes = await fetch(`${baseUrl}/api/ai/web/search`, {
