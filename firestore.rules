@@ -312,7 +312,7 @@ service cloud.firestore {
         data.preferredImageProvider is string &&
         data.preferredImageProvider.size() >= 2 &&
         data.preferredImageProvider.size() <= 48 &&
-        data.preferredImageProvider.matches('^(auto|local-fast-raster|google-gemini|cloudflare-workers-ai|stability-ai|huggingface|stable-diffusion-webui|comfyui)$') &&
+        data.preferredImageProvider.matches('^(auto|local-fast-raster|google-gemini|cloudflare-workers-ai|stability-ai|huggingface|stable-diffusion-webui|comfyui|pollinations-ai)$') &&
         isValidProviderKeysMap(data.keys) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
