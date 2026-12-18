@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Request, Response, NextFunction } from 'express';
-import {
-  createFirebaseProviderVaultAuth,
-  lookupFirebaseAccountStatus,
-  type FirebaseAccountStatus,
-} from './firebaseProviderVaultAuth.ts';
+import { createFirebaseProviderVaultAuth, type FirebaseAccountStatus } from './firebaseProviderVaultAuth.ts';
+import { lookupFirebaseAccountStatus } from './firebaseIdToken.ts';
 
 function request(authorization?: string): Request {
   return { get: (name: string) => name.toLowerCase() === 'authorization' ? authorization : undefined } as unknown as Request;
