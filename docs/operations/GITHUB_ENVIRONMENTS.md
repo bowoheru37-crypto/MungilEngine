@@ -40,8 +40,6 @@ Create these as **Environment secrets** in each environment, using the matching 
 
 | Secret name | Purpose |
 | --- | --- |
-| Secret name | Purpose / status |
-| --- | --- |
 | `MUNGIL_API_TOKEN` | Server-to-server gateway bearer token; required for protected API/MCP machine clients in production |
 | `GEMINI_API_KEY` | Gemini text and multimodal provider |
 | `GROQ_API_KEY` | Groq text provider |
