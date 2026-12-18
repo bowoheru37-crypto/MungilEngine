@@ -97,6 +97,30 @@ type MusicModelChoice = typeof OFFLINE_MUSIC_MODEL_ID | MungilMusicModel;
 type VideoEngineChoice = typeof OFFLINE_VIDEO_MODEL_ID | 'gemini-omni-flash';
 type VideoContentKind = 'prompt' | 'blog_post' | 'script' | 'product_desc' | 'game_trailer';
 
+const CAMERA_OPTIONS = [
+  { label: 'Modular 8K Digital', value: 'modular 8K digital cinema camera' },
+  { label: 'Full-Frame Cine Digital', value: 'full-frame digital cinema camera' },
+  { label: 'Grand Format 70mm Film', value: 'grand format 70mm film camera' },
+  { label: 'Studio Digital S35', value: 'Super 35 studio digital camera' },
+  { label: 'Classic 16mm Film', value: 'classic 16mm film camera' },
+  { label: 'Premium Large Format', value: 'premium large-format digital cinema camera' },
+] as const;
+const LENS_OPTIONS = [
+  { label: 'Creative Tilt', value: 'creative tilt lens effect' },
+  { label: 'Compact Anamorphic', value: 'compact anamorphic lens' },
+  { label: 'Extreme Macro', value: 'extreme macro lens' },
+  { label: '70s Cinema Prime', value: '1970s cinema prime lens' },
+  { label: 'Classic Anamorphic', value: 'classic anamorphic lens' },
+  { label: 'Premium Modern Prime', value: 'premium modern prime lens' },
+  { label: 'Warm Cinema Prime', value: 'warm-toned cinema prime lens' },
+  { label: 'Swirl Bokeh Portrait', value: 'swirl bokeh portrait lens' },
+  { label: 'Vintage Prime', value: 'vintage prime lens' },
+  { label: 'Halation Diffusion', value: 'halation diffusion filter' },
+  { label: 'Clinical Sharp Prime', value: 'ultra-sharp clinical prime lens' },
+] as const;
+const FOCAL_LENGTH_OPTIONS = [8, 14, 24, 35, 50, 85] as const;
+const APERTURE_OPTIONS = ['f/1.4', 'f/4', 'f/11'] as const;
+
 interface AttachedMediaImage {
   dataUrl: string;
   base64: string;
@@ -376,6 +400,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   // --- Image Studio State ---
   const [imagePrompt, setImagePrompt] = useState(IMAGE_PRESETS[0]!.prompt);
   const [imageModel, setImageModel] = useState<ImageModelChoice>('local-fast-raster');
+  const [camera, setCamera] = useState<string>(CAMERA_OPTIONS[1].value);
+  const [lens, setLens] = useState<string>(LENS_OPTIONS[4].value);
+  const [focalLengthMm, setFocalLengthMm] = useState<number>(35);
+  const [aperture, setAperture] = useState<string>('f/1.4');
   const [aspectRatio, setAspectRatio] = useState<'1:1' | '16:9' | '9:16' | '4:3' | '3:4'>('1:1');
   const [geminiSize, setGeminiSize] = useState<'512' | '1K' | '2K' | '4K'>('1K');
   const [localSize, setLocalSize] = useState<64 | 128>(64);
@@ -729,6 +757,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           imageSize: imageModel === 'gemini-nano-banana-3' && geminiSize === '512' ? '1K' : geminiSize,
           transparentBackground: transparentBg || mode === 'remove_bg',
           seed,
+          ...(imageModel !== 'local-fast-raster' ? { camera, lens, focalLengthMm, aperture } : {}),
           ...(sourcePng ? { sourceImageBase64: uint8ToBase64(sourcePng), sourceMimeType: 'image/png' } : {}),
         }),
       });
@@ -1844,6 +1873,38 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <span>Transparent</span>
                 </label>
               </div>
+
+              {imageModel !== 'local-fast-raster' && (
+                <section aria-label="Cinematic camera controls" className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#090d16]">
+                  <div className="mb-2 text-xs font-semibold text-slate-700 dark:text-slate-200">Cinematic camera controls</div>
+                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      <span>Camera</span>
+                      <select aria-label="Camera model" value={camera} onChange={(e) => setCamera(e.target.value)} className="min-h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200">
+                        {CAMERA_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      <span>Lens</span>
+                      <select aria-label="Camera lens" value={lens} onChange={(e) => setLens(e.target.value)} className="min-h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200">
+                        {LENS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      </select>
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      <span>Focal length</span>
+                      <select aria-label="Focal length" value={focalLengthMm} onChange={(e) => setFocalLengthMm(Number(e.target.value))} className="min-h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200">
+                        {FOCAL_LENGTH_OPTIONS.map((value) => <option key={value} value={value}>{value} mm</option>)}
+                      </select>
+                    </label>
+                    <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      <span>Aperture</span>
+                      <select aria-label="Aperture" value={aperture} onChange={(e) => setAperture(e.target.value)} className="min-h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200">
+                        {APERTURE_OPTIONS.map((value) => <option key={value} value={value}>{value}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                </section>
+              )}
 
               <div className="relative flex min-h-[260px] items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)] bg-[length:20px_20px] p-4 dark:border-slate-800">
                 <img
