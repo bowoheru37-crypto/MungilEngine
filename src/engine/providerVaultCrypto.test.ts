@@ -23,6 +23,7 @@ test('Provider Vault AES-256-GCM round-trips allowlisted secrets', () => {
     cloudflareApiToken: 'cf-secret',
     cloudflareAccountId: 'account_123-abc',
     braveApiKey: 'brave-secret',
+    lmStudioApiToken: 'legacy-lm-token',
   };
   const envelope = encryptProviderVaultSecrets('firebase_uid_1', 'firebase_uid_1', secrets, keyring);
   assert.equal(envelope.algorithm, 'A256GCM');
