@@ -4,11 +4,15 @@
 
 ## Current pull requests
 
-- **Merged #475** — Provider Vault crypto now reuses the canonical plain-record guard, with null-prototype/custom-prototype regression coverage: `d652c8b5732bbb388d127f18c0114d5033108fe1`.
-- **#472 — Provider Vault migration disposition correction:** open; its exact-head Web/CodeQL/Dependency Review/Gradle checks passed, but GitHub reports it non-mergeable against its older base. Reconcile/rebase before merge; do not assume the populated merge-commit metadata means it is merged.
-- **#330 — ecosystem and zero-GC integration workspace:** open Draft, based on an older divergent branch and currently non-mergeable. Keep as an extraction workspace; do not bulk-merge.
+- **Merged #480** — documentation index duplicate removed and ownership table repaired: `d8d288c275bf1e9e1400df6f07b2a9614b25e9fc`.
+- **PR #481** — consolidates the unique changes from #477, #478 and #479 on current main. Exact-head Web/TypeScript, Android and Cloud Run workflows are pending; do not merge or close the source PRs until this head passes.
+- **PR #472** — Provider Vault migration-disposition correction; the previous Web/Android checks passed, but its head is stale and non-mergeable. Its documentation change is included in the current-main reconciliation PR.
+- **PR #476** — previous live-status consolidation is stale and superseded by the current-main reconciliation PR; its old inventory must not be treated as current.
+- **PRs #477, #478 and #479** — helper-deduplication slices superseded by #481; keep their original PRs open until #481 passes and merges, then close them as superseded.
+- **PR #330** — ecosystem and zero-GC integration workspace, Draft and divergent; retain as an extraction workspace and do not bulk-merge.
+- **Merged #475** — Provider Vault crypto reuses the canonical plain-record guard: `d652c8b5732bbb388d127f18c0114d5033108fe1`.
 - **Merged #473** — canonical documentation ownership and redundancy cleanup: `9368cd495098f5246501cac574d9332e9dfa3f38`.
-- **Merged #474** — adaptive plan validator now reuses the canonical `isPlainRecord` helper, with inherited-prototype regression coverage: `392a5d1037eb8ad30465704a786ad4a3f8b7ef15`.
+- **Merged #474** — adaptive plan validator reuses the canonical `isPlainRecord` helper: `392a5d1037eb8ad30465704a786ad4a3f8b7ef15`.
 - Earlier selective Open Generative AI adaptations #466–#470 and Firebase identity boundary #465 remain merged; their exact changes and scope are described in the historical integration records below.
 
 ## Open issues
