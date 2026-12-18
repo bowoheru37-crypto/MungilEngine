@@ -78,8 +78,11 @@ export function createFirebaseProviderVaultAuth(
   // Firebase Web API keys are public client identifiers, not service credentials.
   const webApiKey = options.webApiKey ?? process.env.FIREBASE_WEB_API_KEY?.trim() ?? '';
   const fetchImpl = options.fetchImpl ?? fetch;
-  const verifier = options.verifyToken ? null : new FirebaseIdTokenVerifier({ projectId, fetchImpl });
-  const verifyToken = options.verifyToken ?? ((token: string) => verifier!.verifyIdToken(token));
+  const verifier = options.verifyToken || !projectId ? null : new FirebaseIdTokenVerifier({ projectId, fetchImpl });
+  const verifyToken = options.verifyToken ?? (async (token: string) => {
+    if (!verifier) throw new Error('Firebase project ID is not configured.');
+    return verifier.verifyIdToken(token);
+  });
   const lookupAccount = options.lookupAccount ?? lookupFirebaseAccountStatus;
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
