@@ -1788,7 +1788,7 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
       assert.match(capturedGeminiRequestBody, /full-frame digital cinema camera/);
       assert.match(capturedGeminiRequestBody, /classic anamorphic lens/);
       assert.match(capturedGeminiRequestBody, /50mm focal length/);
-      assert.match(capturedGeminiRequestBody, /f\\/1\\.4/);
+      assert.equal(capturedGeminiRequestBody.includes('f/1.4'), true);
       assert.match(gemImgJson.dataUrl ?? '', /^data:image\/png;base64,/);
 
       // 4. Passing X-Mungil-Search-Key routes Brave search with user's key when server env is empty
