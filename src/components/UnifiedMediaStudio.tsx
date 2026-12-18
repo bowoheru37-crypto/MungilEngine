@@ -30,7 +30,7 @@ import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '..
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
 import { AccountAiKeysCard } from './AccountAiKeysCard';
 import { uint8ToBase64 } from '../engine/runtime/core';
-import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
+import { createMungilVideoSdk, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES, MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
 import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
 import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
@@ -1177,10 +1177,18 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       for (const image of decoded) {
         if (!merged.some((existing) => existing.base64 === image.base64)) merged.push(image);
       }
-      setVideoReferenceImages(merged.slice(0, 3));
+      const bounded = merged.slice(0, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES);
+      const totalBase64Chars = bounded.reduce((total, image) => total + image.base64.length, 0);
+      if (totalBase64Chars > MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS) {
+        setVideoError('Reference images exceed the combined 2.4 MB upload budget.');
+        return;
+      }
+      setVideoReferenceImages(bounded);
       setVideoSourceImage(null);
       setVideoEndImage(null);
-      if (merged.length > 3) setVideoError('Only the first 3 unique reference images were kept.');
+      if (merged.length > MUNGIL_VIDEO_MAX_REFERENCE_IMAGES) {
+        setVideoError('Only the first 3 unique reference images were kept.');
+      }
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Unable to decode reference images.');
     }
@@ -2547,7 +2555,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {videoReferenceImages.map((image, index) => (
-                        <div key={image.base64.slice(0, 24)} className="flex items-center gap-2 rounded-lg border border-slate-200 p-1.5 dark:border-slate-700">
+                        <div key={`${index}-${image.label}`} className="flex items-center gap-2 rounded-lg border border-slate-200 p-1.5 dark:border-slate-700">
                           <img src={image.dataUrl} alt={image.label} className="h-10 w-10 rounded-md object-contain bg-slate-900" />
                           <span className="max-w-24 truncate text-[11px] text-slate-600 dark:text-slate-300">{image.label}</span>
                           <button type="button" onClick={() => setVideoReferenceImages((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove reference image ${index + 1}`} className="flex min-h-8 min-w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
