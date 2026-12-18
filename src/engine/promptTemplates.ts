@@ -34,6 +34,9 @@ export interface MungilPromptTemplateInput {
   visualStyle?: string;
   palette?: readonly string[];
   camera?: string;
+  lens?: string;
+  focalLengthMm?: number;
+  aperture?: string;
   lighting?: string;
   composition?: string;
   targetFormat?: string;
@@ -499,6 +502,16 @@ export function compileMungilPromptProgram(
     input.identityAnchors || (options.identityAnchor ? formatCharacterIdentityAnchor(options.identityAnchor) : ''),
     1_200,
   );
+  const focalLength = typeof input.focalLengthMm === 'number' && Number.isFinite(input.focalLengthMm) &&
+    input.focalLengthMm > 0 && input.focalLengthMm <= 2_000
+    ? (Math.round(input.focalLengthMm * 10) / 10) + 'mm focal length'
+    : '';
+  const cameraOptics = [
+    clean(input.camera, 180),
+    clean(input.lens, 180),
+    focalLength,
+    clean(input.aperture, 32),
+  ].filter(Boolean).join(', ');
 
   const rawSections: Array<PromptIrSection | null> = [
     {
@@ -542,8 +555,8 @@ export function compileMungilPromptProgram(
     palette.length > 0
       ? { id: 'palette', priority: 68, required: false, text: section('PALETTE', palette.join(', ')) }
       : null,
-    clean(input.camera, 300)
-      ? { id: 'camera', priority: 64, required: false, text: section('CAMERA', clean(input.camera, 300)) }
+    cameraOptics
+      ? { id: 'camera', priority: 64, required: false, text: section('CAMERA / OPTICS', cameraOptics) }
       : null,
     clean(input.lighting, 300)
       ? { id: 'lighting', priority: 62, required: false, text: section('LIGHTING', clean(input.lighting, 300)) }
