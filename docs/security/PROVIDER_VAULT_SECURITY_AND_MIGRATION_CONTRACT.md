@@ -179,3 +179,37 @@ The following constraints were confirmed by inspecting `server.ts`, `src/engine/
 - The current account card keeps draft secret values in React component state for editing. The migrated API must not return stored secret values; UI should show configured metadata and use explicit replacement/clear actions. An empty input must not accidentally erase a previously stored key unless the user explicitly confirms deletion.
 
 These constraints refine the implementation plan and are mandatory review points for PRs touching the listed files. In particular, do not broaden Firebase authentication to all `/api` routes as a shortcut.
+
+
+## 11. Browser generation credential-resolution transition
+
+A second source audit confirmed that credential migration crosses the existing request pipeline, not only the account-card transport.
+
+Verified current behavior:
+- `src/engine/backendConfig.ts` invokes `userProviderKeyVault.buildHeadersForRoute()` and merges its output into browser requests.
+- `src/engine/userProviderKeys.ts` emits `X-Mungil-Provider-Keys`, `X-Mungil-Gemini-Key`, `X-Mungil-Search-Key`, and prompt-director override headers.
+- `server.ts` `getRequestProviderEnv()` reads the provider JSON and direct credential headers and overlays them on a copy of `process.env`.
+- The following route groups currently use `requireBrowserOrApiToken` and may invoke this provider environment: `/v1/generations`, `/api/ai/guide`, `/api/ai/prompt-director`, `/api/ai/web/search`, `/api/ai/providers`, `/api/images/gemini`, and the broader image/media endpoints.
+- `requireBrowserOrApiToken` resolves an OAuth session cookie to an OAuth subject or falls back to the privileged service token. Neither proves ownership of a Firebase UID.
+- `src/engine/firebaseClient.ts` signs in with Firebase Auth independently and installs a direct Firestore vault transport. It does not establish the MCP OAuth session cookie.
+- `bun.lock` is the repository lockfile; `package-lock.json`, `pnpm-lock.yaml`, and `yarn.lock` are absent. `package.json` pins Node 24.x.
+
+Required transition (must be implemented atomically by route family, not by deleting client headers first):
+
+1. Extend the existing authenticated principal model with explicit identity namespaces (for example, `firebase-user`, `mcp-oauth-user`, and `service`). A Firebase UID and an OAuth `sub` must never share an untagged subject namespace or be treated as equal.
+2. For browser application requests that need personal Provider Vault credentials, send a Firebase ID token in the standard `Authorization: Bearer` header. Verify it server-side against the configured Firebase project and revocation policy. If the Firebase token is absent, the request may continue under the existing OAuth/service policy for compatibility, but it must receive server-managed credentials only and must not access any Firebase user's vault.
+3. If both Firebase token and OAuth cookie are present, define and test explicit precedence: validate the Firebase token and use its Firebase principal for vault ownership; do not merge identity claims. An invalid supplied Firebase token must fail closed rather than silently falling back to a different identity.
+4. Change provider environment resolution to accept a verified principal/context, not the raw request as a source of secrets. For a Firebase principal, load only that UID's encrypted vault envelope, decrypt only the allowlisted credentials required for that route/task, and preserve the current provider registry, preferred-provider policy, and route-level allowlist. For OAuth-only or service principals, use server-managed environment credentials only.
+5. Keep the existing user-key route scoping semantics during the migration. For example, Gemini image routes should receive only the Gemini key, web search only the Brave key, and prompt director only the selected provider credentials. Do not decrypt every provider key for every route.
+6. Add an explicit server-side preference metadata contract for `preferUserKeys`, `preferredTextProvider`, and `preferredImageProvider`; do not accept those values as authority to choose credentials outside the existing task/route allowlist.
+7. Deploy and test the server-side credential resolver before changing `src/engine/backendConfig.ts` or removing `buildHeadersForRoute()`. Then migrate each browser route family and its tests. Finally reject all legacy provider-secret headers and remove their names from CORS allow-headers.
+8. Update the integration test harness: its current global fetch shim adds the privileged `MUNGIL_API_TOKEN` to selected browser requests. That shim must not be used as evidence of Firebase user authentication or vault ownership. Add separate Firebase-token test fixtures and retain service-token tests as service-only cases.
+9. Keep MCP protocol authentication (`requireMcpAuth`) and MCP OAuth resource identity unchanged. Do not use Firebase tokens as MCP bearer tokens.
+
+Required additional files in this phase:
+- `src/engine/backendConfig.ts`: stop injecting secret headers only after the corresponding server route family supports verified Firebase principal + encrypted vault resolution; continue to send Firebase ID token for those browser app requests.
+- `src/engine/userProviderKeys.ts`: separate non-secret preference/metadata state from secret values; eliminate `buildHeadersForRoute()` only after every dependent route has moved.
+- `src/engine/serverHttp.integration.test.ts`: prove OAuth-only and service-only calls cannot access a personal Firebase vault; prove Firebase-token calls are owner-scoped; prove invalid Firebase token never falls back to another identity.
+- `server.ts`: use a principal-aware provider resolver and preserve route/task allowlists and server-managed budget accounting.
+
+This section does not authorize changing all routes in one broad refactor. Migrate the smallest route family first, prove tests, then repeat. Do not close issue #106 until all route families that previously consumed personal-key headers have migrated and legacy headers are rejected.
