@@ -2,7 +2,8 @@
 
 **Scope:** MungilEngine prompt generation, ChatGPT-assisted game design, Prompt Director, adaptive planning, production blueprint, asset generation and local QA.  
 **Canonical skill:** [MungilEngine Game Prompt Workflow Skill](../../.agents/skills/mungilengine-game-prompts/SKILL.md)  
-**Existing quality contract:** [Game Prompt Generation Playbook](GAME_PROMPT_GENERATION_PLAYBOOK.md)
+**Creative-design guidance:** [Game Prompt Generation Playbook](GAME_PROMPT_GENERATION_PLAYBOOK.md)  
+**Normative quality and release contract:** [Production-Grade Prompt Generator Standard](PROMPT_GENERATOR_MATURITY_STANDARD.md)
 
 ## Production acceptance standard
 
@@ -52,7 +53,7 @@ This diagram describes the intended composition of existing owners. Verify each 
 | Golden prompts and local generator QA | `src/engine/generatorQa.ts` |
 | Provider registry/routing | Existing `aiProviderRegistry` / `aiPromptRouter` and server Prompt Director route |
 | User-facing process and limits | `docs/ai/META_PROMPT_DIRECTOR.md` and Generator Studio |
-| Prompt quality/acceptance principles | `docs/ai/GAME_PROMPT_GENERATION_PLAYBOOK.md` |
+| Creative game-design principles | `docs/ai/GAME_PROMPT_GENERATION_PLAYBOOK.md` |
 
 Never introduce a second GameSpec, Prompt Director, provider router, adaptive planner, compiler or asset registry to solve a prompt workflow issue.
 
