@@ -176,7 +176,7 @@
           "description": "Preferred image provider identifier or auto.",
           "minLength": 2,
           "maxLength": 48,
-          "pattern": "^(auto|local-fast-raster|google-gemini|cloudflare-workers-ai|stability-ai|huggingface|stable-diffusion-webui|comfyui)$"
+          "pattern": "^(auto|local-fast-raster|google-gemini|cloudflare-workers-ai|stability-ai|huggingface|stable-diffusion-webui|comfyui|pollinations-ai)$"
         },
         "keys": {
           "type": "object",
