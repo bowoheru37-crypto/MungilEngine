@@ -3,11 +3,16 @@
 ## Canonical repository checkpoint
 
 - Repository: `bowoheru37-crypto/MungilEngine`
-- Latest main commit at this continuation: `64c3d2714ee1c22c687a09d9cd0fa95547458f34` — PR #455 squash merge restoring canonical `bun.lock`.
-- Source baseline immediately preceding the lockfile-only fix: `02d144d41af96622e49838c5d95fd62cce3f7988`.
-- PR #455 changed only `bun.lock`; the manifest, source and runtime were not changed by that PR.
-- Release disposition: **HOLD**. This audit records source and workflow evidence; it is not production deployment acceptance.
-- Earlier snapshots remain historical and must not override this post-merge checkpoint.
+- Current main: `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`.
+- Open PRs: #330 only (Draft, ecosystem/zero-GC extraction workspace; do not bulk-merge).
+- Open Generative AI integration PRs #466–#470 are merged. PR #465 Provider Vault Firebase identity/revocation boundary is also merged.
+- The 266-file Open Generative AI archive has been inventoried. Five compatible behaviors were adapted into existing MungilEngine owners; standalone app shells, duplicate registries/runtimes, browser BYOK, stale Muapi model catalog, Electron/Wan2GP and unsupported provider-specific workflows remain excluded or gated.
+- PR #467 merged retry lifecycle, camera optics prompt controls and first/last video frames. PR #468 merged Gemini Omni reference images. PR #469 merged Nano Banana 3 image references. PR #470 hardened browser image intake with pre-read size validation, sequential image/video reference decoding and early stop at three unique references.
+- PRs #467–#470 passed exact-head Web/TypeScript Node 22/24/26, CodeQL, Dependency Review and Cloud Run image build/smoke. Android scope classification passed; native Android/API21/instrumentation jobs were skipped because no Android source files changed. Cloud Run deployment was skipped for missing production configuration.
+- PR #465 adds only Firebase user identity/revocation authentication; server-owned encrypted vault CRUD, keyring provisioning, provider credential resolution, legacy migration/read-back/rollback and Firestore rules cutover remain incomplete.
+- Open issues: #445, #386, #382, #353, #328, #265, #183, #134, #121, #114, #113, #110 and #106.
+- Release disposition: **HOLD**. #110 production security, #328 full asset I/O and #265 Android API 21 compatibility remain open. No production deployment, physical Android API 21 validation or Itel A70 sustained 60 FPS certification is claimed.
+- Primary integration records: `docs/OPEN_GENERATIVE_AI_UNIFICATION.md`, `docs/OPEN_GENERATIVE_AI_FILE_INVENTORY.md`, `docs/ROADMAP_AND_STATUS.md`, `docs/MASTER_PRODUCT_ROADMAP.md`.
 
 ## Commit change inventory
 
