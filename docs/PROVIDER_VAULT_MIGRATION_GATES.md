@@ -5,6 +5,28 @@ Date: 18 December 2026 (Asia/Jakarta)
 Canonical repository: `bowoheru37-crypto/MungilEngine`  
 Main checkpoint: `f7593fa3b0d773a4a29fbe9411b8b51de698e2b1`
 
+
+## Live server deployment audit — 19 December 2026
+
+Canonical Vercel project: `mungil-engine` (`prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`), production branch `main`.
+
+- The latest observed production deployment is **READY** for commit `509d1621ec9317c9e2d3fb3325f5a3b2c685c71f`. This proves Vercel deployment completion, not application readiness or security acceptance.
+- The active Vercel Firewall is enabled. The current API edge burst guard applies a fixed-window limit of 300 requests per client IP per 60 seconds to `/api` and `/v1`. The authenticated MCP bypass rule still leaves application bearer authentication in force.
+- A 50-minute production runtime-log query returned no error, fatal or warning records. Absence of retained logs is not a substitute for authenticated endpoint smoke tests.
+- The canonical Vercel environment inventory contains `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN`, but both currently have empty values. The server source requires a reachable shared Redis store for production readiness; the process-local quota fallback is explicitly not production-ready. Consequently, do not report the production readiness endpoint as passing until Redis is provisioned and tested.
+- The OAuth durable-store contract additionally requires `MUNGIL_OAUTH_ENCRYPTION_KEY`; the Provider Vault requires a valid `MUNGIL_PROVIDER_VAULT_KEYRING`. Neither key should be fabricated, committed, exposed to browser variables, or enabled independently of the Redis configuration. Confirm their presence and format after provisioning through a secret-safe deployment check.
+- GitHub Web/TypeScript and Android workflow runs for the observed main deployment commit were still pending at the time of this audit. The deployment being READY does not convert those CI runs into passes.
+
+### Immediate server activation sequence
+
+1. Provision one dedicated Upstash Redis REST database for the canonical environment and add its HTTPS URL and token as server-only Vercel secrets.
+2. Generate and store a distinct 32-byte OAuth encryption key and a versioned Provider Vault keyring using the documented formats; retain key material in a secure password manager/secret manager, not source control.
+3. Redeploy only after the complete, internally consistent configuration is present; verify `/api/health/ready`, Redis ping, OAuth store mode, Provider Vault CRUD and cross-instance persistence without exposing secret values.
+4. Run the documented migration/read-back/rollback and cross-user isolation tests in a non-production Firebase project before changing legacy Firestore access or enabling user-key routing.
+5. Recheck exact-head GitHub CI and attach sanitized test/deployment evidence to Issue #110.
+
+**Disposition:** deployment READY; application production readiness and Provider Vault acceptance remain **UNVERIFIED / HOLD**. No Redis credentials, encryption keys, keyring values or user secrets were created or changed during this audit.
+
 ## Implemented on main
 
 PR #484 and PR #487 are merged. The current implementation now includes:
