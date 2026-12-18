@@ -57,6 +57,12 @@ Measured inventory: **266 files**, **340 ZIP entries** (including directory entr
 7. MIT notice is retained for copied/adapted substantial portions; all transitive licenses are checked.
 8. Required TypeScript, web, security, dependency, Android API 21 and runtime checks pass before merge.
 
+## Implemented adaptation tracking
+
+| Upstream source | MungilEngine files changed | Status |
+|---|---|---|
+| `packages/studio/src/utils/generationLifecycle.js` — transient polling retry behavior only | `src/engine/mungilVideo.ts`, `src/engine/mungilVideo.test.ts` | Adapted in branch `integration/open-generative-ai-code-adaptations`; CI validation pending. Upstream browser persistence, API-key handling and separate polling runtime were excluded. |
+
 ## Current integration state
 
-This archive inventory is an audit artifact, not a claim that all 266 files have been copied or integrated. The archive contains multiple standalone application shells and overlapping provider, media, workflow, storage and UI layers. Blindly importing those files would create the duplicate systems this reconciliation is intended to remove. Implementation changes must be made within the existing MungilEngine owners and reviewed in small, testable commits.
+This archive inventory is an audit artifact, not a claim that all 266 files have been copied or integrated. The archive contains multiple standalone application shells and overlapping provider, media, workflow, storage and UI layers. Blindly importing those files would create the duplicate systems this reconciliation is intended to remove. The first compatible lifecycle behavior is now adapted in the existing Mungil video SDK and its tests; all remaining source areas must still be reconciled individually, with tests and licensing review.
