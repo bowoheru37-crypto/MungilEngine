@@ -129,3 +129,61 @@ test('Firebase ID token fails closed when the signing-key endpoint is unavailabl
   );
   clearFirebaseIdTokenJwksCacheForTests();
 });
+
+test('Firebase JWKS unknown-kid refresh is single-flight and cooldown bounded', async () => {
+  clearFirebaseIdTokenJwksCacheForTests();
+  let calls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    calls += 1;
+    // Yield once so concurrent verifications overlap the same network request.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return new Response(JSON.stringify({ keys: [jwk] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' },
+    });
+  };
+  const fetchOptions = { projectId: PROJECT_ID, nowMs: NOW_MS, fetchImpl };
+  const unknownKidToken = makeToken({}, { kid: 'attacker-controlled-unknown-kid' });
+
+  const concurrent = await Promise.allSettled(
+    Array.from({ length: 20 }, () => verifyFirebaseIdToken(unknownKidToken, fetchOptions)),
+  );
+  assert.equal(concurrent.length, 20);
+  assert.ok(concurrent.every((result) => result.status === 'rejected'));
+  assert.equal(calls, 2, 'one initial fetch and one shared forced refresh');
+
+  await assert.rejects(
+    () => verifyFirebaseIdToken(unknownKidToken, fetchOptions),
+    /signing key was not found/,
+  );
+  assert.equal(calls, 2, 'unknown kids during cooldown must not trigger another fetch');
+  clearFirebaseIdTokenJwksCacheForTests();
+});
+
+test('Firebase JWKS forced-refresh failure is covered by cooldown', async () => {
+  clearFirebaseIdTokenJwksCacheForTests();
+  let calls = 0;
+  const fetchImpl: typeof fetch = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ keys: [jwk] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' },
+      });
+    }
+    return new Response('temporarily unavailable', { status: 503 });
+  };
+  const fetchOptions = { projectId: PROJECT_ID, nowMs: NOW_MS, fetchImpl };
+  const unknownKidToken = makeToken({}, { kid: 'rotated-or-unknown-key' });
+
+  await assert.rejects(
+    () => verifyFirebaseIdToken(unknownKidToken, fetchOptions),
+    /HTTP 503/,
+  );
+  await assert.rejects(
+    () => verifyFirebaseIdToken(unknownKidToken, fetchOptions),
+    /signing key was not found/,
+  );
+  assert.equal(calls, 2, 'failed forced refresh must not be retried during cooldown');
+  clearFirebaseIdTokenJwksCacheForTests();
+});
