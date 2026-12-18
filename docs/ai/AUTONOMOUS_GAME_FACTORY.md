@@ -22,8 +22,9 @@ existing adaptive planner and deterministic multi-agent production pipeline.
 - Gate results are checked for unique IDs, bounded detail strings and consistent pass state.
 - Model output is not executed as code and this layer grants no filesystem, shell,
   network or credential access.
-- Abort signals are passed to asynchronous playtest and repair adapters. Synchronous planner/build calls cannot be preempted by JavaScript timers; their elapsed time is checked immediately after they return. Async adapters must cooperate with AbortSignal for prompt cancellation.
-- Checkpoint durability depends on the caller-provided persistence adapter.
+- Abort signals are passed to asynchronous playtest, repair and checkpoint adapters. Synchronous planner/build calls cannot be preempted by JavaScript timers; their elapsed time is checked immediately after they return. Async adapters must cooperate with AbortSignal for prompt cancellation.
+- Checkpoint persistence executes inside the originating stage budget. A stalled checkpoint therefore fails with the same bounded stage/total timeout instead of hanging the factory outside its deadline. Checkpoint durability still depends on the caller-provided persistence adapter.
+- Gate results are copied into an immutable validated snapshot so later mutation of builder/adapter-owned check arrays cannot silently change the recorded validation outcome.
 - A generated build without a runtime playtest adapter is reported as
   `needs_playtest`, never as a completed playable game.
 
