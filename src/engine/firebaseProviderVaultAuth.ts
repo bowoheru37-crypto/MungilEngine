@@ -1,6 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { readBoundedResponseText } from './runtime/core.ts';
 import { verifyFirebaseIdToken, type FirebaseIdentityToken } from './firebaseIdToken.ts';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 const FIREBASE_ACCOUNT_LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup';
 const MAX_FIREBASE_ACCOUNT_RESPONSE_BYTES = 32 * 1024;
@@ -113,8 +114,14 @@ export async function lookupFirebaseAccountStatus(
 export function createFirebaseProviderVaultAuth(
   options: FirebaseProviderVaultAuthOptions = {},
 ): RequestHandler {
-  const projectId = options.projectId ?? process.env.FIREBASE_PROJECT_ID ?? '';
-  const webApiKey = options.webApiKey ?? process.env.FIREBASE_WEB_API_KEY ?? '';
+  const projectId = options.projectId ?? process.env.FIREBASE_PROJECT_ID?.trim() ??
+    (typeof firebaseConfig.projectId === 'string' && firebaseConfig.projectId !== 'remixed-project-id'
+      ? firebaseConfig.projectId
+      : '');
+  // Firebase Web API keys are public client identifiers, not service credentials.
+  // Prefer an explicit server override, then reuse the canonical applet config.
+  const webApiKey = options.webApiKey ?? process.env.FIREBASE_WEB_API_KEY?.trim() ??
+    (typeof firebaseConfig.apiKey === 'string' ? firebaseConfig.apiKey : '');
   const fetchImpl = options.fetchImpl ?? fetch;
   const verifyToken = options.verifyToken ?? verifyFirebaseIdToken;
   const lookupAccount = options.lookupAccount ?? lookupFirebaseAccountStatus;
