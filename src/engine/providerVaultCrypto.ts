@@ -131,23 +131,6 @@ export function parseProviderVaultKeyring(raw: string): ProviderVaultKeyring {
   return { activeKeyId: parsed.activeKeyId, keys };
 }
 
-export function createProviderVaultKeyringForTesting(
-  activeKeyId: string,
-  keys: ReadonlyMap<string, Buffer>,
-): ProviderVaultKeyring {
-  if (!KEY_ID_PATTERN.test(activeKeyId) || keys.size < 1 || keys.size > 4 || !keys.has(activeKeyId)) {
-    throw new TypeError('Provider Vault test keyring is invalid.');
-  }
-  const copy = new Map<string, Buffer>();
-  for (const [keyId, key] of keys) {
-    if (!KEY_ID_PATTERN.test(keyId) || !Buffer.isBuffer(key) || key.length !== 32) {
-      throw new TypeError('Provider Vault key must contain exactly 32 bytes.');
-    }
-    copy.set(keyId, Buffer.from(key));
-  }
-  return { activeKeyId, keys: copy };
-}
-
 export function encryptProviderVaultSecrets(
   ownerId: string,
   documentId: string,
