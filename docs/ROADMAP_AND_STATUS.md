@@ -846,3 +846,57 @@ PR [#443](https://github.com/bowoheru37-crypto/MungilEngine/pull/443) implements
 - Production Google OIDC requires server-only `MUNGIL_REDIS_REST_URL`, `MUNGIL_REDIS_REST_TOKEN` and `MUNGIL_OAUTH_ENCRYPTION_KEY`.
 
 This is **partial implementation only**. Dynamic clients, authorization codes, refresh tokens, sessions, revocation records, signing keys and Google JWKS cache remain process-local. PR #443 is Draft pending exact-head validation. Issue #110 remains OPEN and release remains HOLD. Real Upstash multi-process/restart validation and production secret/deployment evidence are not yet available.
+
+
+## Live PR and dependency-policy reconciliation — 18 December 2026
+
+This section supersedes earlier point-in-time PR inventories and validation snapshots in this document.
+
+### Canonical repository and active PRs
+
+- Canonical repository: `bowoheru37-crypto/MungilEngine`.
+- Main checkpoint reconciled: `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`.
+- Open PRs: #330 and #462.
+- #458 was closed as superseded by clean-mainline implementation PR #462.
+- #450 was closed as superseded by documentation PR #461.
+- #452, #453 and #454 were closed as superseded by #458. They were not merged.
+- #460 (self-contained glTF staging/preview) and #461 (Provider Vault security/migration contract) are merged.
+- #330 remains a divergent extraction workspace; do not bulk-merge or wholesale-rebase it.
+- #462 is a foundation-only implementation PR.
+
+### PR #458 — Provider Vault foundations
+
+- Exact head at this checkpoint: `93dd1a5235bf68689cff064404c4f156df71b43b`.
+- Comparison against main: 12 commits ahead, 1 behind; GitHub reports mergeable. The intervening main commit is documentation-only and has been reconciled into this branch.
+- Exact-head Web/TypeScript Node 22/24/26, Dependency Review, CodeQL JavaScript/TypeScript, C/C++, Actions and Python passed.
+- Cloud Run image build and HTTP health/frontend smoke passed. Actual deployment was skipped because deployment configuration was unavailable.
+- Android scope classification passed; Android build, instrumentation and API 21 compatibility jobs were skipped by path filter. Do not report these as passed.
+- No review threads were open at the last inspection.
+- The crypto/verifier code is not yet wired into server routes. Firebase revocation/disabled-account policy, server principal middleware, server-owned Firestore adapter, keyring provisioning, vault routes, provider request credential resolution, migration/read-back/rollback, browser secret-header retirement and Firestore rules cutover remain open.
+
+### PR #460 — glTF staging/preview regression
+
+- Clean branch from current main: `fix/gltf-staged-preview-self-contained`.
+- Head: `1b39c5872772952ed46313097795f763060d125d`; base is `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`.
+- Changes only `src/engine/assetStaging.ts` and `src/game/assetStaging.test.ts`.
+- The existing resolver's bundled bytes now become the staged model bytes consumed by the registry/preview path. The staged size is updated for quota accounting, and an oversized resolved document is excluded from commit.
+- Regression test asserts the staged document contains an embedded buffer data URI and consistent size/quota accounting.
+- Exact-head Web/TypeScript, CodeQL, Cloud Run and Android workflows were still running at the last poll; merge remains blocked pending their completion and review.
+- This is the narrow resolution path for the unresolved glTF review comment on #330. Keep that review thread unresolved until #460 merges.
+
+### PR #461 — Provider Vault security/migration contract
+
+- Clean mainline-based documentation PR replacing stale-base #450.
+- Head: `3ac45219458c53fd55968be45a5b257706057149`; base checkpoint `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`.
+- Adds `docs/security/PROVIDER_VAULT_SECURITY_AND_MIGRATION_CONTRACT.md`.
+- Resolves the legacy `lmStudioApiToken` conflict: preserve it only as inert compatibility data during encrypted migration/read-back; do not restore the retired LM Studio SDK, adapter, endpoint or provider selection.
+- Adds a source audit of current main: browser Firestore vault transport and owner rules remain active; server still consumes caller-supplied provider-secret headers; Firebase verifier/server vault routes and server Admin adapter are not implemented; Firestore database ID is non-default and must be selected explicitly.
+- Draft pending review and exact-head CI.
+
+### Zod and LM Studio dependency policy
+
+Canonical main's dependency-policy audit confirms that `package.json` and `bun.lock` contain no `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, or `@lmstudio/lms-isomorphic` dependency records/edges. `scripts/verify-no-zod.mjs` enforces manifest, lock graph, source imports and installed package checks in Web CI. Do not reintroduce the SDK or add a Zod override. Issue #183 remains open for dependency-free LM Studio capability parity and live acceptance, not for removal of an installed Zod dependency.
+
+### Release disposition
+
+**HOLD.** No live Cloud Run deployment, production Firestore migration, production key provisioning, Vercel secret validation, physical Itel A70 acceptance, or full Provider Vault production security acceptance is claimed.
