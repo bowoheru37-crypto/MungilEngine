@@ -1,39 +1,45 @@
-# Live dependency-policy audit — 18 December 2026
-
-> **Zod removal verified on canonical main** `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6`. Root `package.json` and canonical `bun.lock` contain no direct or transitive `zod`, `zod-to-json-schema`, `@lmstudio/sdk` or `@lmstudio/lms-isomorphic` package entries or dependency edges. The parsed lock graph contains 771 package records; the prohibited package-record and dependency-edge counts are both zero. The repository-owned source search found no runtime imports/requires of those packages. `scripts/verify-no-zod.mjs` remains wired into Web CI as `npm run verify:no-zod`; it checks manifests, Bun lock package records/edges, Vite prebundle configuration, source imports and installed package manifests.
->
-> This confirms removal of the affected Web dependency path; it does not mean every historical documentation mention should be erased. Audit/continuation records preserve historical provenance. Current status and release gates must not describe Zod as an active dependency blocker. Issue #183 remains open for the separately scoped, dependency-free LM Studio provider capability decision and acceptance; do not restore the retired SDK or force a Zod override.
->
-> **Files verified:** `package.json`, `bun.lock`, `scripts/verify-no-zod.mjs`, `vite.config.ts`, `.github/workflows/web-ci.yml`, `docs/ai/LM_STUDIO_INTEGRATION.md`, `docs/FREE_PROVIDER_SETUP.md`. This is static repository inspection; the exact-current-main policy run must be taken from CI rather than inferred from an earlier PR-head result.
-
----
-
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Canonical source checkpoint before this documentation-only status refresh:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`. Subsequent commits in this refresh update roadmap and audit records only; no runtime source is changed.
->
-> **Open PRs:** #330 only (Draft, ecosystem/zero-GC integration workspace). Do not bulk-merge it; extract and validate scoped work against current main. PRs #465–#470 are merged.
->
-> **Open Generative AI archive reconciliation:** the uploaded archive inventory records 266 files / 340 ZIP entries. Five compatible behaviors have been merged into existing MungilEngine owners:
-> 1. Bounded video generation retry lifecycle.
-> 2. Camera, lens, focal-length and aperture prompt controls.
-> 3. Gemini Omni first/last video keyframes.
-> 4. Gemini Omni reference images (1–3, bounded 2.4 MB request).
-> 5. Nano Banana 3 image references (1–3, 768px decode, bounded 2.4 MB combined request).
->
-> **Merged integration PRs:** #466 archive inventory/license baseline (`f82615127d18df6c2a674ce370a04ec64524b2b3`); #467 behavior adaptations (`c8bf2fd5386c6aa4895f2da134daf7f37a998c50`); #468 video references (`ed83b99ad2a7c71f556bf43bc14f522ec08df417`); #469 image references (`d9b54b19792be00260887e4d36c13fc45527447d`); #470 bounded browser image reads and sequential reference decoding (`9815cbbdcf8b9d85f6fd2d61af868593356050bf`). PR #465 Firebase Provider Vault identity/revocation boundary is merged as `d3c38c61929fde8d6d81fceb1c93e15fd16829ad`.
->
-> **Exact-head checks for PRs #467–#470:** Web/TypeScript unit tests, type-check and production builds passed on Node 22/24/26; all CodeQL analyzers and Dependency Review passed; Cloud Run image build/smoke passed. Android scope classification passed; Android build, API 21 compatibility and instrumentation were skipped because these changes did not modify Android source. Actual Cloud Run deployment was skipped for missing deployment configuration. Do not describe skipped jobs as passes or claim production deployment.
->
-> **Selective merge boundary:** the 266-file archive was not copied as a second application. Existing MungilEngine owners remain canonical. Standalone Next/Vite/Electron shells, duplicate registries/runtimes, browser BYOK/localStorage persistence, unverified Muapi catalog/endpoints, desktop Wan2GP runtime, model-specific masks, reference-video uploads, edit/extend/motion-transfer workflows and unverified demo assets remain excluded or gated. Muapi integration requires a reviewed server-side provider adapter, supported model contract and server-owned credential path; no client secret transport is permitted.
->
-> **Open issues (13):** #445, #386, #382, #353, #328, #265, #183, #134, #121, #114, #113, #110 and #106. #110 remains the production security blocker; #328 still covers broader asset-I/O phases; #265 tracks the API 21 target mismatch.
->
-> **Provider Vault:** PR #465 adds Firebase-only identity/revocation authentication, not the complete vault. Server-owned encrypted Firestore CRUD, keyring provisioning, provider request credential resolution, legacy migration/read-back/rollback, browser plaintext-header retirement and staged Firestore Rules cutover remain outstanding. Do not remove legacy data or tighten rules before acceptance.
->
-> **Android compatibility:** product target remains API 21+, while current Gradle configuration still requires a separate minSdk/dependency/API audit. No physical Itel A70 60 FPS certification is claimed.
->
-> **Release: HOLD.** Passing Web CI and Cloud Run image smoke are not production deployment acceptance. Continue #110, #328 and #265 acceptance work; keep #330 as a scoped extraction workspace.
+> **Canonical main:** `392a5d1037eb8ad30465704a786ad4a3f8b7ef15`. This snapshot records only facts rechecked against the current GitHub repository state on this commit. Historical checkpoints below are retained as provenance, not live dashboards.
+
+## Current pull requests
+
+- **#475 — Provider Vault shared plain-record guard:** open Draft; exact-head Web/CodeQL/Gradle/Cloud Run checks are still running. This is a narrow helper consolidation plus regression tests; no vault storage or authentication behavior changes.
+- **#472 — Provider Vault migration disposition correction:** open; its exact-head Web/CodeQL/Dependency Review/Gradle checks passed, but GitHub reports it non-mergeable against its older base. Reconcile/rebase before merge; do not assume the populated merge-commit metadata means it is merged.
+- **#330 — ecosystem and zero-GC integration workspace:** open Draft, based on an older divergent branch and currently non-mergeable. Keep as an extraction workspace; do not bulk-merge.
+- **Merged #473** — canonical documentation ownership and redundancy cleanup: `9368cd495098f5246501cac574d9332e9dfa3f38`.
+- **Merged #474** — adaptive plan validator now reuses the canonical `isPlainRecord` helper, with inherited-prototype regression coverage: `392a5d1037eb8ad30465704a786ad4a3f8b7ef15`.
+- Earlier selective Open Generative AI adaptations #466–#470 and Firebase identity boundary #465 remain merged; their exact changes and scope are described in the historical integration records below.
+
+## Open issues
+
+**13 open issues:** #445, #386, #382, #353, #328, #265, #183, #134, #121, #114, #113, #110 and #106.
+
+- **#110 remains the P0 production security blocker.** Passing component tests or the Firebase identity endpoint does not certify end-to-end authorization, shared storage, provider credential custody or deployment configuration.
+- **#106** tracks quality governance and Provider Vault migration gates.
+- **#328** tracks cross-platform asset I/O completion.
+- **#265** tracks Android API 21 compatibility and platform target verification.
+- **#183** tracks dependency-free LM Studio REST/SSE capability parity; do not restore the retired SDK or Zod.
+
+## Dependency policy
+
+The Zod/LM Studio SDK dependency path is retired from canonical manifests and the Bun lock graph. `scripts/verify-no-zod.mjs` remains wired into Web CI. This does not close #183: dependency-free REST/SSE capability parity is a separate implementation and acceptance task. Historical documentation may mention the retired dependencies to preserve provenance; do not describe them as active dependencies.
+
+## Provider Vault and OAuth boundaries
+
+PR #465 provides the Firebase identity/revocation boundary only. The AES-256-GCM envelope and Firebase token verifier are foundations, not a completed vault data plane. Server-owned Firestore transport for the configured non-default database, keyring provisioning, encrypted CRUD, provider request credential resolution, migration/read-back/rollback, browser plaintext-header retirement and staged Firestore Rules cutover remain outstanding. Preserve legacy data until migration acceptance is proven.
+
+MCP OAuth durable storage is a separate subsystem from Firebase Provider Vault. Simulated adapter tests do not replace real Upstash, independent-process, restart, cross-replica concurrency/revocation/replay or canonical deployment-secret acceptance.
+
+## Open Generative AI reconciliation
+
+The 266-file reference archive was not copied as a second application. Compatible behaviors were selectively integrated into existing owners: bounded video retry lifecycle, cinematic camera/lens prompt controls, first/last video keyframes, Gemini video reference images and Nano Banana image references. Standalone application shells, duplicate registries/runtimes and unverified provider routes remain excluded or gated. Refer to the archive inventory and unification documents for file-level dispositions and license boundaries.
+
+## Android and release disposition
+
+Android remains a separate platform tree with a product target of API 21+. The Gradle minSdk/dependency/API compatibility audit remains open under #265. No physical Itel A70 sustained 60 FPS certification is claimed.
+
+**Release: HOLD.** Do not claim production readiness, complete Provider Vault migration, complete OAuth acceptance, Android API 21 compatibility or low-end-device performance without exact, current evidence. Skipped workflows and missing deployment configuration are not passes.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against this checkpoint.
 
@@ -62,7 +68,7 @@ This is the current live status block. Historical snapshots and continuation rec
 
 ---
 
-# Live status update — 17 December 2026
+## Historical snapshot — 17 December 2026
 
 > **Current main:** `45f43b21d42db05e61ce542c51f5d355740a047f`. The Web Studio/runtime/API/assets have been restored alongside Android on main by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`. Main Web CI run 49886096590 passed on the current SHA. This is source-CI evidence, not production deployment or Android revalidation.
 >
