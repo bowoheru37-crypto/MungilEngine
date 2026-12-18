@@ -160,9 +160,16 @@ For head `c910ea8a6709e7caa1f6021ddad745ae7c2da4ab`:
 PR #456 remains Draft; exact-head CodeQL is not complete and Cloud Run deployment is not evidenced. Latest live roadmap update: `553557ecb45b6aa0279e2ccaab29d885cc710f9b`.
 
 
-## PR #457 current-main refresh — 18 December 2026
+## PR #458 current-main refresh — 18 December 2026
 
-- PR #456 was closed as a stale-base duplicate (6 commits behind current main and reported non-mergeable); its focused changes were recreated without stale history.
-- Created PR #457: https://github.com/bowoheru37-crypto/MungilEngine/pull/457 from `3c35e4fe10e77902a38f40faa0ecf71df825c862`, with five files: `package.json`, `src/engine/providerVaultCrypto.ts`, `src/engine/providerVaultCrypto.test.ts`, `src/engine/firebaseIdToken.ts`, `src/engine/firebaseIdToken.test.ts`.
-- Commit `fef8f6eb2a133683620a35c671181b3f728a77c1`; compare against main: ahead 5 / behind 0. Exact-head workflows had not appeared at first poll; CI pending/unverified.
-- PR #457 remains Draft. No route integration, revocation/session validation, server Firestore transport, key provisioning, migration/read-back, browser transport removal or Firestore rules cutover.
+- PR #456 and #457 were closed as stale-base duplicates after documentation commits moved main; the five-file extraction was recreated from the latest main without stale history.
+- Created PR #458: https://github.com/bowoheru37-crypto/MungilEngine/pull/457 from `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6`, with five files: `package.json`, `src/engine/providerVaultCrypto.ts`, `src/engine/providerVaultCrypto.test.ts`, `src/engine/firebaseIdToken.ts`, `src/engine/firebaseIdToken.test.ts`.
+- Commit `c9649f95a2cb8d7a44b36f39c18f79de618fe6b3`; compare against main: ahead 5 / behind 0. Exact-head Android, Web/TypeScript and Cloud Run workflows were queued at first poll; CI pending/unverified.
+- PR #458 remains Draft. No route integration, revocation/session validation, server Firestore transport, key provisioning, migration/read-back, browser transport removal or Firestore rules cutover.
+
+
+## PR #458 queued validation snapshot
+
+- PR #458 head `c9649f95a2cb8d7a44b36f39c18f79de618fe6b3` is exactly 5 commits ahead and 0 behind current main `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6` at branch creation.
+- Android CI, Web & TypeScript CI, and Cloud Run backup workflow were queued. No test result is claimed at this snapshot.
+- PR #456 and #457 are closed as stale-base duplicates; PR #458 is the only active clean-mainline security foundation candidate.
