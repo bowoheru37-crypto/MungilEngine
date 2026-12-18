@@ -714,6 +714,7 @@ export async function generateImageWithProvider(
     const hosted = attempts.filter(attempt =>
       (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim()) && (!env.CLOUDFLARE_IMAGE_MODEL?.trim() || ['@cf/black-forest-labs/flux-2-dev', '@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-2-klein-9b'].includes(env.CLOUDFLARE_IMAGE_MODEL.trim()))) ||
       (attempt.id === 'huggingface' && Boolean(env.HF_TOKEN?.trim() || env.HUGGINGFACE_API_KEY?.trim())) ||
+      (!freeOnly && attempt.id === 'pollinations-ai' && Boolean(env.MUNGIL_T2I_02_API_KEY?.trim())) ||
       (!freeOnly && attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim())) ||
       (attempt.id === 'stable-diffusion-webui' && isPublicHttpsImageEndpoint(env.STABLE_DIFFUSION_WEBUI_URL)) ||
       (attempt.id === 'comfyui' && isPublicHttpsImageEndpoint(env.COMFYUI_BASE_URL) && Boolean(env.COMFYUI_WORKFLOW_JSON && env.COMFYUI_NODE_MAP_JSON))
