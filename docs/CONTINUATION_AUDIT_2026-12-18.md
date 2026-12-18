@@ -119,3 +119,13 @@ Priority order:
 
 `logs/mungil-diagnostics.ndjson` is runtime telemetry, not a development activity ledger. Do not fabricate runtime diagnostic events to record GitHub work. Use this audit, the canonical roadmap and GitHub issue/PR comments for development history. Preserve existing diagnostic records.
 
+
+
+## Follow-up poll — 18 December 2026
+
+- Latest documentation commit: `2235ad1d4b736ba24455987f5c6eb66ad6468edb`.
+- Main Android CI for source merge SHA `64c3d2714ee1c22c687a09d9cd0fa95547458f34`: completed / success.
+- Main Web/TypeScript run `50232032862`: Node 22/24/26, Dependency Review, CodeQL Python, C/C++ and Actions completed / success; CodeQL JavaScript/TypeScript remained in progress at the latest poll. No full-workflow green claim.
+- PR #454 head advanced to `9e27a24a26757d7b7eeead10ee2325547ec79be0`. Its exact-head Web/TypeScript, Android and Cloud Run workflows completed / success. Comparison to current main `114a5164ba1a4d1cb0eb23561e3dbd77a2febacc` is diverged: 5 commits ahead, 9 behind, merge-base `e086011cf3d68c195f0ab83398ed5ccb52f17000`. Keep Draft until reconciled and exact-head checks rerun.
+- PR #454 remains a standalone Firebase verifier; it is not wired to server middleware or Provider Vault routes. No production security acceptance is claimed.
+- A detailed stale-base/CI note was posted to PR #454. Remaining PRs #450/#452/#453 also require current-main reconciliation; #330 remains an extraction workspace.
