@@ -276,9 +276,12 @@ test('multi-pass generator integrates deterministic art direction without overri
     realistis: 'semi_realistic_pbr',
   } as const)[first.creativeDirection.styleId]);
 
-  const renderedA = proceduralSpriteEngine.generate(prompt, 551, DEFAULT_GENERATION_CONTEXT, { variationSalt: 21 });
-  const renderedB = proceduralSpriteEngine.generate(prompt, 551, DEFAULT_GENERATION_CONTEXT, { variationSalt: 22 });
+  const renderedA = proceduralSpriteEngine.generate(prompt, 551, undefined, { variationSalt: 21 });
+  const renderedB = proceduralSpriteEngine.generate(prompt, 551, undefined, { variationSalt: 22 });
   assert.notEqual(renderedA.styleId, renderedB.styleId);
+  assert.equal(renderedA.styleId, constructMultiPassContext({
+    basePrompt: prompt, seed: 551, variationSalt: 21,
+  }).creativeDirection.styleId);
   assert.ok(renderedA.sprite.validation.passed);
   assert.ok(renderedB.sprite.validation.passed);
 
