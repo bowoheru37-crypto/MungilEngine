@@ -58,7 +58,23 @@ export async function lookupFirebaseAccountStatus(
   });
   if (!response.ok) {
     if (response.status === 400 || response.status === 401 || response.status === 403) {
-      throw Object.assign(new Error('Firebase account token is no longer valid.'), { code: 'INVALID_ACCOUNT_TOKEN' });
+      let errorCode = '';
+      try {
+        const errorText = await readBoundedResponseText(response, 8 * 1024, {
+          checkContentLength: true,
+          emptyIfNoBody: false,
+          onExceedError: () => new Error('Firebase account error response exceeded its size limit.'),
+        });
+        const errorBody: unknown = JSON.parse(errorText ?? '{}');
+        if (isRecord(errorBody) && isRecord(errorBody.error) && typeof errorBody.error.message === 'string') {
+          errorCode = errorBody.error.message;
+        }
+      } catch {
+        throw new Error('Firebase account status service is unavailable.');
+      }
+      if (/^(INVALID_ID_TOKEN|USER_DISABLED|USER_NOT_FOUND|TOKEN_EXPIRED)$/i.test(errorCode)) {
+        throw Object.assign(new Error('Firebase account token is no longer valid.'), { code: 'INVALID_ACCOUNT_TOKEN' });
+      }
     }
     throw new Error('Firebase account status service is unavailable.');
   }
