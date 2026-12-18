@@ -571,11 +571,26 @@ export async function stageWorkshopAssetBatch(
   for (const file of rawSupported) {
     if (file.ext === 'gltf') {
       try {
-        await resolveGltfPackageResources(
+        const resolvedPackage = await resolveGltfPackageResources(
           file.bytes,
           file.path,
           async (resourcePath) => companionPool.get(resourcePath) ?? null,
         );
+
+        // Stage the self-contained document, not the original document with external
+        // sidecar URIs. The canonical registry/preview path reads stagedRecords, so
+        // replacing the bytes here ensures GLTFLoader receives the resolved package.
+        if (resolvedPackage.bytes.byteLength > maxSingleAssetBytes) {
+          unsupportedFiles.push({
+            path: file.path,
+            ext: file.ext,
+            reason: `Resolved glTF package size (${resolvedPackage.bytes.byteLength} B) exceeds single-asset limit (${maxSingleAssetBytes} B).`,
+          });
+          invalidGltfPaths.add(file.path);
+          continue;
+        }
+        file.bytes = resolvedPackage.bytes;
+        file.size = resolvedPackage.bytes.byteLength;
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'GLTF_PACKAGE_RESOLUTION_FAILED';
         const missing = /^GLTF_PACKAGE_RESOURCE_MISSING_OR_OVERSIZED:\s*(.+)$/.exec(reason);
