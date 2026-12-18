@@ -5,6 +5,8 @@ import {
   FirebaseIdTokenVerifier,
   FirebaseTokenVerificationError,
   InMemoryFirebaseRevocationStore,
+  lookupFirebaseAccountStatus,
+  type FirebaseAccountStatus,
 } from './firebaseIdToken.ts';
 
 function toBase64Url(input: Buffer | string): string {
@@ -236,4 +238,56 @@ test('FirebaseIdTokenVerifier enforces revocation watermarks and fails closed on
     () => brokenVerifier.verifyIdToken(freshToken),
     (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_REVOCATION_UNAVAILABLE' && err.status === 503,
   );
+});
+
+
+test('Firebase account lookup rejects malformed status, oversized bodies and inactive-token errors', async () => {
+  const malformedFetch: typeof fetch = async () => new Response(JSON.stringify({
+    users: [{ localId: 'firebase-user-123', disabled: false, emailVerified: true }],
+  }));
+  await assert.rejects(
+    () => lookupFirebaseAccountStatus('token', { webApiKey: 'test-key', fetchImpl: malformedFetch }),
+    /incomplete/,
+  );
+
+  const oversizedFetch: typeof fetch = async () => new Response('x'.repeat(40_000));
+  await assert.rejects(
+    () => lookupFirebaseAccountStatus('token', { webApiKey: 'test-key', fetchImpl: oversizedFetch }),
+    /size limit/,
+  );
+
+  const disabledFetch: typeof fetch = async () => new Response(JSON.stringify({
+    error: { message: 'USER_DISABLED' },
+  }), { status: 400 });
+  await assert.rejects(
+    () => lookupFirebaseAccountStatus('token', { webApiKey: 'test-key', fetchImpl: disabledFetch }),
+    (error) => Boolean(error && typeof error === 'object' && 'code' in error &&
+      (error as { code?: unknown }).code === 'INVALID_ACCOUNT_TOKEN'),
+  );
+});
+
+test('Firebase account lookup returns only bounded account status fields for revocation checks', async () => {
+  const expected: FirebaseAccountStatus = {
+    uid: 'firebase-user-123',
+    disabled: false,
+    emailVerified: true,
+    validSince: 1_799_999_000,
+  };
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    assert.equal(init?.method, 'POST');
+    const body = JSON.parse(String(init?.body)) as { idToken: string };
+    assert.equal(body.idToken, 'sensitive-token');
+    return new Response(JSON.stringify({
+      users: [{
+        localId: expected.uid,
+        disabled: expected.disabled,
+        emailVerified: expected.emailVerified,
+        validSince: String(expected.validSince),
+        email: 'private@example.test',
+        passwordHash: 'must-not-escape',
+      }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const result = await lookupFirebaseAccountStatus('sensitive-token', { webApiKey: 'test-key', fetchImpl });
+  assert.deepEqual(result, expected);
 });

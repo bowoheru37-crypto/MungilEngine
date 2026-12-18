@@ -338,6 +338,16 @@ function getGeminiClient(
   });
 }
 
+function imageMatchesDeclaredMime(base64: string, mimeType: string): boolean {
+  const prefix = Buffer.from(base64.slice(0, 40), 'base64');
+  if (mimeType === 'image/png') {
+    return prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  }
+  if (mimeType === 'image/jpeg') return prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+  if (mimeType === 'image/webp') return prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+  return false;
+}
+
 export async function createApp(options: {
   serveFrontend?: boolean;
   diagnosticsLogDir?: string;
@@ -2804,8 +2814,44 @@ export async function createApp(options: {
         res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
         return;
       }
+      if (!imageMatchesDeclaredMime(sourceImageBase64, sourceMimeType)) {
+        res.status(400).json({ error: 'Source image bytes do not match the declared MIME type.', code: 'SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+        return;
+      }
     } else if (mode !== 'create') {
       res.status(400).json({ error: 'Edit/remove_bg mode requires a source image.', code: 'SOURCE_IMAGE_REQUIRED' });
+      return;
+    }
+
+    if (body.referenceImages !== undefined && !Array.isArray(body.referenceImages)) {
+      res.status(400).json({ error: 'Reference images must be an array.', code: 'IMAGE_REFERENCE_INVALID' });
+      return;
+    }
+    const rawReferenceImages: unknown[] = Array.isArray(body.referenceImages) ? body.referenceImages : [];
+    if (rawReferenceImages.length > 4) {
+      res.status(400).json({ error: 'At most four reference images are allowed.', code: 'IMAGE_REFERENCE_LIMIT_EXCEEDED' });
+      return;
+    }
+    const referenceImages: Array<{ imageBase64: string; mimeType: string }> = [];
+    for (const item of rawReferenceImages) {
+      if (!isPlainJsonObject(item) || typeof item.imageBase64 !== 'string' ||
+          (item.mimeType !== 'image/png' && item.mimeType !== 'image/jpeg' && item.mimeType !== 'image/webp')) {
+        res.status(400).json({ error: 'Reference image MIME type or payload is unsupported.', code: 'IMAGE_REFERENCE_MIME_UNSUPPORTED' });
+        return;
+      }
+      const imageBase64 = item.imageBase64.trim();
+      if (!imageBase64 || imageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(imageBase64)) {
+        res.status(400).json({ error: 'Reference image payload must be valid base64 under 3 MB.', code: 'IMAGE_REFERENCE_INVALID' });
+        return;
+      }
+      if (!imageMatchesDeclaredMime(imageBase64, item.mimeType)) {
+        res.status(400).json({ error: 'Reference image bytes do not match the declared MIME type.', code: 'IMAGE_REFERENCE_SIGNATURE_MISMATCH' });
+        return;
+      }
+      referenceImages.push({ imageBase64, mimeType: item.mimeType });
+    }
+    if (referenceImages.length > 0 && model !== 'gemini-nano-banana-3') {
+      res.status(400).json({ error: 'The selected Gemini image model does not support reference images.', code: 'IMAGE_REFERENCE_MODEL_UNSUPPORTED' });
       return;
     }
 
@@ -2857,7 +2903,21 @@ export async function createApp(options: {
         brief: rawPromptWithBg,
         targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
         constraints: [
+          ...(typeof body.camera === 'string' && body.camera.trim()
+            ? ['Camera direction: ' + boundedString(body.camera, '', 96) + '.']
+            : []),
+          ...(typeof body.lens === 'string' && body.lens.trim()
+            ? ['Lens direction: ' + boundedString(body.lens, '', 96) + '.']
+            : []),
+          ...(typeof body.focalLengthMm === 'number' && Number.isFinite(body.focalLengthMm) &&
+              body.focalLengthMm >= 1 && body.focalLengthMm <= 1_000
+            ? [String(Math.round(body.focalLengthMm)) + 'mm focal length.']
+            : []),
+          ...(typeof body.aperture === 'string' && /^[A-Za-z0-9./_-]{1,16}$/.test(body.aperture.trim())
+            ? ['Aperture: ' + body.aperture.trim() + '.']
+            : []),
           ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
+          ...(referenceImages.length ? ['Use every attached reference image to guide subject identity, materials, palette and style while preserving the written brief.'] : []),
           ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
           'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
         ],
@@ -2866,6 +2926,9 @@ export async function createApp(options: {
       const contentParts: Array<{ text: string } | { inlineData: { data: string; mimeType: string } }> = [];
       if (sourceImageBase64) {
         contentParts.push({ inlineData: { data: sourceImageBase64, mimeType: sourceMimeType } });
+      }
+      for (const reference of referenceImages) {
+        contentParts.push({ inlineData: { data: reference.imageBase64, mimeType: reference.mimeType } });
       }
       contentParts.push({ text: instructionPrompt });
 
@@ -2878,7 +2941,7 @@ export async function createApp(options: {
         const response = await withTimeout(
           ai.models.generateContent({
             model,
-            contents: { parts: contentParts },
+            contents: [{ role: 'user', parts: contentParts }],
             config: {
               abortSignal: geminiImgAbort.signal,
               ...(mode === 'create'
@@ -3244,13 +3307,19 @@ export async function createApp(options: {
     if (!validation.ok) { res.status(400).json({ error: validation.error, code: validation.code }); return; }
     const request = validation.value;
     const duration = request.durationSec + 's';
-    if (request.sourceImageBase64 && request.sourceMimeType) {
-      const prefix = Buffer.from(request.sourceImageBase64.slice(0, 40), 'base64');
-      const isPng = request.sourceMimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      const isJpeg = request.sourceMimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
-      const isWebp = request.sourceMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
-      if (!isPng && !isJpeg && !isWebp) {
-        res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+    if (request.sourceImageBase64 && request.sourceMimeType &&
+        !imageMatchesDeclaredMime(request.sourceImageBase64, request.sourceMimeType)) {
+      res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+      return;
+    }
+    if (request.endImageBase64 && request.endImageMimeType &&
+        !imageMatchesDeclaredMime(request.endImageBase64, request.endImageMimeType)) {
+      res.status(400).json({ error: 'Ending image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH' });
+      return;
+    }
+    for (const reference of request.referenceImages ?? []) {
+      if (!imageMatchesDeclaredMime(reference.imageBase64, reference.mimeType)) {
+        res.status(400).json({ error: 'Reference image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_REFERENCE_IMAGE_SIGNATURE_MISMATCH' });
         return;
       }
     }

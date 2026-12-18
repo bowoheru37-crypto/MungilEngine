@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Request, Response, NextFunction } from 'express';
-import {
-  createFirebaseProviderVaultAuth,
-  lookupFirebaseAccountStatus,
-  type FirebaseAccountStatus,
-} from './firebaseProviderVaultAuth.ts';
+import { createFirebaseProviderVaultAuth, type FirebaseAccountStatus } from './firebaseProviderVaultAuth.ts';
+import { lookupFirebaseAccountStatus } from './firebaseIdToken.ts';
 
 function request(authorization?: string): Request {
   return { get: (name: string) => name.toLowerCase() === 'authorization' ? authorization : undefined } as unknown as Request;
@@ -34,9 +31,12 @@ const identity = {
   uid: 'firebase-user-123',
   email: 'user@example.test',
   emailVerified: true as const,
-  authTime: 1_800_000_000,
-  issuedAt: 1_800_000_010,
-  expiresAt: 1_800_003_600,
+  authTimeSec: 1_800_000_000,
+  issuedAtSec: 1_800_000_010,
+  expiresAtSec: 1_800_003_600,
+  signInProvider: 'google.com',
+  issuer: 'https://securetoken.google.com/mungil-engine-prod',
+  audience: 'mungil-engine-prod',
 };
 const activeAccount: FirebaseAccountStatus = {
   uid: identity.uid, disabled: false, emailVerified: true, validSince: 1_799_999_000,
@@ -78,8 +78,8 @@ test('Firebase Provider Vault middleware accepts only verified, active, non-revo
     kind: 'firebase-user',
     uid: identity.uid,
     email: identity.email,
-    authTime: identity.authTime,
-    tokenExpiresAt: identity.expiresAt,
+    authTime: identity.authTimeSec,
+    tokenExpiresAt: identity.expiresAtSec,
   });
 });
 
@@ -105,7 +105,7 @@ test('Firebase Provider Vault middleware rejects a different account, disabled u
 
 test('Firebase Provider Vault middleware rejects revoked sessions at validSince boundary', async () => {
   const result = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, {
-    account: { ...activeAccount, validSince: identity.authTime + 1 },
+    account: { ...activeAccount, validSince: identity.authTimeSec + 1 },
   });
   assert.equal(result.nextCalled, false);
   assert.equal(result.state.status, 401);

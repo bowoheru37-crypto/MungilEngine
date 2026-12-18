@@ -16,7 +16,7 @@ test('executes compiled game production DAG deterministically with verified Prod
   assert.ok(compiled.promptTasks.length > 0);
 
   const report = await executeProductionPipeline(compiled, { maxAttempts: 2 });
-  assert.equal(report.ok, true);
+  assert.equal(report.ok, true, JSON.stringify({ error: report.error, snapshot: report.snapshot?.status, replayVerified: report.replayVerified, failed: report.records.filter((record) => record.status === 'failed').map((record) => ({ taskId: record.taskId, lastErrorCode: record.lastErrorCode })) }));
   assert.equal(report.replayVerified, true);
   assert.equal(report.completedCount, compiled.promptTasks.length);
   assert.equal(report.failedCount, 0);
