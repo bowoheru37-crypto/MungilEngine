@@ -467,3 +467,35 @@ test('Pollinations rejects malformed base64 and non-image provider payloads', as
     /IMAGE_OUTPUT_SIGNATURE_INVALID/,
   );
 });
+
+
+test('Pollinations is excluded from free-only auto routing but available after explicit paid opt-in', async () => {
+  const key = 'sk_test_secret_123456';
+  const freeOnlyFetch: typeof fetch = async () => pngResponse();
+  const freeOnlyResult = await generateImageWithProvider(
+    { provider: 'auto', prompt: 'A moonlit observatory' },
+    {
+      MUNGIL_AI_FREE_ONLY: 'true',
+      CLOUDFLARE_API_TOKEN: 'cf-test-token',
+      CLOUDFLARE_ACCOUNT_ID: 'account-test',
+      MUNGIL_T2I_02_API_KEY: key,
+    },
+    freeOnlyFetch,
+  );
+  assert.equal(freeOnlyResult.provider, 'cloudflare-workers-ai');
+  assert.ok(freeOnlyResult.skippedProviders?.some((item) =>
+    item.provider === 'pollinations-ai' && item.reason === 'excluded_by_free_only_policy'));
+
+  let paidRouteUrl = '';
+  const paidFetch: typeof fetch = async (input) => {
+    paidRouteUrl = String(input);
+    return Response.json({ data: [{ b64_json: Buffer.from(png).toString('base64') }] });
+  };
+  const paidResult = await generateImageWithProvider(
+    { provider: 'auto', prompt: 'A moonlit observatory' },
+    { MUNGIL_AI_FREE_ONLY: 'false', MUNGIL_T2I_02_API_KEY: key },
+    paidFetch,
+  );
+  assert.equal(paidResult.provider, 'pollinations-ai');
+  assert.equal(paidRouteUrl, 'https://gen.pollinations.ai/v1/images/generations');
+});
