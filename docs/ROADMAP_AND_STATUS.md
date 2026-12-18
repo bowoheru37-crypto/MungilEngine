@@ -1,23 +1,22 @@
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Latest audited main source commit:** `02d144d41af96622e49838c5d95fd62cce3f7988` — `feat: integrate LM Studio SDK and add pixel sprite rasterizer`. A follow-up documentation audit was committed as `9ab31bd52e74b8749fb002e96e41a3b2c3b680f0`. The source commit's Android CI passed; Web & TypeScript CI was in progress at audit time; Cloud Run Backup Deployment failed. Do not report the full matrix as green.
+> **Latest main checkpoint:** `64c3d2714ee1c22c687a09d9cd0fa95547458f34` — merge commit for PR #455, restoring the canonical `bun.lock` to the approved manifest. Source baseline remains `02d144d41af96622e49838c5d95fd62cce3f7988`; PR #455 changed only `bun.lock`.
 >
-> **New source increments:** procedural pixel/sprite-sheet rasterizer; bounded media decoders (GIF/BMP/SVG/video-container/STL/PLY); tilemap level editor and optional project tilemap persistence; typed Mungil bundle serialization; bounded AI production-pipeline executor/journal replay; itel A70-class automated 30 FPS eco benchmark; PBR AO texture and cache lifecycle integration. These are implementation increments, not blanket production acceptance. Detailed changed-file scope and gates: [18 December continuation audit](CONTINUATION_AUDIT_2026-12-18.md).
+> **PR #455 — MERGED.** Exact-head checks on `70626806f826321e2fa269e818e030b45c683ccd` passed: Web/TypeScript Node 22/24/26, Dependency Review, CodeQL (C/C++, JavaScript/TypeScript, Actions, Python), Android CI and Cloud Run image/smoke workflow. The merge-SHA workflows on `64c3d2714ee1c22c687a09d9cd0fa95547458f34` were still in progress at this audit; do not transfer PR-head results to the merge SHA.
 >
-> **Dependency/security regression to resolve:** `package.json` omits `@lmstudio/sdk`, but the current `bun.lock` root workspace still declares it. `scripts/verify-no-zod.mjs` prohibits this SDK/Zod dependency path. Regenerate and verify the lockfile from the approved manifest; do not force a Zod 4 override or restore the affected SDK. Issue #183 remains OPEN.
+> **Dependency/security correction:** the mainline `bun.lock` no longer declares or resolves `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`. The retired LM Studio adapter files are absent. This removes the affected dependency path; it does not provide LM Studio REST/SSE feature parity. Issue #183 remains OPEN for the separately tested provider replacement decision. Do not restore the SDK or force a Zod override.
 >
 > **Open PRs (5):** #330, #450, #452, #453 and #454. All remain Draft. #450/#452/#453/#454 were based on older main and require current-base reconciliation and exact-head revalidation. #330 remains a divergent integration workspace; do not bulk-merge.
 >
-> **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #183 remains a dependency-policy/security blocker; #445 governs each Google AI Studio/main push audit.
+> **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #106 tracks Provider Vault migration/authorization; #183 now tracks dependency-free LM Studio capability parity after SDK retirement; #445 governs each Google AI Studio/main push audit.
 >
 > **Release:** **HOLD**. Preserve Web as the active workstream and Android as a separate platform tree. Keep Android API 21 as the product target, MBIN2 v2 and Mungil Host ABI v1. Automated low-end benchmark results are not physical-device certification or sustained 60 FPS evidence. Source CI is not a production deployment.
 >
 > **Provider Vault:** browser Firestore provider-key transport, server-owned vault API, verified legacy encrypted read-back, owner-isolation tests and staged Firestore rules rollout remain outstanding. Do not tighten Firestore rules before verified migration.
 >
 > **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests, but real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
-
-> **Documentation-head CI:** latest documentation commit `aa0cb426f590f3cf4d1fc113669fa1ac88ac76d7` has Android CI and Web & TypeScript CI both pending at the latest poll. Do not claim documentation commits have passed until these exact-SHA workflows complete.
 >
+> **Next gate:** poll the three workflows triggered by merge SHA `64c3d2714ee1c22c687a09d9cd0fa95547458f34`, then reconcile PRs #450/#452/#453/#454 against this exact main. Keep release HOLD until production security, data migration, platform and deployment acceptance is evidenced.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
 
