@@ -63,6 +63,8 @@ The upstream `src/lib/promptUtils.js` provides camera/lens/focal-length/aperture
 
 The upstream standalone prompt maps, preset list, and duplicate prompt composer are not imported.
 
+The related upstream `src/components/CameraControls.js` interaction is adapted as compact responsive controls in the existing `src/components/UnifiedMediaStudio.tsx`; the selected values are passed through `server.ts` into the existing image prompt contract. The source's carousel-specific camera asset WebPs are not copied because their individual asset provenance and visual rights have not been separately verified. `src/engine/serverHttp.integration.test.ts` verifies that the selected optics reach the Gemini request prompt.
+
 ## Current state
 
 The integration baseline documentation is merged to `main`. The first behavior adaptation is now proposed on `integration/open-generative-ai-code-adaptations`; it is not yet merged. All other source areas remain under audit and are not claimed integrated. Required CI must pass before this code change can merge.
