@@ -1,3 +1,13 @@
+# Live PR reconciliation — 18 December 2026
+
+> Canonical main checkpoint reconciled: `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`. The Web dependency graph no longer contains `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, or `@lmstudio/lms-isomorphic`; `scripts/verify-no-zod.mjs` enforces this in Web CI. Issue #183 is now a dependency-free LM Studio capability decision, not an installed Zod vulnerability.
+>
+> **Live open PR inventory:** #330 (divergent integration extraction workspace; do not bulk-merge), #458 (Provider Vault crypto/Firebase verifier foundation; CI green for Web/CodeQL/Dependency Review/Cloud Run image smoke, Android jobs skipped by scope), #460 (mainline glTF staging fix; exact-head CI running), and #461 (mainline Provider Vault security/migration contract). PR #450 was closed as superseded by #461; #452/#453/#454 were closed as superseded by #458.
+>
+> Provider Vault remains foundation-only. Firebase revocation policy, route-scoped server identity, server-owned Firestore, key provisioning, migration/read-back/rollback, legacy header retirement and staged rules cutover remain release gates. Release remains **HOLD**.
+
+---
+
 # Live product and engineering status — 17 December 2026 (Asia/Jakarta)
 
 > **Latest runtime/source checkpoint:** 9f59650f006ba788931b19183e1e3430a1483e52. PR #432 merged scope-aware Android required-check reporting; PR #431 merged Asset Registry portability and conflict-policy hardening.
@@ -51,7 +61,7 @@ Competitive references are capability benchmarks, not implementation mandates: U
 - Portable C99 is independently built and is not the Android app runtime. Android GLES3 is a bounded renderer slice, not full WebGL2/GLB/material parity.
 - Server has body bounds, process-local rate/concurrency limits, request timeouts, secret isolation, security headers and proxy-aware client-IP derivation. PR #187 is merged and removes the gateway-token exemption from the server-managed AI spend ceiling. The ceiling is still process-local on main; shared Redis quota/spend controls are under PR #189. These controls do not constitute user identity, tenant authorization, WAF or deployed DDoS protection.
 - The browser-facing Origin/Referer path is still not authenticated user identity. Existing HTTP tests explicitly encode this compatibility behavior.
-- `package.json` and `bun.lock` remain materially out of sync; no npm lockfile is present. CI's lockless npm install with audit disabled is not a reproducible dependency gate. The LM Studio SDK still resolves Zod 3.25.76, which is affected by GHSA-mrhx-c7xc-m3w5; a safe SDK-compatible remediation remains unresolved.
+- The canonical Web dependency graph is now reproducible from the committed Bun lockfile: current `package.json` and `bun.lock` are aligned, and the prohibited `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` and `zod-to-json-schema` package records/dependency edges are absent on main. `scripts/verify-no-zod.mjs` enforces this policy in Web CI. This removes the affected SDK dependency path; issue #183 remains open for dependency-free LM Studio capability parity and live acceptance, not for an installed Zod dependency.
 - Physical low-end device performance, production API/provider smoke tests, multi-replica rate limiting and long-session soak remain unverified.
 
 ## Execution dependency graph
