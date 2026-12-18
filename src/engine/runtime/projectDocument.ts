@@ -13,6 +13,8 @@ import type {
   SceneEntityNode,
 } from '../types';
 import { safeJsonStorageRead, safeJsonStorageWrite } from './core';
+import { validateAndNormalizeTilemap } from './levelEditor';
+import type { Tilemap2D } from './tilemap2d';
 
 export const MUNGIL_PROJECT_SCHEMA_VERSION = '7.1.0';
 export const MUNGIL_LOCAL_PROJECT_KEY = 'mungil_active_project_doc';
@@ -29,6 +31,7 @@ export interface MungilProjectDocument {
   targetTier: string;
   entities: SceneEntityNode[];
   eventRules: EventSheetRule[];
+  tilemap?: Tilemap2D;
   createdAt: string;
   updatedAt: string;
   checksum: string;
@@ -45,6 +48,7 @@ export interface CreateProjectDocumentInput {
   targetTier?: string;
   entities?: SceneEntityNode[];
   eventRules?: EventSheetRule[];
+  tilemap?: Tilemap2D;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -168,7 +172,7 @@ function normalizeEventRule(raw: unknown, index: number): EventSheetRule | null 
 export function computeProjectDocumentChecksum(
   doc: Omit<MungilProjectDocument, 'checksum'>
 ): string {
-  const canonical = JSON.stringify({
+  const canonicalObj: Record<string, unknown> = {
     schemaVersion: doc.schemaVersion,
     projectId: doc.projectId,
     title: doc.title,
@@ -180,12 +184,16 @@ export function computeProjectDocumentChecksum(
     targetTier: doc.targetTier,
     entities: doc.entities,
     eventRules: doc.eventRules,
-  });
-  return computeChecksum(canonical);
+  };
+  if (doc.tilemap !== undefined) {
+    canonicalObj.tilemap = doc.tilemap;
+  }
+  return computeChecksum(JSON.stringify(canonicalObj));
 }
 
 export function createProjectDocument(input: CreateProjectDocumentInput): MungilProjectDocument {
   const now = new Date().toISOString();
+  const normalizedTilemap = input.tilemap !== undefined ? validateAndNormalizeTilemap(input.tilemap) : null;
   const base: Omit<MungilProjectDocument, 'checksum'> = {
     schemaVersion: MUNGIL_PROJECT_SCHEMA_VERSION,
     projectId: sanitizeDocText(input.projectId, `proj_${Date.now().toString(36)}`, 64),
@@ -204,6 +212,7 @@ export function createProjectDocument(input: CreateProjectDocumentInput): Mungil
     targetTier: sanitizeDocText(input.targetTier, 'T1', 16),
     entities: (input.entities ?? []).slice(0, 256).map((e, i) => normalizeEntity(e, i)).filter((e): e is SceneEntityNode => e !== null),
     eventRules: (input.eventRules ?? []).slice(0, 128).map((r, i) => normalizeEventRule(r, i)).filter((r): r is EventSheetRule => r !== null),
+    ...(normalizedTilemap ? { tilemap: normalizedTilemap } : {}),
     createdAt: typeof input.createdAt === 'string' && input.createdAt ? input.createdAt : now,
     updatedAt: typeof input.updatedAt === 'string' && input.updatedAt ? input.updatedAt : now,
   };
@@ -252,6 +261,8 @@ export function validateAndMigrateProjectDocument(raw: unknown): {
         .filter((r): r is EventSheetRule => r !== null)
     : [];
 
+  const normalizedTilemap = rec.tilemap !== undefined ? validateAndNormalizeTilemap(rec.tilemap) : null;
+
   const doc = createProjectDocument({
     projectId: typeof rec.projectId === 'string' ? rec.projectId : undefined,
     title: typeof rec.title === 'string' ? rec.title : 'Imported Mungil Project',
@@ -263,6 +274,7 @@ export function validateAndMigrateProjectDocument(raw: unknown): {
     targetTier: typeof rec.targetTier === 'string' ? rec.targetTier : 'T1',
     entities,
     eventRules,
+    ...(normalizedTilemap ? { tilemap: normalizedTilemap } : {}),
     createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : undefined,
     updatedAt: new Date().toISOString(),
   });

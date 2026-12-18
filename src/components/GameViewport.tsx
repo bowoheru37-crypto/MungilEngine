@@ -12,7 +12,7 @@ import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import { captureArenaAudioSnapshot, dispatchArenaAudioEvents } from '../engine/sfxManager';
 import { cloudSaveManager } from '../engine/cloudSaveSync';
 import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
-import { renderPixelSpriteFromPrompt } from '../engine/pixelSpriteEngine';
+import { renderPixelSpriteSheetFromPrompt } from '../engine/pixelSpriteEngine';
 import { BatterySaverUtility, type PowerModeState, type PowerScheduleDecision } from '../engine/powerScaler';
 import { ResolutionScaler, type ResolutionScalerHandle } from './ResolutionScaler';
 import { FixedStepClock, FramePacingProbe } from '../engine/runtime/core';
@@ -363,37 +363,74 @@ export const GameViewport: React.FC<GameViewportProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playMode]);
 
+  interface BakedSpriteSheet {
+    canvas: HTMLCanvasElement;
+    frameWidth: number;
+    frameHeight: number;
+    frameCount: number;
+  }
+
   const spriteBankRef = useRef<{
     styleId: ArtStyleId;
-    hero: HTMLCanvasElement;
-    enemy: HTMLCanvasElement;
-    boss: HTMLCanvasElement;
-    companion: HTMLCanvasElement;
+    eco30Fps: boolean;
+    heroPoses: BakedSpriteSheet;
+    heroWalk: BakedSpriteSheet;
+    enemy: BakedSpriteSheet;
+    boss: BakedSpriteSheet;
+    companion: BakedSpriteSheet;
   } | null>(null);
 
-  // Pre-bake offscreen pixel sprite stamps whenever styleId changes (zero per-frame allocations)
+  // Pre-bake offscreen V8 multi-frame pixel sprite sheets whenever styleId or eco30Fps changes (zero per-frame allocations)
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (spriteBankRef.current?.styleId === styleId) return;
-    const toCanvas = (seed: number, promptText: string, pose: 'idle' | 'attack' | 'walk', overrideStyle: ArtStyleId = styleId) => {
-      const sprite = renderPixelSpriteFromPrompt(seed, promptText, overrideStyle, { poseOverride: pose });
+    if (spriteBankRef.current?.styleId === styleId && spriteBankRef.current?.eco30Fps === eco30Fps) return;
+    const toSheetCanvas = (
+      seed: number,
+      promptText: string,
+      overrideStyle: ArtStyleId,
+      sheetOpts: Parameters<typeof renderPixelSpriteSheetFromPrompt>[3]
+    ): BakedSpriteSheet => {
+      const sheet = renderPixelSpriteSheetFromPrompt(seed, promptText, overrideStyle, {
+        ...sheetOpts,
+        lowFpsMode: eco30Fps,
+      });
       const c = document.createElement('canvas');
-      c.width = sprite.width;
-      c.height = sprite.height;
+      c.width = sheet.width;
+      c.height = sheet.height;
       const cctx = c.getContext('2d');
       if (cctx) {
-        cctx.putImageData(new ImageData(new Uint8ClampedArray(sprite.rgba), sprite.width, sprite.height), 0, 0);
+        cctx.putImageData(new ImageData(new Uint8ClampedArray(sheet.rgba), sheet.width, sheet.height), 0, 0);
       }
-      return c;
+      return {
+        canvas: c,
+        frameWidth: sheet.frameWidth,
+        frameHeight: sheet.frameHeight,
+        frameCount: sheet.frameCount,
+      };
     };
     spriteBankRef.current = {
       styleId,
-      hero: toCanvas(101, 'Bowo Lantern Guardian Ksatria Jubah Merah', 'idle', styleId),
-      enemy: toCanvas(207, 'Shadow Guard Armored Sentinel Marah Fierce', 'attack', styleId === 'dark' ? 'cyberpunk' : 'dark'),
-      boss: toCanvas(309, 'Corrupted Sanctum Colossus Knight Zirah', 'attack', 'cyberpunk'),
-      companion: toCanvas(405, 'Qolbu Arcane Lantern Guide', 'walk', 'anime'),
+      eco30Fps,
+      heroPoses: toSheetCanvas(101, 'Bowo Lantern Guardian Ksatria Jubah Merah', styleId, {
+        poses: ['idle', 'walk', 'attack', 'jump'],
+      }),
+      heroWalk: toSheetCanvas(101, 'Bowo Lantern Guardian Ksatria Jubah Merah', styleId, {
+        poseOverride: 'walk',
+      }),
+      enemy: toSheetCanvas(
+        207,
+        'Shadow Guard Armored Sentinel Marah Fierce',
+        styleId === 'dark' ? 'cyberpunk' : 'dark',
+        { poseOverride: 'attack' }
+      ),
+      boss: toSheetCanvas(309, 'Corrupted Sanctum Colossus Knight Zirah', 'cyberpunk', {
+        poseOverride: 'attack',
+      }),
+      companion: toSheetCanvas(405, 'Qolbu Arcane Lantern Guide', 'anime', {
+        poseOverride: 'walk',
+      }),
     };
-  }, [styleId]);
+  }, [styleId, eco30Fps]);
 
   // Decoupled RAF Loop with FixedStepClock, FramePacingProbe & QualityGovernor
   useEffect(() => {
@@ -644,26 +681,52 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             drawCalls++;
           }
 
-          // Enemies (pre-baked pixel-art sprites or live uploaded PNG/SVG/WEBP + HP bar)
+          // Enemies (pre-baked multi-frame V8 pixel-art sheets or live uploaded PNG/SVG/WEBP + HP bar)
           const bank = spriteBankRef.current;
+          const animTick = Math.floor(sim.elapsedSec * (eco30Fps ? 5 : 8));
           const customEnemyImg = liveAssetBridge.getLive2DImage('2d_enemy');
           const customHeroImg = liveAssetBridge.getLive2DImage('2d_hero');
-          for (const e of sim.enemies) {
+          for (let ei = 0; ei < sim.enemies.length; ei++) {
+            const e = sim.enemies[ei];
             if (e.dead) continue;
             const customSprite = customEnemyImg;
-            const sprite = customSprite ?? (e.kind === 'sentinel' ? bank?.boss : bank?.enemy);
+            const sheet = e.kind === 'sentinel' ? bank?.boss : bank?.enemy;
             const size = e.kind === 'sentinel' ? 54 : 42;
             ctx.fillStyle = 'rgba(0,0,0,0.42)';
             ctx.beginPath();
             ctx.ellipse(e.x, e.y + size * 0.34, size * 0.3, size * 0.12, 0, 0, Math.PI * 2);
             ctx.fill();
-            if (sprite) {
+            if (customSprite) {
               ctx.save();
-              ctx.imageSmoothingEnabled = Boolean(customSprite && customSprite.naturalWidth > 64);
+              ctx.imageSmoothingEnabled = customSprite.naturalWidth > 64;
               if (e.hurtFlash > 0 && !eco30Fps) {
                 ctx.filter = 'brightness(2.2)';
               }
-              ctx.drawImage(sprite, e.x - size / 2, e.y - size / 2, size, size);
+              ctx.drawImage(customSprite, e.x - size / 2, e.y - size / 2, size, size);
+              if (e.hurtFlash > 0 && eco30Fps) {
+                ctx.globalAlpha = 0.45;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(e.x - size / 2, e.y - size / 2, size, size);
+              }
+              ctx.restore();
+            } else if (sheet) {
+              ctx.save();
+              ctx.imageSmoothingEnabled = false;
+              if (e.hurtFlash > 0 && !eco30Fps) {
+                ctx.filter = 'brightness(2.2)';
+              }
+              const frameIdx = (animTick + ei) % sheet.frameCount;
+              ctx.drawImage(
+                sheet.canvas,
+                frameIdx * sheet.frameWidth,
+                0,
+                sheet.frameWidth,
+                sheet.frameHeight,
+                e.x - size / 2,
+                e.y - size / 2,
+                size,
+                size
+              );
               if (e.hurtFlash > 0 && eco30Fps) {
                 ctx.globalAlpha = 0.45;
                 ctx.fillStyle = '#ffffff';
@@ -719,9 +782,20 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           if (customHeroImg) {
             ctx.imageSmoothingEnabled = customHeroImg.naturalWidth > 64;
             ctx.drawImage(customHeroImg, -26, -28, 52, 52);
-          } else if (bank?.hero) {
+          } else if (bank?.heroPoses && bank?.heroWalk) {
             ctx.imageSmoothingEnabled = false;
-            ctx.drawImage(bank.hero, -26, -28, 52, 52);
+            const moving = Math.abs(p.vx) + Math.abs(p.vy) > 12;
+            if (p.slashAnimSec > 0) {
+              ctx.drawImage(bank.heroPoses.canvas, 2 * bank.heroPoses.frameWidth, 0, bank.heroPoses.frameWidth, bank.heroPoses.frameHeight, -26, -28, 52, 52);
+            } else if (jumpOffset > 2) {
+              ctx.drawImage(bank.heroPoses.canvas, 3 * bank.heroPoses.frameWidth, 0, bank.heroPoses.frameWidth, bank.heroPoses.frameHeight, -26, -28, 52, 52);
+            } else if (moving) {
+              const wf = animTick % bank.heroWalk.frameCount;
+              ctx.drawImage(bank.heroWalk.canvas, wf * bank.heroWalk.frameWidth, 0, bank.heroWalk.frameWidth, bank.heroWalk.frameHeight, -26, -28, 52, 52);
+            } else {
+              const idleFrame = (animTick >> 1) % 2;
+              ctx.drawImage(bank.heroPoses.canvas, idleFrame * bank.heroPoses.frameWidth, 0, bank.heroPoses.frameWidth, bank.heroPoses.frameHeight, -26, -28, 52, 52);
+            }
           } else {
             ctx.fillStyle = pal[5];
             ctx.beginPath();
@@ -801,13 +875,29 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           const customArenaEnemy = liveAssetBridge.getLive2DImage('2d_enemy');
           const customArenaCompanion = liveAssetBridge.getLive2DImage('2d_companion');
 
-          for (const e of arena.enemies) {
+          const arenaAnimTick = Math.floor(now / (eco30Fps ? 200 : 125));
+          for (let ei = 0; ei < arena.enemies.length; ei++) {
+            const e = arena.enemies[ei];
             if (e.dead) continue;
-            const spr = customArenaEnemy ?? (e.isBoss ? bank?.boss : bank?.enemy);
+            const sheet = e.isBoss ? bank?.boss : bank?.enemy;
             const sz = e.isBoss ? 30 : 22;
-            if (spr) {
-              ctx.imageSmoothingEnabled = Boolean(customArenaEnemy && customArenaEnemy.naturalWidth > 64);
-              ctx.drawImage(spr, e.x - sz / 2, e.y - sz / 2, sz, sz);
+            if (customArenaEnemy) {
+              ctx.imageSmoothingEnabled = customArenaEnemy.naturalWidth > 64;
+              ctx.drawImage(customArenaEnemy, e.x - sz / 2, e.y - sz / 2, sz, sz);
+            } else if (sheet) {
+              ctx.imageSmoothingEnabled = false;
+              const fi = (arenaAnimTick + ei) % sheet.frameCount;
+              ctx.drawImage(
+                sheet.canvas,
+                fi * sheet.frameWidth,
+                0,
+                sheet.frameWidth,
+                sheet.frameHeight,
+                e.x - sz / 2,
+                e.y - sz / 2,
+                sz,
+                sz
+              );
             } else {
               ctx.fillStyle = e.hurtFlash > 0 ? '#ffffff' : e.isBoss ? '#f43f5e' : '#fb923c';
               ctx.beginPath();
@@ -822,10 +912,23 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           }
 
           if (arena.mode === 'coplay') {
-            const compSpr = customArenaCompanion ?? bank?.companion;
-            if (compSpr) {
-              ctx.imageSmoothingEnabled = Boolean(customArenaCompanion && customArenaCompanion.naturalWidth > 64);
-              ctx.drawImage(compSpr, arena.companion.x - 10, arena.companion.y - 10, 20, 20);
+            if (customArenaCompanion) {
+              ctx.imageSmoothingEnabled = customArenaCompanion.naturalWidth > 64;
+              ctx.drawImage(customArenaCompanion, arena.companion.x - 10, arena.companion.y - 10, 20, 20);
+            } else if (bank?.companion) {
+              ctx.imageSmoothingEnabled = false;
+              const cf = arenaAnimTick % bank.companion.frameCount;
+              ctx.drawImage(
+                bank.companion.canvas,
+                cf * bank.companion.frameWidth,
+                0,
+                bank.companion.frameWidth,
+                bank.companion.frameHeight,
+                arena.companion.x - 10,
+                arena.companion.y - 10,
+                20,
+                20
+              );
             } else {
               ctx.fillStyle = '#22d3ee';
               ctx.beginPath();
@@ -835,10 +938,23 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             drawCalls++;
           }
 
-          const heroSpr = customArenaHero ?? bank?.hero;
-          if (heroSpr) {
-            ctx.imageSmoothingEnabled = Boolean(customArenaHero && customArenaHero.naturalWidth > 64);
-            ctx.drawImage(heroSpr, arena.player.x - 12, arena.player.y - 12, 24, 24);
+          if (customArenaHero) {
+            ctx.imageSmoothingEnabled = customArenaHero.naturalWidth > 64;
+            ctx.drawImage(customArenaHero, arena.player.x - 12, arena.player.y - 12, 24, 24);
+          } else if (bank?.heroWalk) {
+            ctx.imageSmoothingEnabled = false;
+            const hf = arenaAnimTick % bank.heroWalk.frameCount;
+            ctx.drawImage(
+              bank.heroWalk.canvas,
+              hf * bank.heroWalk.frameWidth,
+              0,
+              bank.heroWalk.frameWidth,
+              bank.heroWalk.frameHeight,
+              arena.player.x - 12,
+              arena.player.y - 12,
+              24,
+              24
+            );
           } else {
             ctx.fillStyle = '#f59e0b';
             ctx.beginPath();

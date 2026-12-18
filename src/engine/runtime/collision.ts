@@ -4,7 +4,7 @@
  * and RUN54 (Zero-GC Sweep-and-Prune broadphase + UniformGrid parity benchmark oracle).
  */
 
-import { UniformSpatialGrid } from './spatial';
+import { UniformSpatialGrid } from './spatial.ts';
 
 export const COLLISION_I32_MIN = -2147483648;
 export const COLLISION_I32_MAX = 2147483647;

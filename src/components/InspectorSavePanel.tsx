@@ -9,13 +9,18 @@ import {
   Download,
   ExternalLink,
   Eye,
+  EyeOff,
   FolderGit2,
   Grid,
   HardDrive,
+  Layers,
   LogIn,
   LogOut,
   Magnet,
+  PaintBucket,
+  Paintbrush,
   Play,
+  Redo2,
   RefreshCw,
   RotateCcw,
   Save,
@@ -24,6 +29,7 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
   Volume2,
 } from 'lucide-react';
@@ -69,6 +75,23 @@ import {
 } from '../engine/projectImporters';
 import { createProjectDocument } from '../engine/runtime/projectDocument';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import {
+  LEVEL_TILE_BRUSHES,
+  createLevelHistory,
+  createPresetLevelTilemap,
+  floodFillTiles,
+  paintTileCell,
+  pushLevelHistory,
+  redoLevelHistory,
+  summarizeLevelTilemap,
+  toggleLayerVisibility,
+  undoLevelHistory,
+  type LevelEditorHistory,
+  type LevelLayerId,
+  type LevelPresetId,
+  type LevelRuntimeBindResult,
+} from '../engine/runtime/levelEditor';
+import type { Tilemap2D } from '../engine/runtime/tilemap2d';
 import {
   cloudSaveManager,
   type CloudSaveSettings,
@@ -120,9 +143,12 @@ interface InspectorSavePanelProps {
   onImportEngineProject?: (result: Extract<EngineImportResult, { ok: true }>, switchToPlay?: boolean) => void;
   playerSettings?: CloudSaveSettings;
   onUpdatePlayerSettings?: (partial: Partial<CloudSaveSettings>) => void;
+  levelTilemap?: Tilemap2D;
+  onChangeLevelTilemap?: (map: Tilemap2D) => void;
+  onBindTilemapToRuntime?: (map: Tilemap2D, switchToPlay?: boolean) => LevelRuntimeBindResult;
 }
 
-type InspectorSubTab = 'scene' | 'saves' | 'import';
+type InspectorSubTab = 'scene' | 'level' | 'saves' | 'import';
 
 const PRESET_LIST: PhysicsPresetId[] = ['Default', 'Bouncy', 'Heavy', 'Ghost', 'Slippery'];
 const SHAPE_LIST: Array<{ id: CollisionShapeKind; label: string }> = [
@@ -143,8 +169,18 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   onImportEngineProject,
   playerSettings,
   onUpdatePlayerSettings,
+  levelTilemap,
+  onChangeLevelTilemap,
+  onBindTilemapToRuntime,
 }) => {
   const [subTab, setSubTab] = useState<InspectorSubTab>('scene');
+  const [levelHistory, setLevelHistory] = useState<LevelEditorHistory>(() =>
+    createLevelHistory(levelTilemap ?? createPresetLevelTilemap('courtyard'))
+  );
+  const [activeLayer, setActiveLayer] = useState<LevelLayerId>('solid');
+  const [activeBrushId, setActiveBrushId] = useState<number>(1);
+  const [levelTool, setLevelTool] = useState<'brush' | 'fill'>('brush');
+  const [isPaintingGrid, setIsPaintingGrid] = useState(false);
   const [gridSnapEnabled, setGridSnapEnabled] = useState(true);
   const [showVisualGrid, setShowVisualGrid] = useState(true);
   const [gridSize, setGridSize] = useState<number>(32);
@@ -205,6 +241,62 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
       if (previewInfo?.url) URL.revokeObjectURL(previewInfo.url);
     };
   }, [previewInfo]);
+
+  useEffect(() => {
+    if (!levelTilemap) return;
+    setLevelHistory((prev) => (prev.present === levelTilemap ? prev : createLevelHistory(levelTilemap)));
+  }, [levelTilemap]);
+
+  useEffect(() => {
+    if (!isPaintingGrid) return;
+    const stopPainting = () => setIsPaintingGrid(false);
+    window.addEventListener('pointerup', stopPainting);
+    window.addEventListener('pointercancel', stopPainting);
+    return () => {
+      window.removeEventListener('pointerup', stopPainting);
+      window.removeEventListener('pointercancel', stopPainting);
+    };
+  }, [isPaintingGrid]);
+
+  const currentTilemap = levelHistory.present;
+  const levelSummary = useMemo(() => summarizeLevelTilemap(currentTilemap), [currentTilemap]);
+
+  const commitLevelMap = (nextMap: Tilemap2D) => {
+    setLevelHistory((prev) => pushLevelHistory(prev, nextMap));
+    onChangeLevelTilemap?.(nextMap);
+  };
+
+  const applyCellAction = (col: number, row: number) => {
+    const nextMap =
+      levelTool === 'fill'
+        ? floodFillTiles(currentTilemap, activeLayer, col, row, activeBrushId)
+        : paintTileCell(currentTilemap, activeLayer, col, row, activeBrushId);
+    if (nextMap !== currentTilemap) {
+      commitLevelMap(nextMap);
+    }
+  };
+
+  const handleSelectBrush = (brushId: number) => {
+    setActiveBrushId(brushId);
+    const brush = LEVEL_TILE_BRUSHES.find((b) => b.id === brushId);
+    if (brush && brush.id !== 0) {
+      setActiveLayer(brush.defaultLayer);
+    }
+  };
+
+  const handleLoadLevelPreset = (preset: LevelPresetId) => {
+    const next = createPresetLevelTilemap(preset);
+    commitLevelMap(next);
+    setStatusMsg(`Loaded "${preset}" level preset.`);
+  };
+
+  const handleBindCurrentTilemap = (switchToPlay = false) => {
+    if (!onBindTilemapToRuntime) return;
+    const res = onBindTilemapToRuntime(currentTilemap, switchToPlay);
+    setStatusMsg(
+      `Bound ${res.boundZones.length} runtime zones (${res.solidRuns} solid · ${res.oneWayRuns} ledge · ${res.hazardRuns} hazard)${res.truncated ? ' [capped at 48]' : ''}.`
+    );
+  };
 
   const selectedEntity = useMemo(
     () => entities.find((e) => e.id === selectedEntityId) ?? entities[0] ?? null,
@@ -366,6 +458,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
   const handleExportHtml5 = () => {
     const res = buildPlayableHtml5Export({
       title: currentSnapshot.title,
+      styleId: currentSnapshot.styleId as ArtStyleId,
+      tilemap: levelHistory.present,
+      eco30Fps: true,
+      embedSprites: true,
       nodes: entities.map((e) => ({
         id: e.id,
         name: e.name,
@@ -561,6 +657,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
             {(
               [
                 { id: 'scene', label: 'Scene' },
+                { id: 'level', label: 'Map / Level' },
                 { id: 'saves', label: 'Saves & Export' },
                 { id: 'import', label: 'Import & Assets' },
               ] as const
@@ -603,6 +700,219 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
       {statusMsg && (
         <div className="rounded-xl bg-amber-500/10 border border-amber-500/35 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
           {statusMsg}
+        </div>
+      )}
+
+      {subTab === 'level' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-4 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-emerald-500" />
+                <h3 className="text-sm font-bold">Tilemap Level Tools</h3>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={levelHistory.past.length === 0}
+                  onClick={() => {
+                    const next = undoLevelHistory(levelHistory);
+                    setLevelHistory(next);
+                    onChangeLevelTilemap?.(next.present);
+                  }}
+                  aria-label="Undo tile edit"
+                  className="flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Undo2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={levelHistory.future.length === 0}
+                  onClick={() => {
+                    const next = redoLevelHistory(levelHistory);
+                    setLevelHistory(next);
+                    onChangeLevelTilemap?.(next.present);
+                  }}
+                  aria-label="Redo tile edit"
+                  className="flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Redo2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setLevelTool('brush')}
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                  levelTool === 'brush'
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
+                }`}
+              >
+                <Paintbrush className="h-3.5 w-3.5" /> Brush
+              </button>
+              <button
+                type="button"
+                onClick={() => setLevelTool('fill')}
+                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                  levelTool === 'fill'
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
+                }`}
+              >
+                <PaintBucket className="h-3.5 w-3.5" /> Flood Fill
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Tile Brushes</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {LEVEL_TILE_BRUSHES.map((brush) => (
+                  <button
+                    key={brush.id}
+                    type="button"
+                    onClick={() => handleSelectBrush(brush.id)}
+                    className={`flex min-h-10 items-center gap-2 rounded-xl border px-2.5 text-left text-xs font-semibold transition cursor-pointer ${
+                      activeBrushId === brush.id
+                        ? 'border-amber-500 bg-amber-500/15 text-amber-900 dark:text-amber-100'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
+                    }`}
+                  >
+                    <span className={`h-3.5 w-3.5 shrink-0 rounded border ${brush.swatchClass}`} />
+                    <span className="truncate">{brush.shortLabel}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Collision Layers</div>
+              {(['solid', 'oneway', 'hazard'] as const).map((layerId) => {
+                const layer = currentTilemap.layers.find((l) => l.id === layerId);
+                const visible = layer?.visible !== false;
+                return (
+                  <div key={layerId} className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveLayer(layerId)}
+                      className={`flex min-h-10 flex-1 items-center justify-between rounded-xl border px-3 text-xs font-semibold capitalize cursor-pointer ${
+                        activeLayer === layerId
+                          ? 'border-cyan-500 bg-cyan-500/15 text-cyan-800 dark:text-cyan-200'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
+                      }`}
+                    >
+                      <span>{layerId === 'oneway' ? 'One-Way Ledge' : layerId}</span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {layer ? layer.tiles.filter((t) => t > 0).length : 0}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Toggle ${layerId} visibility`}
+                      onClick={() => commitLevelMap(toggleLayerVisibility(currentTilemap, layerId))}
+                      className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      {visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4 opacity-50" />}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Level Presets</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['courtyard', 'gauntlet', 'arena', 'empty'] as const).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => handleLoadLevelPreset(preset)}
+                    className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold capitalize text-slate-700 hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => handleBindCurrentTilemap(false)}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Bind to Runtime
+              </button>
+              <button
+                type="button"
+                onClick={() => handleBindCurrentTilemap(true)}
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" /> Play Level
+              </button>
+            </div>
+          </div>
+
+          <div className="lg:col-span-8 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-900 dark:text-white">
+                Visual Map Grid ({levelSummary.cols}×{levelSummary.rows})
+              </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                <span>Solid: {levelSummary.solidTiles}</span>
+                <span>Ledge: {levelSummary.oneWayTiles}</span>
+                <span>Hazard: {levelSummary.hazardTiles}</span>
+              </div>
+            </div>
+
+            <div
+              className="grid grid-cols-[repeat(24,minmax(0,1fr))] gap-[1px] rounded-xl border border-slate-300 bg-slate-800 p-1.5 select-none touch-none dark:border-slate-700"
+              role="grid"
+              aria-label="24 by 14 level tilemap editor"
+            >
+              {Array.from({ length: currentTilemap.width * currentTilemap.height }, (_, idx) => {
+                const col = idx % currentTilemap.width;
+                const row = (idx - col) / currentTilemap.width;
+                const solidLayer = currentTilemap.layers.find((l) => l.id === 'solid');
+                const oneWayLayer = currentTilemap.layers.find((l) => l.id === 'oneway');
+                const hazardLayer = currentTilemap.layers.find((l) => l.id === 'hazard');
+
+                const solidVal = solidLayer?.visible !== false ? (solidLayer?.tiles[idx] ?? 0) : 0;
+                const oneWayVal = oneWayLayer?.visible !== false ? (oneWayLayer?.tiles[idx] ?? 0) : 0;
+                const hazardVal = hazardLayer?.visible !== false ? (hazardLayer?.tiles[idx] ?? 0) : 0;
+
+                let cellClass = 'bg-slate-950/85 hover:bg-slate-800';
+                if (hazardVal > 0) cellClass = 'bg-rose-600 hover:bg-rose-500';
+                else if (oneWayVal > 0) cellClass = 'bg-cyan-500 hover:bg-cyan-400';
+                else if (solidVal === 4) cellClass = 'bg-sky-400 hover:bg-sky-300';
+                else if (solidVal > 0) cellClass = 'bg-emerald-600 hover:bg-emerald-500';
+
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    aria-label={`Tile ${col},${row}`}
+                    onPointerDown={(event) => {
+                      event.preventDefault();
+                      setIsPaintingGrid(true);
+                      applyCellAction(col, row);
+                    }}
+                    onPointerEnter={() => {
+                      if (isPaintingGrid && levelTool === 'brush') {
+                        applyCellAction(col, row);
+                      }
+                    }}
+                    className={`aspect-square w-full rounded-[2px] transition-colors cursor-crosshair ${cellClass}`}
+                  />
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Tap or drag to paint tiles on the active layer. Click <strong>Bind to Runtime</strong> to compile merged collision zones directly into the playable world and save to your project document.
+            </p>
+          </div>
         </div>
       )}
 

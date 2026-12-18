@@ -13,10 +13,12 @@ export interface ProceduralSurfaceMapSet {
   normalMap: THREE.DataTexture;
   roughnessMap: THREE.DataTexture;
   metalnessMap: THREE.DataTexture;
+  /** Linear cavity Ambient Occlusion map derived from micro/meso height relief. */
+  aoMap: THREE.DataTexture;
   seed: number;
   size: number;
   profile: ProceduralSurfaceProfile;
-  /** Idempotently releases all four GPU-uploadable texture resources. */
+  /** Idempotently releases all five GPU-uploadable texture resources. */
   dispose: () => void;
 }
 
@@ -205,6 +207,7 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
   const normal = new Uint8Array(pixels);
   const roughness = new Uint8Array(pixels);
   const metalness = new Uint8Array(pixels);
+  const ao = new Uint8Array(pixels);
   const height = new Float32Array(pixelCount);
 
   const seedMeso = seed ^ 0x51ed270b;
@@ -263,6 +266,18 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
       const xp = x === sizeMinus1 ? 0 : x + 1;
       const dx = (height[row + xp]! - height[row + xm]!) * reliefStrength;
       const dy = (height[rowYp + x]! - height[rowYm + x]!) * reliefStrength;
+      const neighborMean =
+        (height[row + xm]! +
+          height[row + xp]! +
+          height[rowYm + x]! +
+          height[rowYp + x]! +
+          height[rowYm + xm]! +
+          height[rowYm + xp]! +
+          height[rowYp + xm]! +
+          height[rowYp + xp]!) *
+        0.125;
+      const cavity = Math.max(0, neighborMean - h);
+      const aoVal = clamp(1 - cavity * (2.4 + reliefStrength * 4.5), 0.35, 1);
       let nx = -dx - anisotropic;
       let ny = -dy;
       let nz = 1;
@@ -284,6 +299,8 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
       roughness[p] = rv; roughness[p + 1] = rv; roughness[p + 2] = rv; roughness[p + 3] = 255;
       const mv = Math.round(m * 255);
       metalness[p] = mv; metalness[p + 1] = mv; metalness[p + 2] = mv; metalness[p + 3] = 255;
+      const av = Math.round(aoVal * 255);
+      ao[p] = av; ao[p + 1] = av; ao[p + 2] = av; ao[p + 3] = 255;
     }
   }
 
@@ -294,6 +311,7 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
     () => createTexture(normal, size, THREE.NoColorSpace),
     () => createTexture(roughness, size, THREE.NoColorSpace),
     () => createTexture(metalness, size, THREE.NoColorSpace),
+    () => createTexture(ao, size, THREE.NoColorSpace),
   ]);
   let disposed = false;
   return {
@@ -301,6 +319,7 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
     normalMap: maps[1]!,
     roughnessMap: maps[2]!,
     metalnessMap: maps[3]!,
+    aoMap: maps[4]!,
     seed,
     size,
     profile,

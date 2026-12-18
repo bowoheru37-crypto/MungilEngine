@@ -29,6 +29,14 @@ import { inspectAssetBytes } from '../engine/storage';
 import { createZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from '../engine/zipArchive';
 import { formatBytes, triggerBlobDownload } from '../engine/runtime/domUtils';
 import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
+import {
+  decodeBmpToRgba,
+  inspectAndDecodeGifBytes,
+  inspectVideoContainerBytes,
+  parsePlyBytesToMeshData,
+  parseStlBytesToMeshData,
+  sanitizeSvgBytes,
+} from '../engine/mediaFormatDecoders';
 
 type WorkshopAsset = AssetRegistryMetadata;
 interface AssetWorkshopPanelProps {
@@ -119,6 +127,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
   const [triangleCount, setTriangleCount] = useState(0);
   const [animationCount, setAnimationCount] = useState(0);
   const [meshStats, setMeshStats] = useState({ meshCount: 0, vertexCount: 0, materialCount: 0 });
+  const [wireframeMode, setWireframeMode] = useState(false);
   const [objectUrl, setObjectUrl] = useState('');
   const viewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -144,7 +153,15 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     [assets, selectedModelPath]
   );
   const selectedExt = selectedAsset ? getWorkshopExtension(selectedAsset.path) : '';
-  const selectedModel = selectedAsset?.category === '3D' && (selectedExt === 'glb' || selectedExt === 'gltf' || selectedExt === 'obj') ? selectedAsset : null;
+  const selectedModel =
+    selectedAsset?.category === '3D' &&
+    (selectedExt === 'glb' ||
+      selectedExt === 'gltf' ||
+      selectedExt === 'obj' ||
+      selectedExt === 'stl' ||
+      selectedExt === 'ply')
+      ? selectedAsset
+      : null;
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio' || selectedAsset.category === 'Video')
     ? selectedAsset
     : null;
@@ -200,12 +217,63 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     return () => { cancelled = true; };
   }, [active, selectedAsset?.path, selectedAsset?.id, selectedAsset?.category, selectedAsset?.updatedAt, selectedAsset?.size, ephemeralAssets, displayLimits.maxSingleEntryBytes]);
 
+  const mediaFormatSummary = useMemo<string[]>(() => {
+    if (!selectedMedia || !selectedAssetBytes) return [];
+    const ext = getWorkshopExtension(selectedMedia.path);
+    const items: string[] = [formatBytes(selectedMedia.size)];
+    if (selectedMedia.mime === 'image/gif' || ext === 'gif') {
+      const gif = inspectAndDecodeGifBytes(selectedAssetBytes);
+      if (gif.ok) {
+        items.push(gif.version, `${gif.width}x${gif.height}`, `${gif.frameCount}f`, `${gif.totalDurationMs}ms`);
+        if (gif.loopCount !== null) items.push(gif.loopCount === 0 ? 'loop: ∞' : `loop: ${gif.loopCount}`);
+        if (gif.hasTransparency) items.push('alpha');
+      }
+    } else if (selectedMedia.mime === 'image/bmp' || ext === 'bmp') {
+      const bmp = decodeBmpToRgba(selectedAssetBytes);
+      if (bmp.ok) items.push('BMP', `${bmp.width}x${bmp.height}`, `${bmp.bitsPerPixel}-bit`);
+    } else if (selectedMedia.mime === 'image/svg+xml' || ext === 'svg') {
+      const svg = sanitizeSvgBytes(selectedAssetBytes);
+      if (svg.ok) {
+        items.push('SVG sanitized');
+        if (svg.width && svg.height) items.push(`${svg.width}x${svg.height}`);
+        items.push(`${svg.elementCount} elems`);
+        if (svg.strippedCount > 0) items.push(`stripped ${svg.strippedCount}`);
+      }
+    } else if (selectedMedia.category === 'Video') {
+      const vid = inspectVideoContainerBytes(selectedAssetBytes);
+      if (vid.ok) {
+        items.push(vid.container.toUpperCase());
+        if (vid.majorBrand) items.push(vid.majorBrand);
+        if (vid.width && vid.height) items.push(`${vid.width}x${vid.height}`);
+        if (vid.durationSec !== null) items.push(`${vid.durationSec.toFixed(1)}s`);
+        if (vid.codecs.length > 0) items.push(vid.codecs.join('/'));
+      }
+    } else {
+      const inspected = inspectAssetBytes(selectedAssetBytes, selectedMedia.name || selectedMedia.path);
+      if (inspected.ok && inspected.asset.width && inspected.asset.height) {
+        items.push(`${inspected.asset.width}x${inspected.asset.height}`);
+      }
+      items.push(selectedMedia.mime);
+    }
+    return items;
+  }, [selectedMedia, selectedAssetBytes]);
+
   useEffect(() => {
     if (!active || !selectedMedia || !selectedAssetBytes) {
       setObjectUrl('');
       return;
     }
-    const blob = new Blob([selectedAssetBytes.slice().buffer as ArrayBuffer], { type: selectedMedia.mime });
+    let payloadBytes = selectedAssetBytes;
+    if (selectedMedia.mime === 'image/svg+xml' || getWorkshopExtension(selectedMedia.path) === 'svg') {
+      const sanitized = sanitizeSvgBytes(selectedAssetBytes);
+      if (!sanitized.ok) {
+        setPreviewError(sanitized.reason ?? 'SVG_SANITIZATION_FAILED');
+        setObjectUrl('');
+        return;
+      }
+      payloadBytes = sanitized.sanitizedBytes;
+    }
+    const blob = new Blob([payloadBytes.slice().buffer as ArrayBuffer], { type: selectedMedia.mime });
     const url = URL.createObjectURL(blob);
     setObjectUrl(url);
     return () => URL.revokeObjectURL(url);
@@ -216,7 +284,12 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     const host = viewportRef.current;
     let renderer: THREE.WebGLRenderer | null = null;
     let controls: OrbitControls | null = null;
-    let model: StandardizedGlbModel | null = null;
+    let model: {
+      group: THREE.Group;
+      animations: THREE.AnimationClip[];
+      triangleCount: number;
+      dispose: () => void;
+    } | null = null;
     let disposed = false;
     let contextLost = false;
     let resizeObserver: ResizeObserver | null = null;
@@ -280,32 +353,80 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         setAnimationCount(0);
         setMeshStats({ meshCount: 0, vertexCount: 0, materialCount: 0 });
         const ext = getWorkshopExtension(selectedModel.path);
-        let modelBytes = selectedAssetBytes;
-        if (ext === 'obj' || ext === 'gltf') {
-          const companions = await collectWorkshopCompanions(assets, ephemeralAssets, selectedModel.path);
-          if (disposed) return;
-          if (ext === 'obj') {
-            modelBytes = convertObjToGlb(selectedAssetBytes, selectedModel.path, { companions });
-          } else {
-            const resolved = resolveGltfWithCompanions(selectedModel.path, selectedAssetBytes, companions);
-            if (!resolved.ok) {
-              setPreviewError(resolved.error.slice(0, 180));
-              return;
-            }
-            modelBytes = resolved.bundledBytes;
+        let customGroup: THREE.Group | null = null;
+        let customGeometry: THREE.BufferGeometry | null = null;
+        let customMaterial: THREE.MeshStandardMaterial | null = null;
+
+        if (ext === 'stl' || ext === 'ply') {
+          const parsed = ext === 'stl' ? parseStlBytesToMeshData(selectedAssetBytes) : parsePlyBytesToMeshData(selectedAssetBytes);
+          if (!parsed.ok) {
+            setPreviewError(parsed.reason ?? 'MESH_PARSE_FAILED');
+            return;
           }
+          customGeometry = new THREE.BufferGeometry();
+          customGeometry.setAttribute('position', new THREE.BufferAttribute(parsed.positions, 3));
+          customGeometry.setAttribute('normal', new THREE.BufferAttribute(parsed.normals, 3));
+          customGeometry.computeBoundingBox();
+          const b = customGeometry.boundingBox;
+          if (b) {
+            const size = new THREE.Vector3();
+            const mid = new THREE.Vector3();
+            b.getSize(size);
+            b.getCenter(mid);
+            const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
+            const scale = 2 / maxDim;
+            customGeometry.translate(-mid.x, -mid.y, -mid.z);
+            customGeometry.scale(scale, scale, scale);
+          }
+          customMaterial = new THREE.MeshStandardMaterial({
+            color: 0x38bdf8,
+            roughness: 0.42,
+            metalness: 0.2,
+            wireframe: wireframeMode,
+            side: THREE.DoubleSide,
+          });
+          const mesh = new THREE.Mesh(customGeometry, customMaterial);
+          customGroup = new THREE.Group();
+          customGroup.add(mesh);
+          model = {
+            group: customGroup,
+            animations: [],
+            triangleCount: parsed.triangleCount,
+            dispose: () => {
+              customGeometry?.dispose();
+              customMaterial?.dispose();
+            },
+          };
+        } else {
+          let modelBytes = selectedAssetBytes;
+          if (ext === 'obj' || ext === 'gltf') {
+            const companions = await collectWorkshopCompanions(assets, ephemeralAssets, selectedModel.path);
+            if (disposed) return;
+            if (ext === 'obj') {
+              modelBytes = convertObjToGlb(selectedAssetBytes, selectedModel.path, { companions });
+            } else {
+              const resolved = resolveGltfWithCompanions(selectedModel.path, selectedAssetBytes, companions);
+              if (!resolved.ok) {
+                setPreviewError(resolved.error.slice(0, 180));
+                return;
+              }
+              modelBytes = resolved.bundledBytes;
+            }
+          }
+          model = await loadStandardizedGlbFromBytes(modelBytes, {
+            targetHeight: 2,
+            castShadow: false,
+          });
         }
-        model = await loadStandardizedGlbFromBytes(modelBytes, {
-          targetHeight: 2,
-          castShadow: false,
-        });
+        const loadedModel = model;
+        if (!loadedModel) return;
         if (disposed) {
-          model.dispose();
+          loadedModel.dispose();
           model = null;
           return;
         }
-        scene.add(model.group);
-        const box = new THREE.Box3().setFromObject(model.group);
+        scene.add(loadedModel.group);
+        const box = new THREE.Box3().setFromObject(loadedModel.group);
         const sphere = new THREE.Sphere();
         box.getBoundingSphere(sphere);
         const radius = Math.max(0.25, sphere.radius);
@@ -313,13 +434,18 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         let meshCount = 0;
         let vertexCount = 0;
         const uniqueMaterials = new Set<THREE.Material>();
-        model.group.traverse((object) => {
+        loadedModel.group.traverse((object) => {
           const mesh = object as THREE.Mesh;
           if (!mesh.isMesh) return;
           meshCount++;
           vertexCount += mesh.geometry.getAttribute('position')?.count ?? 0;
           const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-          for (const material of materials) uniqueMaterials.add(material);
+          for (const material of materials) {
+            if ('wireframe' in material) {
+              (material as THREE.MeshStandardMaterial).wireframe = wireframeMode;
+            }
+            uniqueMaterials.add(material);
+          }
         });
         setMeshStats({ meshCount, vertexCount, materialCount: uniqueMaterials.size });
         camera.near = Math.max(0.005, radius / 1000);
@@ -335,8 +461,8 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         controls.maxDistance = radius * 16;
         controls.addEventListener('change', render);
         controls.update();
-        setTriangleCount(model.triangleCount);
-        setAnimationCount(model.animations.length);
+        setTriangleCount(loadedModel.triangleCount);
+        setAnimationCount(loadedModel.animations.length);
         resize();
       } catch (caught) {
         if (!disposed) {
@@ -374,7 +500,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       disposeSceneExtras(scene);
       host.replaceChildren();
     };
-  }, [active, selectedModel?.path, selectedAssetBytes]);
+  }, [active, selectedModel?.path, selectedAssetBytes, wireframeMode]);
 
   const onUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = Array.from(event.currentTarget.files ?? []);
@@ -864,32 +990,56 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
                     </div>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 px-3 py-2 font-mono text-[11px] text-slate-500 tabular-nums dark:border-slate-800 dark:text-slate-400">
-                  <span>{formatBytes(selectedModel.size)}</span>
-                  <span>{meshStats.meshCount} mesh</span>
-                  <span>{triangleCount.toLocaleString()} tris</span>
-                  <span>{animationCount} anim</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2 font-mono text-[11px] text-slate-500 tabular-nums dark:border-slate-800 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>{selectedExt.toUpperCase()}</span>
+                    <span>{formatBytes(selectedModel.size)}</span>
+                    <span>{meshStats.meshCount} mesh</span>
+                    <span>{triangleCount.toLocaleString()} tris</span>
+                    <span>{animationCount} anim</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setWireframeMode((v) => !v)}
+                    className={
+                      'rounded-md border px-2 py-1 text-[10px] font-semibold cursor-pointer ' +
+                      (wireframeMode
+                        ? 'border-cyan-500 bg-cyan-500/15 text-cyan-600 dark:text-cyan-300'
+                        : 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300')
+                    }
+                  >
+                    Wireframe
+                  </button>
                 </div>
               </>
             ) : selectedMedia && assetBytesLoading ? (
               <div className="flex min-h-[320px] items-center justify-center p-6 text-xs text-slate-500">Loading…</div>
             ) : selectedMedia && objectUrl ? (
-              <div className="flex min-h-[300px] items-center justify-center bg-[repeating-conic-gradient(#cbd5e1_0%_25%,#e2e8f0_0%_50%)] bg-[length:20px_20px] p-4 dark:bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)]">
-                {selectedMedia.category === 'Image' ? (
-                  <img
-                    src={objectUrl}
-                    alt={selectedMedia.path}
-                    className="pixel-crisp min-h-28 min-w-28 max-h-[320px] max-w-full object-contain"
-                  />
-                ) : selectedMedia.category === 'Video' ? (
-                  <video className="max-h-[340px] w-full rounded-lg bg-black" controls loop playsInline src={objectUrl} />
-                ) : (
-                  <div className="w-full max-w-sm space-y-2">
-                    <div className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">{selectedMedia.path}</div>
-                    <audio className="w-full" controls preload="none" src={objectUrl} />
+              <>
+                <div className="flex min-h-[300px] items-center justify-center bg-[repeating-conic-gradient(#cbd5e1_0%_25%,#e2e8f0_0%_50%)] bg-[length:20px_20px] p-4 dark:bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)]">
+                  {selectedMedia.category === 'Image' ? (
+                    <img
+                      src={objectUrl}
+                      alt={selectedMedia.path}
+                      className="pixel-crisp min-h-28 min-w-28 max-h-[320px] max-w-full object-contain"
+                    />
+                  ) : selectedMedia.category === 'Video' ? (
+                    <video className="max-h-[340px] w-full rounded-lg bg-black" controls loop playsInline src={objectUrl} />
+                  ) : (
+                    <div className="w-full max-w-sm space-y-2">
+                      <div className="truncate text-xs font-medium text-slate-700 dark:text-slate-200">{selectedMedia.path}</div>
+                      <audio className="w-full" controls preload="none" src={objectUrl} />
+                    </div>
+                  )}
+                </div>
+                {mediaFormatSummary.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200 px-3 py-2 font-mono text-[11px] text-slate-500 tabular-nums dark:border-slate-800 dark:text-slate-400">
+                    {mediaFormatSummary.map((item, idx) => (
+                      <span key={`${item}_${idx}`}>{item}</span>
+                    ))}
                   </div>
                 )}
-              </div>
+              </>
             ) : (
               <div className="flex min-h-[320px] flex-1 flex-col items-center justify-center p-6 text-center text-xs text-slate-400 dark:text-slate-500">
                 <Layers3 className="h-7 w-7 opacity-60" />

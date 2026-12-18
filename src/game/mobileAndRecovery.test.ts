@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  clampDimensionsToTier,
+  createAssetManager,
+} from '../engine/assetManager.ts';
+import {
+  clearOfflineWorkshopQueue,
+  enqueueOfflineWorkshopEntries,
+  readOfflineWorkshopQueue,
+} from '../engine/assetStaging.ts';
+import {
+  MAX_BOUND_RUNTIME_ZONES,
+  bindLevelTilemapToWorld,
+  createLevelHistory,
+  createPresetLevelTilemap,
+  fillTileRect,
+  floodFillTiles,
+  paintTileCell,
+  pushLevelHistory,
+  redoLevelHistory,
+  summarizeLevelTilemap,
+  toggleLayerVisibility,
+  undoLevelHistory,
+} from '../engine/runtime/levelEditor.ts';
+import {
+  computeProjectDocumentChecksum,
+  createProjectDocument,
+  validateAndMigrateProjectDocument,
+} from '../engine/runtime/projectDocument.ts';
+import { loadGameSlot, saveGameSlot } from '../engine/storage.ts';
+import { buildSceneNodesFromWorld, createInitialBowoWorld } from './bowoSim.ts';
+
+function withMemoryLocalStorage<T>(fn: (store: Map<string, string>) => T): T {
+  const store = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, String(value));
+    },
+  };
+  const g = globalThis as { localStorage?: Storage };
+  const prev = g.localStorage;
+  g.localStorage = mockStorage;
+  try {
+    return fn(store);
+  } finally {
+    if (prev === undefined) delete g.localStorage;
+    else g.localStorage = prev;
+  }
+}
+
+test('Level/Tilemap visual editor supports paint, rect, flood-fill, layer toggle, Undo/Redo, and live runtime binding', () => {
+  let map = createPresetLevelTilemap('empty');
+  let history = createLevelHistory(map);
+
+  map = fillTileRect(map, 'solid', 2, 10, 6, 10, 1);
+  history = pushLevelHistory(history, map);
+  map = paintTileCell(map, 'oneway', 10, 6, 2);
+  history = pushLevelHistory(history, map);
+  map = paintTileCell(map, 'hazard', 12, 12, 3);
+  history = pushLevelHistory(history, map);
+
+  const summary = summarizeLevelTilemap(history.present);
+  assert.equal(summary.solidTiles, 5);
+  assert.equal(summary.oneWayTiles, 1);
+  assert.equal(summary.hazardTiles, 1);
+
+  // Undo & Redo parity
+  history = undoLevelHistory(history);
+  assert.equal(summarizeLevelTilemap(history.present).hazardTiles, 0);
+  history = redoLevelHistory(history);
+  assert.equal(summarizeLevelTilemap(history.present).hazardTiles, 1);
+
+  // Flood fill bounded on empty layer
+  const filled = floodFillTiles(createPresetLevelTilemap('empty'), 'solid', 0, 0, 1);
+  assert.equal(summarizeLevelTilemap(filled).solidTiles, 24 * 14);
+
+  // Layer visibility hides tiles from summary & runtime binding
+  const hiddenHazard = toggleLayerVisibility(history.present, 'hazard');
+  assert.equal(summarizeLevelTilemap(hiddenHazard).hazardTiles, 0);
+
+  // Bind directly into live BowoWorldState without corrupting player/enemies
+  const world = createInitialBowoWorld({ title: 'Level Bind Test', styleId: 'pixel', status: 'playing' });
+  const initialEnemies = world.enemies.length;
+  const bound = bindLevelTilemapToWorld(history.present, world);
+  assert.equal(bound.solidRuns, 1);
+  assert.equal(bound.oneWayRuns, 1);
+  assert.equal(bound.hazardRuns, 1);
+  assert.equal(world.zones.length, 3);
+  assert.equal(world.enemies.length, initialEnemies);
+
+  const nodes = buildSceneNodesFromWorld(world);
+  assert.ok(nodes.some((n) => n.id.startsWith('tile_solid_')));
+  assert.ok(nodes.some((n) => n.id.startsWith('tile_hazard_')));
+});
+
+test('Level runtime binder enforces mobile zone budget cap (<= 48 zones) on checkerboard worst-case', () => {
+  let map = createPresetLevelTilemap('empty');
+  for (let r = 0; r < map.height; r += 1) {
+    for (let c = 0; c < map.width; c += 2) {
+      map = paintTileCell(map, 'solid', c, r, 1);
+    }
+  }
+  const world = createInitialBowoWorld({ title: 'Budget Test', styleId: 'pixel', status: 'playing' });
+  const bound = bindLevelTilemapToWorld(map, world);
+  assert.equal(bound.truncated, true);
+  assert.equal(bound.boundZones.length, MAX_BOUND_RUNTIME_ZONES);
+  assert.equal(world.zones.length, MAX_BOUND_RUNTIME_ZONES);
+});
+
+test('MungilProjectDocument preserves legacy checksums when tilemap is omitted and round-trips optional tilemap', () => {
+  const legacyDoc = createProjectDocument({
+    projectId: 'proj_legacy',
+    title: 'Legacy Project',
+    entities: [],
+    createdAt: '2026-12-17T00:00:00.000Z',
+    updatedAt: '2026-12-17T00:00:00.000Z',
+  });
+  assert.equal(legacyDoc.tilemap, undefined);
+  const { checksum, ...unsignedLegacy } = legacyDoc;
+  assert.equal(checksum, computeProjectDocumentChecksum(unsignedLegacy));
+
+  const map = createPresetLevelTilemap('gauntlet');
+  const withMap = createProjectDocument({
+    projectId: 'proj_with_map',
+    title: 'Map Project',
+    entities: [],
+    tilemap: map,
+  });
+  assert.ok(withMap.tilemap);
+  const validated = validateAndMigrateProjectDocument(JSON.parse(JSON.stringify(withMap)));
+  assert.equal(validated.ok, true);
+  assert.equal(validated.doc?.tilemap?.width, 24);
+  assert.equal(validated.doc?.tilemap?.layers.length, 3);
+
+  // Prototype-pollution rejection on untrusted document
+  const polluted = validateAndMigrateProjectDocument(JSON.parse('{"__proto__":{"x":1},"entities":[]}'));
+  assert.equal(polluted.ok, false);
+  assert.equal(polluted.error, 'UNSAFE_PROJECT_DOCUMENT_KEYS');
+});
+
+test('corrupted save slot checksum is rejected fail-closed during recovery', () => {
+  withMemoryLocalStorage((store) => {
+    const saved = saveGameSlot('slot_1', {
+      title: 'Recovery Hero',
+      level: 2,
+      score: 420,
+      hp: 85,
+      maxHp: 100,
+      shards: 3,
+      styleId: 'pixel',
+      payload: { level: 2, score: 420, hp: 85 },
+    });
+    assert.equal(saved.ok, true);
+
+    const loadedOk = loadGameSlot('slot_1');
+    assert.ok(loadedOk);
+    assert.equal(loadedOk.score, 420);
+
+    // Tamper stored JSON to simulate storage corruption
+    const key = Array.from(store.keys()).find((k) => k.includes('slot_1'))!;
+    store.set(key, store.get(key)!.replace('420', '99999'));
+    const loadedCorrupt = loadGameSlot('slot_1');
+    assert.equal(loadedCorrupt, null);
+  });
+});
+
+test('mobile Tier-0 low-RAM asset manager clamps dimensions and evicts released textures under memory pressure', () => {
+  const clamped = clampDimensionsToTier(2048, 1024, 0);
+  assert.ok(clamped.width <= 512 && clamped.height <= 512);
+
+  const mgr = createAssetManager(0);
+  const pinnedHandle = mgr.acquireDataTexture({
+    kind: 'sprite',
+    width: 64,
+    height: 64,
+  });
+  const tempHandle1 = mgr.acquireDataTexture({
+    kind: 'albedo',
+    width: 64,
+    height: 64,
+  });
+  const tempHandle2 = mgr.acquireDataTexture({
+    kind: 'albedo',
+    width: 64,
+    height: 64,
+  });
+  // Release temp handles back to idle pool while keeping hero pinned
+  tempHandle1.release();
+  tempHandle2.release();
+
+  const before = mgr.getStats();
+  assert.ok(before.idleTextureCount >= 2);
+  assert.equal(before.activeTextureCount, 1);
+
+  const trimmed = mgr.trimForMemoryPressure('critical');
+  const after = mgr.getStats();
+  assert.ok(trimmed.trimmedTextures >= 2);
+  assert.equal(after.activeTextureCount, 1);
+  assert.equal(after.idleTextureCount, 0);
+  pinnedHandle.release();
+});
+
+test('offline workshop queue survives reload and clears cleanly after recovery', () => {
+  withMemoryLocalStorage(() => {
+    clearOfflineWorkshopQueue();
+    enqueueOfflineWorkshopEntries([
+      { id: 'q_stl_1', path: 'models/hero.stl', category: '3D', size: 1200, mime: 'model/stl', reason: 'OFFLINE_RETRY' },
+      { id: 'q_gif_2', path: 'sprites/fx.gif', category: 'Image', size: 4096, mime: 'image/gif', reason: 'OFFLINE_RETRY' },
+    ]);
+    const recovered = readOfflineWorkshopQueue();
+    assert.equal(recovered.length, 2);
+    assert.equal(recovered[0]?.path, 'models/hero.stl');
+    clearOfflineWorkshopQueue();
+    assert.equal(readOfflineWorkshopQueue().length, 0);
+  });
+});

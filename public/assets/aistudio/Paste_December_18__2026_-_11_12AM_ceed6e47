@@ -1,0 +1,910 @@
+/**
+ * Procedural Pixel & Loomis Sprite Rasterizer (Mungil Engine V8)
+ * Zero-external-API pixel art generator with classical techniques:
+ * pillow shading, banded shading, hue-shift shadows, selective outline,
+ * rim light, dithering, sub-pixel animation, LRU cache.
+ */
+import { getStyleSpec } from './artStyles.ts';
+import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
+import { computeChecksum } from './bytecode.ts';
+import type { HarmonicTriad, SilhouetteCraftSpec } from './conceptDiversifier.ts';
+import { clampByte, parseHexRgba } from './runtime/core.ts';
+import type {
+  ArtStyleId, BrushTechniquePreset, CameraAnglePreset,
+  CharacterAnimState, LightingBiasPreset
+} from './types.ts';
+
+// ---------- Types ----------
+export type RGBA = [number, number, number, number];
+export type LightDir = 'top' | 'top-left' | 'top-right' | 'left' | 'right' | 'bottom';
+
+export interface RenderedPixelSprite {
+  width: number; height: number;
+  rgba: Uint8ClampedArray;
+  palette: string[];
+  pose: CharacterAnimState;
+  styleId: ArtStyleId;
+  seed: number;
+  validation: { toneCount: number; opaquePixels: number; passed: boolean };
+}
+
+export interface RenderPixelSpriteOptions {
+  poseOverride?: CharacterAnimState;
+  lowFpsMode?: boolean;
+  framePhase?: number;
+  size?: number;
+  silhouette?: SilhouetteCraftSpec;
+  harmonicTriad?: HarmonicTriad;
+  lockedColorRgb?: RGBA | null;
+  cameraAngle?: CameraAnglePreset;
+  lightingBias?: LightingBiasPreset;
+  brushTechnique?: BrushTechniquePreset;
+  stylisticSalt?: number;
+  constructionPlan?: ConstructiveDrawingPlan;
+  lightDir?: LightDir;
+  shadingMode?: 'pillow' | 'banded' | 'cel' | 'flat' | 'rim';
+  outlineMode?: 'selective' | 'uniform' | 'none';
+  enableDither?: boolean;
+  enableAA?: boolean;
+  paletteLimit?: number; // 0 = no limit
+}
+
+// ---------- Constants ----------
+const MAX_PROMPT = 16_384;
+const CLAUSE_SPLIT = /\s*·\s*(?:\|(?:Lens|Mechanic|Silhouette|Biome|Harmony|Chemistry|Boundaries|Direction):)/i;
+
+// ---------- Cached regexes (compile once) ----------
+const RE = {
+  attack: /attack|serang|slash|slam|fierce|marah/i,
+  dash: /dash|stealth|roll|cepat/i,
+  jump: /jump|lompat|aerial|leap/i,
+  heal: /heal|arcane|lentera/i,
+  walk: /walk|jalan|patrol|ranger|volley/i,
+  red: /merah|red|crimson|fire|flame/i,
+  cyan: /cyan|neon|cyber|ice|arcane/i,
+  green: /emerald|forest|green|nature/i,
+  evil: /evil|boss|corrupt|marah|fierce|demon/i,
+  nonHuman: /slime|shadow|ghost|corrupt|orb|wisp/i,
+  humanoid: /pendekar|gadis|ksatria|knight|warrior|hero|mage|samurai|ronin|prajurit|human|boy|girl|ponytail|kuncir|jubah|cloak|mantle|berjubah|hunter|guardian|paladin|ranger|archer|witch|ninja|monk/i,
+  bird: /bird|eagle|owl|burung|phoenix|griffin|wyvern|bat|dragonfly/i,
+  fish: /fish|shark|ikan|whale|dolphin|jellyfish|octopus|squid/i,
+  quadruped: /horse|kuda|wolf|serigala|cat|kucing|dog|anjing|lion|singa|tiger|harimau|bear|beruang|deer|cow|sapi|boar|babi|fox|rubble/i,
+  bipedNonHuman: /goblin|orc|troll|ogre|yeti|sasquatch|golem|robot|mech|android/i,
+  flying: /flying|terbang|bird|eagle|bat|dragon|wyvern|griffin|fairy|pixie|angel|seraph/i,
+  aquatic: /aquatic|air|fish|shark|whale|kraken|mermaid|serpent|sea|ocean/i,
+  building: /house|rumah|castle|istana|tower|menara|temple|candi|hut|pondok|cabin|fortress|benteng/i,
+  prop: /barrel|tong|chest|peti|crate|box|pot|torch|obor|lantern|lentera|sign|papan/i,
+  weapon: /sword|pedang|axe|kapak|bow|panah|staff|tongkat|dagger|pisau|spear|tombak/i,
+  item: /potion|ramuan|gem|permata|coin|koin|key|kunci|scroll|perkamen|ring|cincin|amulet/i,
+  hud: /hud|ui|icon|button|tombol|healthbar|mana|crosshair|cursor/i,
+  plant: /tree|pohon|flower|bunga|bush|semak|mushroom|jamur|vine|cactus|kaktus/i,
+  vehicle: /cart|kereta|car|mobil|ship|kapal|boat|perahu|mech|tank|chariot/i,
+  furniture: /chair|kursi|sofa|bench|bangku|table|meja|bed|kasur|shelf|rak|throne|takhta/i,
+  shield: /shield|tank|paladin|sentinel|guardian|zirah|armor/i,
+  helm: /boss|colossus|knight|warrior|samurai|ronin|ksatria/i,
+  ponytail: /ponytail|kuncir|gadis/i,
+  flower: /flower|bunga|blossom|orchid|anggrek|rose|mawar/i,
+  chair: /chair|kursi|sofa|bench|bangku/i,
+};
+
+// ---------- Utilities ----------
+const scaleRgba = (c: RGBA, mul: number): RGBA => [
+  clampByte(c[0] * mul), clampByte(c[1] * mul), clampByte(c[2] * mul), c[3]
+];
+const mixRgba = (a: RGBA, b: RGBA, t: number): RGBA => [
+  clampByte(a[0] + (b[0] - a[0]) * t), clampByte(a[1] + (b[1] - a[1]) * t),
+  clampByte(a[2] + (b[2] - a[2]) * t), clampByte(a[3] + (b[3] - a[3]) * t)
+];
+// Hue-shift shadow: shadow lebih warm (merah) atau cool (biru) tergantung light
+const hueShiftShadow = (c: RGBA, shift: number): RGBA => {
+  const [r, g, b, a] = c;
+  return [
+    clampByte(r + shift * 10),
+    clampByte(g - Math.abs(shift) * 5),
+    clampByte(b - shift * 8),
+    a
+  ];
+};
+const extractSubject = (p: string) =>
+  (p.slice(0, MAX_PROMPT).split(CLAUSE_SPLIT)[0]?.trim() || p);
+const inferPose = (p: string, o?: CharacterAnimState): CharacterAnimState => {
+  if (o) return o;
+  const s = extractSubject(p).toLowerCase();
+  if (RE.attack.test(s)) return 'attack';
+  if (RE.dash.test(s)) return 'dash';
+  if (RE.jump.test(s)) return 'jump';
+  if (RE.heal.test(s)) return 'heal';
+  if (RE.walk.test(s)) return 'walk';
+  return 'idle';
+};
+
+// ---------- Raster: buffer + primitives + shading ----------
+class Raster {
+  readonly size: number;
+  readonly rgba: Uint8ClampedArray;
+  readonly opaque: Uint8Array;
+  private _w: number;
+  constructor(size: number) {
+    this.size = size;
+    this._w = size;
+    this.rgba = new Uint8ClampedArray(size * size * 4);
+    this.opaque = new Uint8Array(size * size);
+  }
+  // Direct buffer write (fast path, no bounds check for internal use)
+  private _putFast(x: number, y: number, c: RGBA) {
+    const p = (y * this._w + x) << 2;
+    this.rgba[p] = c[0]; this.rgba[p + 1] = c[1];
+    this.rgba[p + 2] = c[2]; this.rgba[p + 3] = c[3];
+    this.opaque[y * this._w + x] = 1;
+  }
+  put(x: number, y: number, c: RGBA) {
+    const ix = Math.round(x), iy = Math.round(y);
+    if (ix < 0 || ix >= this._w || iy < 0 || iy >= this._w) return;
+    this._putFast(ix, iy, c);
+  }
+  // Bresenham line
+  line(x0: number, y0: number, x1: number, y1: number, c: RGBA) {
+    let dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    while (true) {
+      this.put(x0, y0, c);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = err << 1;
+      if (e2 > -dy) { err -= dy; x0 += sx; }
+      if (e2 < dx) { err += dx; y0 += sy; }
+    }
+  }
+  fillRect(x0: number, y0: number, w: number, h: number, c: RGBA) {
+    const x1 = Math.max(0, x0), y1 = Math.max(0, y0);
+    const x2 = Math.min(this._w, x0 + w), y2 = Math.min(this._w, y0 + h);
+    for (let y = y1; y < y2; y++) {
+      const row = y * this._w;
+      for (let x = x1; x < x2; x++) this._putFast(x, y, c);
+    }
+  }
+  fillEllipse(cx: number, cy: number, rx: number, ry: number, c: RGBA) {
+    const rxI = Math.max(0.5, rx), ryI = Math.max(0.5, ry);
+    const y0 = Math.max(0, Math.floor(cy - ryI)), y1 = Math.min(this._w - 1, Math.ceil(cy + ryI));
+    const x0 = Math.max(0, Math.floor(cx - rxI)), x1 = Math.min(this._w - 1, Math.ceil(cx + rxI));
+    for (let y = y0; y <= y1; y++) {
+      const ny = (y - cy) / ryI, ny2 = ny * ny;
+      const row = y * this._w;
+      for (let x = x0; x <= x1; x++) {
+        const nx = (x - cx) / rxI;
+        if (nx * nx + ny2 <= 1) {
+          const p = (row + x) << 2;
+          this.rgba[p] = c[0]; this.rgba[p + 1] = c[1];
+          this.rgba[p + 2] = c[2]; this.rgba[p + 3] = c[3];
+          this.opaque[row + x] = 1;
+        }
+      }
+    }
+  }
+  // Scanline triangle
+  fillTriangle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, c: RGBA) {
+    let x1 = ax, y1 = ay, x2 = bx, y2 = by, x3 = cx, y3 = cy;
+    if (y1 > y2) { [x1, x2] = [x2, x1]; [y1, y2] = [y2, y1]; }
+    if (y1 > y3) { [x1, x3] = [x3, x1]; [y1, y3] = [y3, y1]; }
+    if (y2 > y3) { [x2, x3] = [x3, x2]; [y2, y3] = [y3, y2]; }
+    const total = y3 - y1;
+    if (total === 0) return;
+    const minY = Math.max(0, Math.floor(y1));
+    const maxY = Math.min(this._w - 1, Math.ceil(y3));
+    for (let y = minY; y <= maxY; y++) {
+      const secondHalf = y > y2 || y2 === y1;
+      const segH = secondHalf ? y3 - y2 : y2 - y1;
+      if (segH === 0) continue;
+      const alpha = (y - y1) / total;
+      const beta = (y - (secondHalf ? y2 : y1)) / segH;
+      let xa = x1 + (x3 - x1) * alpha;
+      let xb = secondHalf ? x2 + (x3 - x2) * beta : x1 + (x2 - x1) * beta;
+      if (xa > xb) { const t = xa; xa = xb; xb = t; }
+      const xs = Math.max(0, Math.ceil(xa));
+      const xe = Math.min(this._w - 1, Math.floor(xb));
+      const row = y * this._w;
+      for (let x = xs; x <= xe; x++) this._putFast(x, y, c);
+    }
+  }
+  // Pillow shading: 4-tone gradient inside ellipse (light→shadow)
+  pillowShade(cx: number, cy: number, rx: number, ry: number, tones: RGBA[], dir: LightDir = 'top-left') {
+    const rxI = Math.max(0.5, rx), ryI = Math.max(0.5, ry);
+    const y0 = Math.max(0, Math.floor(cy - ryI)), y1 = Math.min(this._w - 1, Math.ceil(cy + ryI));
+    const x0 = Math.max(0, Math.floor(cx - rxI)), x1 = Math.min(this._w - 1, Math.ceil(cx + rxI));
+    const dx = dir === 'top-left' || dir === 'left' ? -1 : dir === 'top-right' || dir === 'right' ? 1 : 0;
+    const dy = dir === 'top-left' || dir === 'top-right' || dir === 'top' ? -1 : dir === 'bottom' ? 1 : 0;
+    const n = tones.length;
+    for (let y = y0; y <= y1; y++) {
+      const ny = (y - cy) / ryI;
+      if (ny * ny > 1) continue;
+      const row = y * this._w;
+      for (let x = x0; x <= x1; x++) {
+        const nx = (x - cx) / rxI;
+        const d2 = nx * nx + ny * ny;
+        if (d2 > 1) continue;
+        // distance from light corner → tone index
+        const lightDist = ((nx - dx * 0.5) ** 2 + (ny - dy * 0.5) ** 2);
+        const idx = Math.min(n - 1, Math.floor(lightDist * n * 0.9));
+        const c = tones[idx];
+        const p = (row + x) << 2;
+        this.rgba[p] = c[0]; this.rgba[p + 1] = c[1];
+        this.rgba[p + 2] = c[2]; this.rgba[p + 3] = c[3];
+        this.opaque[row + x] = 1;
+      }
+    }
+  }
+  // Banded shading: horizontal stripes of tone (classic pixel art)
+  bandedShade(x0: number, y0: number, w: number, h: number, tones: RGBA[], dir: LightDir = 'top') {
+    const n = tones.length;
+    const vertical = dir === 'top' || dir === 'top-left' || dir === 'top-right';
+    const len = vertical ? h : w;
+    for (let i = 0; i < len; i++) {
+      const t = i / Math.max(1, len - 1);
+      const idx = Math.min(n - 1, Math.floor(t * n));
+      const c = tones[idx];
+      if (vertical) this.fillRect(x0, y0 + i, w, 1, c);
+      else this.fillRect(x0 + i, y0, 1, h, c);
+    }
+  }
+  // Rim light: 1px highlight on edge opposite to light
+  rimLight(color: RGBA, intensity = 0.7) {
+    const s = this._w;
+    const rim: RGBA = [
+      clampByte(color[0] + (255 - color[0]) * intensity),
+      clampByte(color[1] + (255 - color[1]) * intensity),
+      clampByte(color[2] + (255 - color[2]) * intensity),
+      255
+    ];
+    for (let y = 1; y < s - 1; y++) {
+      const row = y * s;
+      for (let x = 1; x < s - 1; x++) {
+        const p = row + x;
+        if (!this.opaque[p]) continue;
+        // Check if this pixel is on the edge (has transparent neighbor)
+        const edge = !this.opaque[p - s] || !this.opaque[p + s] ||
+                     !this.opaque[p - 1] || !this.opaque[p + 1];
+        if (edge) {
+          // Apply rim only on shadow side (bottom-right for top-left light)
+          const below = y < s - 1 && !this.opaque[p + s];
+          const right = x < s - 1 && !this.opaque[p + 1];
+          if (below || right) {
+            const i = p << 2;
+            this.rgba[i] = rim[0]; this.rgba[i + 1] = rim[1];
+            this.rgba[i + 2] = rim[2]; this.rgba[i + 3] = 255;
+          }
+        }
+      }
+    }
+  }
+  // Selective outline: thick at shadow, thin at light
+  selectiveOutline(color: RGBA, dir: LightDir = 'top-left') {
+    const s = this._w;
+    const thickShadow = dir === 'top-left' || dir === 'top';
+    for (let y = 1; y < s - 1; y++) {
+      const row = y * s;
+      for (let x = 1; x < s - 1; x++) {
+        const p = row + x;
+        if (this.opaque[p]) continue;
+        const up = this.opaque[p - s], dn = this.opaque[p + s];
+        const lf = this.opaque[p - 1], rt = this.opaque[p + 1];
+        if (!up && !dn && !lf && !rt) continue;
+        // Thicker on shadow side
+        const isShadowSide = (thickShadow && (up || lf)) || (!thickShadow && (dn || rt));
+        const i = p << 2;
+        this.rgba[i] = color[0]; this.rgba[i + 1] = color[1];
+        this.rgba[i + 2] = color[2]; this.rgba[i + 3] = isShadowSide ? 255 : 200;
+        this.opaque[p] = 1;
+      }
+    }
+  }
+  uniformOutline(color: RGBA) {
+    const s = this._w;
+    for (let y = 1; y < s - 1; y++) {
+      const row = y * s;
+      for (let x = 1; x < s - 1; x++) {
+        const p = row + x;
+        if (this.opaque[p]) continue;
+        if (this.opaque[p - s] || this.opaque[p + s] ||
+            this.opaque[p - 1] || this.opaque[p + 1]) {
+          const i = p << 2;
+          this.rgba[i] = color[0]; this.rgba[i + 1] = color[1];
+          this.rgba[i + 2] = color[2]; this.rgba[i + 3] = color[3];
+          this.opaque[p] = 1;
+        }
+      }
+    }
+  }
+  // Ordered dither (Bayer 4x4) between two colors
+  dither(x0: number, y0: number, w: number, h: number, a: RGBA, b: RGBA, t: number) {
+    const B = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const threshold = B[((y & 3) << 2) | (x & 3)] / 16;
+        this.put(x0 + x, y0 + y, t > threshold ? b : a);
+      }
+    }
+  }
+  // Subtle noise for texture
+  noise(x0: number, y0: number, w: number, h: number, base: RGBA, variance: number, seed: number) {
+    let s = seed >>> 0;
+    const rand = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 0xffffffff; };
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const n = (rand() - 0.5) * variance;
+        const c: RGBA = [
+          clampByte(base[0] + n), clampByte(base[1] + n),
+          clampByte(base[2] + n), base[3]
+        ];
+        this.put(x0 + x, y0 + y, c);
+      }
+    }
+  }
+  validate() {
+    const tones = new Set<number>();
+    let opaque = 0;
+    const d = this.rgba;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 0) {
+        opaque++;
+        tones.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]);
+      }
+    }
+    return { toneCount: tones.size, opaquePixels: opaque, passed: opaque > 0 && tones.size >= 3 };
+  }
+}
+
+// ---------- Palette builder (limited palette + hue-shift shadows) ----------
+function buildToneRamp(base: RGBA, steps: number, hueShift = 0.3): RGBA[] {
+  const ramp: RGBA[] = [];
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1); // 0 = lightest, 1 = darkest
+    const dark = scaleRgba(base, 1 - t * 0.55);
+    const shifted = hueShiftShadow(dark, hueShift * (t * 2 - 1));
+    ramp.push(i === 0 ? scaleRgba(base, 1.25) : shifted);
+  }
+  return ramp;
+}
+
+// ---------- LRU Cache ----------
+const CACHE_MAX = 64;
+const cache = new Map<string, RenderedPixelSprite>();
+const cacheKey = (seed: number, prompt: string, styleId: string, opts: RenderPixelSpriteOptions) =>
+  `${seed}|${prompt.slice(0, 200)}|${styleId}|${opts.poseOverride ?? ''}|${opts.size ?? 32}|${opts.framePhase ?? 0}|${opts.shadingMode ?? ''}|${opts.outlineMode ?? ''}|${opts.lightDir ?? ''}`;
+
+// ---------- Main entry ----------
+export function renderPixelSpriteFromPrompt(
+  seed: number, prompt: string, styleId: ArtStyleId,
+  opts: RenderPixelSpriteOptions = {}
+): RenderedPixelSprite {
+  const key = cacheKey(seed, prompt, styleId, opts);
+  const cached = cache.get(key);
+  if (cached) {
+    // Move to end (most recent)
+    cache.delete(key); cache.set(key, cached);
+    return cached;
+  }
+
+  const safePrompt = (typeof prompt === 'string' ? prompt : '').slice(0, MAX_PROMPT);
+  const size = Math.max(24, Math.min(64, Math.floor(opts.size ?? 32)));
+  const r = new Raster(size);
+  const spec = getStyleSpec(styleId);
+  const pose = inferPose(safePrompt, opts.poseOverride);
+  const subject = extractSubject(safePrompt).toLowerCase();
+  const lower = safePrompt.toLowerCase();
+  const plan = opts.constructionPlan ?? buildConstructiveDrawingPlan(subject, seed);
+  const cat = plan.category;
+  const shapeVar = plan.seed % 4;
+  const salt = Number.isSafeInteger(opts.stylisticSalt) ? (opts.stylisticSalt! >>> 0) : 0;
+  const hashHex = computeChecksum(
+    `${seed}:${safePrompt}:${styleId}:${pose}:${opts.framePhase ?? 0}:` +
+    `${opts.cameraAngle ?? ''}:${opts.lightingBias ?? ''}:${opts.brushTechnique ?? ''}:${salt}`
+  );
+  const hashInt = parseInt(hashHex, 16) >>> 0;
+  const phase = (opts.framePhase ?? 0) & 3;
+  const lightDir: LightDir = opts.lightDir ?? 'top-left';
+  const shadingMode = opts.shadingMode ?? 'pillow';
+  const outlineMode = opts.outlineMode ?? 'selective';
+
+  // Sub-pixel animation (squash & stretch + bob)
+  const bobY = pose === 'jump' ? -3 : pose === 'dash' ? 1 : (phase & 1 ? -1 : 0);
+  const leanX = pose === 'attack' ? 2 : pose === 'dash' ? 3 : 0;
+  const squash = pose === 'jump' && phase === 2 ? 0.9 : 1.0;
+  const stretch = pose === 'jump' && phase === 0 ? 1.1 : 1.0;
+
+  // Palette
+  const outline: RGBA = [10, 14, 24, 255];
+  const baseBody = parseHexRgba(spec.palette[4 + (hashInt % 4)] ?? '#f59e0b');
+  const cloakTint: RGBA = opts.lockedColorRgb
+    ? opts.lockedColorRgb
+    : RE.red.test(lower) ? [220, 48, 62, 255]
+    : RE.cyan.test(lower) ? [34, 211, 238, 255]
+    : RE.green.test(lower) ? [16, 185, 129, 255]
+    : parseHexRgba(spec.palette[6] ?? '#fbbf24');
+  const trimAccent: RGBA = opts.harmonicTriad?.trimRgb ?? scaleRgba(baseBody, 1.25);
+  const armorHi = scaleRgba(baseBody, 1.25);
+  const armorSh = scaleRgba(baseBody, 0.65);
+  const skinBase: RGBA = RE.nonHuman.test(subject)
+    ? parseHexRgba(spec.palette[7] ?? '#6366f1')
+    : [242, 206, 178, 255];
+  const visorGlow: RGBA = RE.evil.test(subject)
+    ? [244, 63, 94, 255]
+    : opts.harmonicTriad?.glowRgb ?? parseHexRgba(spec.palette[8] ?? '#38bdf8');
+  const hairColor = parseHexRgba(spec.palette[2 + ((hashInt >> 3) % 3)] ?? '#334155');
+  const weaponColor: RGBA = [248, 250, 252, 255];
+
+  // Build tone ramps (4-tone for pillow shading)
+  const bodyRamp = buildToneRamp(baseBody, 4);
+  const cloakRamp = buildToneRamp(cloakTint, 4);
+  const skinRamp = buildToneRamp(skinBase, 3);
+
+  const cx = Math.floor(size * 0.5) + leanX * 0.5;
+  const cy = Math.floor(size * 0.5) + bobY;
+
+  // ---------- CATEGORY DISPATCH ----------
+  if (cat === 'animal' || RE.quadruped.test(subject)) {
+    drawQuadruped(r, cx, cy, subject, shapeVar, bodyRamp, skinRamp, hairColor, visorGlow, trimAccent, lightDir, shadingMode, squash, stretch);
+  } else if (RE.flying.test(subject) || RE.bird.test(subject)) {
+    drawFlyingCreature(r, cx, cy, subject, shapeVar, bodyRamp, hairColor, visorGlow, trimAccent, lightDir, shadingMode, phase);
+  } else if (RE.aquatic.test(subject) || RE.fish.test(subject)) {
+    drawAquaticCreature(r, cx, cy, subject, shapeVar, bodyRamp, visorGlow, trimAccent, lightDir, shadingMode, phase);
+  } else if (cat === 'creature') {
+    drawFantasyCreature(r, cx, cy, subject, shapeVar, bodyRamp, hairColor, visorGlow, trimAccent, lightDir, shadingMode);
+  } else if (cat === 'plant' || RE.plant.test(subject)) {
+    drawPlant(r, cx, cy, subject, shapeVar, bodyRamp, visorGlow, trimAccent, lightDir, shadingMode);
+  } else if (cat === 'building' || RE.building.test(subject)) {
+    drawBuilding(r, cx, cy, subject, shapeVar, bodyRamp, hairColor, visorGlow, trimAccent, lightDir, shadingMode);
+  } else if (cat === 'furniture' || RE.furniture.test(subject)) {
+    drawFurniture(r, cx, cy, subject, shapeVar, bodyRamp, visorGlow, trimAccent, lightDir, shadingMode);
+  } else if (cat === 'vehicle' || RE.vehicle.test(subject)) {
+    drawVehicle(r, cx, cy, subject, shapeVar, bodyRamp, visorGlow, trimAccent, outline, lightDir, shadingMode);
+  } else if (RE.prop.test(subject)) {
+    drawProp(r, cx, cy, subject, shapeVar, bodyRamp, visorGlow, trimAccent, lightDir, shadingMode);
+  } else if (RE.item.test(subject) || RE.weapon.test(subject)) {
+    drawItem(r, cx, cy, subject, shapeVar, bodyRamp, visorGlow, trimAccent, weaponColor, lightDir, shadingMode);
+  } else if (RE.hud.test(subject)) {
+    drawHUD(r, cx, cy, subject, shapeVar, bodyRamp, visorGlow, trimAccent, outline);
+  } else if (cat === 'object') {
+    drawGenericObject(r, cx, cy, shapeVar, bodyRamp, visorGlow, trimAccent, lightDir, shadingMode);
+  } else {
+    // Default: humanoid / biped
+    drawHumanoid(r, cx, cy, subject, shapeVar, pose, phase,
+      bodyRamp, cloakRamp, skinRamp, hairColor, visorGlow, trimAccent, weaponColor,
+      opts.silhouette, lightDir, shadingMode, squash, stretch);
+  }
+
+  // Signature accent pixels (seed-based uniqueness)
+  for (let i = 0; i < 4; i++) {
+    const bit = (hashInt >> (i * 4)) & 0xf;
+    r.put(cx - 3 + (bit % 7), cy + 2 + ((bit >> 2) % 3),
+      (i & 1) === 0 ? armorHi : cloakTint);
+  }
+
+  // Outline pass
+  if (outlineMode === 'selective' && styleId !== 'flat') {
+    r.selectiveOutline(outline, lightDir);
+  } else if (outlineMode === 'uniform' && styleId !== 'flat') {
+    r.uniformOutline(outline);
+  }
+
+  // Rim light (optional, for cel/rim shading mode)
+  if (shadingMode === 'rim') r.rimLight(visorGlow, 0.5);
+
+  // Palette limit (post-process quantization)
+  if (opts.paletteLimit && opts.paletteLimit > 0) {
+    quantizePalette(r.rgba, opts.paletteLimit);
+  }
+
+  const v = r.validate();
+  const result: RenderedPixelSprite = {
+    width: size, height: size, rgba: r.rgba,
+    palette: [...spec.palette], pose, styleId, seed, validation: v,
+  };
+  cache.set(key, result);
+  if (cache.size > CACHE_MAX) {
+    const first = cache.keys().next().value;
+    if (first) cache.delete(first);
+  }
+  return result;
+}
+
+// ---------- Drawing routines ----------
+
+function applyShading(r: Raster, mode: string, x: number, y: number, w: number, h: number,
+  rx: number, ry: number, ramp: RGBA[], lightDir: LightDir, isEllipse: boolean) {
+  if (mode === 'pillow' && isEllipse) {
+    r.pillowShade(x, y, rx, ry, ramp, lightDir);
+  } else if (mode === 'banded') {
+    r.bandedShade(x - (isEllipse ? rx : 0), y - (isEllipse ? ry : 0),
+      isEllipse ? rx * 2 : w, isEllipse ? ry * 2 : h, ramp, lightDir);
+  } else {
+    if (isEllipse) r.fillEllipse(x, y, rx, ry, ramp[0]);
+    else r.fillRect(x, y, w, h, ramp[0]);
+  }
+}
+
+function drawHumanoid(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  pose: CharacterAnimState, phase: number,
+  bodyRamp: RGBA[], cloakRamp: RGBA[], skinRamp: RGBA[],
+  hair: RGBA, glow: RGBA, trim: RGBA, weapon: RGBA,
+  sil?: SilhouetteCraftSpec, lightDir: LightDir = 'top-left',
+  shading = 'pillow', squash = 1, stretch = 1) {
+  const mantleCut = sil?.mantleCut ?? 'layered_cape';
+  const catalyst = sil?.catalystForm ?? 'crescent_blade';
+  const headAccent = sil?.headAccent ?? 'twin_ribbon_clasp';
+  const lx = Math.max(0, pose === 'attack' ? 2 : pose === 'dash' ? 3 : 0);
+
+  // Mantle (with cloak ramp shading)
+  const mx = cx - 6 - lx;
+  if (mantleCut === 'split_tail') {
+    r.bandedShade(mx, cy - 2, 12, 9, cloakRamp, lightDir);
+    r.fillRect(mx - 2, cy + 6, 4, 5, cloakRamp[2]);
+    r.fillRect(mx + 9, cy + 6, 4, 5, cloakRamp[3]);
+  } else if (mantleCut === 'asymmetric_shoulder') {
+    r.bandedShade(mx - 1, cy - 3, 7, 12, cloakRamp, lightDir);
+    r.fillRect(mx - 2, cy - 3, 5, 4, trim);
+    r.fillRect(cx, cy - 1, 5, 8, cloakRamp[2]);
+  } else if (mantleCut === 'high_collar_scarf') {
+    r.bandedShade(mx, cy - 4, 12, 4, cloakRamp, lightDir);
+    r.fillRect(mx - 3, cy - 1, 4, 6, trim);
+    r.bandedShade(mx + 1, cy, 10, 9, cloakRamp, lightDir);
+  } else if (mantleCut === 'sash_ribbon') {
+    r.bandedShade(mx, cy - 2, 12, 10, cloakRamp, lightDir);
+    r.fillRect(cx - 7, cy + 4, 14, 2, trim);
+    r.fillRect(cx - 9, cy + 6, 3, 6, trim);
+  } else if (mantleCut === 'plated_coat') {
+    r.bandedShade(mx, cy - 2, 12, 12, cloakRamp, lightDir);
+    r.fillRect(cx - 6, cy - 1, 2, 10, trim);
+    r.fillRect(cx + 4, cy - 1, 2, 10, trim);
+  } else {
+    r.bandedShade(mx, cy - 2, 12, 11, cloakRamp, lightDir);
+    r.fillRect(mx - 1, cy + 5, 4, 4, cloakRamp[3]);
+  }
+
+  // Legs (with stride animation)
+  const stride = (pose === 'walk' || pose === 'dash') ? 2 : 0;
+  r.bandedShade(cx - 4 - stride, cy + 7, 3, Math.round(6 * stretch), bodyRamp, 'top');
+  r.bandedShade(cx + 1 + stride, cy + 7, 3, Math.round(6 * stretch), bodyRamp, 'top');
+
+  // Torso (pillow shading)
+  r.pillowShade(cx, cy + 2, 5, Math.round(4.5 * squash), bodyRamp, lightDir);
+  r.fillRect(cx - 1, cy, 2, 3, glow);
+  r.fillRect(cx - 4, cy + 5, 8, 1, trim);
+
+  // Head (Loomis — pillow shaded sphere)
+  r.pillowShade(cx, cy - 7, 4.5, 4.5, skinRamp, lightDir);
+  r.bandedShade(cx - 5, cy - 12, 10, 4, buildToneRamp(hair, 3), lightDir);
+  if (RE.ponytail.test(subject)) {
+    r.fillRect(cx - 8, cy - 10, 3, 6, hair);
+    r.fillRect(cx - 7, cy - 10, 2, 2, trim);
+  }
+  // Head accent
+  switch (headAccent) {
+    case 'twin_ribbon_clasp':
+      r.fillRect(cx - 6, cy - 12, 2, 2, glow); r.fillRect(cx + 4, cy - 12, 2, 2, glow); break;
+    case 'brass_hairpin':
+      r.fillRect(cx + 2, cy - 13, 5, 1, trim); r.put(cx + 6, cy - 12, glow); break;
+    case 'crescent_circlet':
+      r.fillRect(cx - 3, cy - 13, 6, 1, trim); r.fillRect(cx - 1, cy - 14, 2, 1, glow); break;
+    case 'shadow_hood':
+      r.fillRect(cx - 6, cy - 13, 12, 3, cloakRamp[2]); break;
+    case 'ember_crest':
+      r.fillRect(cx - 1, cy - 15, 2, 3, glow); r.put(cx, cy - 15, trim); break;
+    case 'feather_plume':
+      r.fillRect(cx - 6, cy - 14, 3, 3, trim); r.put(cx - 7, cy - 13, glow); break;
+  }
+  if (RE.helm.test(subject)) {
+    r.fillRect(cx - 6, cy - 11, 2, 4, bodyRamp[0]);
+    r.fillRect(cx + 4, cy - 11, 2, 4, bodyRamp[0]);
+  }
+  r.put(cx - 2, cy - 7, glow); r.put(cx + 2, cy - 7, glow);
+
+  // Weapon
+  const slashOffset = pose === 'attack' ? 4 : 1;
+  switch (catalyst) {
+    case 'swing_lantern':
+      r.fillRect(cx + 5, cy - 4, 2, 7, weapon);
+      r.pillowShade(cx + 7, cy - 2 + slashOffset, 2, 3, buildToneRamp(glow, 3), lightDir);
+      r.fillRect(cx - 8, cy + 1, 1, 3, trim);
+      r.fillRect(cx - 9, cy + 4, 3, 4, glow); break;
+    case 'twin_orb_satellite':
+      r.fillRect(cx + 5, cy - 3, 2, 6, weapon);
+      r.pillowShade(cx - 8, cy - 5, 2, 2, buildToneRamp(glow, 3), lightDir);
+      r.pillowShade(cx + 8, cy - 8, 2, 2, buildToneRamp(trim, 3), lightDir); break;
+    case 'spear_halberd':
+      r.fillRect(cx + 6, cy - 11, 2, 17, weapon);
+      r.fillRect(cx + 5, cy - 13, 4, 3, trim);
+      r.put(cx + 8, cy - 10, glow); break;
+    case 'scroll_staff':
+      r.fillRect(cx + 6, cy - 10, 2, 16, trim);
+      r.fillRect(cx + 5, cy - 12, 4, 3, glow);
+      r.fillRect(cx - 8, cy + 2, 3, 4, trim); break;
+    case 'hex_buckler':
+      r.fillRect(cx + 5, cy - 3, 2, 6, weapon);
+      r.bandedShade(cx - 9, cy - 2, 4, 6, buildToneRamp(trim, 3), lightDir);
+      r.fillRect(cx - 8, cy, 2, 2, glow); break;
+    default:
+      r.fillRect(cx + 5, cy - 4, 2, 7, weapon);
+      r.fillRect(cx + 6, cy - 7 + slashOffset, 3, 8,
+        pose === 'attack' ? glow : cloakRamp[2]);
+  }
+  if (RE.shield.test(subject) && catalyst !== 'hex_buckler') {
+    r.bandedShade(cx - 8, cy - 2, 3, 7, buildToneRamp(bodyRamp[0], 3), lightDir);
+    r.fillRect(cx - 7, cy, 1, 3, glow);
+  }
+}
+
+function drawQuadruped(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], skinRamp: RGBA[], mane: RGBA, glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string, squash: number, stretch: number) {
+  // Torso barrel with pillow shading
+  r.pillowShade(cx - 1, cy + 2, 8 + (shapeVar & 1), Math.round((5 + ((shapeVar >> 1) & 1)) * squash), bodyRamp, lightDir);
+  // Head
+  r.pillowShade(cx + 7, cy - 2, 4, 3, skinRamp, lightDir);
+  r.put(cx + 10, cy - 1, glow); // eye
+  // Ears/horns
+  r.fillTriangle(cx + 4, cy - 5, cx + 5, cy - 10, cx + 8, cy - 5, mane);
+  r.fillTriangle(cx + 8, cy - 5, cx + 10, cy - 9, cx + 12, cy - 4, mane);
+  // 4 legs (banded shading)
+  r.bandedShade(cx - 7, cy + 5, 2, Math.round(7 * stretch), buildToneRamp(bodyRamp[2], 2), 'top');
+  r.bandedShade(cx - 1, cy + 5, 2, Math.round(7 * stretch), buildToneRamp(bodyRamp[2], 2), 'top');
+  r.bandedShade(cx + 5, cy + 4, 2, Math.round(7 * stretch), bodyRamp, 'top');
+  r.bandedShade(cx + 9, cy + 4, 2, Math.round(7 * stretch), bodyRamp, 'top');
+  // Tail
+  r.fillRect(cx - 12 - shapeVar, cy, 4, 2, trim);
+  // Mane
+  if (/horse|kuda|lion|singa/i.test(subject)) {
+    r.bandedShade(cx + 3, cy - 6, 5, 4, buildToneRamp(mane, 3), lightDir);
+  }
+  // Species-specific
+  if (RE.bird.test(subject)) {
+    r.pillowShade(cx - 1, cy, 7, 3, buildToneRamp(bodyRamp[0], 3), lightDir);
+    r.fillTriangle(cx + 9, cy - 2, cx + 14, cy, cx + 9, cy + 1, trim);
+    r.fillTriangle(cx - 5, cy + 1, cx - 12, cy - 5, cx - 7, cy + 4, bodyRamp[3]);
+  }
+}
+
+function drawFlyingCreature(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], mane: RGBA, glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string, phase: number) {
+  const wingFlap = phase % 2 === 0 ? -2 : 2;
+  // Body
+  r.pillowShade(cx, cy, 5, 4, bodyRamp, lightDir);
+  // Head
+  r.pillowShade(cx + 5, cy - 2, 3, 3, buildToneRamp(mane, 3), lightDir);
+  r.put(cx + 6, cy - 2, glow);
+  // Wings (large triangles with banded shading)
+  r.bandedShade(cx - 12, cy - 4 + wingFlap, 10, 6, buildToneRamp(trim, 4), lightDir);
+  r.bandedShade(cx + 4, cy - 4 - wingFlap, 10, 6, buildToneRamp(trim, 4), lightDir);
+  // Tail
+  r.fillTriangle(cx - 5, cy + 2, cx - 10, cy + 6, cx - 4, cy + 5, bodyRamp[2]);
+  // Dragon-specific
+  if (/dragon|wyvern/i.test(subject)) {
+    r.fillTriangle(cx + 3, cy - 5, cx + 2, cy - 9, cx + 6, cy - 5, trim);
+    r.fillTriangle(cx + 6, cy - 5, cx + 8, cy - 9, cx + 9, cy - 4, trim);
+  }
+}
+
+function drawAquaticCreature(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string, phase: number) {
+  const swim = phase % 2 === 0 ? 1 : -1;
+  // Body (elongated ellipse)
+  r.pillowShade(cx, cy, 10, 4 + (shapeVar & 1), bodyRamp, lightDir);
+  // Tail fin
+  r.fillTriangle(cx - 10, cy + swim, cx - 15, cy - 4 + swim, cx - 15, cy + 4 + swim, trim);
+  // Dorsal fin
+  r.fillTriangle(cx - 2, cy - 4, cx + 2, cy - 8, cx + 4, cy - 3, trim);
+  // Eye
+  r.put(cx + 6, cy - 1, glow);
+  // Jellyfish/octopus
+  if (/jellyfish|octopus|squid/i.test(subject)) {
+    for (let i = 0; i < 5; i++) {
+      r.fillRect(cx - 6 + i * 3, cy + 4, 1, 5 + (i % 2), bodyRamp[2]);
+    }
+  }
+}
+
+function drawFantasyCreature(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], mane: RGBA, glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string) {
+  r.pillowShade(cx, cy + 2, 8 + (shapeVar & 1), 6, bodyRamp, lightDir);
+  r.pillowShade(cx + 6, cy - 4, 4, 4, buildToneRamp(mane, 3), lightDir);
+  r.fillTriangle(cx + 3, cy - 7, cx + 2, cy - 13, cx + 7, cy - 8, trim);
+  r.fillTriangle(cx + 8, cy - 7, cx + 11, cy - 13, cx + 12, cy - 6, trim);
+  r.fillTriangle(cx - 5, cy - 1, cx - 14, cy - 8, cx - 9, cy + 3, bodyRamp[3]);
+  r.bandedShade(cx - 6, cy + 7, 3, 5, buildToneRamp(bodyRamp[2], 2), 'top');
+  r.bandedShade(cx + 3, cy + 7, 3, 5, buildToneRamp(bodyRamp[2], 2), 'top');
+  r.fillRect(cx + 8, cy - 4, 2, 2, glow);
+  r.fillRect(cx + 4, cy - 4, 2, 2, glow);
+}
+
+function drawPlant(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string) {
+  // Stem
+  r.bandedShade(cx - 1, cy - 1, 3, 13, buildToneRamp(bodyRamp[2], 3), 'top');
+  r.fillTriangle(cx, cy + 11, cx - 5, cy + 14, cx + 5, cy + 14, bodyRamp[3]);
+  // Canopy clusters (pillow shaded)
+  r.pillowShade(cx - 5 - (shapeVar === 1 ? 2 : 0), cy - 5, 5 + (shapeVar & 1), 4, bodyRamp, lightDir);
+  r.pillowShade(cx + 5 + (shapeVar === 2 ? 2 : 0), cy - 8, 6 + (shapeVar & 1), 4, buildToneRamp(bodyRamp[0], 3), lightDir);
+  r.pillowShade(cx, cy - 13, 5 + (shapeVar & 1), 4, bodyRamp, lightDir);
+  r.pillowShade(cx - 9, cy - 10, 4, 3, buildToneRamp(trim, 3), lightDir);
+  r.pillowShade(cx + 10, cy - 4, 4, 3, buildToneRamp(trim, 3), lightDir);
+  if (RE.flower.test(subject)) {
+    r.pillowShade(cx, cy - 16, 3, 3, buildToneRamp(glow, 3), lightDir);
+    r.pillowShade(cx - 3, cy - 16, 3, 2, buildToneRamp(trim, 3), lightDir);
+    r.pillowShade(cx + 3, cy - 16, 3, 2, buildToneRamp(trim, 3), lightDir);
+  }
+}
+
+function drawBuilding(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], roof: RGBA, glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string) {
+  // Foundation
+  r.bandedShade(cx - 11, cy - 3, 22, 16, buildToneRamp(bodyRamp[2], 3), 'top');
+  // Wall
+  r.bandedShade(cx - 9, cy - 5, 18, 16, bodyRamp, lightDir);
+  // Roof variants
+  if (shapeVar === 0) {
+    r.bandedShade(cx, cy - 10, 13, 6, buildToneRamp(roof, 3), lightDir);
+  } else if (shapeVar === 1) {
+    r.fillRect(cx - 13, cy - 9, 26, 3, trim);
+    r.fillTriangle(cx - 13, cy - 9, cx - 8, cy - 14, cx - 3, cy - 9, bodyRamp[0]);
+    r.fillTriangle(cx + 3, cy - 9, cx + 8, cy - 14, cx + 13, cy - 9, bodyRamp[0]);
+  } else if (shapeVar === 2) {
+    r.pillowShade(cx, cy - 8, 13, 6, buildToneRamp(roof, 3), lightDir);
+  } else {
+    r.fillRect(cx - 13, cy - 7, 26, 2, trim);
+    r.fillRect(cx - 10, cy - 10, 20, 3, bodyRamp[0]);
+    r.fillRect(cx - 6, cy - 13, 12, 3, trim);
+  }
+  // Door
+  r.bandedShade(cx - 3, cy + 3, 6, 9, buildToneRamp(roof, 3), 'top');
+  // Windows (glow)
+  r.fillRect(cx - 7, cy - 1, 4, 4, glow);
+  r.fillRect(cx + 3, cy - 1, 4, 4, glow);
+}
+
+function drawFurniture(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string) {
+  r.bandedShade(cx - 10, cy - 3, 20, 3, buildToneRamp(bodyRamp[0], 3), lightDir);
+  r.bandedShade(cx - 8, cy, 3, 12, buildToneRamp(bodyRamp[2], 3), 'top');
+  r.bandedShade(cx + 5, cy, 3, 12, buildToneRamp(bodyRamp[2], 3), 'top');
+  r.fillRect(cx - 10, cy - 7, 3, 7, bodyRamp[1]);
+  r.fillRect(cx + 7, cy - 7, 3, 7, bodyRamp[1]);
+  if (RE.chair.test(subject)) {
+    r.fillRect(cx - 10, cy - (shapeVar === 2 ? 14 : 12), 20, 3, bodyRamp[1]);
+    r.fillRect(cx - 9, cy - 9, 2, 7, bodyRamp[3]);
+    r.fillRect(cx + 7, cy - 9, 2, 7, bodyRamp[3]);
+  }
+}
+
+function drawVehicle(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA, outline: RGBA,
+  lightDir: LightDir, shading: string) {
+  r.bandedShade(cx - 12, cy, 24, 7, bodyRamp, lightDir);
+  r.fillTriangle(cx - 7, cy, cx - 3, cy - (shapeVar === 1 ? 6 : 8),
+    cx + (shapeVar === 2 ? 9 : 6), cy - (shapeVar === 1 ? 6 : 8), bodyRamp[0]);
+  r.fillRect(cx - 3, cy - (shapeVar === 1 ? 5 : 6), 8 + (shapeVar === 2 ? 2 : 0), 5, glow);
+  r.fillEllipse(cx - 7, cy + 7, 4, 4, outline);
+  r.fillEllipse(cx + 8, cy + 7, 4, 4, outline);
+  r.fillEllipse(cx - 7, cy + 7, 2, 2, bodyRamp[0]);
+  r.fillEllipse(cx + 8, cy + 7, 2, 2, bodyRamp[0]);
+}
+
+function drawProp(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string) {
+  if (/barrel|tong/i.test(subject)) {
+    r.pillowShade(cx, cy, 5, 7, bodyRamp, lightDir);
+    r.fillRect(cx - 5, cy - 2, 10, 1, trim);
+    r.fillRect(cx - 5, cy + 2, 10, 1, trim);
+  } else if (/chest|peti/i.test(subject)) {
+    r.bandedShade(cx - 6, cy - 3, 12, 8, bodyRamp, lightDir);
+    r.fillRect(cx - 6, cy - 1, 12, 1, trim);
+    r.fillRect(cx - 1, cy, 2, 2, glow);
+  } else if (/torch|obor|lantern|lentera/i.test(subject)) {
+    r.fillRect(cx - 1, cy - 2, 2, 8, bodyRamp[2]);
+    r.pillowShade(cx, cy - 5, 3, 3, buildToneRamp(glow, 3), lightDir);
+  } else {
+    r.pillowShade(cx, cy, 6, 6, bodyRamp, lightDir);
+    r.fillRect(cx - 1, cy - 1, 2, 2, glow);
+  }
+}
+
+function drawItem(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA, weapon: RGBA,
+  lightDir: LightDir, shading: string) {
+  if (RE.weapon.test(subject)) {
+    if (/sword|pedang/i.test(subject)) {
+      r.fillRect(cx - 1, cy - 10, 2, 14, weapon);
+      r.fillRect(cx - 3, cy + 3, 6, 2, trim);
+      r.fillRect(cx - 1, cy + 5, 2, 4, bodyRamp[2]);
+    } else if (/bow|panah/i.test(subject)) {
+      r.fillTriangle(cx - 2, cy - 8, cx - 4, cy, cx - 2, cy + 8, bodyRamp[2]);
+      r.line(cx - 2, cy - 8, cx - 2, cy + 8, trim);
+    } else {
+      r.fillRect(cx - 1, cy - 8, 2, 16, weapon);
+      r.pillowShade(cx, cy - 10, 3, 2, buildToneRamp(glow, 3), lightDir);
+    }
+  } else if (/potion|ramuan/i.test(subject)) {
+    r.pillowShade(cx, cy + 2, 4, 5, buildToneRamp(glow, 3), lightDir);
+    r.fillRect(cx - 1, cy - 4, 2, 3, bodyRamp[2]);
+    r.fillRect(cx - 2, cy - 5, 4, 1, trim);
+  } else if (/gem|permata/i.test(subject)) {
+    r.fillTriangle(cx, cy - 5, cx - 5, cy, cx + 5, cy, glow);
+    r.fillTriangle(cx - 5, cy, cx, cy + 5, cx + 5, cy, bodyRamp[2]);
+  } else if (/coin|koin/i.test(subject)) {
+    r.pillowShade(cx, cy, 5, 5, buildToneRamp(trim, 3), lightDir);
+    r.fillRect(cx - 1, cy - 1, 2, 2, glow);
+  } else {
+    r.pillowShade(cx, cy, 5, 5, bodyRamp, lightDir);
+    r.put(cx, cy, glow);
+  }
+}
+
+function drawHUD(r: Raster, cx: number, cy: number, subject: string, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA, outline: RGBA) {
+  if (/healthbar|mana/i.test(subject)) {
+    r.fillRect(cx - 10, cy - 2, 20, 4, outline);
+    r.fillRect(cx - 9, cy - 1, 18, 2, bodyRamp[3]);
+    r.fillRect(cx - 9, cy - 1, 12, 2, glow);
+  } else if (/crosshair|cursor/i.test(subject)) {
+    r.fillRect(cx - 1, cy - 5, 2, 3, glow);
+    r.fillRect(cx - 1, cy + 2, 2, 3, glow);
+    r.fillRect(cx - 5, cy - 1, 3, 2, glow);
+    r.fillRect(cx + 2, cy - 1, 3, 2, glow);
+    r.put(cx, cy, outline);
+  } else {
+    r.fillRect(cx - 6, cy - 6, 12, 12, bodyRamp[2]);
+    r.fillRect(cx - 5, cy - 5, 10, 10, bodyRamp[0]);
+    r.fillRect(cx - 2, cy - 2, 4, 4, glow);
+  }
+}
+
+function drawGenericObject(r: Raster, cx: number, cy: number, shapeVar: number,
+  bodyRamp: RGBA[], glow: RGBA, trim: RGBA,
+  lightDir: LightDir, shading: string) {
+  if (shapeVar === 0) r.pillowShade(cx, cy + 1, 8, 9, bodyRamp, lightDir);
+  else if (shapeVar === 1) r.bandedShade(cx - 7, cy - 7, 15, 17, bodyRamp, lightDir);
+  else if (shapeVar === 2) r.pillowShade(cx, cy + 1, 5, 11, bodyRamp, lightDir);
+  else r.pillowShade(cx, cy + 1, 11, 6, bodyRamp, lightDir);
+  r.pillowShade(cx - 2, cy - 3, 4, 4, buildToneRamp(bodyRamp[0], 3), lightDir);
+  r.fillRect(cx + 6, cy - 2, 3, 7, bodyRamp[3]);
+  r.fillRect(cx - 2, cy + 8, 4, 2, trim);
+  r.put(cx + 1, cy, glow);
+}
+
+// ---------- Palette quantization (median-cut lite) ----------
+function quantizePalette(rgba: Uint8ClampedArray, limit: number) {
+  // Simple: keep top N most frequent colors
+  const counts = new Map<number, number>();
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3] === 0) continue;
+    const k = (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const keep = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(e => e[0]);
+  const keepSet = new Set(keep);
+  // Find nearest kept color for each pixel
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3] === 0) continue;
+    const k = (rgba[i] << 16) | (rgba[i + 1] << 8) | rgba[i + 2];
+    if (keepSet.has(k)) continue;
+    let best = keep[0], bestD = Infinity;
+    for (const c of keep) {
+      const dr = ((k >> 16) & 255) - ((c >> 16) & 255);
+      const dg = ((k >> 8) & 255) - ((c >> 8) & 255);
+      const db = (k & 255) - (c & 255);
+      const d = dr * dr + dg * dg + db * db;
+      if (d < bestD) { bestD = d; best = c; }
+    }
+    rgba[i] = (best >> 16) & 255;
+    rgba[i + 1] = (best >> 8) & 255;
+    rgba[i + 2] = best & 255;
+  }
+}

@@ -1,6 +1,11 @@
+import { getStyleSpec } from './artStyles.ts';
 import { computeChecksum } from './bytecode.ts';
 import { parseObjMesh } from './gltfPreflight.ts';
+import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
+import { compileTilemapToRuntimeZones } from './runtime/levelEditor.ts';
+import type { Tilemap2D } from './runtime/tilemap2d.ts';
+import type { ArtStyleId } from './types.ts';
 
 export const MPAK7_MAGIC = 'MPAK7\x00';
 export const MPAK7_HARD_LIMIT_BYTES = 300 * 1024 * 1024; // 300 MB hard cap (Itel A70)
@@ -945,19 +950,73 @@ export interface PlayableExportNodeInput {
   color?: string;
 }
 
+export const MAX_PLAYABLE_HTML5_BYTES = 128 * 1024;
+
+function encodeSpriteToCompactSvgDataUrl(width: number, height: number, rgba: Uint8ClampedArray): string {
+  const rects: string[] = [];
+  for (let y = 0; y < height; y++) {
+    let x = 0;
+    while (x < width) {
+      const idx = (y * width + x) * 4;
+      const a = rgba[idx + 3]!;
+      if (a === 0) {
+        x += 1;
+        continue;
+      }
+      const r = rgba[idx]!;
+      const g = rgba[idx + 1]!;
+      const b = rgba[idx + 2]!;
+      let run = 1;
+      while (
+        x + run < width &&
+        rgba[(y * width + x + run) * 4] === r &&
+        rgba[(y * width + x + run) * 4 + 1] === g &&
+        rgba[(y * width + x + run) * 4 + 2] === b &&
+        rgba[(y * width + x + run) * 4 + 3] === a
+      ) {
+        run += 1;
+      }
+      const hex = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+      rects.push(`<rect x="${x}" y="${y}" width="${run}" height="1" fill="${hex}"/>`);
+      x += run;
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${rects.join('')}</svg>`;
+  const encoded =
+    typeof Buffer !== 'undefined'
+      ? Buffer.from(svg, 'utf8').toString('base64')
+      : typeof btoa === 'function'
+        ? btoa(unescape(encodeURIComponent(svg)))
+        : '';
+  return encoded ? `data:image/svg+xml;base64,${encoded}` : '';
+}
+
 /**
- * Produces an offline, strict-CSP, keyboard + touch playable single-file HTML5 game export.
+ * Produces an offline, strict-CSP, eco-30FPS keyboard + touch playable single-file HTML5 game export
+ * with optional embedded V8 pixel sprites and compiled Tilemap2D collision zones.
  */
 export function buildPlayableHtml5Export(input: {
   title: string;
+  styleId?: ArtStyleId;
   styleBg?: string;
   playerColor?: string;
+  seed?: number;
+  heroPrompt?: string;
+  enemyPrompt?: string;
+  eco30Fps?: boolean;
+  embedSprites?: boolean;
+  tilemap?: Tilemap2D;
   nodes: PlayableExportNodeInput[];
 }): { ok: true; html: string; bytes: number } | { ok: false; error: string } {
   const safeTitle = (input.title || 'Mungil Playable Prototype').slice(0, 64);
   if (input.nodes.length > 160) {
     return { ok: false, error: 'EXPORT_NODE_LIMIT' };
   }
+  const styleId: ArtStyleId = input.styleId ?? 'pixel';
+  const styleSpec = getStyleSpec(styleId);
+  const seed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 101;
+  const eco30Fps = input.eco30Fps ?? true;
+
   const entities = input.nodes
     .filter((n) => n.kind !== 'player')
     .map((n) => ({
@@ -971,52 +1030,128 @@ export function buildPlayableHtml5Export(input: {
       color: n.kind === 'enemy' ? '#ef4444' : n.kind === 'platform' ? '#38bdf8' : '#fbbf24',
     }));
 
+  if (input.tilemap) {
+    const compiled = compileTilemapToRuntimeZones(input.tilemap);
+    for (const z of compiled.boundZones) {
+      if (entities.length >= 160) break;
+      const isHazard = z.physics.preset === 'Bouncy';
+      entities.push({
+        id: z.id,
+        name: z.name.slice(0, 32),
+        kind: isHazard ? 'hazard' : 'platform',
+        x: Math.round(z.x),
+        y: Math.round(z.y),
+        w: Math.max(16, Math.min(480, Math.round(z.w))),
+        h: Math.max(16, Math.min(240, Math.round(z.h))),
+        color: isHazard ? '#f43f5e' : z.physics.preset === 'Slippery' ? '#38bdf8' : '#10b981',
+      });
+    }
+  }
+
+  let heroSpriteUrl = '';
+  let enemySpriteUrl = '';
+  if (input.embedSprites) {
+    const heroSprite = renderPixelSpriteFromPrompt(
+      seed,
+      input.heroPrompt ?? 'Bowo Lantern Guardian Ksatria Jubah Merah',
+      styleId,
+      { size: 24, lowFpsMode: eco30Fps, paletteLimit: 8 }
+    );
+    const enemySprite = renderPixelSpriteFromPrompt(
+      seed + 106,
+      input.enemyPrompt ?? 'Shadow Guard Armored Sentinel Marah Fierce',
+      styleId === 'dark' ? 'cyberpunk' : 'dark',
+      { size: 24, lowFpsMode: eco30Fps, paletteLimit: 8 }
+    );
+    heroSpriteUrl = encodeSpriteToCompactSvgDataUrl(heroSprite.width, heroSprite.height, heroSprite.rgba);
+    enemySpriteUrl = encodeSpriteToCompactSvgDataUrl(enemySprite.width, enemySprite.height, enemySprite.rgba);
+  }
+
+  const defaultBg = /^#[0-9a-fA-F]{6}$/.test(styleSpec.palette[0] || '') ? styleSpec.palette[0] : '#0b1020';
+  const defaultPlayer = /^#[0-9a-fA-F]{6}$/.test(styleSpec.palette[5] || '') ? styleSpec.palette[5] : '#f59e0b';
   const payloadJson = JSON.stringify({
     title: safeTitle,
-    bg: /^#[0-9a-fA-F]{6}$/.test(input.styleBg || '') ? input.styleBg : '#0b1020',
-    playerColor: /^#[0-9a-fA-F]{6}$/.test(input.playerColor || '') ? input.playerColor : '#f59e0b',
+    bg: /^#[0-9a-fA-F]{6}$/.test(input.styleBg || '') ? input.styleBg : defaultBg,
+    playerColor: /^#[0-9a-fA-F]{6}$/.test(input.playerColor || '') ? input.playerColor : defaultPlayer,
+    eco30Fps,
+    heroSprite: heroSpriteUrl,
+    enemySprite: enemySpriteUrl,
     entities,
   }).replace(/</g, '\\u003c');
 
-  const escapedTitle = safeTitle.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c));
+  const escapedTitle = safeTitle.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] || c)
+  );
+  const csp = input.embedSprites
+    ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"
+    : "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
   const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
+<meta http-equiv="Content-Security-Policy" content="${csp}" />
 <title>${escapedTitle}</title>
-<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#080c14;color:#eef2ff;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none}main{height:100dvh;display:grid;grid-template-rows:auto 1fr auto;gap:8px;padding:10px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}canvas{width:100%;height:100%;max-height:100%;object-fit:contain;border-radius:12px;border:1px solid #334155;background:#0b1020}.pad{display:flex;gap:8px;justify-content:center}button{min-width:52px;min-height:44px;border-radius:12px;border:1px solid #475569;background:#1e293b;color:#fff;font-weight:700}</style>
+<style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:#080c14;color:#eef2ff;font:14px system-ui,sans-serif;overflow:hidden;touch-action:none}main{height:100dvh;display:grid;grid-template-rows:auto 1fr auto;gap:8px;padding:10px}header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}canvas{width:100%;height:100%;max-height:100%;object-fit:contain;border-radius:12px;border:1px solid #334155;background:#0b1020;image-rendering:pixelated}.pad{display:flex;gap:6px;justify-content:space-between;flex-wrap:wrap}.grp{display:flex;gap:6px}button{min-width:48px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid #475569;background:#1e293b;color:#fff;font-weight:700}</style>
 </head>
 <body>
 <main>
-<header><strong id="t"></strong><span id="hud">Score 0</span><button id="rst" type="button">Restart</button></header>
+<header><strong id="t"></strong><span id="hud">HP 100 · Score 0</span><button id="rst" type="button">Restart</button></header>
 <canvas id="c" width="960" height="540"></canvas>
-<footer class="pad"><button data-k="left">◀</button><button data-k="up">▲</button><button data-k="down">▼</button><button data-k="right">▶</button></footer>
+<footer class="pad"><div class="grp"><button data-k="left">◀</button><button data-k="up">▲</button><button data-k="down">▼</button><button data-k="right">▶</button></div><div class="grp"><button data-k="atk">ATK</button><button data-k="dash">DASH</button></div></footer>
 </main>
 <script>
 'use strict';
 (()=>{const D=${payloadJson};const cv=document.getElementById('c');const ctx=cv.getContext('2d');if(!ctx)return;
 document.getElementById('t').textContent=D.title;
-const keys=new Set();let px=110,py=270,score=0,items=[];
-function reset(){px=110;py=270;score=0;items=D.entities.map(e=>({...e,alive:true}));document.getElementById('hud').textContent='Score 0'}
-function step(dt){const vx=(keys.has('right')?1:0)-(keys.has('left')?1:0);const vy=(keys.has('down')?1:0)-(keys.has('up')?1:0);
-px=Math.max(24,Math.min(936,px+vx*240*dt));py=Math.max(24,Math.min(516,py+vy*240*dt));
-for(const e of items){if(!e.alive)continue;if(Math.hypot(e.x-px,e.y-py)<28&&e.kind!=='platform'){e.alive=false;score+=e.kind==='enemy'?50:25;document.getElementById('hud').textContent='Score '+score;}}}
-function draw(){ctx.fillStyle=D.bg;ctx.fillRect(0,0,960,540);for(const e of items){if(!e.alive)continue;ctx.fillStyle=e.color;ctx.fillRect(e.x-e.w/2,e.y-e.h/2,e.w,e.h);}
-ctx.fillStyle=D.playerColor;ctx.beginPath();ctx.arc(px,py,16,0,Math.PI*2);ctx.fill();}
-let last=performance.now();function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;step(dt);draw();requestAnimationFrame(loop)}
-const map={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down'};
+const loadImg=u=>{if(!u)return null;const im=new Image();im.src=u;return im;};
+const heroIm=loadImg(D.heroSprite),enemyIm=loadImg(D.enemySprite);
+const keys=new Set();let px=110,py=270,facing=1,hp=100,score=0,slash=0,dashCd=0,inv=0,items=[];
+const hud=document.getElementById('hud');
+function syncHud(){hud.textContent='HP '+Math.max(0,Math.round(hp))+' · Score '+score+(D.eco30Fps?' · 30Hz Eco':'');}
+function reset(){px=110;py=270;facing=1;hp=100;score=0;slash=0;dashCd=0;inv=0;items=D.entities.map((e,i)=>({...e,ox:e.x,oy:e.y,dir:i%2===0?1:-1,alive:true}));syncHud();}
+function hitsBox(nx,ny,b){return Math.abs(nx-b.x)<b.w/2+14&&Math.abs(ny-b.y)<b.h/2+14;}
+function step(dt){if(hp<=0)return;const vx=(keys.has('right')?1:0)-(keys.has('left')?1:0);const vy=(keys.has('down')?1:0)-(keys.has('up')?1:0);
+if(vx!==0)facing=vx>0?1:-1;
+let spd=230;if(dashCd>0)dashCd=Math.max(0,dashCd-dt);if(inv>0)inv=Math.max(0,inv-dt);if(slash>0)slash=Math.max(0,slash-dt);
+if(keys.has('dash')&&dashCd<=0){spd=560;dashCd=0.8;}
+if(keys.has('atk')&&slash<=0){slash=0.22;}
+const nx=Math.max(24,Math.min(936,px+vx*spd*dt)),ny=Math.max(24,Math.min(516,py+vy*spd*dt));
+let bx=false,by=false;for(const e of items){if(!e.alive||e.kind!=='platform')continue;if(hitsBox(nx,py,e))bx=true;if(hitsBox(px,ny,e))by=true;}
+if(!bx)px=nx;if(!by)py=ny;
+for(const e of items){if(!e.alive)continue;
+if(e.kind==='enemy'){e.x+=e.dir*65*dt;if(Math.abs(e.x-e.ox)>70)e.dir*=-1;}
+const d=Math.hypot(e.x-px,e.y-py);
+if(e.kind==='enemy'&&slash>0&&d<56){e.alive=false;score+=50;syncHud();continue;}
+if(e.kind==='coin'&&d<30){e.alive=false;score+=25;syncHud();}
+else if((e.kind==='enemy'||e.kind==='hazard')&&d<28&&inv<=0){hp=Math.max(0,hp-15);inv=0.7;syncHud();}}}
+function draw(){ctx.fillStyle=D.bg;ctx.fillRect(0,0,960,540);ctx.imageSmoothingEnabled=false;
+for(const e of items){if(!e.alive)continue;
+if(e.kind==='enemy'&&enemyIm&&enemyIm.complete){ctx.drawImage(enemyIm,e.x-20,e.y-20,40,40);}
+else{ctx.fillStyle=e.color;ctx.fillRect(e.x-e.w/2,e.y-e.h/2,e.w,e.h);}}
+if(slash>0){ctx.strokeStyle='#fef08a';ctx.lineWidth=5;ctx.beginPath();ctx.arc(px,py,42,facing>0?-0.9:Math.PI-0.9,facing>0?0.9:Math.PI+0.9);ctx.stroke();}
+ctx.save();ctx.translate(px,py);ctx.scale(facing,1);
+if(heroIm&&heroIm.complete){ctx.drawImage(heroIm,-22,-22,44,44);}
+else{ctx.fillStyle=D.playerColor;ctx.beginPath();ctx.arc(0,0,16,0,Math.PI*2);ctx.fill();}
+ctx.restore();
+if(hp<=0){ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(0,0,960,540);ctx.fillStyle='#fff';ctx.font='bold 28px system-ui';ctx.textAlign='center';ctx.fillText('GAME OVER - Tap Restart',480,270);}}
+const stepMs=D.eco30Fps?1000/30:1000/60;let last=performance.now(),acc=0;
+function loop(now){const d=Math.min(100,now-last);last=now;acc+=d;let stepped=false;let g=0;while(acc>=stepMs&&g<3){step(stepMs/1000);acc-=stepMs;stepped=true;g++;}if(stepped||!D.eco30Fps)draw();requestAnimationFrame(loop);}
+const map={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',Space:'atk',KeyJ:'atk',ShiftLeft:'dash',ShiftRight:'dash',KeyK:'dash'};
 window.addEventListener('keydown',e=>{const k=map[e.code];if(k){keys.add(k);e.preventDefault();}});
 window.addEventListener('keyup',e=>{const k=map[e.code];if(k)keys.delete(k);});
-document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',()=>keys.add(k));b.addEventListener('pointerup',()=>keys.delete(k));b.addEventListener('pointerleave',()=>keys.delete(k));});
-document.getElementById('rst').addEventListener('click',reset);reset();requestAnimationFrame(loop);})();
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k;b.addEventListener('pointerdown',()=>keys.add(k));b.addEventListener('pointerup',()=>keys.delete(k));b.addEventListener('pointerleave',()=>keys.delete(k));b.addEventListener('pointercancel',()=>keys.delete(k));});
+document.getElementById('rst').addEventListener('click',reset);reset();draw();requestAnimationFrame(loop);})();
 </script>
 </body>
 </html>`;
 
   const bytes = new TextEncoder().encode(html).byteLength;
+  if (bytes > MAX_PLAYABLE_HTML5_BYTES) {
+    return { ok: false, error: 'EXPORT_SIZE_LIMIT' };
+  }
   return { ok: true, html, bytes };
 }
 

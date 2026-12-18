@@ -117,10 +117,36 @@ test('unsafe seeds, non-finite controls and unsupported profiles fail before tex
 
 test('texture disposal is idempotent and releases each generated resource exactly once', () => {
   const maps = createProceduralPbrSurfaceMaps({ seed: 99, size: 32 });
-  const textures = [maps.baseColorMap, maps.normalMap, maps.roughnessMap, maps.metalnessMap];
-  const disposed = [0, 0, 0, 0];
+  const textures = [maps.baseColorMap, maps.normalMap, maps.roughnessMap, maps.metalnessMap, maps.aoMap];
+  const disposed = [0, 0, 0, 0, 0];
   textures.forEach((texture, index) => texture.addEventListener('dispose', () => { disposed[index] += 1; }));
   maps.dispose();
   maps.dispose();
-  assert.deepEqual(disposed, [1, 1, 1, 1]);
+  assert.deepEqual(disposed, [1, 1, 1, 1, 1]);
+});
+
+test('procedural PBR surface maps include deterministic linear cavity aoMap in valid occlusion range', () => {
+  const first = createProceduralPbrSurfaceMaps({ seed: 77, size: 64, profile: 'stone' });
+  const replay = createProceduralPbrSurfaceMaps({ seed: 77, size: 64, profile: 'stone' });
+  try {
+    assert.equal(first.aoMap.colorSpace, THREE.NoColorSpace);
+    assert.equal(first.aoMap.image.width, 64);
+    assert.equal(first.aoMap.image.height, 64);
+    const data = pixels(first.aoMap);
+    assert.deepEqual(data, pixels(replay.aoMap), 'aoMap must replay byte-for-byte');
+    let minAo = 255;
+    let maxAo = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      assert.equal(data[i], data[i + 1]);
+      assert.equal(data[i], data[i + 2]);
+      assert.equal(data[i + 3], 255);
+      if (data[i]! < minAo) minAo = data[i]!;
+      if (data[i]! > maxAo) maxAo = data[i]!;
+    }
+    assert.ok(minAo >= 88 && maxAo <= 255, `Expected bounded AO values [88..255], got [${minAo}..${maxAo}]`);
+    assert.ok(maxAo > minAo, 'AO cavity map must exhibit non-flat crevice contrast');
+  } finally {
+    first.dispose();
+    replay.dispose();
+  }
 });

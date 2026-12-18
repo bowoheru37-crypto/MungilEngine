@@ -6,7 +6,16 @@ import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './co
 import { createPhysicsConfig } from './engineCore.ts';
 import { selectFusedEngineStack } from './engineFusion.ts';
 import { parsePromptToGameSpecV2, type GameSpecGenerationOptions } from './gameSpecV2.ts';
-import { renderPixelSpriteFromPrompt, type RenderedPixelSprite } from './pixelSpriteEngine.ts';
+import {
+  renderPixelSpriteFromPrompt,
+  type ConstructionStyle,
+  type LightDir,
+  type PixelOutlineMode,
+  type PixelShadingMode,
+  type RenderedPixelSprite,
+  type ShadingModel,
+  type ShapeLanguage,
+} from './pixelSpriteEngine.ts';
 import type {
   ArtStyle,
   ArtStyleId,
@@ -402,9 +411,23 @@ export class ProceduralSpriteDrawingEngine {
     opts: {
       lowFpsMode?: boolean;
       framePhase?: number;
+      size?: number;
       diversification?: ConceptDiversificationPackage;
       variationSalt?: number;
       pinStylisticParams?: boolean;
+      lightDir?: LightDir;
+      shadingMode?: PixelShadingMode;
+      shadingModel?: ShadingModel;
+      shapeLanguage?: ShapeLanguage;
+      constructionStyle?: ConstructionStyle;
+      outlineMode?: PixelOutlineMode;
+      enableDither?: boolean;
+      enableAA?: boolean;
+      enableSilhouetteCleanup?: boolean;
+      enableAmbientOcclusion?: boolean;
+      enableSubsurfaceScattering?: boolean;
+      enableCastShadow?: boolean;
+      paletteLimit?: number;
     } = {}
   ): LoomisCharacterAsset {
     const multiPass = constructMultiPassContext({
@@ -428,6 +451,7 @@ export class ProceduralSpriteDrawingEngine {
       poseOverride: pose,
       lowFpsMode: opts.lowFpsMode,
       framePhase: opts.framePhase,
+      size: opts.size,
       silhouette: multiPass.diversification.silhouette,
       harmonicTriad: multiPass.diversification.harmonicTriad,
       lockedColorRgb: multiPass.diversification.boundaries.lockedColorRgb,
@@ -436,6 +460,19 @@ export class ProceduralSpriteDrawingEngine {
       brushTechnique: enrichedContext.BrushTechnique,
       stylisticSalt: multiPass.variationSalt,
       constructionPlan,
+      lightDir: opts.lightDir,
+      shadingMode: opts.shadingMode,
+      shadingModel: opts.shadingModel,
+      shapeLanguage: opts.shapeLanguage ?? constructionPlan.shapeLanguage,
+      constructionStyle: opts.constructionStyle,
+      outlineMode: opts.outlineMode,
+      enableDither: opts.enableDither,
+      enableAA: opts.enableAA,
+      enableSilhouetteCleanup: opts.enableSilhouetteCleanup,
+      enableAmbientOcclusion: opts.enableAmbientOcclusion,
+      enableSubsurfaceScattering: opts.enableSubsurfaceScattering,
+      enableCastShadow: opts.enableCastShadow,
+      paletteLimit: opts.paletteLimit,
     });
 
     return {

@@ -1,0 +1,253 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { decodeImageBytesToRgba } from '../engine/browserMediaDecoder.ts';
+import {
+  decodeBmpToRgba,
+  inspectAndDecodeGifBytes,
+  inspectVideoContainerBytes,
+  parsePlyBytesToMeshData,
+  parseStlBytesToMeshData,
+  sanitizeSvgBytes,
+} from '../engine/mediaFormatDecoders.ts';
+
+function buildMinimalAnimatedGif2x1(): Uint8Array {
+  // Valid 2x1 2-frame GIF89a with NETSCAPE2.0 loop=0, GCE delay=120ms & 80ms, transparent idx=1
+  // Color 0 = RGB(255, 0, 0), Color 1 = RGB(0, 255, 0)
+  // LZW minCodeSize=2 -> clear=4, eoi=5, codes [4, 0, 1, 5] packed LSB-first in 3-bit chunks:
+  // bits: 100 | 000 | 001 | 101 => 0b01000100 (0x44), 0b00001010 (0x0a)
+  return new Uint8Array([
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, // GIF89a
+    0x02, 0x00, 0x01, 0x00, // 2x1
+    0x80, 0x00, 0x00, // GCT flag=1, 2 colors
+    0xff, 0x00, 0x00, // color 0: red
+    0x00, 0xff, 0x00, // color 1: green
+    // NETSCAPE2.0 application extension (loop count = 0 -> infinite)
+    0x21, 0xff, 0x0b,
+    0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2e, 0x30,
+    0x03, 0x01, 0x00, 0x00, 0x00,
+    // Frame 1 GCE (transparent=1, delay=12cs=120ms, transparentIdx=1)
+    0x21, 0xf9, 0x04, 0x01, 0x0c, 0x00, 0x01, 0x00,
+    // Frame 1 Image Descriptor (0,0, 2x1)
+    0x2c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00,
+    0x02, // LZW min code size = 2
+    0x02, 0x44, 0x0a, // sub-block length 2
+    0x00, // block terminator
+    // Frame 2 GCE (delay=8cs=80ms)
+    0x21, 0xf9, 0x04, 0x00, 0x08, 0x00, 0x00, 0x00,
+    // Frame 2 Image Descriptor
+    0x2c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00,
+    0x02, 0x02, 0x44, 0x0a, 0x00,
+    0x3b, // Trailer
+  ]);
+}
+
+function buildBmp24Bit2x2(): Uint8Array {
+  // 2x2 24-bit bottom-up BMP: row stride = 8 bytes (6 pixel bytes + 2 padding bytes)
+  const fileSize = 54 + 16;
+  const buf = new Uint8Array(fileSize);
+  const view = new DataView(buf.buffer);
+  buf[0] = 0x42; // B
+  buf[1] = 0x4d; // M
+  view.setUint32(2, fileSize, true);
+  view.setUint32(10, 54, true); // pixel offset
+  view.setUint32(14, 40, true); // BITMAPINFOHEADER
+  view.setInt32(18, 2, true); // width
+  view.setInt32(22, 2, true); // height (positive -> bottom-up)
+  view.setUint16(26, 1, true); // planes
+  view.setUint16(28, 24, true); // bpp
+  view.setUint32(30, 0, true); // BI_RGB
+  // Bottom row (y=1): pixel(0,1)=Blue(0,0,255), pixel(1,1)=White(255,255,255)
+  buf.set([255, 0, 0, 255, 255, 255, 0, 0], 54);
+  // Top row (y=0): pixel(0,0)=Red(255,0,0), pixel(1,0)=Green(0,255,0)
+  buf.set([0, 0, 255, 0, 255, 0, 0, 0], 62);
+  return buf;
+}
+
+function buildMinimalMp4Bytes(): Uint8Array {
+  const box = (type: string, payload: Uint8Array): Uint8Array => {
+    const out = new Uint8Array(8 + payload.length);
+    const v = new DataView(out.buffer);
+    v.setUint32(0, out.length, false);
+    for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
+    out.set(payload, 8);
+    return out;
+  };
+  const concat = (...parts: Uint8Array[]): Uint8Array => {
+    const total = parts.reduce((s, p) => s + p.length, 0);
+    const out = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) {
+      out.set(p, off);
+      off += p.length;
+    }
+    return out;
+  };
+
+  const ftypPayload = new Uint8Array(12);
+  ftypPayload.set([0x69, 0x73, 0x6f, 0x6d], 0); // isom
+  const ftyp = box('ftyp', ftypPayload);
+
+  // mvhd v0: timescale=1000, duration=4500 -> 4.5s
+  const mvhdPayload = new Uint8Array(24);
+  const mvhdView = new DataView(mvhdPayload.buffer);
+  mvhdView.setUint32(12, 1000, false);
+  mvhdView.setUint32(16, 4500, false);
+  const mvhd = box('mvhd', mvhdPayload);
+
+  // tkhd v0: width=1280, height=720 in 16.16 fixed point at offsets 76, 80
+  const tkhdPayload = new Uint8Array(84);
+  const tkhdView = new DataView(tkhdPayload.buffer);
+  tkhdView.setUint32(76, 1280 << 16, false);
+  tkhdView.setUint32(80, 720 << 16, false);
+  const tkhd = box('tkhd', tkhdPayload);
+
+  // stsd containing avc1 box
+  const avc1 = box('avc1', new Uint8Array(8));
+  const stsdPayload = new Uint8Array(8 + avc1.length);
+  stsdPayload.set(avc1, 8);
+  const stsd = box('stsd', stsdPayload);
+  const trak = box('trak', concat(tkhd, box('mdia', box('minf', box('stbl', stsd)))));
+  const moov = box('moov', concat(mvhd, trak));
+
+  return concat(ftyp, moov);
+}
+
+test('decodes animated GIF89a LZW pixels, transparency, frame count, loop count, and hooks into browserMediaDecoder', async () => {
+  const gifBytes = buildMinimalAnimatedGif2x1();
+  const res = inspectAndDecodeGifBytes(gifBytes);
+  assert.equal(res.ok, true);
+  assert.equal(res.version, 'GIF89a');
+  assert.equal(res.width, 2);
+  assert.equal(res.height, 1);
+  assert.equal(res.frameCount, 2);
+  assert.equal(res.totalDurationMs, 200);
+  assert.equal(res.loopCount, 0);
+  assert.equal(res.hasTransparency, true);
+  // Pixel 0 = opaque red; Pixel 1 = transparent
+  assert.deepEqual(Array.from(res.rgba.slice(0, 4)), [255, 0, 0, 255]);
+  assert.equal(res.rgba[7], 0);
+
+  const viaUnified = await decodeImageBytesToRgba(gifBytes, { fileName: 'hero.gif' });
+  assert.equal(viaUnified.decoder, 'gif_native');
+  assert.equal(viaUnified.width, 2);
+  assert.equal(viaUnified.height, 1);
+});
+
+test('decodes 24-bit BMP with row padding and hooks into browserMediaDecoder', async () => {
+  const bmpBytes = buildBmp24Bit2x2();
+  const res = decodeBmpToRgba(bmpBytes);
+  assert.equal(res.ok, true);
+  assert.equal(res.width, 2);
+  assert.equal(res.height, 2);
+  assert.equal(res.bitsPerPixel, 24);
+  // Top-left (0,0) = Red, Top-right (1,0) = Green, Bottom-left (0,1) = Blue
+  assert.deepEqual(Array.from(res.rgba.slice(0, 4)), [255, 0, 0, 255]);
+  assert.deepEqual(Array.from(res.rgba.slice(4, 8)), [0, 255, 0, 255]);
+  assert.deepEqual(Array.from(res.rgba.slice(8, 12)), [0, 0, 255, 255]);
+
+  const viaUnified = await decodeImageBytesToRgba(bmpBytes, { fileName: 'tile.bmp' });
+  assert.equal(viaUnified.decoder, 'bmp_native');
+  assert.equal(viaUnified.width, 2);
+});
+
+test('SVG sanitizer strips active script/event/external URI vectors while keeping clean geometry', () => {
+  const maliciousSvg = `<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" onload="alert(1)">
+  <script>fetch('https://evil.test')</script>
+  <foreignObject width="10" height="10"><div>x</div></foreignObject>
+  <a href="javascript:alert(2)"><rect x="0" y="0" width="64" height="64" fill="#10b981" onclick="evil()"/></a>
+  <image href="https://evil.test/track.png" width="10" height="10"/>
+  <use href="#safeSymbol"/>
+</svg>`;
+  const res = sanitizeSvgBytes(new TextEncoder().encode(maliciousSvg));
+  assert.equal(res.ok, true);
+  assert.equal(res.width, 64);
+  assert.equal(res.height, 64);
+  assert.ok(res.strippedCount >= 5);
+  assert.doesNotMatch(res.sanitizedText, /<script/i);
+  assert.doesNotMatch(res.sanitizedText, /<foreignObject/i);
+  assert.doesNotMatch(res.sanitizedText, /onload\s*=/i);
+  assert.doesNotMatch(res.sanitizedText, /onclick\s*=/i);
+  assert.doesNotMatch(res.sanitizedText, /javascript:/i);
+  assert.doesNotMatch(res.sanitizedText, /https:\/\/evil\.test/i);
+  assert.match(res.sanitizedText, /#safeSymbol/);
+  assert.match(res.sanitizedText, /#10b981/);
+});
+
+test('inspects MP4 ISO BMFF and WebM EBML video containers safely', () => {
+  const mp4 = inspectVideoContainerBytes(buildMinimalMp4Bytes());
+  assert.equal(mp4.ok, true);
+  assert.equal(mp4.container, 'mp4');
+  assert.equal(mp4.majorBrand, 'isom');
+  assert.equal(mp4.durationSec, 4.5);
+  assert.equal(mp4.width, 1280);
+  assert.equal(mp4.height, 720);
+  assert.ok(mp4.codecs.includes('avc1'));
+
+  const webmHeader = new Uint8Array([
+    0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84,
+    ...new TextEncoder().encode('webm__V_VP9__A_OPUS__'),
+  ]);
+  const webm = inspectVideoContainerBytes(webmHeader);
+  assert.equal(webm.ok, true);
+  assert.equal(webm.container, 'webm');
+  assert.ok(webm.codecs.includes('V_VP9'));
+  assert.ok(webm.codecs.includes('A_OPUS'));
+});
+
+test('parses binary STL, ASCII STL, and ASCII PLY meshes and fails closed on corrupt bytes', () => {
+  // Binary STL with 1 triangle
+  const binStl = new Uint8Array(84 + 50);
+  const view = new DataView(binStl.buffer);
+  view.setUint32(80, 1, true);
+  // vertices (0,0,0), (1,0,0), (0,1,0)
+  view.setFloat32(84 + 12, 0, true);
+  view.setFloat32(84 + 24, 1, true);
+  view.setFloat32(84 + 40, 1, true);
+  const parsedBin = parseStlBytesToMeshData(binStl);
+  assert.equal(parsedBin.ok, true);
+  assert.equal(parsedBin.format, 'stl_binary');
+  assert.equal(parsedBin.triangleCount, 1);
+  assert.equal(parsedBin.bounds.maxX, 1);
+  assert.equal(parsedBin.bounds.maxY, 1);
+
+  // ASCII STL
+  const asciiStl = `solid tri
+facet normal 0 0 1
+  outer loop
+    vertex 0 0 0
+    vertex 2 0 0
+    vertex 0 2 0
+  endloop
+endfacet
+endsolid tri`;
+  const parsedAscii = parseStlBytesToMeshData(new TextEncoder().encode(asciiStl));
+  assert.equal(parsedAscii.ok, true);
+  assert.equal(parsedAscii.format, 'stl_ascii');
+  assert.equal(parsedAscii.triangleCount, 1);
+
+  // ASCII PLY with 1 quad -> fan-triangulated into 2 triangles
+  const asciiPly = `ply
+format ascii 1.0
+element vertex 4
+property float x
+property float y
+property float z
+element face 1
+property list uchar int vertex_indices
+end_header
+0 0 0
+1 0 0
+1 1 0
+0 1 0
+4 0 1 2 3`;
+  const parsedPly = parsePlyBytesToMeshData(new TextEncoder().encode(asciiPly));
+  assert.equal(parsedPly.ok, true);
+  assert.equal(parsedPly.format, 'ply_ascii');
+  assert.equal(parsedPly.triangleCount, 2);
+  assert.equal(parsedPly.vertexCount, 6);
+
+  // Fail closed on corrupt input
+  assert.equal(parseStlBytesToMeshData(new Uint8Array([1, 2, 3])).ok, false);
+  assert.equal(parsePlyBytesToMeshData(new TextEncoder().encode('not-a-ply-file')).ok, false);
+});

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeChecksum } from './bytecode.ts';
+import { clearPixelSpriteCache, getPixelSpriteCacheStats } from './pixelSpriteEngine.ts';
 import { sanitizeAssetPath } from './runtime/core.ts';
 import {
   Mpak7BinaryAssetCache,
@@ -1016,11 +1017,17 @@ export class MungilAssetManager {
   trimForMemoryPressure(level: 'moderate' | 'critical' = 'moderate'): {
     unloadedAssets: number;
     trimmedTextures: number;
+    clearedSpriteCacheEntries: number;
   } {
     const includePinned = level === 'critical';
     const unloadedAssets = this.unloadUnusedCacheEntries(includePinned);
     const trimmedTextures = this.texturePool.trimIdle(0, includePinned ? 0 : 1);
-    return { unloadedAssets, trimmedTextures };
+    let clearedSpriteCacheEntries = 0;
+    if (level === 'critical') {
+      clearedSpriteCacheEntries = getPixelSpriteCacheStats().size;
+      clearPixelSpriteCache();
+    }
+    return { unloadedAssets, trimmedTextures, clearedSpriteCacheEntries };
   }
 
   disposePools(): void {

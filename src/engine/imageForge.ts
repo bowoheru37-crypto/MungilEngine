@@ -9,8 +9,13 @@ import { getStyleSpec } from './artStyles.ts';
 import { assetManager } from './assetManager.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
-import { DEFAULT_GENERATION_CONTEXT, mapArtStyleToEngineId, proceduralSpriteEngine } from './generators.ts';
-import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
+import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
+import {
+  renderPixelSpriteFromPrompt,
+  renderPixelSpriteSheetFromPrompt,
+  type RenderPixelSpriteOptions,
+  type RenderPixelSpriteSheetOptions,
+} from './pixelSpriteEngine.ts';
 import { clampByte, parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
@@ -132,8 +137,20 @@ export function createForgedImageFromPrompt(input: {
     avoidRecentRepeat: true,
   });
 
+  const isAtelierRealistic =
+    ctx.ArtStyle === 'semi_realistic_pbr' || ctx.ArtStyle === 'watercolor_hand';
   const loomis = proceduralSpriteEngine.generate(input.prompt, effectiveSeed, ctx, {
     diversification,
+    ...(isAtelierRealistic
+      ? {
+          size: 64,
+          shadingModel: '5-value' as const,
+          enableAmbientOcclusion: true,
+          enableSubsurfaceScattering: true,
+          enableSilhouetteCleanup: true,
+          enableAA: true,
+        }
+      : {}),
   });
   const styleSpec = getStyleSpec(loomis.styleId);
   const sprite = loomis.sprite;
@@ -337,15 +354,20 @@ export function editForgedImage(
 /**
  * Generates a tileable 64x64 procedural prop/terrain texture card for rapid studio reuse.
  */
-export function renderPromptPreviewTile(prompt: string, style: ArtStyleId, seed: number): ForgedImageAsset {
-  const sprite = renderPixelSpriteFromPrompt(seed, prompt, style);
+export function renderPromptPreviewTile(
+  prompt: string,
+  style: ArtStyleId,
+  seed: number,
+  opts?: RenderPixelSpriteOptions
+): ForgedImageAsset {
+  const sprite = renderPixelSpriteFromPrompt(seed, prompt, style, opts);
   const rgba = new Uint8ClampedArray(sprite.rgba);
   return {
     id: `tile_${(seed >>> 0).toString(36)}`,
     prompt,
     width: sprite.width,
     height: sprite.height,
-    styleId: mapArtStyleToEngineId(DEFAULT_GENERATION_CONTEXT.ArtStyle),
+    styleId: style,
     seed,
     salt: 0,
     rgba,
@@ -354,5 +376,52 @@ export function renderPromptPreviewTile(prompt: string, style: ArtStyleId, seed:
     provider: 'local-fast-raster-forge',
     editsApplied: [],
     paletteHex: getStyleSpec(style).palette.slice(0, 6),
+  };
+}
+
+export interface ForgedSpriteSheetAsset extends ForgedImageAsset {
+  frameWidth: number;
+  frameHeight: number;
+  frameCount: number;
+  poses: string[];
+}
+
+/**
+ * Generates a deterministic V8 multi-frame / multi-pose sprite sheet, encodes a crisp
+ * PNG/SVG DataURL for export, and registers the sheet in the MPAK7 binary asset cache.
+ */
+export function createForgedSpriteSheetFromPrompt(input: {
+  prompt: string;
+  styleId: ArtStyleId;
+  seed?: number;
+  sheetOptions?: RenderPixelSpriteSheetOptions;
+}): ForgedSpriteSheetAsset {
+  const seed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
+  const sheet = renderPixelSpriteSheetFromPrompt(seed, input.prompt, input.styleId, input.sheetOptions);
+  const rgba = new Uint8ClampedArray(sheet.rgba);
+  const checksum = computeChecksum(
+    `${seed}:${input.prompt}:${input.styleId}:${sheet.frameCount}:${sheet.frameWidth}:${sheet.poses.join(',')}`
+  ).slice(0, 10);
+  const mpak7Key = `forge/sheet_${checksum}.mpak7`;
+  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer), sheet.width, sheet.height);
+
+  return {
+    id: `sheet_${checksum}`,
+    prompt: input.prompt,
+    width: sheet.width,
+    height: sheet.height,
+    frameWidth: sheet.frameWidth,
+    frameHeight: sheet.frameHeight,
+    frameCount: sheet.frameCount,
+    poses: [...sheet.poses],
+    styleId: input.styleId,
+    seed,
+    salt: 0,
+    rgba,
+    dataUrl: encodeRgbaToCrispDataUrl(sheet.width, sheet.height, rgba),
+    mpak7Key,
+    provider: 'local-fast-raster-forge',
+    editsApplied: [],
+    paletteHex: sheet.palette.slice(0, 6),
   };
 }

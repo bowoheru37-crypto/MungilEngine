@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildConstructiveDrawingPlan, inferDrawingCategory } from './constructiveDrawing.ts';
+import {
+  buildConstructiveDrawingPlan,
+  inferDrawingCategory,
+  inferShapeLanguage,
+} from './constructiveDrawing.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 
 test('classifies all supported constructive drawing families', () => {
@@ -117,4 +121,25 @@ test('specialist construction rules cover perspective, MMD, pixel art, CAD, pose
     const plan = buildConstructiveDrawingPlan(prompt, 11);
     assert.ok(plan.visualFocusGuides.some((guide) => guide.startsWith(expected)), prompt);
   }
+});
+
+test('classical atelier methodologies, shape language inference, and photorealism optics guides are populated per category', () => {
+  assert.equal(inferShapeLanguage('friendly round slime mascot', 'creature'), 'circle');
+  assert.equal(inferShapeLanguage('stoic heavy paladin fortress golem', 'humanoid'), 'square');
+  assert.equal(inferShapeLanguage('fierce assassin demon boss blade', 'humanoid'), 'triangle');
+
+  const hero = buildConstructiveDrawingPlan('photorealistic portrait warrior with rim lighting and sss', 31);
+  assert.ok(hero.masterMethods.some((m) => /Bridgman/i.test(m)));
+  assert.ok(hero.masterMethods.some((m) => /Reilly/i.test(m)));
+  assert.ok(hero.masterMethods.some((m) => /Asaro/i.test(m)));
+  assert.match(hero.lightingOpticsGuide, /Ambient Occlusion/i);
+  assert.match(hero.lightingOpticsGuide, /Subsurface Scattering/i);
+  assert.ok(hero.visualFocusGuides.some((g) => g.startsWith('Photorealism & Atelier Optics pass:')));
+
+  const temple = buildConstructiveDrawingPlan('stone temple fortress', 31);
+  assert.equal(temple.shapeLanguage, 'square');
+  assert.ok(temple.masterMethods.some((m) => /Ching|Vitruvian/i.test(m)));
+
+  const vehicle = buildConstructiveDrawingPlan('futuristic motorcycle racer', 31);
+  assert.ok(vehicle.masterMethods.some((m) => /Scott Robertson/i.test(m)));
 });

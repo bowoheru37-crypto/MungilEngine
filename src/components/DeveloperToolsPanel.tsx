@@ -34,6 +34,20 @@ import {
 } from '../engine/mungilLang';
 import { compileMungilToC99 } from '../engine/mungilC99Backend';
 import {
+  serializeTypedProgramBundle,
+  verifyTypedBundleRoundTrip,
+  type SerializedTypedProgramBundle,
+  type TypedBundleRoundTripReport,
+} from '../engine/mungilTypedSerialization';
+import {
+  compileGameProductionRequest,
+  type GameProductionCompileResult,
+} from '../engine/gameProductionCompiler';
+import {
+  executeProductionPipeline,
+  type ProductionPipelineRunReport,
+} from '../engine/productionPipelineExecutor';
+import {
   buildSampleSvgAssetBytes,
   compileImageToMungilAsset,
   MUNGIL_IMAGE_ROLES,
@@ -50,15 +64,15 @@ import type { AssetDeviceTier } from '../engine/assetManager';
 import { formatBytes, triggerBlobDownload } from '../engine/runtime/domUtils';
 import {
   Activity, Binary, Bot, CheckCircle2, Copy, Cpu, Download,
-  FileCode2, FileUp, Image as ImageIcon, Play, Search, Sparkles, Terminal,
+  FileCode2, FileUp, GitBranch, Image as ImageIcon, Play, Search, ShieldCheck, Sparkles, Square, Terminal,
 } from 'lucide-react';
 
 const GuideMcpPanel = React.lazy(() => import('./GuideMcpPanel').then((m) => ({ default: m.GuideMcpPanel })));
 const LogsDebugPanel = React.lazy(() => import('./LogsDebugPanel').then((m) => ({ default: m.LogsDebugPanel })));
 
-type ToolMode = 'binary' | 'wasm' | 'mungil' | 'image_asset' | 'logs' | 'guide';
+type ToolMode = 'binary' | 'wasm' | 'mungil' | 'pipeline' | 'image_asset' | 'logs' | 'guide';
 type MungilDialect = 'mg' | 'mgasm';
-type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat' | 'c99';
+type MungilOutputTab = 'exec' | 'ir' | 'asm' | 'wat' | 'c99' | 'bundle';
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const HEX_PAGE_BYTES = 512;
 
@@ -127,6 +141,14 @@ export function DeveloperToolsPanel() {
   const [mungilIrRes, setMungilIrRes] = useState<MungilIrExecutionResult | null>(null);
   const [asmCompileRes, setAsmCompileRes] = useState<CompiledAssemblyProgram | null>(null);
   const [mungilDiagText, setMungilDiagText] = useState('');
+  const [mungilBundle, setMungilBundle] = useState<SerializedTypedProgramBundle | null>(null);
+  const [mungilBundleJson, setMungilBundleJson] = useState('');
+  const [mungilRoundTrip, setMungilRoundTrip] = useState<TypedBundleRoundTripReport | null>(null);
+  const [pipelinePrompt, setPipelinePrompt] = useState('Lantern guardian defending a misty archipelago temple with dash and frost hazards');
+  const [pipelineCompiled, setPipelineCompiled] = useState<GameProductionCompileResult | null>(null);
+  const [pipelineReport, setPipelineReport] = useState<ProductionPipelineRunReport | null>(null);
+  const [pipelineRunning, setPipelineRunning] = useState(false);
+  const pipelineAbortRef = useRef<AbortController | null>(null);
   const [imgRole, setImgRole] = useState<MungilImageAssetRole>('character');
   const [imgIncludeStates, setImgIncludeStates] = useState(true);
   const [imgFriendlyNpc, setImgFriendlyNpc] = useState(false);
@@ -415,6 +437,20 @@ export function DeveloperToolsPanel() {
     setAsmCompileRes(compiled.assembly);
     setMungilWatText(watCompiled.ok ? watCompiled.watSource : '');
     setMungilC99Text(c99Compiled.ok ? c99Compiled.cSource : '');
+    setMungilRoundTrip(null);
+    if (compiled.ok && compiled.ir) {
+      const serialized = serializeTypedProgramBundle(compiled, { includeMgc1: true });
+      if (serialized.ok) {
+        setMungilBundle(serialized.bundle);
+        setMungilBundleJson(serialized.json);
+      } else {
+        setMungilBundle(null);
+        setMungilBundleJson('');
+      }
+    } else {
+      setMungilBundle(null);
+      setMungilBundleJson('');
+    }
 
     if (!compiled.ok && !watCompiled.ok && !c99Compiled.ok) {
       setMungilVmRes(null);
@@ -502,6 +538,10 @@ export function DeveloperToolsPanel() {
               className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'mungil' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
               <Terminal className="w-4 h-4" /> Mungil
             </button>
+            <button type="button" role="tab" aria-selected={mode === 'pipeline'} onClick={() => { setMode('pipeline'); setError(''); setNotice(''); }}
+              className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'pipeline' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
+              <GitBranch className="w-4 h-4" /> AI Pipeline
+            </button>
             <button type="button" role="tab" aria-selected={mode === 'image_asset'} onClick={() => { setMode('image_asset'); setError(''); setNotice(''); }}
               className={'flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-xs font-semibold cursor-pointer ' + (mode === 'image_asset' ? 'bg-amber-500 text-slate-950 font-bold' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white')}>
               <ImageIcon className="w-4 h-4" /> Image &rarr; Asset
@@ -533,6 +573,151 @@ export function DeveloperToolsPanel() {
           <Suspense fallback={<div className="p-6 text-xs text-slate-500">Loading Logs &amp; Debug...</div>}>
             <LogsDebugPanel />
           </Suspense>
+        ) : mode === 'pipeline' ? (
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]">
+            <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GitBranch className="h-4 w-4 text-cyan-500" />
+                  <h2 className="text-sm font-bold">Deterministic AI Production Pipeline &amp; Journal</h2>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={pipelineRunning}
+                    onClick={() => {
+                      const prompt = pipelinePrompt.trim() || 'Lantern guardian action RPG';
+                      const plan = compileGameProductionRequest({ prompt, seed: 2026, platform: 'web' });
+                      setPipelineCompiled(plan);
+                      setError('');
+                      setNotice(`Compiled ${plan.promptTasks.length} DAG tasks (${plan.assetGraph.nodes.length} nodes).`);
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Plan DAG
+                  </button>
+                  {pipelineRunning ? (
+                    <button
+                      type="button"
+                      onClick={() => pipelineAbortRef.current?.abort()}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-500 cursor-pointer"
+                    >
+                      <Square className="h-3.5 w-3.5 fill-current" /> Cancel Run
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prompt = pipelinePrompt.trim() || 'Lantern guardian action RPG';
+                        const plan = compileGameProductionRequest({ prompt, seed: 2026, platform: 'web' });
+                        setPipelineCompiled(plan);
+                        const controller = new AbortController();
+                        pipelineAbortRef.current = controller;
+                        setPipelineRunning(true);
+                        setError('');
+                        setNotice('Executing production pipeline journal…');
+                        void executeProductionPipeline(plan, { signal: controller.signal, maxAttempts: 2 })
+                          .then((report) => {
+                            setPipelineReport(report);
+                            if (report.ok) {
+                              setNotice(
+                                `Pipeline completed (${report.completedCount}/${report.records.length} tasks) · Replay verified (${report.events.length} events).`
+                              );
+                            } else {
+                              setError(`Pipeline finished with status: ${report.error ?? 'INCOMPLETE'}`);
+                            }
+                          })
+                          .finally(() => {
+                            setPipelineRunning(false);
+                            pipelineAbortRef.current = null;
+                          });
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500 cursor-pointer"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current" /> Execute Journal
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <textarea
+                aria-label="Production pipeline concept prompt"
+                rows={4}
+                maxLength={4000}
+                value={pipelinePrompt}
+                onChange={(event) => setPipelinePrompt(event.target.value)}
+                className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-100"
+              />
+
+              {pipelineCompiled && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs">
+                  <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-950">
+                    <div className="text-[10px] text-slate-500">INTENT</div>
+                    <div className="font-mono font-semibold uppercase">{pipelineCompiled.concept.intent}</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-950">
+                    <div className="text-[10px] text-slate-500">DAG TASKS</div>
+                    <div className="font-mono font-semibold">{pipelineCompiled.promptTasks.length}</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-950">
+                    <div className="text-[10px] text-slate-500">GRAPH NODES</div>
+                    <div className="font-mono font-semibold">{pipelineCompiled.assetGraph.nodes.length}</div>
+                  </div>
+                  <div className="rounded-xl bg-slate-50 p-2.5 dark:bg-slate-950">
+                    <div className="text-[10px] text-slate-500">REPLAY</div>
+                    <div className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                      {pipelineReport ? (pipelineReport.replayVerified ? 'VERIFIED' : 'FAILED') : 'PENDING'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {pipelineReport && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold">Journal Tasks ({pipelineReport.completedCount}/{pipelineReport.records.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => downloadText(`${pipelineReport.runId}_journal.json`, JSON.stringify(pipelineReport.events, null, 2), 'application/json')}
+                      className="inline-flex min-h-8 items-center gap-1 rounded border border-slate-300 px-2 text-[11px] dark:border-slate-700 cursor-pointer"
+                    >
+                      <Download className="h-3 w-3" /> Export Journal
+                    </button>
+                  </div>
+                  <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                    {pipelineReport.records.map((rec) => (
+                      <div key={rec.taskId} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-mono font-semibold">{rec.target}</span>
+                          <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] uppercase dark:bg-slate-800">
+                            {rec.kind} · {rec.status}
+                          </span>
+                        </div>
+                        {rec.artifactRefs.length > 0 && (
+                          <div className="mt-1 truncate font-mono text-[10px] text-emerald-700 dark:text-emerald-300">
+                            {rec.artifactRefs[0]}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <aside className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <h3 className="text-sm font-semibold">Event Log &amp; Diagnostics</h3>
+              <pre className="max-h-[420px] flex-1 overflow-auto rounded-xl bg-[#070b12] p-3 font-mono text-[11px] text-slate-300">
+                {pipelineReport
+                  ? pipelineReport.events
+                      .map((ev) => `#${ev.sequence} ${ev.type}${('taskId' in ev && ev.taskId) ? ` [${ev.taskId}]` : ''}`)
+                      .join('\n')
+                  : pipelineCompiled
+                    ? JSON.stringify({ assumptions: pipelineCompiled.assumptions, diagnostics: pipelineCompiled.diagnostics }, null, 2)
+                    : 'Run Plan DAG or Execute Journal to inspect deterministic pipeline events.'}
+              </pre>
+            </aside>
+          </div>
         ) : mode === 'image_asset' ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)]">
             <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-4">
@@ -970,7 +1155,7 @@ export function DeveloperToolsPanel() {
 
             <aside className="flex flex-col gap-3">
               <div className="flex flex-wrap rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-1" role="tablist" aria-label="Compiler output view">
-                {(['exec', 'ir', 'asm', 'wat', 'c99'] as const).map((tab) => (
+                {(['exec', 'ir', 'bundle', 'asm', 'wat', 'c99'] as const).map((tab) => (
                   <button
                     key={tab}
                     type="button"
@@ -980,7 +1165,7 @@ export function DeveloperToolsPanel() {
                     className={'flex min-h-[38px] flex-1 items-center justify-center rounded-lg px-2 text-xs font-semibold uppercase cursor-pointer ' +
                       (mungilOutputTab === tab ? 'bg-slate-200 dark:bg-slate-800 text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400')}
                   >
-                    {tab}
+                    {tab === 'bundle' ? 'fn/json' : tab}
                   </button>
                 ))}
               </div>
@@ -1126,6 +1311,86 @@ export function DeveloperToolsPanel() {
                   <pre className="mt-2 max-h-[380px] overflow-auto rounded bg-[#070b12] p-2 font-mono text-[11px] text-slate-300">
                     {mungilC99Text || 'Compile to generate C99.'}
                   </pre>
+                </div>
+              )}
+              {mungilOutputTab === 'bundle' && (
+                <div className="space-y-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101725] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-semibold">Typed Functions &amp; Serialization</h2>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={mungilDialect !== 'mg'}
+                        onClick={() => {
+                          const report = verifyTypedBundleRoundTrip(mungilSource, {
+                            optimize: mungilOptimize,
+                            maxSteps: Math.max(1, Math.min(MAX_MUNGIL_IR_STEPS, Math.floor(mungilMaxSteps || 512))),
+                          });
+                          setMungilRoundTrip(report);
+                          if (report.ok) {
+                            setNotice(`Typed bundle round-trip verified (${report.functionCount} fn · ${formatBytes(report.bundleBytes)} · checksum ${report.checksum}).`);
+                            setError('');
+                          } else {
+                            setError(`Round-trip verification failed: ${report.reason}`);
+                          }
+                        }}
+                        className="inline-flex min-h-8 items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40 cursor-pointer"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" /> Verify Round-Trip
+                      </button>
+                      {mungilBundleJson && (
+                        <button
+                          type="button"
+                          onClick={() => downloadText(`${mungilBundle?.moduleName ?? 'mungil'}.mgbundle.json`, mungilBundleJson, 'application/json')}
+                          className="inline-flex min-h-8 items-center gap-1 rounded border border-slate-300 dark:border-slate-700 px-2 py-1 text-[11px] text-cyan-600 dark:text-blue-300 cursor-pointer"
+                        >
+                          <Download className="h-3 w-3" /> .json
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {mungilBundle ? (
+                    <>
+                      <dl className="grid grid-cols-2 gap-2 text-xs">
+                        <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
+                          <dt className="text-[10px] text-slate-500">CHECKSUM / VER</dt>
+                          <dd className="font-mono font-semibold">{mungilBundle.checksum} · v{mungilBundle.bundleVersion}</dd>
+                        </div>
+                        <div className="rounded bg-slate-50 dark:bg-slate-950 p-2">
+                          <dt className="text-[10px] text-slate-500">MGC1 vs MBIN2</dt>
+                          <dd className="font-mono font-semibold">
+                            {mungilBundle.sizeReport
+                              ? `${mungilBundle.sizeReport.mgc1Bytes}B / ${mungilBundle.sizeReport.mbin2Bytes}B (-${mungilBundle.sizeReport.savingsPercent}%)`
+                              : 'IR-only'}
+                          </dd>
+                        </div>
+                      </dl>
+
+                      <div className="space-y-1">
+                        {mungilBundle.functions.map((fn) => (
+                          <div key={fn.name} className="flex items-center justify-between gap-2 rounded bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 font-mono text-[11px]">
+                            <span className="truncate text-slate-800 dark:text-slate-100">{fn.signatureText}</span>
+                            <span className="shrink-0 text-[10px] text-slate-500">
+                              {fn.instructionCount} ops · {fn.tempCount} tmp
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {mungilRoundTrip && (
+                        <div className={'rounded-lg px-2.5 py-2 font-mono text-[11px] ' + (mungilRoundTrip.ok ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300')}>
+                          {mungilRoundTrip.reason} · MGC1={mungilRoundTrip.mgc1Verified ? 'MATCH' : 'N/A'} · steps={mungilRoundTrip.restoredExec?.steps ?? 0}
+                        </div>
+                      )}
+
+                      <pre className="max-h-56 overflow-auto rounded bg-[#070b12] p-2 font-mono text-[10px] text-slate-300">
+                        {mungilBundleJson}
+                      </pre>
+                    </>
+                  ) : (
+                    <p className="text-xs text-slate-500">Run a .mg program to serialize typed function signatures and MGC1 bundle.</p>
+                  )}
                 </div>
               )}
             </aside>

@@ -45,11 +45,16 @@ export type DrawingStage =
   | 'detail'
   | 'validation';
 
+export type ShapeLanguage = 'circle' | 'square' | 'triangle';
+
 export interface ConstructiveDrawingPlan {
   schemaVersion: 1;
   category: DrawingCategory;
   seed: number;
+  shapeLanguage: ShapeLanguage;
   constructionMethod: string[];
+  /** Classical atelier, anatomy, optics, and architectural master methodologies applied beyond Loomis. */
+  masterMethods: string[];
   stages: DrawingStage[];
   primitives: DrawingPrimitive[];
   silhouetteProfile: string;
@@ -60,6 +65,8 @@ export interface ConstructiveDrawingPlan {
   /** Shared Mungil visual identity, layered over the selected art style. */
   artDirectionGuide: string;
   valueStructureGuide: string;
+  /** Classical 5-value form principle, ambient occlusion, subsurface scattering, and temperature-split optics. */
+  lightingOpticsGuide: string;
   materialResponseGuide: string;
   edgeHierarchyGuide: string;
   compositionGuide: string;
@@ -80,7 +87,7 @@ const CATEGORY_RULES: ReadonlyArray<{ category: DrawingCategory; pattern: RegExp
   { category: 'animal', pattern: /\b(animal|cat|dog|wolf|fox|bear|deer|horse|cow|sheep|rabbit|bird|eagle|owl|fish|shark|whale|snake|turtle|frog|lion|tiger|elephant|giraffe|kucing|anjing|serigala|rubah|beruang|rusa|kuda|sapi|kelinci|burung|ikan|ular|katak|harimau|gajah)\b/i },
 ];
 
-const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'constructionMethod' | 'stages' | 'primitives' | 'promptGuidance' | 'artDirectionGuide' | 'valueStructureGuide' | 'materialResponseGuide' | 'edgeHierarchyGuide' | 'compositionGuide' | 'detailBudgetGuide' | 'visualFocusGuides'>> = {
+const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'shapeLanguage' | 'constructionMethod' | 'masterMethods' | 'stages' | 'primitives' | 'promptGuidance' | 'artDirectionGuide' | 'valueStructureGuide' | 'lightingOpticsGuide' | 'materialResponseGuide' | 'edgeHierarchyGuide' | 'compositionGuide' | 'detailBudgetGuide' | 'visualFocusGuides'>> = {
   humanoid: {
     silhouetteProfile: 'clear head-to-body read with a readable gesture and asymmetrical weight shift',
     proportionGuide: 'use a flexible head-unit proportion scaffold; measure shoulder, ribcage, pelvis, limb and hand relationships rather than forcing one ideal body type',
@@ -153,6 +160,24 @@ export function inferDrawingCategory(prompt: string): DrawingCategory {
   return 'object';
 }
 
+export function inferShapeLanguage(prompt: string, category?: DrawingCategory): ShapeLanguage {
+  const text = (typeof prompt === 'string' ? prompt : '').slice(0, 16_384).toLowerCase();
+  if (/\b(?:fierce|evil|boss|dragon|demon|assassin|ninja|spike|blade|sword|razor|sharp|cyber|attack|serang|marah|wyvern|shark|predator|hawk|eagle)\b/.test(text)) {
+    return 'triangle';
+  }
+  if (/\b(?:slime|wisp|orb|cute|chibi|friendly|flower|bunga|potion|cloud|bubble|spirit|cat|rabbit|kitten|round|pastel|clay)\b/.test(text)) {
+    return 'circle';
+  }
+  if (/\b(?:tank|paladin|golem|knight|ksatria|armor|zirah|castle|temple|candi|building|house|tower|fortress|benteng|mech|robot|chair|table|chest|crate|stone|heavy|colossus)\b/.test(text)) {
+    return 'square';
+  }
+  const cat = category ?? inferDrawingCategory(text);
+  if (cat === 'building' || cat === 'furniture' || cat === 'vehicle') return 'square';
+  if (cat === 'creature') return 'triangle';
+  if (cat === 'plant' || cat === 'animal') return 'circle';
+  return 'square';
+}
+
 export function buildConstructiveDrawingPlan(prompt: string, seed = 0): ConstructiveDrawingPlan {
   if (typeof prompt !== 'string') throw new TypeError('DRAWING_PROMPT_MUST_BE_A_STRING');
   if (!Number.isSafeInteger(seed)) throw new RangeError('DRAWING_SEED_MUST_BE_A_SAFE_INTEGER');
@@ -173,15 +198,26 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     object: ['sphere', 'ellipsoid', 'box', 'cylinder', 'frustum', 'wedge', 'cross-contour', 'negative-space-guide'],
   };
   const methodByCategory: Record<DrawingCategory, string[]> = {
-    humanoid: ['Vilppu gesture-first', 'Loomis proportional masses and head planes', 'Bridgman interlocking blocks', 'Hogarth dynamic anatomy'],
-    animal: ['gesture and line of action', 'species landmark proportion', 'skeletal and joint construction', 'anatomical surface flow'],
-    creature: ['gesture and center-of-gravity study', 'primary / secondary mass construction', 'Bridgman wedge mechanics', 'controlled anatomical exaggeration'],
-    plant: ['growth-axis gesture', 'botanical branching hierarchy', 'leaf / petal plane construction', 'observational silhouette and negative space'],
-    building: ['architectural massing', 'modular proportion grid', 'one / two-point perspective', 'structural detail pass'],
-    furniture: ['functional block-in', 'ergonomic proportion checks', 'joinery and load path construction', 'material-aware surface pass'],
-    vehicle: ['directional gesture axis', 'chassis and wheelbase block-in', 'axle / wheel perspective', 'panel and material pass'],
-    object: ['major-axis gesture', 'primitive decomposition', 'cross-contour and perspective', 'material and light pass'],
+    humanoid: ['Vilppu gesture-first', 'Bridgman interlocking blocks and tapered limbs', 'Reilly rhythmic facial lines', 'Asaro planar head breakdown', 'Loomis proportional masses', 'Bargue sight-size shadow block-in', 'Hogarth dynamic anatomy'],
+    animal: ['Line of action gesture', 'Bridgman thoracic/pelvic interlocking masses', 'Bargue comparative sight-size', 'Species landmark proportion and anatomical surface flow'],
+    creature: ['Line of action and center-of-gravity study', 'Bridgman interlocking wedge mechanics', 'Shape language hierarchy (circle/square/triangle)', 'Asaro planar armor/hide faceting'],
+    plant: ['Growth-axis gesture', 'Botanical branching hierarchy', 'Gurney translucent foliage light transport (SSS)', 'Observational silhouette and negative space'],
+    building: ['Francis D.K. Ching architectural massing', 'Vitruvian and Golden Ratio modular bay grid', 'Scott Robertson analytical 2/3-point perspective', 'Cast shadow & ambient occlusion architectural depth'],
+    furniture: ['Functional block-in', 'Scott Robertson orthographic-to-perspective projection', 'Joinery and load path construction', 'Material-aware specular and contact AO pass'],
+    vehicle: ['Scott Robertson directional chassis & ellipse axle projection', 'Wheelbase and ground-plane lock', 'Asaro/industrial planar bevel breaks', 'Fresnel metallic reflection and panel seam pass'],
+    object: ['Major-axis gesture', 'Bargue simplified shadow shape block-in', 'Gurney 5-value form principle', 'Contact ambient occlusion and material response pass'],
   };
+  const masterMethodsByCategory: Record<DrawingCategory, string[]> = {
+    humanoid: ['Bridgman Constructive Anatomy', 'Reilly Rhythmic Abstraction', 'Asaro Head Planes', 'Bargue Sight-Size', 'James Gurney 5-Value & SSS'],
+    animal: ['Bridgman Mass Interlock', 'Bargue Shadow Shapes', 'James Gurney Fur/Light Optics', 'Shape Language'],
+    creature: ['Bridgman Wedge Mechanics', 'Asaro Planar Faceting', 'Shape Language Contrast', 'James Gurney 5-Value Optics'],
+    plant: ['Botanical Node Hierarchy', 'James Gurney Subsurface Translucency', 'Bargue Negative Space', 'Ambient Occlusion'],
+    building: ['Francis D.K. Ching Architectural Order', 'Vitruvian Golden-Ratio Grid', 'Scott Robertson 2/3-Point Perspective', 'Architectural Cast Shadow & AO'],
+    furniture: ['Scott Robertson Perspective Planes', 'Ching Ergonomic Proportion', 'Contact Ambient Occlusion', 'Material Specular Separation'],
+    vehicle: ['Scott Robertson Industrial Drawing', 'Ellipse Minor-Axis Wheel Projection', 'Fresnel Specular Reflections', 'Ambient Occlusion Underbody'],
+    object: ['Bargue Value Simplification', 'James Gurney 5-Value Form Principle', 'Asaro Plane Separation', 'Contact Ambient Occlusion'],
+  };
+  const shapeLanguage = inferShapeLanguage(prompt, category);
   const stages: DrawingStage[] = ['intent', 'gesture', 'primary-masses', 'secondary-masses', 'perspective', 'silhouette', 'structure', 'surface', 'lighting', 'detail', 'validation'];
   const primitives = primitivesByCategory[category].slice();
   if (variation === 1 && primitives.length > 5) primitives.splice(3, 0, primitives.splice(4, 1)[0]!);
@@ -191,30 +227,32 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     'preserve a recognizable large-scale shape language across the asset family; use rounded transitions for organic forms and crisp plane breaks for engineered forms',
     'combine observed real-world structure with one controlled imaginative motif; do not imitate a named living artist or copy a protected character design',
   ].join('; ');
-  const valueStructureGuide = 'design in readable value groups: darkest contact / occlusion accents, broad midtone body, selective light-facing planes and a small focal highlight; preserve silhouette contrast at thumbnail scale';
-  const materialResponseGuide = 'assign material identity before microtexture: dielectric materials use broad diffuse response, metals use environment-shaped highlights, rough surfaces use wider softer highlights, translucent or emissive regions stay bounded and purposeful';
-  const edgeHierarchyGuide = 'prioritize sharp edges at focal and structural intersections, soft or lost edges on turning forms, and controlled contour breaks; avoid uniform outlines and uniform sharpness';
-  const compositionGuide = 'use a clear focal hierarchy, asymmetric balance, foreground-midground-background separation, readable negative space and a camera-aware silhouette; keep the subject identifiable when reduced';
+  const valueStructureGuide = 'design in readable classical 5-value groups: specular highlight, local light halftone, saturated hue-shifted core shadow, reflected bounce light strictly darker than the light family, and deep cast shadow / contact occlusion; preserve silhouette contrast at thumbnail scale';
+  const lightingOpticsGuide = 'apply James Gurney warm-key / cool-fill temperature split, Bargue shadow-shape unification, ambient occlusion darkening in crevices and contact seams, and warm red-amber subsurface scattering along thin backlit organic edges';
+  const materialResponseGuide = 'assign material identity before microtexture: dielectric materials use broad diffuse response, metals use environment-shaped Fresnel highlights, rough surfaces use wider softer highlights, translucent or emissive regions stay bounded and purposeful';
+  const edgeHierarchyGuide = 'prioritize sharp edges at focal and structural intersections, soft or lost edges on turning forms, and controlled contour breaks; avoid uniform outlines, orphan noise pixels, and uniform sharpness';
+  const compositionGuide = `use ${shapeLanguage}-dominant shape language, a clear focal hierarchy, asymmetric balance, foreground-midground-background separation, readable negative space and a camera-aware silhouette; keep the subject identifiable when reduced`;
   const detailBudgetGuide = 'spend detail only where it explains function, material, anatomy or story; scale detail density with output resolution and mobile performance budget; avoid high-frequency noise and repeated procedural stamps';
   const focusRules: ReadonlyArray<{ pattern: RegExp; guide: string }> = [
-    { pattern: /\b(face|head|portrait|wajah|muka|kepala|eyes|mata)\b/i, guide: 'Face construction: block the cranium as an oriented ellipsoid with a tapered jaw wedge; establish centerline and brow, eye, nose-base, mouth and chin landmarks; build brow ridge, cheek planes, nose bridge and tip, muzzle, lips, eyelids, eyeballs and ears as attached volumes; validate profile, gaze, expression and feature intersections.' },
+    { pattern: /\b(face|head|portrait|wajah|muka|kepala|eyes|mata)\b/i, guide: 'Face construction: block the cranium with Asaro planar facets and Reilly rhythmic brow-cheekbone-jaw curves over a tapered jaw wedge; establish centerline and brow, eye, nose-base, mouth and chin landmarks; build brow ridge, cheek planes, nose bridge and tip, muzzle, lips, eyelids, eyeballs and ears as attached volumes with warm SSS on thin edges.' },
     { pattern: /\b(hair|hairstyle|rambut|ponytail|braid|kepang|bangs|fringe)\b/i, guide: 'Hair construction: define scalp and hairline masks, parting and gravity flow; create primary masses, tapered secondary clumps and sparse hero strands; vary length and density by region; use anisotropic highlights and distance-based hair LOD.' },
     { pattern: /\b(dress|clothing|cloth|garment|gown|skirt|fabric|baju|gaun|pakaian|kain)\b/i, guide: 'Garment construction: define pattern panels, seam graph, grain direction, ease, thickness and closures; drape panels over the body with gravity, collision, friction and tension; derive folds from contact and constraints rather than random wrinkles; preserve cloth-specific roughness and sheen.' },
-    { pattern: /\b(anime|manga|chibi|toon|cel.?shad|komik)\b/i, guide: 'Stylized character pass: use a named proportion profile, intentional facial simplification, graphic hair clumps, controlled silhouette exaggeration, limited value ramps and deliberate line-weight hierarchy; do not apply realistic anatomy proportions blindly.' },
+    { pattern: /\b(anime|manga|chibi|toon|cel.?shad|komik)\b/i, guide: 'Stylized character pass: apply Reilly rhythmic facial flow, named proportion profile, graphic hair clumps, controlled silhouette exaggeration, limited value ramps and deliberate line-weight hierarchy; do not apply realistic anatomy proportions blindly.' },
     { pattern: /\b(mmd|mikumikudance|pmx|pmd|vmd|vpd)\b/i, guide: 'MMD interoperability pass: preserve source bone and morph identifiers in an adapter layer; explicitly map coordinate systems, IK chains, morphs, material conventions and physics; validate round-trip without changing the canonical internal rig.' },
-    { pattern: /\b(pixel.?art|sprite|spritesheet)\b/i, guide: 'Pixel-art pass: work at native resolution on a locked pixel grid; optimize silhouette and value clusters before palette; use controlled ramps, selective outlines and intentional dithering; preserve pivots, frame timing, padding and nearest-neighbor sampling.' },
-    { pattern: /\b(perspective|vanishing point|foreshorten|perspektif)\b/i, guide: 'Perspective pass: establish camera and horizon first; solve one-, two- or three-point vanishing directions; align repeated parallel edges, verticals and ground contacts; scale detail with depth and validate foreshortened overlaps.' },
+    { pattern: /\b(pixel.?art|sprite|spritesheet)\b/i, guide: 'Pixel-art pass: work at native resolution on a locked pixel grid; optimize silhouette and 5-value clusters before palette; use hue-shifted ramps, selective outlines, Bayer 4x4 dithering, orphan pixel cleanup and sub-pixel silhouette AA; preserve pivots and nearest-neighbor sampling.' },
+    { pattern: /\b(perspective|vanishing point|foreshorten|perspektif)\b/i, guide: 'Perspective pass: apply Scott Robertson analytical horizon and vanishing-point construction; align repeated parallel edges, minor-axis wheel ellipses, verticals and ground contacts; scale detail with depth and validate foreshortened overlaps.' },
     { pattern: /\b(cad|parametric|technical drawing|blueprint|engineering|mekanik)\b/i, guide: 'CAD pass: use explicit units, parametric sketches, constraints, exact dimensions, feature dependencies and tolerance policy; preserve analytic curves and solids until mesh export; validate manifoldness and dimensional error.' },
-    { pattern: /\b(building|architecture|architectural|house|temple|castle|rumah|gedung|candi)\b/i, guide: 'Architectural pass: define site, structural grid, floor heights, modular bays, openings, circulation and roof; separate load-bearing structure from facade dressing; keep camera and vanishing directions consistent.' },
-    { pattern: /\b(hand|hands|finger|fingers|palm|thumb|tangan|jari|foot|feet|toe|toes|kaki)\b/i, guide: 'Hand and foot construction: establish palm / sole block and wrist / ankle axes first; attach thumb saddle, differentiated finger chains, heel, instep, ball and toes; validate digit count, joint direction, contact plane, proportions and silhouette before fine detail.' },
-    { pattern: /\b(pose|gesture|running|walking|jumping|sitting|kneeling|dancing|berlari|berjalan|melompat|duduk)\b/i, guide: 'Pose construction: solve line of action, head-ribcage-pelvis counter-rotation, support polygon, center of mass, weight-bearing contacts and near/far limb overlap; validate balance and joint limits before surface work.' },
-    { pattern: /\b(material|skin|leather|cloth|fabric|silk|satin|cotton|denim|metal|bronze|steel|gold|silver|wood|timber|glass|ceramic|stone|marble|fur|feather|scale|bark|kulit|kain|kayu|kaca|batu)\b/i, guide: 'Material study: select a physically plausible dielectric / conductor response and material-specific roughness, anisotropy, grain direction, thickness and wear scale; keep texture frequency proportional to object scale and preserve clean UV / tangent continuity.' },
-    { pattern: /\b(coloring|colour|color palette|painting|shading|mewarnai|pewarnaan|lukis)\b/i, guide: 'Digital coloring pass: separate line, flats, shadows, highlights and effects into masks/layers; establish grayscale value groups first; assign material-specific palette ramps; keep color textures sRGB and lighting/data maps linear.' },
+    { pattern: /\b(building|architecture|architectural|house|temple|castle|rumah|gedung|candi)\b/i, guide: 'Architectural pass: apply Ching/Vitruvian modular bay grids, plinth-wall-cornice hierarchy, structural rhythm, recessed openings with ambient occlusion, and analytical 2/3-point perspective cast shadows.' },
+    { pattern: /\b(hand|hands|finger|fingers|palm|thumb|tangan|jari|foot|feet|toe|toes|kaki)\b/i, guide: 'Hand and foot construction: establish Bridgman palm/sole wedge blocks and wrist/ankle axes first; attach thumb saddle, tapered finger chains, heel, instep, ball and toes; validate digit count, joint direction, contact plane and silhouette.' },
+    { pattern: /\b(pose|gesture|running|walking|jumping|sitting|kneeling|dancing|berlari|berjalan|melompat|duduk)\b/i, guide: 'Pose construction: solve Bezier line of action, Bridgman head-ribcage-pelvis counter-rotation, support polygon, center of mass, weight-bearing contacts and near/far limb overlap; validate balance and joint limits before surface work.' },
+    { pattern: /\b(material|skin|leather|cloth|fabric|silk|satin|cotton|denim|metal|bronze|steel|gold|silver|wood|timber|glass|ceramic|stone|marble|fur|feather|scale|bark|kulit|kain|kayu|kaca|batu)\b/i, guide: 'Material study: select a physically plausible dielectric / conductor response and material-specific roughness, anisotropy, grain direction, thickness, cavity ambient occlusion, and subsurface scattering where organic.' },
+    { pattern: /\b(coloring|colour|color palette|painting|shading|mewarnai|pewarnaan|lukis)\b/i, guide: 'Digital coloring pass: separate line, flats, 5-value light/shadow hierarchy, ambient occlusion, reflected bounce light, and specular highlights; assign hue-shifted material ramps; keep color textures sRGB and lighting/data maps linear.' },
+    { pattern: /\b(photoreal\w*|realis\w*|pbr|cinematic|atelier|studio light|subsurface|sss)\b/i, guide: 'Photorealism & Atelier Optics pass: enforce Bargue value grouping, 5-value lighting separation, warm/cool light-fill split, contact ambient occlusion in crevices, Fresnel grazing reflections, and subtle organic subsurface scattering.' },
   ];
   const visualFocusGuides = focusRules.filter((rule) => rule.pattern.test(prompt.slice(0, 16_384))).map((rule) => rule.guide);
   const promptGuidance = [
     'construction-first drawing; do not begin with surface detail',
-    'clear line of action and large-to-small mass hierarchy',
+    'clear Bezier line of action and Bridgman large-to-small interlocking mass hierarchy',
     guide.silhouetteProfile,
     guide.proportionGuide,
     guide.perspectiveGuide,
@@ -222,24 +260,28 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     guide.surfaceGuide,
     artDirectionGuide,
     valueStructureGuide,
+    lightingOpticsGuide,
     materialResponseGuide,
     edgeHierarchyGuide,
     compositionGuide,
     detailBudgetGuide,
     ...visualFocusGuides,
-    'separate construction lines, silhouette, occlusion, material and lighting passes',
+    'separate construction lines, silhouette, ambient occlusion, material and 5-value lighting passes',
     'preserve intentional asymmetry and negative space; avoid generic template anatomy',
   ].join('; ');
   return {
     schemaVersion: 1,
     category,
     seed: normalizedSeed,
+    shapeLanguage,
     constructionMethod: [...methodByCategory[category]],
+    masterMethods: [...masterMethodsByCategory[category]],
     stages,
     primitives,
     ...guide,
     artDirectionGuide,
     valueStructureGuide,
+    lightingOpticsGuide,
     materialResponseGuide,
     edgeHierarchyGuide,
     compositionGuide,

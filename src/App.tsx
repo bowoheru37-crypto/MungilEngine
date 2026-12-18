@@ -12,7 +12,18 @@ import { cloudSaveManager } from './engine/cloudSaveSync';
 import { initializePersistentDiagnostics, mungilDiagnostics } from './engine/diagnostics/logStorage';
 import { bootstrapFirebaseCloudSave } from './engine/firebaseClient';
 import type { EngineImportResult } from './engine/projectImporters';
-import { createProjectDocument, saveProjectDocumentLocal, type MungilProjectDocument } from './engine/runtime/projectDocument';
+import {
+  createProjectDocument,
+  loadProjectDocumentLocal,
+  saveProjectDocumentLocal,
+  type MungilProjectDocument,
+} from './engine/runtime/projectDocument';
+import {
+  bindLevelTilemapToWorld,
+  createPresetLevelTilemap,
+  type LevelRuntimeBindResult,
+} from './engine/runtime/levelEditor';
+import type { Tilemap2D } from './engine/runtime/tilemap2d';
 import { safeJsonStorageWrite } from './engine/runtime/core';
 import type {
   ArtStyleId,
@@ -90,7 +101,10 @@ export function App() {
 
   const [entities, setEntities] = useState<SceneEntityNode[]>(() => buildSceneNodesFromWorld(worldRef.current));
   const [selectedEntityId, setSelectedEntityId] = useState<string>('player_bowo');
-  const [activeProjectDoc, setActiveProjectDoc] = useState<MungilProjectDocument | null>(null);
+  const [activeProjectDoc, setActiveProjectDoc] = useState<MungilProjectDocument | null>(() => loadProjectDocumentLocal());
+  const [levelTilemap, setLevelTilemap] = useState<Tilemap2D>(
+    () => loadProjectDocumentLocal()?.tilemap ?? createPresetLevelTilemap('courtyard')
+  );
   const [, setHudVersion] = useState(0);
 
   const assetsActive = workspaceMode === 'vault' && vaultSection === 'assets';
@@ -398,6 +412,34 @@ export function App() {
     }
   };
 
+  const handleBindTilemapToRuntime = (nextMap: Tilemap2D, switchToPlay = false): LevelRuntimeBindResult => {
+    const result = bindLevelTilemapToWorld(nextMap, worldRef.current);
+    setLevelTilemap(nextMap);
+    const syncedEntities = buildSceneNodesFromWorld(worldRef.current);
+    setEntities(syncedEntities);
+    const updatedDoc = createProjectDocument({
+      projectId: activeProjectDoc?.projectId ?? 'proj_active_workspace',
+      title: gameTitle,
+      genreId: activeProjectDoc?.genreId ?? 'action-rpg',
+      styleId,
+      renderMode: preferredDimension,
+      targetTier: qualityTier,
+      entities: syncedEntities,
+      eventRules: activeProjectDoc?.eventRules ?? [],
+      tilemap: nextMap,
+      createdAt: activeProjectDoc?.createdAt,
+    });
+    saveProjectDocumentLocal(updatedDoc);
+    setActiveProjectDoc(updatedDoc);
+    setHudVersion((v) => v + 1);
+    if (switchToPlay) {
+      worldRef.current.status = 'playing';
+      setPlayExperience('classic');
+      setWorkspaceMode('play');
+    }
+    return result;
+  };
+
   const handleOpenLibraryProject = (doc: MungilProjectDocument) => {
     saveProjectDocumentLocal(doc);
     setActiveProjectDoc(doc);
@@ -406,6 +448,10 @@ export function App() {
     setPreferredDimension(doc.renderMode === '2D' || doc.renderMode === '3D' ? doc.renderMode : '2.5D');
     worldRef.current.title = doc.title;
     worldRef.current.styleId = doc.styleId;
+    if (doc.tilemap) {
+      setLevelTilemap(doc.tilemap);
+      bindLevelTilemapToWorld(doc.tilemap, worldRef.current);
+    }
     setEntities(doc.entities);
     setSelectedEntityId(doc.entities[0]?.id ?? 'player_bowo');
     setHudVersion((v) => v + 1);
@@ -597,6 +643,7 @@ export function App() {
                     renderMode: preferredDimension,
                     targetTier: qualityTier,
                     entities,
+                    tilemap: levelTilemap,
                   })
                 }
                 onOpenAssets={() => setVaultSection('assets')}
@@ -611,6 +658,9 @@ export function App() {
                 onUpdateEntity={handleUpdateEntity}
                 onUpdateEntities={handleUpdateEntities}
                 onApplyPreset={handleApplyPreset}
+                levelTilemap={levelTilemap}
+                onChangeLevelTilemap={setLevelTilemap}
+                onBindTilemapToRuntime={handleBindTilemapToRuntime}
                 currentSnapshot={{
                   title: w.title,
                   level: w.level,

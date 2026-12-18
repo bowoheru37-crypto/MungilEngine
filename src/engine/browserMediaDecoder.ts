@@ -18,6 +18,11 @@ import {
   type MungilImageAssetRole,
 } from './mungilImageCompiler.ts';
 import { clampByte, readU32BE } from './runtime/core.ts';
+import {
+  decodeBmpToRgba,
+  inspectAndDecodeGifBytes,
+  sanitizeSvgBytes,
+} from './mediaFormatDecoders.ts';
 import type { UniversalStateName } from './universalMovementSystem.ts';
 
 export interface DecodedRgbaImage {
@@ -27,6 +32,8 @@ export interface DecodedRgbaImage {
   mime: string;
   decoder:
     | 'png_native'
+    | 'gif_native'
+    | 'bmp_native'
     | 'image_decoder'
     | 'create_image_bitmap'
     | 'html_image_canvas'
@@ -550,7 +557,22 @@ export async function decodeImageBytesToRgba(
     maxSingleBytes: 12 * 1024 * 1024,
     maxImageDimension: 4096,
   });
-  const mime = inspected.ok ? inspected.asset.mime : 'image/png';
+  const isBmpMagic = bytes.length >= 54 && bytes[0] === 0x42 && bytes[1] === 0x4d;
+  const isGifMagic =
+    bytes.length >= 14 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61;
+  const mime = inspected.ok
+    ? inspected.asset.mime
+    : isBmpMagic
+      ? 'image/bmp'
+      : isGifMagic
+        ? 'image/gif'
+        : 'image/png';
   const meta = inspected.ok ? inspected.asset : undefined;
 
   if (options.customDecoder) {
@@ -567,11 +589,37 @@ export async function decodeImageBytesToRgba(
     }
   }
 
-  // 1) Try native lossless PNG decoder first (fast & deterministic across Browser & Node)
+  // 1) Try native lossless PNG / GIF / BMP decoders first (fast & deterministic across Browser & Node)
   if (mime === 'image/png') {
     const nativePng = await decodePngNativeToRgba(bytes);
     if (nativePng) {
       return { ...nativePng, mime, decoder: 'png_native', meta };
+    }
+  }
+  if (mime === 'image/gif') {
+    const nativeGif = inspectAndDecodeGifBytes(bytes);
+    if (nativeGif.ok) {
+      return {
+        width: nativeGif.width,
+        height: nativeGif.height,
+        rgba: nativeGif.rgba,
+        mime,
+        decoder: 'gif_native',
+        meta,
+      };
+    }
+  }
+  if (mime === 'image/bmp') {
+    const nativeBmp = decodeBmpToRgba(bytes);
+    if (nativeBmp.ok) {
+      return {
+        width: nativeBmp.width,
+        height: nativeBmp.height,
+        rgba: nativeBmp.rgba,
+        mime,
+        decoder: 'bmp_native',
+        meta,
+      };
     }
   }
 
@@ -642,9 +690,18 @@ export async function decodeImageBytesToRgba(
     }
   }
 
-  // 4) Try HTMLImageElement + Canvas2D in browser (handles SVG, WebP, PNG)
+  // 4) Try HTMLImageElement + Canvas2D in browser (handles sanitized SVG, WebP, PNG)
+  const safeBytesForBrowser =
+    mime === 'image/svg+xml'
+      ? (() => {
+          const clean = sanitizeSvgBytes(bytes);
+          if (!clean.ok) throw new Error(clean.reason ?? 'SVG_SANITIZATION_FAILED');
+          return clean.sanitizedBytes;
+        })()
+      : bytes;
+
   if (typeof document !== 'undefined' && typeof URL !== 'undefined') {
-    const blob = new Blob([new Uint8Array(bytes)], { type: mime });
+    const blob = new Blob([new Uint8Array(safeBytesForBrowser)], { type: mime });
     const url = URL.createObjectURL(blob);
     try {
       const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -669,10 +726,11 @@ export async function decodeImageBytesToRgba(
     }
   }
 
-  // 5) Headless SVG rasterizer fallback
+  // 5) Headless sanitized SVG rasterizer fallback
   if (mime === 'image/svg+xml') {
-    const svgText = new TextDecoder().decode(bytes);
-    const raster = rasterizeSimpleSvgToRgba(svgText, maxDim);
+    const clean = sanitizeSvgBytes(bytes);
+    if (!clean.ok) throw new Error(clean.reason ?? 'SVG_SANITIZATION_FAILED');
+    const raster = rasterizeSimpleSvgToRgba(clean.sanitizedText, maxDim);
     return { ...raster, mime, decoder: 'svg_rasterizer', meta };
   }
 

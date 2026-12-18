@@ -34,6 +34,11 @@ import { createMungilVideoSdk, type MungilVideoRequest, type MungilVideoResoluti
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
 import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
 import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
+import { compileGameProductionRequest } from '../engine/gameProductionCompiler';
+import {
+  executeProductionPipeline,
+  type ProductionPipelineRunReport,
+} from '../engine/productionPipelineExecutor';
 import {
   compressImageSourceTo16x9UnderBudget,
   GENIE_WORLD_MODEL_ID,
@@ -1286,6 +1291,43 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       triggerBlobDownload(`${generatedVideo.id}.${ext}`, bytes, mime);
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Video download failed.');
+    }
+  };
+
+  const [conceptPipelineReport, setConceptPipelineReport] = useState<ProductionPipelineRunReport | null>(null);
+  const [conceptPipelineBusy, setConceptPipelineBusy] = useState(false);
+  const conceptPipelineAbortRef = useRef<AbortController | null>(null);
+
+  const conceptPlanPreview = useMemo(() => {
+    const prompt = conceptPrompt.trim() || 'Lantern Guardian';
+    return compileGameProductionRequest({
+      prompt,
+      seed: conceptSeed,
+      variationSalt: conceptSalt,
+      platform: 'web',
+    });
+  }, [conceptPrompt, conceptSeed, conceptSalt]);
+
+  const handleRunConceptPipeline = async () => {
+    if (conceptPipelineBusy) return;
+    const controller = new AbortController();
+    conceptPipelineAbortRef.current = controller;
+    setConceptPipelineBusy(true);
+    setConceptFeedback('Running deterministic AI production pipeline journal…');
+    try {
+      const report = await executeProductionPipeline(conceptPlanPreview, {
+        signal: controller.signal,
+        maxAttempts: 2,
+      });
+      setConceptPipelineReport(report);
+      setConceptFeedback(
+        report.ok
+          ? `Pipeline verified: ${report.completedCount}/${report.records.length} tasks synthesized · replay OK (${report.events.length} journal events)`
+          : `Pipeline stopped: ${report.error ?? 'CANCELLED'}`
+      );
+    } finally {
+      setConceptPipelineBusy(false);
+      conceptPipelineAbortRef.current = null;
     }
   };
 
@@ -2811,6 +2853,43 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     </button>
                   </div>
                 </label>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090d16]/80">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                    <span>Intent: <strong className="uppercase">{conceptPlanPreview.concept.intent}</strong></span>
+                    <span>Tasks: <strong>{conceptPlanPreview.promptTasks.length}</strong></span>
+                    <span>Graph: <strong>{conceptPlanPreview.assetGraph.nodes.length}n/{conceptPlanPreview.assetGraph.edges.length}e</strong></span>
+                    {conceptPipelineReport && (
+                      <span className={conceptPipelineReport.replayVerified ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}>
+                        Journal: {conceptPipelineReport.completedCount}/{conceptPipelineReport.records.length} ({conceptPipelineReport.replayVerified ? 'replay OK' : 'unverified'})
+                      </span>
+                    )}
+                  </div>
+                  {conceptPipelineBusy ? (
+                    <button
+                      type="button"
+                      onClick={() => conceptPipelineAbortRef.current?.abort()}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-[11px] font-bold text-white hover:bg-rose-500 cursor-pointer"
+                    >
+                      <Square className="h-3 w-3 fill-current" /> Cancel Pipeline
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleRunConceptPipeline()}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Run Pipeline DAG
+                    </button>
+                  )}
+                </div>
+                {conceptPlanPreview.assumptions.length > 0 && (
+                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {conceptPlanPreview.assumptions[0]}
+                  </p>
+                )}
               </div>
 
               {conceptFeedback && (
