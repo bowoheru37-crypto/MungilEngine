@@ -63,7 +63,7 @@ Compatibility aliases, only if required by the corresponding integration:
 - `META_API_KEY` and `MODEL_API_KEY` (legacy Meta credential aliases)
 - `MUNGIL_WEB_01_API_KEY` (legacy Brave Search alias)
 
-Do not create empty GitHub secrets. This repository's [blank environment template](../../.env.example) is a name/configuration checklist, not a secret payload. Leave optional or reserved provider integrations unset until their adapters and production acceptance checks are ready. Do not generate or reuse a `MUNGIL_API_TOKEN` across hosts unless the deployment contract explicitly requires the same credential.
+Do not create empty GitHub secrets. This repository's [blank environment template](../../.env.example) is a name/configuration checklist, not a secret payload. Leave optional or reserved provider integrations unset until their adapters and production acceptance checks are ready. `MUNGIL_API_TOKEN` is already configured as a sensitive value in the canonical Vercel project. For the Cloud Run backup, copy that exact value directly into Google Secret Manager as `mungil-api-token`; do not generate a different token for the backup because both hosts must honor the same server-to-server credential contract. Never print or commit the value.
 
 ## 4. GitHub Actions variables
 
@@ -72,7 +72,7 @@ Create these as **Environment variables** (not secrets), with environment-specif
 | Variable | Production value / guidance |
 | --- | --- |
 | `APP_URL` | `https://mungil-engine.vercel.app` |
-| `BASE44_API_BASE_URL` | `https://qolbu-core-build.base44.app/api` |
+| `BASE44_API_BASE_URL` | Leave unset until the authoritative Base44 API endpoint is verified. |
 | `BASE44_APP_ID` | Existing Base44 app ID; confirm from the authoritative Base44 project |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID (not a secret) |
 | `OAUTH_ISSUER` | Canonical OAuth issuer URL if OAuth authorization server is enabled |
@@ -90,7 +90,7 @@ Create these as **Environment variables** (not secrets), with environment-specif
 
 For Preview and Development, use their own canonical application URLs and exact origin allowlists. Do not copy the Production origin into those scopes.
 
-`CLOUDFLARE_ACCOUNT_ID` is an account identifier, not an API key. Store it as an Environment variable if the Cloudflare adapter requires it. `BASE44_API_BASE_URL`, `BASE44_APP_ID`, and `GOOGLE_CLIENT_ID` are also non-secret configuration values.
+`CLOUDFLARE_ACCOUNT_ID` is an account identifier, not an API key. Store it as an Environment variable if the Cloudflare adapter requires it. `BASE44_API_BASE_URL`, `BASE44_APP_ID`, and `GOOGLE_CLIENT_ID` are also non-secret configuration values. Do not infer the Base44 endpoint or app ID from a project display name; confirm both in the connected Base44 project before setting them.
 
 ### Cloud Run deployment variables
 
