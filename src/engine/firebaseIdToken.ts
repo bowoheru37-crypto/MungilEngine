@@ -109,7 +109,7 @@ export async function lookupFirebaseAccountStatus(
   const user = body.users[0];
   if (!isPlainRecord(user) || typeof user.localId !== 'string' ||
       typeof user.disabled !== 'boolean' || typeof user.emailVerified !== 'boolean' ||
-      typeof user.validSince !== 'string' || !/^\\d{1,16}$/.test(user.validSince)) {
+      typeof user.validSince !== 'string' || !/^\d{1,16}$/.test(user.validSince)) {
     throw new Error('Firebase account status claims are incomplete.');
   }
   const validSince = Number(user.validSince);
