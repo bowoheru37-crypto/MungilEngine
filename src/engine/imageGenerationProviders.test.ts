@@ -205,7 +205,7 @@ test('serverless auto mode selects a configured Stability provider when Cloudfla
     };
     const result = await generateImageWithProvider({
       provider: 'auto', prompt: 'A quiet glass observatory', seed: 12, variationSalt: 13,
-    }, { STABILITY_API_KEY: 'test-stability-key' }, fetchMock);
+    }, { STABILITY_API_KEY: 'test-stability-key', MUNGIL_AI_FREE_ONLY: 'false' }, fetchMock);
     assert.equal(result.provider, 'stability-ai');
     assert.equal(called, true);
   } finally {
@@ -323,6 +323,7 @@ test('serverless provider selection rejects trailing-dot internal hostnames', as
       { provider: 'auto', prompt: 'bounded endpoint selection' },
       {
         STABILITY_API_KEY: 'test-stability-key',
+        MUNGIL_AI_FREE_ONLY: 'false',
         STABLE_DIFFUSION_WEBUI_URL: 'https://localhost.:7860',
         COMFYUI_BASE_URL: 'https://service.localhost.:8188',
         COMFYUI_WORKFLOW_JSON: '{}',
