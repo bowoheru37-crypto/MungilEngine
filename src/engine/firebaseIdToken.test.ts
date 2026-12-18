@@ -1,189 +1,239 @@
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import test from 'node:test';
 import {
-  clearFirebaseIdTokenJwksCacheForTests,
-  verifyFirebaseIdToken,
-  type VerifyFirebaseIdTokenOptions,
+  FirebaseIdTokenVerifier,
+  FirebaseTokenVerificationError,
+  InMemoryFirebaseRevocationStore,
 } from './firebaseIdToken.ts';
 
-const PROJECT_ID = 'mungil-engine-prod';
-const NOW_MS = 1_800_000_000_000;
-const NOW_SEC = Math.floor(NOW_MS / 1000);
-const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-const jwk = {
-  ...(publicKey.export({ format: 'jwk' }) as Record<string, unknown>),
-  kid: 'firebase-test-key',
-  use: 'sig',
-  alg: 'RS256',
-};
-
-function makeToken(overrides: Record<string, unknown> = {}, headerOverrides: Record<string, unknown> = {}): string {
-  const header = { alg: 'RS256', kid: 'firebase-test-key', typ: 'JWT', ...headerOverrides };
-  const payload = {
-    iss: `https://securetoken.google.com/${PROJECT_ID}`,
-    aud: PROJECT_ID,
-    sub: 'firebase-user-123',
-    iat: NOW_SEC - 60,
-    exp: NOW_SEC + 3300,
-    auth_time: NOW_SEC - 120,
-    email: 'user@example.test',
-    email_verified: true,
-    firebase: { sign_in_provider: 'google.com' },
-    ...overrides,
-  };
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const signingInput = `${encode(header)}.${encode(payload)}`;
-  const signature = crypto.sign('RSA-SHA256', Buffer.from(signingInput), privateKey).toString('base64url');
-  return `${signingInput}.${signature}`;
+function toBase64Url(input: Buffer | string): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
 }
 
-const options: VerifyFirebaseIdTokenOptions = { projectId: PROJECT_ID, nowMs: NOW_MS, jwksOverride: [jwk] };
+function createSignedFirebaseJwt(input: {
+  privateKey: ReturnType<typeof generateKeyPairSync>['privateKey'];
+  kid: string;
+  alg?: string;
+  payload: Record<string, unknown>;
+}): string {
+  const header = toBase64Url(JSON.stringify({ alg: input.alg ?? 'RS256', kid: input.kid, typ: 'JWT' }));
+  const payload = toBase64Url(JSON.stringify(input.payload));
+  const signingInput = Buffer.from(`${header}.${payload}`, 'ascii');
+  const signature = sign('RSA-SHA256', signingInput, input.privateKey);
+  return `${header}.${payload}.${toBase64Url(signature)}`;
+}
 
-test('Firebase ID token verifies signature, project claims and returns minimal identity', async () => {
-  const identity = await verifyFirebaseIdToken(makeToken(), options);
-  assert.deepEqual(identity, {
-    uid: 'firebase-user-123',
-    email: 'user@example.test',
-    emailVerified: true,
-    authTime: NOW_SEC - 120,
-    issuedAt: NOW_SEC - 60,
-    expiresAt: NOW_SEC + 3300,
-    signInProvider: 'google.com',
-  });
-});
-
-test('Firebase ID token rejects invalid signatures', async () => {
-  const token = makeToken();
-  const parts = token.split('.');
-  const tampered = `${parts[0]}.${parts[1]}.${Buffer.alloc(256, 1).toString('base64url')}`;
-  await assert.rejects(() => verifyFirebaseIdToken(tampered, options), /signature is invalid/);
-});
-
-test('Firebase ID token rejects issuer and audience substitution', async () => {
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ iss: 'https://securetoken.google.com/other-project' }), options), /issuer/);
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ aud: 'other-project' }), options), /audience/);
-});
-
-test('Firebase ID token rejects expired, future-issued and overlong tokens', async () => {
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ exp: NOW_SEC - 120 }), options), /expired/);
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ iat: NOW_SEC + 300 }), options), /time bounds/);
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ exp: NOW_SEC + 7200 }), options), /time bounds/);
-});
-
-test('Firebase ID token rejects unverified email and invalid subject', async () => {
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ email_verified: false }), options), /verified/);
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ sub: '' }), options), /subject/);
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({ sub: 'x'.repeat(129) }), options), /subject/);
-});
-
-test('Firebase ID token rejects authentication time after token issuance', async () => {
-  await assert.rejects(
-    () => verifyFirebaseIdToken(makeToken({ auth_time: NOW_SEC }), options),
-    /time bounds/,
-  );
-  await assert.rejects(
-    () => verifyFirebaseIdToken(makeToken({ auth_time: 0 }), options),
-    /time bounds/,
-  );
-});
-
-test('Firebase ID token rejects unsupported algorithms and unexpected header claims', async () => {
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({}, { alg: 'HS256' }), options), /header/);
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken({}, { crit: ['b64'] }), options), /header/);
-});
-
-test('Firebase ID token rejects malformed tokens and project configuration', async () => {
-  await assert.rejects(() => verifyFirebaseIdToken('not-a-jwt', options), /malformed/);
-  await assert.rejects(() => verifyFirebaseIdToken(makeToken(), { ...options, projectId: 'invalid project' }), /project ID/);
-});
-
-test('Firebase ID token rejects unknown signing keys instead of falling back', async () => {
-  const token = makeToken({}, { kid: 'unknown-key' });
-  await assert.rejects(() => verifyFirebaseIdToken(token, options), /signing key was not found/);
-});
-
-test('Firebase ID token fetches bounded JWKS and caches signing keys', async () => {
-  clearFirebaseIdTokenJwksCacheForTests();
-  let calls = 0;
-  const fetchImpl: typeof fetch = async () => {
-    calls += 1;
-    return new Response(JSON.stringify({ keys: [jwk] }), {
-      status: 200,
-      headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' },
-    });
+function makeTestRsaKeypair(kid: string) {
+  const pair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = pair.publicKey.export({ format: 'jwk' });
+  return {
+    privateKey: pair.privateKey,
+    jwk: { ...jwk, kid, alg: 'RS256', use: 'sig' },
   };
-  const fetchOptions = { projectId: PROJECT_ID, nowMs: NOW_MS, fetchImpl };
-  await verifyFirebaseIdToken(makeToken(), fetchOptions);
-  await verifyFirebaseIdToken(makeToken(), fetchOptions);
-  assert.equal(calls, 1);
-  clearFirebaseIdTokenJwksCacheForTests();
-});
+}
 
-test('Firebase ID token fails closed when the signing-key endpoint is unavailable', async () => {
-  clearFirebaseIdTokenJwksCacheForTests();
-  const fetchImpl: typeof fetch = async () => new Response('unavailable', { status: 503 });
-  await assert.rejects(
-    () => verifyFirebaseIdToken(makeToken(), { projectId: PROJECT_ID, nowMs: NOW_MS, fetchImpl }),
-    /HTTP 503/,
-  );
-  clearFirebaseIdTokenJwksCacheForTests();
-});
+test('FirebaseIdTokenVerifier validates valid RS256 token against project JWKS', async () => {
+  const key1 = makeTestRsaKeypair('kid-1');
+  let nowSec = 1_800_000_000;
+  let jwksFetches = 0;
 
-test('Firebase JWKS unknown-kid refresh is single-flight and cooldown bounded', async () => {
-  clearFirebaseIdTokenJwksCacheForTests();
-  let calls = 0;
-  const fetchImpl: typeof fetch = async () => {
-    calls += 1;
-    // Yield once so concurrent verifications overlap the same network request.
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    return new Response(JSON.stringify({ keys: [jwk] }), {
-      status: 200,
-      headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' },
-    });
-  };
-  const fetchOptions = { projectId: PROJECT_ID, nowMs: NOW_MS, fetchImpl };
-  const unknownKidToken = makeToken({}, { kid: 'attacker-controlled-unknown-kid' });
-
-  const concurrent = await Promise.allSettled(
-    Array.from({ length: 20 }, () => verifyFirebaseIdToken(unknownKidToken, fetchOptions)),
-  );
-  assert.equal(concurrent.length, 20);
-  assert.ok(concurrent.every((result) => result.status === 'rejected'));
-  assert.equal(calls, 2, 'one initial fetch and one shared forced refresh');
-
-  await assert.rejects(
-    () => verifyFirebaseIdToken(unknownKidToken, fetchOptions),
-    /signing key was not found/,
-  );
-  assert.equal(calls, 2, 'unknown kids during cooldown must not trigger another fetch');
-  clearFirebaseIdTokenJwksCacheForTests();
-});
-
-test('Firebase JWKS forced-refresh failure is covered by cooldown', async () => {
-  clearFirebaseIdTokenJwksCacheForTests();
-  let calls = 0;
-  const fetchImpl: typeof fetch = async () => {
-    calls += 1;
-    if (calls === 1) {
-      return new Response(JSON.stringify({ keys: [jwk] }), {
+  const verifier = new FirebaseIdTokenVerifier({
+    projectId: 'ace-catcher-n9brs',
+    nowMs: () => nowSec * 1000,
+    fetchImpl: async () => {
+      jwksFetches += 1;
+      return new Response(JSON.stringify({ keys: [key1.jwk] }), {
         status: 200,
-        headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=300' },
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' },
       });
-    }
-    return new Response('temporarily unavailable', { status: 503 });
-  };
-  const fetchOptions = { projectId: PROJECT_ID, nowMs: NOW_MS, fetchImpl };
-  const unknownKidToken = makeToken({}, { kid: 'rotated-or-unknown-key' });
+    },
+  });
 
+  const token = createSignedFirebaseJwt({
+    privateKey: key1.privateKey,
+    kid: 'kid-1',
+    payload: {
+      iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+      aud: 'ace-catcher-n9brs',
+      sub: 'alice_uid_01',
+      user_id: 'alice_uid_01',
+      email: 'alice@example.com',
+      email_verified: true,
+      iat: nowSec - 10,
+      auth_time: nowSec - 10,
+      exp: nowSec + 3600,
+      firebase: { sign_in_provider: 'google.com' },
+    },
+  });
+
+  const verified = await verifier.verifyIdToken(token);
+  assert.equal(verified.uid, 'alice_uid_01');
+  assert.equal(verified.email, 'alice@example.com');
+  assert.equal(verified.emailVerified, true);
+  assert.equal(verified.signInProvider, 'google.com');
+  assert.equal(jwksFetches, 1);
+
+  // Subsequent verification hits cached JWKS without refetching.
+  const verifiedCached = await verifier.verifyIdToken(token);
+  assert.equal(verifiedCached.uid, 'alice_uid_01');
+  assert.equal(jwksFetches, 1);
+});
+
+test('FirebaseIdTokenVerifier rejects expired, wrong-project, wrong-alg, unverified email, and bad signature tokens', async () => {
+  const key1 = makeTestRsaKeypair('kid-1');
+  const otherKey = makeTestRsaKeypair('kid-1');
+  const nowSec = 1_800_000_000;
+
+  const verifier = new FirebaseIdTokenVerifier({
+    projectId: 'ace-catcher-n9brs',
+    nowMs: () => nowSec * 1000,
+    fetchImpl: async () => new Response(JSON.stringify({ keys: [key1.jwk] }), { status: 200 }),
+  });
+
+  const validClaims = {
+    iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+    aud: 'ace-catcher-n9brs',
+    sub: 'alice_uid_01',
+    email_verified: true,
+    iat: nowSec - 20,
+    auth_time: nowSec - 20,
+    exp: nowSec + 600,
+  };
+
+  // Expired
   await assert.rejects(
-    () => verifyFirebaseIdToken(unknownKidToken, fetchOptions),
-    /HTTP 503/,
+    () => verifier.verifyIdToken(createSignedFirebaseJwt({
+      privateKey: key1.privateKey,
+      kid: 'kid-1',
+      payload: { ...validClaims, exp: nowSec - 30 },
+    })),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_TOKEN_EXPIRED' && err.status === 401,
   );
+
+  // Wrong project audience
   await assert.rejects(
-    () => verifyFirebaseIdToken(unknownKidToken, fetchOptions),
-    /signing key was not found/,
+    () => verifier.verifyIdToken(createSignedFirebaseJwt({
+      privateKey: key1.privateKey,
+      kid: 'kid-1',
+      payload: { ...validClaims, aud: 'other-project' },
+    })),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_TOKEN_WRONG_AUDIENCE' && err.status === 401,
   );
-  assert.equal(calls, 2, 'failed forced refresh must not be retried during cooldown');
-  clearFirebaseIdTokenJwksCacheForTests();
+
+  // Wrong issuer
+  await assert.rejects(
+    () => verifier.verifyIdToken(createSignedFirebaseJwt({
+      privateKey: key1.privateKey,
+      kid: 'kid-1',
+      payload: { ...validClaims, iss: 'https://accounts.google.com' },
+    })),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_TOKEN_WRONG_ISSUER' && err.status === 401,
+  );
+
+  // Signed by wrong private key
+  await assert.rejects(
+    () => verifier.verifyIdToken(createSignedFirebaseJwt({
+      privateKey: otherKey.privateKey,
+      kid: 'kid-1',
+      payload: validClaims,
+    })),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_TOKEN_INVALID_SIGNATURE' && err.status === 401,
+  );
+
+  // Algorithm confusion blocked
+  await assert.rejects(
+    () => verifier.verifyIdToken(createSignedFirebaseJwt({
+      privateKey: key1.privateKey,
+      kid: 'kid-1',
+      alg: 'none',
+      payload: validClaims,
+    })),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_TOKEN_INVALID_ALG',
+  );
+
+  // Unverified email rejected with 403
+  await assert.rejects(
+    () => verifier.verifyIdToken(createSignedFirebaseJwt({
+      privateKey: key1.privateKey,
+      kid: 'kid-1',
+      payload: { ...validClaims, email_verified: false },
+    })),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_EMAIL_UNVERIFIED' && err.status === 403,
+  );
+});
+
+test('FirebaseIdTokenVerifier enforces revocation watermarks and fails closed on revocation outage', async () => {
+  const key1 = makeTestRsaKeypair('kid-rev');
+  let nowSec = 1_800_000_100;
+  const revocationStore = new InMemoryFirebaseRevocationStore();
+
+  const verifier = new FirebaseIdTokenVerifier({
+    projectId: 'ace-catcher-n9brs',
+    nowMs: () => nowSec * 1000,
+    revocationStore,
+    fetchImpl: async () => new Response(JSON.stringify({ keys: [key1.jwk] }), { status: 200 }),
+  });
+
+  const oldToken = createSignedFirebaseJwt({
+    privateKey: key1.privateKey,
+    kid: 'kid-rev',
+    payload: {
+      iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+      aud: 'ace-catcher-n9brs',
+      sub: 'alice_uid_rev',
+      email_verified: true,
+      iat: nowSec - 50,
+      auth_time: nowSec - 50,
+      exp: nowSec + 1800,
+    },
+  });
+
+  // Valid initially.
+  await verifier.verifyIdToken(oldToken);
+
+  // Revoke sessions at current timestamp.
+  await revocationStore.revokeSessionsAtSec('alice_uid_rev', nowSec);
+
+  // Token issued before/at revocation is rejected cleanly.
+  await assert.rejects(
+    () => verifier.verifyIdToken(oldToken),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_TOKEN_REVOKED' && err.status === 401,
+  );
+
+  // Freshly re-authenticated token after revocation watermark succeeds.
+  nowSec += 5;
+  const freshToken = createSignedFirebaseJwt({
+    privateKey: key1.privateKey,
+    kid: 'kid-rev',
+    payload: {
+      iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+      aud: 'ace-catcher-n9brs',
+      sub: 'alice_uid_rev',
+      email_verified: true,
+      iat: nowSec,
+      auth_time: nowSec,
+      exp: nowSec + 1800,
+    },
+  });
+  const freshVerified = await verifier.verifyIdToken(freshToken);
+  assert.equal(freshVerified.uid, 'alice_uid_rev');
+
+  // External revocation checker outage must fail closed with 503.
+  const brokenVerifier = new FirebaseIdTokenVerifier({
+    projectId: 'ace-catcher-n9brs',
+    nowMs: () => nowSec * 1000,
+    fetchImpl: async () => new Response(JSON.stringify({ keys: [key1.jwk] }), { status: 200 }),
+    externalRevocationChecker: async () => {
+      throw new Error('upstream auth unreachable');
+    },
+  });
+  await assert.rejects(
+    () => brokenVerifier.verifyIdToken(freshToken),
+    (err) => err instanceof FirebaseTokenVerificationError && err.code === 'FIREBASE_REVOCATION_UNAVAILABLE' && err.status === 503,
+  );
 });

@@ -4,6 +4,8 @@ import {
   UserProviderKeyVaultManager,
   createDefaultUserProviderVaultData,
   sanitizeProviderKeyInput,
+  type ServerProviderVaultSummary,
+  type ServerProviderVaultTransport,
   type UserProviderVaultData,
   type UserProviderVaultTransport,
 } from './userProviderKeys';
@@ -11,6 +13,7 @@ import {
   backendFetchOnce,
   fetchWithBackendFailover,
   resetBackendFailoverState,
+  setBackendAuthTokenProvider,
 } from './backendConfig';
 
 test('sanitizeProviderKeyInput strips CRLF/control chars and enforces field bounds', () => {
@@ -146,4 +149,161 @@ test('backendFetch helpers do not attach vault headers when empty and preserve c
   assert.equal(observedHeaders[0]!['x-mungil-gemini-key'], 'AIzaExplicitCallerOverride1234');
   assert.equal(observedHeaders[1]!['x-mungil-gemini-key'], undefined);
   assert.equal(observedHeaders[1]!['x-mungil-provider-keys'], undefined);
+});
+
+test('ServerProviderVaultTransport never keeps secrets in browser snapshot, omits secret headers, and preserves omitted fields on save', async () => {
+  let storedSummary: ServerProviderVaultSummary = {
+    hasVault: true,
+    preferences: {
+      preferUserKeys: true,
+      preferredTextProvider: 'groq',
+      preferredImageProvider: 'google-gemini',
+    },
+    configuredProviders: ['google-gemini', 'groq'],
+    configuredFields: ['geminiApiKey', 'groqApiKey'],
+    hasPersonalGeminiKey: true,
+    updatedAt: '2026-12-18T00:00:00.000Z',
+  };
+  const capturedPayloads: Array<{ secrets: Record<string, string>; preferUserKeys: boolean }> = [];
+
+  const serverTransport: ServerProviderVaultTransport = {
+    mode: 'server-metadata',
+    async fetchMetadata() {
+      return storedSummary;
+    },
+    async savePartial(_uid, payload) {
+      capturedPayloads.push({
+        secrets: payload.secrets as Record<string, string>,
+        preferUserKeys: payload.preferences.preferUserKeys,
+      });
+      const addedFields = Object.keys(payload.secrets) as Array<keyof UserProviderVaultData['keys']>;
+      const mergedFields = Array.from(new Set([...storedSummary.configuredFields, ...addedFields]));
+      const mergedProviders = Array.from(
+        new Set([
+          ...storedSummary.configuredProviders,
+          ...(payload.secrets.cerebrasApiKey ? ['cerebras'] : []),
+        ]),
+      );
+      storedSummary = {
+        ...storedSummary,
+        preferences: payload.preferences,
+        configuredFields: mergedFields,
+        configuredProviders: mergedProviders,
+        hasPersonalGeminiKey: mergedFields.includes('geminiApiKey'),
+      };
+      return storedSummary;
+    },
+    async removeProvider(_uid, providerId) {
+      storedSummary = {
+        ...storedSummary,
+        configuredProviders: storedSummary.configuredProviders.filter((id) => id !== providerId),
+        configuredFields: providerId === 'groq'
+          ? storedSummary.configuredFields.filter((f) => f !== 'groqApiKey')
+          : storedSummary.configuredFields,
+      };
+      return storedSummary;
+    },
+    async clearVault() {
+      storedSummary = {
+        hasVault: false,
+        preferences: { preferUserKeys: true, preferredTextProvider: 'auto', preferredImageProvider: 'auto' },
+        configuredProviders: [],
+        configuredFields: [],
+        hasPersonalGeminiKey: false,
+        updatedAt: '2026-12-18T00:01:00.000Z',
+      };
+      return storedSummary;
+    },
+  };
+
+  const vault = new UserProviderKeyVaultManager();
+  vault.setServerTransport(serverTransport);
+  await vault.setUser({ uid: 'uid-alice', displayName: 'Alice', email: 'alice@example.com', photoUrl: null });
+
+  let snap = vault.getSnapshot();
+  assert.equal(snap.serverVaultActive, true);
+  assert.equal(snap.hasPersonalGeminiKey, true);
+  assert.deepEqual(snap.configuredProviders, ['google-gemini', 'groq']);
+  assert.deepEqual(snap.configuredFields, ['geminiApiKey', 'groqApiKey']);
+  // Secrets MUST NEVER rehydrate into snapshot.keys
+  assert.equal(snap.keys.geminiApiKey, '');
+  assert.equal(snap.keys.groqApiKey, '');
+  // Legacy X-Mungil-* secret headers MUST NEVER be emitted in server-vault mode
+  assert.deepEqual(vault.buildHeadersForRoute('/api/images/gemini'), {});
+  assert.deepEqual(vault.buildHeadersForRoute('/api/ai/prompt-director'), {});
+  assert.deepEqual(vault.buildHeadersForRoute('/api/ai/web/search'), {});
+  assert.deepEqual(vault.buildHeadersForRoute('/v1/generations'), {});
+
+  // Blank secret fields on save leave existing server keys intact
+  const savePrefRes = await vault.saveVault({
+    preferUserKeys: false,
+    preferredTextProvider: 'groq',
+    keys: { geminiApiKey: '', groqApiKey: '' },
+  });
+  assert.equal(savePrefRes.ok, true);
+  assert.deepEqual(capturedPayloads[0], { secrets: {}, preferUserKeys: false });
+
+  // Saving a new provider keeps snapshot.keys empty while updating metadata
+  const addCerebrasRes = await vault.saveVault({
+    keys: { cerebrasApiKey: 'csk_new_server_vault_key_123' },
+  });
+  assert.equal(addCerebrasRes.ok, true);
+  snap = vault.getSnapshot();
+  assert.equal(snap.keys.cerebrasApiKey, '');
+  assert.equal(snap.configuredProviders.includes('cerebras'), true);
+  assert.equal(snap.configuredFields.includes('cerebrasApiKey'), true);
+
+  // Removing a single provider removes only that provider
+  const rmRes = await vault.removeProvider('groq');
+  assert.equal(rmRes.ok, true);
+  snap = vault.getSnapshot();
+  assert.equal(snap.configuredProviders.includes('groq'), false);
+  assert.equal(snap.configuredProviders.includes('google-gemini'), true);
+
+  // Clearing removes all keys
+  const clearRes = await vault.clearAllKeys();
+  assert.equal(clearRes.ok, true);
+  snap = vault.getSnapshot();
+  assert.deepEqual(snap.configuredProviders, []);
+  assert.equal(snap.hasPersonalGeminiKey, false);
+});
+
+test('setBackendAuthTokenProvider attaches Bearer token only to protected app routes and preserves explicit Authorization', async () => {
+  resetBackendFailoverState();
+  const observed: Array<{ url: string; auth: string | null }> = [];
+  const fakeFetch: typeof fetch = async (input, init) => {
+    const headers = new Headers(init?.headers);
+    observed.push({ url: String(input), auth: headers.get('authorization') });
+    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+  };
+
+  setBackendAuthTokenProvider(async () => 'firebase.id.token.test');
+  try {
+    await fetchWithBackendFailover('/api/images/gemini', { method: 'POST' }, {
+      primaryBaseUrl: 'https://primary.example.com',
+      fetchImpl: fakeFetch,
+    });
+    await fetchWithBackendFailover('/api/user/provider-vault', { method: 'GET' }, {
+      primaryBaseUrl: 'https://primary.example.com',
+      fetchImpl: fakeFetch,
+    });
+    await fetchWithBackendFailover('/api/health', { method: 'GET' }, {
+      primaryBaseUrl: 'https://primary.example.com',
+      fetchImpl: fakeFetch,
+    });
+    await backendFetchOnce('/api/ai/prompt-director', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer explicit.override.token' },
+    }, {
+      baseUrl: 'https://primary.example.com',
+      fetchImpl: fakeFetch,
+    });
+
+    assert.equal(observed[0]?.auth, 'Bearer firebase.id.token.test');
+    assert.equal(observed[1]?.auth, 'Bearer firebase.id.token.test');
+    assert.equal(observed[2]?.auth, null);
+    assert.equal(observed[3]?.auth, 'Bearer explicit.override.token');
+  } finally {
+    setBackendAuthTokenProvider(null);
+  }
 });

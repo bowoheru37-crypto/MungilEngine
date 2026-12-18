@@ -132,15 +132,43 @@ function mergeSignalWithTimeout(signal: AbortSignal | null | undefined, timeoutM
   };
 }
 
-function mergeUserAiRequestInit(route: string, init?: RequestInit): RequestInit | undefined {
+export type BackendAuthTokenProvider = (() => Promise<string | null>) | null;
+
+let backendAuthTokenProvider: BackendAuthTokenProvider = null;
+
+export function setBackendAuthTokenProvider(provider: BackendAuthTokenProvider): void {
+  backendAuthTokenProvider = provider;
+}
+
+function isProtectedAppRoute(route: string): boolean {
+  const cleanRoute = route.split('?', 1)[0] ?? '';
+  return (
+    cleanRoute.startsWith('/api/ai/') ||
+    cleanRoute.startsWith('/api/images/') ||
+    cleanRoute.startsWith('/v1/generations') ||
+    cleanRoute.startsWith('/api/user/provider-vault')
+  );
+}
+
+async function mergeUserAiRequestInit(route: string, init?: RequestInit): Promise<RequestInit | undefined> {
   const injected = userProviderKeyVault.buildHeadersForRoute(route);
   const injectedEntries = Object.entries(injected);
-  if (injectedEntries.length === 0) return init;
+  const shouldAttachBearer = isProtectedAppRoute(route) && backendAuthTokenProvider !== null;
+  if (injectedEntries.length === 0 && !shouldAttachBearer) return init;
 
   const headers = new Headers(init?.headers);
   for (const [name, value] of injectedEntries) {
     if (!headers.has(name)) {
       headers.set(name, value);
+    }
+  }
+  if (shouldAttachBearer && backendAuthTokenProvider && !headers.has('authorization')) {
+    const token = await backendAuthTokenProvider().catch(() => null);
+    if (typeof token === 'string') {
+      const trimmed = token.trim();
+      if (trimmed.length > 0 && !/[\r\n\u0000-\u001f\u007f]/.test(trimmed)) {
+        headers.set('Authorization', `Bearer ${trimmed}`);
+      }
     }
   }
   return { ...init, headers };
@@ -157,7 +185,7 @@ export async function fetchWithBackendFailover(
   init?: RequestInit,
   options: FailoverFetchOptions = {},
 ): Promise<Response> {
-  const effectiveInit = mergeUserAiRequestInit(route, init);
+  const effectiveInit = await mergeUserAiRequestInit(route, init);
   const fetchFn = options.fetchImpl ?? fetch;
   const now = options.nowMs ? options.nowMs() : Date.now();
   const cooldownMs = Math.max(1_000, Math.min(300_000, options.cooldownMs ?? DEFAULT_FAILOVER_COOLDOWN_MS));
@@ -243,17 +271,21 @@ export async function fetchWithBackendFailover(
  * configured primary backend. It deliberately does not retry/fail over POST
  * requests because a timeout cannot prove the upstream did not accept the job.
  */
-export function backendFetchOnce(
+export async function backendFetchOnce(
   route: string,
   init?: RequestInit,
   options: { timeoutMs?: number; fetchImpl?: typeof fetch; baseUrl?: string } = {},
 ): Promise<Response> {
-  const effectiveInit = mergeUserAiRequestInit(route, init);
+  const effectiveInit = await mergeUserAiRequestInit(route, init);
   const fetchFn = options.fetchImpl ?? fetch;
   const timeoutMs = Math.max(250, Math.min(60_000, Math.floor(options.timeoutMs ?? 25_000)));
   const url = resolveBackendUrl(route, options.baseUrl ?? configuredBaseUrl, 'VITE_BACKEND_URL');
   const timed = mergeSignalWithTimeout(effectiveInit?.signal, timeoutMs);
-  return fetchFn(url, { ...effectiveInit, signal: timed.signal }).finally(timed.cleanup);
+  try {
+    return await fetchFn(url, { ...effectiveInit, signal: timed.signal });
+  } finally {
+    timed.cleanup();
+  }
 }
 
 /** Fetch wrapper used by browser-facing backend integrations with automatic failover when configured. */

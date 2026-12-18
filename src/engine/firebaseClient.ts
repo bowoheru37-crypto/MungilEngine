@@ -25,6 +25,7 @@ import {
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { backendFetch, setBackendAuthTokenProvider } from './backendConfig.ts';
 import {
   cloudSaveManager,
   sanitizeCloudSaveRecord,
@@ -34,6 +35,8 @@ import {
 import {
   sanitizeUserProviderVaultData,
   userProviderKeyVault,
+  type ServerProviderVaultSummary,
+  type ServerProviderVaultTransport,
   type UserProviderVaultData,
   type UserProviderVaultTransport,
 } from './userProviderKeys.ts';
@@ -68,6 +71,7 @@ let appInstance: FirebaseApp | null = null;
 let dbInstance: Firestore | null = null;
 let authInstance: Auth | null = null;
 let runtimeBootstrapped = false;
+let authFlowEpoch = 0;
 
 const createdAtCache = new Map<string, Timestamp>();
 const vaultCreatedAtCache = new Map<string, Timestamp>();
@@ -145,6 +149,101 @@ function toCloudSaveRecord(data: Record<string, unknown>): CloudSaveRecord {
     updatedAtIso,
     pendingSync: false,
   });
+}
+
+export async function getCurrentFirebaseIdToken(forceRefresh = false): Promise<string | null> {
+  const services = getFirebaseServices();
+  const user = services?.auth.currentUser;
+  if (!user || !user.emailVerified) return null;
+  try {
+    const token = await user.getIdToken(forceRefresh);
+    return typeof token === 'string' && token.trim().length > 0 ? token.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function parseServerVaultSummaryResponse(
+  res: Response,
+  fallbackMessage: string,
+): Promise<ServerProviderVaultSummary> {
+  const payload = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    error?: string;
+    vault?: ServerProviderVaultSummary;
+  } | null;
+  if (!res.ok) {
+    throw new Error(payload?.error || `${fallbackMessage} (HTTP ${res.status})`);
+  }
+  if (!payload?.vault) {
+    throw new Error(fallbackMessage);
+  }
+  return payload.vault;
+}
+
+export function createServerProviderVaultTransport(): ServerProviderVaultTransport {
+  return {
+    mode: 'server-metadata',
+    async fetchMetadata(): Promise<ServerProviderVaultSummary | null> {
+      const res = await backendFetch('/api/user/provider-vault', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      if (res.status === 404) return null;
+      return parseServerVaultSummaryResponse(res, 'Gagal memuat status vault API key dari server.');
+    },
+    async savePartial(_uid, payload): Promise<ServerProviderVaultSummary> {
+      const res = await backendFetch('/api/user/provider-vault', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return parseServerVaultSummaryResponse(res, 'Gagal menyimpan API key terenkripsi ke server.');
+    },
+    async removeProvider(_uid, providerId): Promise<ServerProviderVaultSummary> {
+      const res = await backendFetch(`/api/user/provider-vault/${encodeURIComponent(providerId)}`, {
+        method: 'DELETE',
+      });
+      return parseServerVaultSummaryResponse(res, 'Gagal menghapus kredensial provider dari server.');
+    },
+    async clearVault(): Promise<ServerProviderVaultSummary> {
+      const res = await backendFetch('/api/user/provider-vault', {
+        method: 'DELETE',
+      });
+      return parseServerVaultSummaryResponse(res, 'Gagal membersihkan vault API key pada server.');
+    },
+  };
+}
+
+async function readLegacyFirestoreVaultOnce(uid: string): Promise<Record<string, unknown> | null> {
+  const services = getFirebaseServices();
+  if (!services) return null;
+  try {
+    const snap = await getDoc(doc(services.db, 'userProviderKeys', uid));
+    if (!snap.exists()) return null;
+    const raw = snap.data() as Record<string, unknown>;
+    const sanitized = sanitizeUserProviderVaultData(raw);
+    const nonEmptyKeys: Record<string, string> = {};
+    for (const [k, v] of Object.entries(sanitized.keys)) {
+      if (v) nonEmptyKeys[k] = v;
+    }
+    const createdAt =
+      raw.createdAt instanceof Timestamp
+        ? raw.createdAt.toDate().toISOString()
+        : typeof raw.createdAt === 'string' && raw.createdAt
+          ? raw.createdAt
+          : undefined;
+    return {
+      ownerId: uid,
+      preferUserKeys: sanitized.preferUserKeys,
+      preferredTextProvider: sanitized.preferredTextProvider,
+      preferredImageProvider: sanitized.preferredImageProvider,
+      keys: nonEmptyKeys,
+      ...(createdAt ? { createdAt } : {}),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function createFirestoreUserProviderVaultTransport(): UserProviderVaultTransport {
@@ -355,25 +454,88 @@ export function bootstrapFirebaseCloudSave(): () => void {
   void testConnection();
 
   const unsubAuth = onAuthStateChanged(services.auth, (user) => {
+    const epoch = ++authFlowEpoch;
     if (user && user.emailVerified) {
-      cloudSaveManager.setUser({
-        uid: user.uid,
-        displayName: user.displayName || user.email || 'Player',
-        photoUrl: user.photoURL || null,
-      });
-      void userProviderKeyVault.setUser({
+      const vaultUser = {
         uid: user.uid,
         displayName: user.displayName || user.email || 'Player',
         email: user.email || null,
         photoUrl: user.photoURL || null,
+      };
+      cloudSaveManager.setUser({
+        uid: vaultUser.uid,
+        displayName: vaultUser.displayName,
+        photoUrl: vaultUser.photoUrl,
       });
+
+      void (async () => {
+        let useServerVault = false;
+        let probeSummary: ServerProviderVaultSummary | null = null;
+        const idToken = await getCurrentFirebaseIdToken(false);
+        if (epoch !== authFlowEpoch) return;
+
+        if (idToken) {
+          try {
+            const probeRes = await backendFetch('/api/user/provider-vault', {
+              method: 'GET',
+              cache: 'no-store',
+              headers: { Authorization: `Bearer ${idToken}` },
+            });
+            if (epoch !== authFlowEpoch) return;
+            if (probeRes.status === 200) {
+              const probeJson = (await probeRes.json().catch(() => null)) as {
+                ok?: boolean;
+                vault?: ServerProviderVaultSummary;
+              } | null;
+              if (probeJson?.ok && probeJson.vault) {
+                useServerVault = true;
+                probeSummary = probeJson.vault;
+              }
+            }
+          } catch {
+            // Keep Starter Tier Firestore transport when encrypted server vault is not configured on backend.
+          }
+        }
+
+        if (epoch !== authFlowEpoch) return;
+        if (useServerVault) {
+          setBackendAuthTokenProvider(() => getCurrentFirebaseIdToken(false));
+          userProviderKeyVault.setServerTransport(createServerProviderVaultTransport());
+          if (!probeSummary?.hasVault) {
+            const legacyVault = await readLegacyFirestoreVaultOnce(user.uid);
+            if (epoch !== authFlowEpoch) return;
+            if (legacyVault) {
+              try {
+                await backendFetch('/api/user/provider-vault/migrate', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ legacyVault }),
+                });
+              } catch {
+                // Non-fatal; legacy Firestore doc stays untouched and user can save directly to server vault.
+              }
+              if (epoch !== authFlowEpoch) return;
+            }
+          }
+          await userProviderKeyVault.setUser(vaultUser);
+        } else {
+          setBackendAuthTokenProvider(null);
+          userProviderKeyVault.setServerTransport(null);
+          await userProviderKeyVault.setUser(vaultUser);
+        }
+      })();
     } else {
+      setBackendAuthTokenProvider(null);
+      userProviderKeyVault.setServerTransport(null);
       cloudSaveManager.setUser(null);
       void userProviderKeyVault.setUser(null);
     }
   });
 
   return () => {
+    authFlowEpoch += 1;
+    setBackendAuthTokenProvider(null);
+    userProviderKeyVault.setServerTransport(null);
     unsubAuth();
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);
@@ -400,6 +562,9 @@ export async function signInWithGoogleForCloudSave(): Promise<{ ok: boolean; err
 export async function signOutFromCloudSave(): Promise<void> {
   const services = getFirebaseServices();
   if (!services) return;
+  authFlowEpoch += 1;
+  setBackendAuthTokenProvider(null);
+  userProviderKeyVault.setServerTransport(null);
   createdAtCache.clear();
   vaultCreatedAtCache.clear();
   await userProviderKeyVault.setUser(null);

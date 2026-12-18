@@ -192,6 +192,37 @@ export const PROVIDER_CREDENTIAL_CATALOG: readonly ProviderCredentialCatalogItem
   },
 ] as const;
 
+export interface ServerProviderVaultSummary {
+  hasVault: boolean;
+  preferences: {
+    preferUserKeys: boolean;
+    preferredTextProvider: PreferredTextProvider;
+    preferredImageProvider: PreferredImageProvider;
+  };
+  configuredProviders: string[];
+  configuredFields: UserProviderKeyField[];
+  hasPersonalGeminiKey: boolean;
+  updatedAt?: string | null;
+}
+
+export interface ServerProviderVaultTransport {
+  mode: 'server-metadata';
+  fetchMetadata: (uid: string) => Promise<ServerProviderVaultSummary | null>;
+  savePartial: (
+    uid: string,
+    payload: {
+      preferences: {
+        preferUserKeys: boolean;
+        preferredTextProvider: PreferredTextProvider;
+        preferredImageProvider: PreferredImageProvider;
+      };
+      secrets: Partial<UserProviderKeysMap>;
+    },
+  ) => Promise<ServerProviderVaultSummary>;
+  removeProvider: (uid: string, providerId: string) => Promise<ServerProviderVaultSummary>;
+  clearVault: (uid: string) => Promise<ServerProviderVaultSummary>;
+}
+
 export interface UserProviderVaultUser {
   uid: string;
   displayName: string;
@@ -213,7 +244,9 @@ export interface UserProviderVaultSnapshot extends UserProviderVaultData {
   user: UserProviderVaultUser | null;
   status: UserProviderVaultStatus;
   configuredProviders: string[];
+  configuredFields: UserProviderKeyField[];
   hasPersonalGeminiKey: boolean;
+  serverVaultActive: boolean;
   lastSyncedAtIso: string | null;
   lastError: string | null;
 }
@@ -267,7 +300,7 @@ export function sanitizeProviderKeyInput(value: unknown, field: UserProviderKeyF
   }
   if (cleaned.length > 512) return '';
   if (PRINTABLE_ASCII_REGEX.test(cleaned)) return cleaned;
-  // Strip any non-printable-ASCII characters so HTTP headers & Firestore rules stay valid.
+  // Strip any non-printable-ASCII characters so HTTP headers & validation stay consistent.
   return Array.from(cleaned)
     .filter((ch) => {
       const code = ch.charCodeAt(0);
@@ -378,9 +411,11 @@ export class UserProviderKeyVaultManager {
   private user: UserProviderVaultUser | null = null;
   private status: UserProviderVaultStatus = 'idle';
   private data: UserProviderVaultData = createDefaultUserProviderVaultData();
+  private serverMetadata: ServerProviderVaultSummary | null = null;
   private lastSyncedAtIso: string | null = null;
   private lastError: string | null = null;
   private transport: UserProviderVaultTransport | null = null;
+  private serverTransport: ServerProviderVaultTransport | null = null;
   private listeners = new Set<() => void>();
   private cachedSnapshot: UserProviderVaultSnapshot | null = null;
   private authGeneration = 0;
@@ -399,8 +434,44 @@ export class UserProviderKeyVaultManager {
     };
   }
 
+  public isServerVaultActive(): boolean {
+    return Boolean(this.serverTransport && this.user);
+  }
+
+  private applyServerSummary(summary: ServerProviderVaultSummary): void {
+    this.data = {
+      preferUserKeys: typeof summary.preferences?.preferUserKeys === 'boolean' ? summary.preferences.preferUserKeys : true,
+      preferredTextProvider: VALID_PREFERRED_TEXT_PROVIDERS.includes(summary.preferences?.preferredTextProvider)
+        ? summary.preferences.preferredTextProvider
+        : 'auto',
+      preferredImageProvider: VALID_PREFERRED_IMAGE_PROVIDERS.includes(summary.preferences?.preferredImageProvider)
+        ? summary.preferences.preferredImageProvider
+        : 'auto',
+      // In server-vault mode, secret material is NEVER held or rehydrated in browser JS memory.
+      keys: createEmptyUserProviderKeys(),
+    };
+    this.serverMetadata = {
+      hasVault: Boolean(summary.hasVault),
+      preferences: {
+        preferUserKeys: this.data.preferUserKeys,
+        preferredTextProvider: this.data.preferredTextProvider,
+        preferredImageProvider: this.data.preferredImageProvider,
+      },
+      configuredProviders: Array.isArray(summary.configuredProviders) ? [...summary.configuredProviders] : [],
+      configuredFields: Array.isArray(summary.configuredFields) ? [...summary.configuredFields] : [],
+      hasPersonalGeminiKey: Boolean(summary.hasPersonalGeminiKey),
+      updatedAt: summary.updatedAt ?? null,
+    };
+    this.status = 'synced';
+    this.lastSyncedAtIso = summary.updatedAt ?? new Date().toISOString();
+    this.lastError = null;
+    this.emit();
+  }
+
   public getSnapshot(): UserProviderVaultSnapshot {
     if (!this.cachedSnapshot) {
+      const serverActive = Boolean(this.serverTransport && this.user);
+      const localConfiguredFields = USER_PROVIDER_KEY_FIELDS.filter((field) => this.data.keys[field].length > 0);
       this.cachedSnapshot = {
         authReady: this.authReady,
         user: this.user ? { ...this.user } : null,
@@ -408,9 +479,17 @@ export class UserProviderKeyVaultManager {
         preferUserKeys: this.data.preferUserKeys,
         preferredTextProvider: this.data.preferredTextProvider,
         preferredImageProvider: this.data.preferredImageProvider,
-        keys: { ...this.data.keys },
-        configuredProviders: listConfiguredUserProviders(this.data.keys),
-        hasPersonalGeminiKey: this.data.keys.geminiApiKey.length > 0,
+        keys: serverActive ? createEmptyUserProviderKeys() : { ...this.data.keys },
+        configuredProviders: serverActive && this.serverMetadata
+          ? [...this.serverMetadata.configuredProviders]
+          : listConfiguredUserProviders(this.data.keys),
+        configuredFields: serverActive && this.serverMetadata
+          ? [...this.serverMetadata.configuredFields]
+          : localConfiguredFields,
+        hasPersonalGeminiKey: serverActive && this.serverMetadata
+          ? this.serverMetadata.hasPersonalGeminiKey
+          : this.data.keys.geminiApiKey.length > 0,
+        serverVaultActive: serverActive,
         lastSyncedAtIso: this.lastSyncedAtIso,
         lastError: this.lastError,
       };
@@ -422,6 +501,16 @@ export class UserProviderKeyVaultManager {
     this.transport = transport;
   }
 
+  public setServerTransport(transport: ServerProviderVaultTransport | null): void {
+    this.serverTransport = transport;
+    if (!transport) {
+      this.serverMetadata = null;
+    } else if (this.user) {
+      this.data.keys = createEmptyUserProviderKeys();
+    }
+    this.emit();
+  }
+
   public async setUser(nextUser: UserProviderVaultUser | null): Promise<void> {
     this.authReady = true;
     const prevUid = this.user?.uid ?? null;
@@ -431,6 +520,7 @@ export class UserProviderKeyVaultManager {
       this.authGeneration += 1;
       this.user = null;
       this.status = 'idle';
+      this.serverMetadata = null;
       // Strictly wipe previous account keys from memory on sign-out.
       this.data = createDefaultUserProviderVaultData();
       this.lastSyncedAtIso = null;
@@ -443,10 +533,60 @@ export class UserProviderKeyVaultManager {
     const sessionDraft = switchingUsers ? null : { ...this.data, keys: { ...this.data.keys } };
     if (switchingUsers) {
       this.data = createDefaultUserProviderVaultData();
+      this.serverMetadata = null;
     }
 
     this.user = { ...nextUser };
     this.lastError = null;
+
+    if (this.serverTransport) {
+      const gen = ++this.authGeneration;
+      this.status = 'loading';
+      this.emit();
+      try {
+        const draftSecrets: Partial<UserProviderKeysMap> = {};
+        if (sessionDraft && hasAnyNonEmptyUserKey(sessionDraft.keys)) {
+          for (const field of USER_PROVIDER_KEY_FIELDS) {
+            if (sessionDraft.keys[field]) {
+              draftSecrets[field] = sessionDraft.keys[field];
+            }
+          }
+        }
+        // Wipe local secret draft immediately before/after pushing so memory holds zero secrets.
+        this.data.keys = createEmptyUserProviderKeys();
+        let summary = await this.serverTransport.fetchMetadata(nextUser.uid);
+        if (gen !== this.authGeneration) return;
+        if (Object.keys(draftSecrets).length > 0) {
+          summary = await this.serverTransport.savePartial(nextUser.uid, {
+            preferences: {
+              preferUserKeys: summary?.preferences.preferUserKeys ?? sessionDraft?.preferUserKeys ?? true,
+              preferredTextProvider: summary?.preferences.preferredTextProvider ?? sessionDraft?.preferredTextProvider ?? 'auto',
+              preferredImageProvider: summary?.preferences.preferredImageProvider ?? sessionDraft?.preferredImageProvider ?? 'auto',
+            },
+            secrets: draftSecrets,
+          });
+          if (gen !== this.authGeneration) return;
+        }
+        if (summary) {
+          this.applyServerSummary(summary);
+        } else {
+          this.applyServerSummary({
+            hasVault: false,
+            preferences: { preferUserKeys: true, preferredTextProvider: 'auto', preferredImageProvider: 'auto' },
+            configuredProviders: [],
+            configuredFields: [],
+            hasPersonalGeminiKey: false,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      } catch (error) {
+        if (gen !== this.authGeneration) return;
+        this.status = 'error';
+        this.lastError = error instanceof Error ? error.message.slice(0, 240) : 'Failed to load server provider vault.';
+        this.emit();
+      }
+      return;
+    }
 
     if (!this.transport) {
       this.status = hasAnyNonEmptyUserKey(this.data.keys) ? 'synced' : 'idle';
@@ -504,6 +644,55 @@ export class UserProviderKeyVaultManager {
   }
 
   public async saveVault(partial: Partial<Omit<UserProviderVaultData, 'keys'>> & { keys?: Partial<UserProviderKeysMap> }): Promise<{ ok: boolean; error?: string }> {
+    if (this.serverTransport && this.user) {
+      const gen = this.authGeneration;
+      const uid = this.user.uid;
+      const preferUserKeys = typeof partial.preferUserKeys === 'boolean' ? partial.preferUserKeys : this.data.preferUserKeys;
+      const preferredTextProvider = VALID_PREFERRED_TEXT_PROVIDERS.includes(partial.preferredTextProvider as PreferredTextProvider)
+        ? (partial.preferredTextProvider as PreferredTextProvider)
+        : this.data.preferredTextProvider;
+      const preferredImageProvider = VALID_PREFERRED_IMAGE_PROVIDERS.includes(partial.preferredImageProvider as PreferredImageProvider)
+        ? (partial.preferredImageProvider as PreferredImageProvider)
+        : this.data.preferredImageProvider;
+
+      // Blank fields leave existing server-side encrypted credentials unchanged.
+      const nonEmptySecrets: Partial<UserProviderKeysMap> = {};
+      if (partial.keys) {
+        for (const field of USER_PROVIDER_KEY_FIELDS) {
+          const cleaned = sanitizeProviderKeyInput(partial.keys[field], field);
+          if (cleaned.length > 0) {
+            nonEmptySecrets[field] = cleaned;
+          }
+        }
+      }
+
+      this.status = 'saving';
+      this.lastError = null;
+      this.emit();
+      try {
+        const updatedSummary = await this.serverTransport.savePartial(uid, {
+          preferences: {
+            preferUserKeys,
+            preferredTextProvider,
+            preferredImageProvider,
+          },
+          secrets: nonEmptySecrets,
+        });
+        if (gen === this.authGeneration) {
+          this.applyServerSummary(updatedSummary);
+        }
+        return { ok: true };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message.slice(0, 240) : 'Failed to save provider vault.';
+        if (gen === this.authGeneration) {
+          this.status = 'error';
+          this.lastError = msg;
+          this.emit();
+        }
+        return { ok: false, error: msg };
+      }
+    }
+
     const merged = sanitizeUserProviderVaultData({
       preferUserKeys: partial.preferUserKeys ?? this.data.preferUserKeys,
       preferredTextProvider: partial.preferredTextProvider ?? this.data.preferredTextProvider,
@@ -520,6 +709,45 @@ export class UserProviderKeyVaultManager {
     if (!this.user || !this.transport) {
       return { ok: true };
     }
+    return this.persistCurrentVault();
+  }
+
+  public async removeProvider(providerId: string): Promise<{ ok: boolean; error?: string }> {
+    if (this.serverTransport && this.user) {
+      const gen = this.authGeneration;
+      this.status = 'saving';
+      this.lastError = null;
+      this.emit();
+      try {
+        const summary = await this.serverTransport.removeProvider(this.user.uid, providerId);
+        if (gen === this.authGeneration) {
+          this.applyServerSummary(summary);
+        }
+        return { ok: true };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message.slice(0, 240) : 'Failed to remove provider credential.';
+        if (gen === this.authGeneration) {
+          this.status = 'error';
+          this.lastError = msg;
+          this.emit();
+        }
+        return { ok: false, error: msg };
+      }
+    }
+
+    const entry = PROVIDER_CREDENTIAL_CATALOG.find((item) => item.id === providerId);
+    if (!entry) {
+      return { ok: false, error: 'Unknown provider identifier.' };
+    }
+    const nextKeys = { ...this.data.keys };
+    nextKeys[entry.keyField] = '';
+    if (entry.accountField) {
+      nextKeys[entry.accountField] = '';
+    }
+    this.data = { ...this.data, keys: nextKeys };
+    this.lastError = null;
+    this.emit();
+    if (!this.user || !this.transport) return { ok: true };
     return this.persistCurrentVault();
   }
 
@@ -551,6 +779,28 @@ export class UserProviderKeyVaultManager {
   }
 
   public async clearAllKeys(): Promise<{ ok: boolean; error?: string }> {
+    if (this.serverTransport && this.user) {
+      const gen = this.authGeneration;
+      this.status = 'saving';
+      this.lastError = null;
+      this.emit();
+      try {
+        const summary = await this.serverTransport.clearVault(this.user.uid);
+        if (gen === this.authGeneration) {
+          this.applyServerSummary(summary);
+        }
+        return { ok: true };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message.slice(0, 240) : 'Failed to clear server provider vault.';
+        if (gen === this.authGeneration) {
+          this.status = 'error';
+          this.lastError = msg;
+          this.emit();
+        }
+        return { ok: false, error: msg };
+      }
+    }
+
     this.data = createDefaultUserProviderVaultData();
     this.lastError = null;
     this.emit();
@@ -578,8 +828,15 @@ export class UserProviderKeyVaultManager {
     }
   }
 
-  /** Build compact, route-scoped personal credential headers for backend AI routes. */
+  /**
+   * Build compact, route-scoped headers for local session/compatibility mode ONLY.
+   * When server vault mode is active, returns `{}` so secrets NEVER traverse HTTP headers.
+   */
   public buildHeadersForRoute(route: string): Record<string, string> {
+    if (this.isServerVaultActive()) {
+      return {};
+    }
+
     const cleanRoute = route.split('?', 1)[0] ?? '';
     const isAiOrMediaRoute =
       cleanRoute.startsWith('/api/ai/') ||
@@ -650,3 +907,4 @@ export class UserProviderKeyVaultManager {
 }
 
 export const userProviderKeyVault = new UserProviderKeyVaultManager();
+

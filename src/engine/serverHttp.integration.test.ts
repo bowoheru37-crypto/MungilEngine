@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { generateKeyPairSync, randomBytes, sign as signCrypto } from 'node:crypto';
 import fs from 'node:fs';
 import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { InMemoryMcpOAuthStore, McpOAuthAuthorizationServer, OAUTH_SESSION_COOKIE_NAME } from './mcpOAuthServer.js';
+import { FirebaseIdTokenVerifier, InMemoryFirebaseRevocationStore } from './firebaseIdToken.ts';
+import { decryptProviderSecrets, parseProviderVaultKeyring } from './providerVaultCrypto.ts';
+import { InMemoryProviderVaultServerStore } from './providerVaultStore.ts';
 
 process.env.NODE_ENV = 'production';
 process.env.VERCEL = '1';
@@ -1958,6 +1962,664 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
     if (prevCerebras !== undefined) process.env.CEREBRAS_API_KEY = prevCerebras;
   }
 });
+
+function toJwtBase64Url(input: Buffer | string): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+function makeSignedTestFirebaseJwt(input: {
+  privateKey: ReturnType<typeof generateKeyPairSync>['privateKey'];
+  kid: string;
+  payload: Record<string, unknown>;
+}): string {
+  const h = toJwtBase64Url(JSON.stringify({ alg: 'RS256', kid: input.kid, typ: 'JWT' }));
+  const p = toJwtBase64Url(JSON.stringify(input.payload));
+  const sig = signCrypto('RSA-SHA256', Buffer.from(`${h}.${p}`, 'ascii'), input.privateKey);
+  return `${h}.${p}.${toJwtBase64Url(sig)}`;
+}
+
+test('Provider Vault default app fails closed for auth and unconfigured storage boundaries', async () => {
+  const apiToken = process.env.MUNGIL_API_TOKEN!;
+  const noAuthRes = await fetchWithoutTestAuth(`${baseUrl}/api/user/provider-vault`);
+  assert.equal(noAuthRes.status, 401);
+  assert.equal(noAuthRes.headers.get('cache-control'), 'no-store');
+
+  const serviceTokenRes = await fetchWithoutTestAuth(`${baseUrl}/api/user/provider-vault`, {
+    headers: { Authorization: `Bearer ${apiToken}` },
+  });
+  assert.equal(serviceTokenRes.status, 401);
+  const serviceBody = await serviceTokenRes.json() as { code?: string };
+  assert.equal(serviceBody.code, 'FIREBASE_AUTH_REQUIRED');
+
+  const session = await oauthServerForTests.createSession({
+    sub: 'google:oauth-non-firebase-user',
+    email: 'oauth-user@example.test',
+    emailVerified: true,
+    name: 'OAuth User',
+    provider: 'google-oidc',
+    authenticatedAtMs: Date.now(),
+  });
+  const cookieOnlyRes = await fetchWithoutTestAuth(`${baseUrl}/api/user/provider-vault`, {
+    headers: {
+      Origin: 'https://studio.example.com',
+      Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${session.sessionId}`,
+    },
+  });
+  assert.equal(cookieOnlyRes.status, 401);
+});
+
+test('Provider Vault enforces Firebase UID isolation, spoof rejection, metadata-only GET, migration read-back, revocation, and outage fail-closed', async () => {
+  const keypair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...keypair.publicKey.export({ format: 'jwk' }), kid: 'vault-k1', alg: 'RS256', use: 'sig' };
+  let nowSec = Math.floor(Date.now() / 1000);
+
+  const revocationStore = new InMemoryFirebaseRevocationStore();
+  const firebaseTokenVerifier = new FirebaseIdTokenVerifier({
+    projectId: 'ace-catcher-n9brs',
+    nowMs: () => nowSec * 1000,
+    revocationStore,
+    fetchImpl: async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }),
+  });
+  const vaultStore = new InMemoryProviderVaultServerStore();
+  const vaultKeyring = parseProviderVaultKeyring(JSON.stringify({
+    activeKeyId: 'vault-k1',
+    keys: { 'vault-k1': randomBytes(32).toString('base64') },
+  }));
+  const vaultOAuth = new McpOAuthAuthorizationServer(new InMemoryMcpOAuthStore());
+  const vaultApp = await createApp({
+    serveFrontend: false,
+    diagnosticsLogDir: testLogsDir,
+    oauthServer: vaultOAuth,
+    firebaseTokenVerifier,
+    providerVaultStore: vaultStore,
+    providerVaultKeyring: vaultKeyring,
+  });
+
+  const vaultServer = vaultApp.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve, reject) => {
+    vaultServer.once('listening', resolve);
+    vaultServer.once('error', reject);
+  });
+  const vaultPort = (vaultServer.address() as AddressInfo).port;
+  const vaultUrl = `http://127.0.0.1:${vaultPort}`;
+
+  try {
+    const signAlice = (overrides: Record<string, unknown> = {}) => makeSignedTestFirebaseJwt({
+      privateKey: keypair.privateKey,
+      kid: 'vault-k1',
+      payload: {
+        iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+        aud: 'ace-catcher-n9brs',
+        sub: 'firebase_uid_alice',
+        email: 'alice@example.com',
+        email_verified: true,
+        iat: nowSec - 10,
+        auth_time: nowSec - 10,
+        exp: nowSec + 3600,
+        ...overrides,
+      },
+    });
+    const signBob = () => makeSignedTestFirebaseJwt({
+      privateKey: keypair.privateKey,
+      kid: 'vault-k1',
+      payload: {
+        iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+        aud: 'ace-catcher-n9brs',
+        sub: 'firebase_uid_bob',
+        email: 'bob@example.com',
+        email_verified: true,
+        iat: nowSec - 10,
+        auth_time: nowSec - 10,
+        exp: nowSec + 3600,
+      },
+    });
+
+    const aliceToken = signAlice();
+    const bobToken = signBob();
+
+    // 1. CORS allows PUT on /api/user/provider-vault for trusted origins
+    const preflight = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://studio.example.com',
+        'Access-Control-Request-Method': 'PUT',
+        'Access-Control-Request-Headers': 'Authorization, Content-Type',
+      },
+    });
+    assert.equal(preflight.status, 204);
+    assert.match(preflight.headers.get('access-control-allow-methods') ?? '', /PUT/);
+
+    // 2. OAuth cookie with same subject as a Firebase UID + invalid Bearer never falls back to OAuth session
+    const oauthSessionWithSameSub = await vaultOAuth.createSession({
+      sub: 'firebase_uid_alice',
+      email: 'alice@example.com',
+      emailVerified: true,
+      name: 'Alice OAuth',
+      provider: 'google-oidc',
+      authenticatedAtMs: Date.now(),
+    });
+    const badBearerPlusCookie = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: 'Bearer invalid.jwt.token',
+        Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${oauthSessionWithSameSub.sessionId}`,
+      },
+    });
+    assert.equal(badBearerPlusCookie.status, 401);
+
+    // 3. Reject wrong-project, expired, and unverified tokens
+    const wrongProject = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${signAlice({ aud: 'attacker-project' })}` },
+    });
+    assert.equal(wrongProject.status, 401);
+
+    const expired = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${signAlice({ exp: nowSec - 60 })}` },
+    });
+    assert.equal(expired.status, 401);
+
+    const unverified = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${signAlice({ email_verified: false })}` },
+    });
+    assert.equal(unverified.status, 403);
+
+    // 4. PUT writes encrypted vault to Alice ONLY, ignoring spoofed uid/ownerId in JSON body
+    const putAlice = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      method: 'PUT',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        uid: 'firebase_uid_bob',
+        ownerId: 'firebase_uid_bob',
+        preferences: {
+          preferUserKeys: true,
+          preferredTextProvider: 'groq',
+          preferredImageProvider: 'google-gemini',
+        },
+        secrets: {
+          geminiApiKey: 'AIzaAliceRealVaultSecret999',
+          groqApiKey: 'gsk_alice_real_groq_secret_888',
+        },
+      }),
+    });
+    assert.equal(putAlice.status, 200);
+    assert.equal(putAlice.headers.get('cache-control'), 'no-store');
+    const putAliceText = await putAlice.text();
+    assert.equal(putAliceText.includes('AIzaAliceRealVaultSecret999'), false);
+    assert.equal(putAliceText.includes('gsk_alice_real_groq_secret_888'), false);
+    assert.equal(putAliceText.includes('vault-k1'), false);
+    const putAliceJson = JSON.parse(putAliceText) as {
+      ok: boolean;
+      vault: { ownerId: string; hasVault: boolean; hasPersonalGeminiKey: boolean; configuredProviders: string[] };
+    };
+    assert.equal(putAliceJson.ok, true);
+    assert.equal(putAliceJson.vault.ownerId, 'firebase_uid_alice');
+    assert.equal(putAliceJson.vault.hasVault, true);
+    assert.equal(putAliceJson.vault.hasPersonalGeminiKey, true);
+    assert.deepEqual(putAliceJson.vault.configuredProviders, ['google-gemini', 'groq']);
+
+    // 5. Cross-user isolation: Bob has zero access to Alice's vault and remained unaffected by spoofed body
+    const getBob = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${bobToken}` },
+    });
+    assert.equal(getBob.status, 200);
+    const getBobJson = await getBob.json() as { vault: { ownerId: string; hasVault: boolean; configuredProviders: string[] } };
+    assert.equal(getBobJson.vault.ownerId, 'firebase_uid_bob');
+    assert.equal(getBobJson.vault.hasVault, false);
+    assert.deepEqual(getBobJson.vault.configuredProviders, []);
+
+    // 6. Legacy migration for Bob preserves inert lmStudioApiToken and passes read-back verification
+    vaultStore.seedLegacyPlaintext('firebase_uid_bob', {
+      preferUserKeys: true,
+      preferredTextProvider: 'cerebras',
+      preferredImageProvider: 'local-fast-raster',
+      keys: {
+        cerebrasApiKey: 'csk_bob_legacy_key_777',
+        lmStudioApiToken: 'legacy_lm_token_inert_keep',
+      },
+      createdAt: '2026-12-01T00:00:00.000Z',
+    });
+    const migrateBob = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault/migrate`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${bobToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ uid: 'firebase_uid_alice' }),
+    });
+    assert.equal(migrateBob.status, 200);
+    const migrateBobText = await migrateBob.text();
+    assert.equal(migrateBobText.includes('csk_bob_legacy_key_777'), false);
+    assert.equal(migrateBobText.includes('legacy_lm_token_inert_keep'), false);
+    const migrateBobJson = JSON.parse(migrateBobText) as { status: string; readBackVerified: boolean; vault: { ownerId: string } };
+    assert.equal(migrateBobJson.status, 'migrated');
+    assert.equal(migrateBobJson.readBackVerified, true);
+    assert.equal(migrateBobJson.vault.ownerId, 'firebase_uid_bob');
+
+    const storedBobEnvelope = await vaultStore.getEnvelope('firebase_uid_bob');
+    assert.ok(storedBobEnvelope);
+    const decryptedBob = decryptProviderSecrets({
+      envelope: storedBobEnvelope,
+      expectedOwnerId: 'firebase_uid_bob',
+      keyring: vaultKeyring,
+    });
+    assert.equal(decryptedBob.secrets.cerebrasApiKey, 'csk_bob_legacy_key_777');
+    assert.equal(decryptedBob.secrets.lmStudioApiToken, 'legacy_lm_token_inert_keep');
+
+    // Repeating migration is idempotent
+    const migrateBobAgain = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault/migrate`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', Authorization: `Bearer ${bobToken}` },
+    });
+    assert.equal(migrateBobAgain.status, 200);
+    assert.equal(((await migrateBobAgain.json()) as { status: string }).status, 'already-migrated');
+
+    // 7. Single-provider deletion removes only Gemini and preserves Groq
+    const delAliceGemini = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault/google-gemini`, {
+      method: 'DELETE',
+      headers: { Origin: 'https://studio.example.com', Authorization: `Bearer ${aliceToken}` },
+    });
+    assert.equal(delAliceGemini.status, 200);
+    const delAliceJson = await delAliceGemini.json() as { changed: boolean; vault: { hasPersonalGeminiKey: boolean; configuredProviders: string[] } };
+    assert.equal(delAliceJson.changed, true);
+    assert.equal(delAliceJson.vault.hasPersonalGeminiKey, false);
+    assert.deepEqual(delAliceJson.vault.configuredProviders, ['groq']);
+
+    // 8. Session revocation immediately invalidates prior Alice token and admits fresher re-auth token
+    const revokeRes = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault/revoke-sessions`, {
+      method: 'POST',
+      headers: { Origin: 'https://studio.example.com', Authorization: `Bearer ${aliceToken}` },
+    });
+    assert.equal(revokeRes.status, 200);
+
+    const revokedUse = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${aliceToken}` },
+    });
+    assert.equal(revokedUse.status, 401);
+    assert.equal(((await revokedUse.json()) as { code?: string }).code, 'FIREBASE_TOKEN_REVOKED');
+
+    nowSec += 5;
+    const freshAliceToken = signAlice({ auth_time: nowSec, iat: nowSec, exp: nowSec + 3600 });
+    const freshUse = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${freshAliceToken}` },
+    });
+    assert.equal(freshUse.status, 200);
+    assert.equal(((await freshUse.json()) as { vault: { ownerId: string } }).vault.ownerId, 'firebase_uid_alice');
+
+    // 9. Storage outage fails closed with 503
+    const origGetEnvelope = vaultStore.getEnvelope.bind(vaultStore);
+    vaultStore.getEnvelope = async () => {
+      throw new (await import('./providerVaultStore.ts')).ProviderVaultStoreUnavailableError('Simulated storage outage');
+    };
+    const outageRes = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${freshAliceToken}` },
+    });
+    assert.equal(outageRes.status, 503);
+    assert.equal(((await outageRes.json()) as { code?: string }).code, 'PROVIDER_VAULT_UNAVAILABLE');
+    vaultStore.getEnvelope = origGetEnvelope;
+  } finally {
+    await new Promise<void>((resolve, reject) => {
+      vaultServer.close((err) => err ? reject(err) : resolve());
+    });
+  }
+});
+
+test('Server vault routes scope decrypted credentials per route, isolate OAuth/service principals, enforce fail-closed Bearer precedence, and migrate owner legacyVault payloads', async () => {
+  const prevEnv = {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    BRAVE_SEARCH_API_KEY: process.env.BRAVE_SEARCH_API_KEY,
+    GROQ_API_KEY: process.env.GROQ_API_KEY,
+    CEREBRAS_API_KEY: process.env.CEREBRAS_API_KEY,
+  };
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.BRAVE_SEARCH_API_KEY;
+  delete process.env.GROQ_API_KEY;
+  delete process.env.CEREBRAS_API_KEY;
+
+  const keypair = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const jwk = { ...keypair.publicKey.export({ format: 'jwk' }), kid: 'vault-route-k1', alg: 'RS256', use: 'sig' };
+  const nowSec = Math.floor(Date.now() / 1000);
+  const firebaseTokenVerifier = new FirebaseIdTokenVerifier({
+    projectId: 'ace-catcher-n9brs',
+    nowMs: () => nowSec * 1000,
+    revocationStore: new InMemoryFirebaseRevocationStore(),
+    fetchImpl: async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }),
+  });
+  const baseStore = new InMemoryProviderVaultServerStore();
+  // Simulate Starter Tier non-IAM store (no getLegacyPlaintext hook)
+  const nonIamStore = {
+    mode: baseStore.mode,
+    getEnvelope: baseStore.getEnvelope.bind(baseStore),
+    putEnvelope: baseStore.putEnvelope.bind(baseStore),
+    deleteEnvelope: baseStore.deleteEnvelope.bind(baseStore),
+    ping: baseStore.ping.bind(baseStore),
+  };
+  const vaultKeyring = parseProviderVaultKeyring(JSON.stringify({
+    activeKeyId: 'vault-route-k1',
+    keys: { 'vault-route-k1': randomBytes(32).toString('base64') },
+  }));
+  const vaultOAuth = new McpOAuthAuthorizationServer(new InMemoryMcpOAuthStore());
+  const routeApp = await createApp({
+    serveFrontend: false,
+    diagnosticsLogDir: testLogsDir,
+    oauthServer: vaultOAuth,
+    firebaseTokenVerifier,
+    providerVaultStore: nonIamStore,
+    providerVaultKeyring: vaultKeyring,
+    rejectLegacyProviderHeaders: true,
+  });
+
+  const routeServer = routeApp.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve, reject) => {
+    routeServer.once('listening', resolve);
+    routeServer.once('error', reject);
+  });
+  const routeUrl = `http://127.0.0.1:${(routeServer.address() as AddressInfo).port}`;
+
+  const signToken = (sub: string) => makeSignedTestFirebaseJwt({
+    privateKey: keypair.privateKey,
+    kid: 'vault-route-k1',
+    payload: {
+      iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+      aud: 'ace-catcher-n9brs',
+      sub,
+      email: `${sub}@example.com`,
+      email_verified: true,
+      iat: nowSec - 10,
+      auth_time: nowSec - 10,
+      exp: nowSec + 3600,
+    },
+  });
+
+  const aliceToken = signToken('firebase_uid_alice');
+  const bobToken = signToken('firebase_uid_bob');
+  const serviceToken = process.env.MUNGIL_API_TOKEN!;
+  const origFetch = globalThis.fetch;
+
+  try {
+    // 1. Starter Tier owner-uploaded legacyVault rejects mismatched ownerId and migrates matching ownerId with inert lmStudioApiToken preserved
+    const spoofLegacy = await fetchWithoutTestAuth(`${routeUrl}/api/user/provider-vault/migrate`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        legacyVault: {
+          ownerId: 'firebase_uid_bob',
+          preferUserKeys: true,
+          preferredTextProvider: 'groq',
+          keys: { groqApiKey: 'gsk_spoofed_123' },
+        },
+      }),
+    });
+    assert.equal(spoofLegacy.status, 403);
+
+    const migrateRes = await fetchWithoutTestAuth(`${routeUrl}/api/user/provider-vault/migrate`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        legacyVault: {
+          ownerId: 'firebase_uid_alice',
+          preferUserKeys: true,
+          preferredTextProvider: 'groq',
+          preferredImageProvider: 'auto',
+          keys: {
+            groqApiKey: 'gsk_alice_vault_groq_001',
+            lmStudioApiToken: 'inert_lm_token_preserved',
+          },
+          createdAt: { seconds: 1765000000, nanoseconds: 0 },
+        },
+      }),
+    });
+    assert.equal(migrateRes.status, 200);
+    const migrateJson = await migrateRes.json() as { status: string; readBackVerified: boolean; vault: { configuredProviders: string[] } };
+    assert.equal(migrateJson.status, 'migrated');
+    assert.equal(migrateJson.readBackVerified, true);
+    assert.deepEqual(migrateJson.vault.configuredProviders, ['groq']);
+
+    const migratedEnvelope = await nonIamStore.getEnvelope('firebase_uid_alice');
+    assert.ok(migratedEnvelope);
+    const decryptedMigrated = decryptProviderSecrets({
+      envelope: migratedEnvelope,
+      expectedOwnerId: 'firebase_uid_alice',
+      keyring: vaultKeyring,
+    });
+    assert.equal(decryptedMigrated.secrets.groqApiKey, 'gsk_alice_vault_groq_001');
+    assert.equal(decryptedMigrated.secrets.lmStudioApiToken, 'inert_lm_token_preserved');
+
+    // 2. Route scoping before Alice adds Gemini/Brave: groq key does NOT unlock Gemini or Brave routes
+    const aliceGeminiMissing = await fetchWithoutTestAuth(`${routeUrl}/api/images/gemini`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create' }),
+    });
+    assert.equal(aliceGeminiMissing.status, 503);
+    assert.equal(((await aliceGeminiMissing.json()) as { code?: string }).code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
+    const aliceBraveMissing = await fetchWithoutTestAuth(`${routeUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query: 'mungil architecture' }),
+    });
+    assert.equal(aliceBraveMissing.status, 503);
+    assert.equal(((await aliceBraveMissing.json()) as { code?: string }).code, 'PROVIDER_NOT_CONFIGURED');
+
+    // 3. Alice adds Gemini and Brave keys via encrypted server vault
+    const putKeys = await fetchWithoutTestAuth(`${routeUrl}/api/user/provider-vault`, {
+      method: 'PUT',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        preferences: {
+          preferUserKeys: true,
+          preferredTextProvider: 'groq',
+          preferredImageProvider: 'google-gemini',
+        },
+        secrets: {
+          geminiApiKey: 'AIzaAliceVaultGeminiKey777',
+          braveApiKey: 'BSA_alice_vault_brave_777',
+        },
+      }),
+    });
+    assert.equal(putKeys.status, 200);
+
+    // 4. Alice invokes /api/ai/providers, /api/images/gemini, /api/ai/web/search, and /api/ai/prompt-director using server-side decrypted keys
+    const observedUpstreamAuth: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+        return new Response(JSON.stringify({
+          candidates: [{
+            content: {
+              parts: [{
+                inlineData: {
+                  mimeType: 'image/png',
+                  data: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+                },
+              }],
+            },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.startsWith('https://api.search.brave.com/')) {
+        observedUpstreamAuth.push(`brave:${new Headers(init?.headers).get('X-Subscription-Token') ?? ''}`);
+        return new Response(JSON.stringify({
+          web: { results: [{ title: 'Alice Vault Search', url: 'https://example.org/alice', description: 'Server decrypted key used.' }] },
+          query: { more_results_available: false },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (url.startsWith('https://api.groq.com/')) {
+        observedUpstreamAuth.push(`groq:${new Headers(init?.headers).get('Authorization') ?? ''}`);
+        const { buildPromptDirectorPackageFallback } = await import('./promptDirector.ts');
+        const validPackage = buildPromptDirectorPackageFallback('Build a cozy sky puzzle', {
+          DimensionMode: '3D',
+          CameraPerspective: 'third_person',
+        });
+        return new Response(JSON.stringify({
+          choices: [{
+            message: {
+              content: JSON.stringify(validPackage),
+            },
+          }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return origFetch(input, init);
+    }) as typeof fetch;
+
+    const aliceProviders = await fetchWithoutTestAuth(`${routeUrl}/api/ai/providers?task=text`, {
+      headers: { Origin: 'https://studio.example.com', Authorization: `Bearer ${aliceToken}` },
+    });
+    assert.equal(aliceProviders.status, 200);
+    const aliceProvidersJson = await aliceProviders.json() as {
+      configuredForTask: string[];
+      aiStudio: { geminiConfigured: boolean };
+    };
+    assert.equal(aliceProvidersJson.aiStudio.geminiConfigured, true);
+    assert.equal(aliceProvidersJson.configuredForTask.includes('groq'), true);
+
+    const aliceImageRes = await fetchWithoutTestAuth(`${routeUrl}/api/images/gemini`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prompt: 'Vault lantern', mode: 'create', aspectRatio: '1:1' }),
+    });
+    assert.equal(aliceImageRes.status, 201);
+
+    const aliceSearchRes = await fetchWithoutTestAuth(`${routeUrl}/api/ai/web/search`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ query: 'mungil game spec' }),
+    });
+    assert.equal(aliceSearchRes.status, 200);
+    assert.equal(observedUpstreamAuth.includes('brave:BSA_alice_vault_brave_777'), true);
+
+    const aliceDirectorRes = await fetchWithoutTestAuth(`${routeUrl}/api/ai/prompt-director`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prompt: 'Build a cozy sky puzzle', provider: 'auto' }),
+    });
+    assert.equal(aliceDirectorRes.status, 200);
+    const directorText = await aliceDirectorRes.text();
+    assert.equal(directorText.includes('gsk_alice_vault_groq_001'), false);
+    assert.equal(observedUpstreamAuth.includes('groq:Bearer gsk_alice_vault_groq_001'), true);
+
+    // 5. Cross-namespace isolation: Bob, OAuth user (even with matching sub), and service token NEVER see Alice's vault
+    const bobGeminiRes = await fetchWithoutTestAuth(`${routeUrl}/api/images/gemini`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${bobToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prompt: 'Bob attempt', mode: 'create' }),
+    });
+    assert.equal(bobGeminiRes.status, 503);
+
+    const oauthSameSubSession = await vaultOAuth.createSession({
+      sub: 'firebase_uid_alice',
+      email: 'alice@example.com',
+      emailVerified: true,
+      name: 'Alice OAuth',
+      provider: 'google-oidc',
+      authenticatedAtMs: Date.now(),
+    });
+
+    const oauthProvidersRes = await fetchWithoutTestAuth(`${routeUrl}/api/ai/providers?task=text`, {
+      headers: {
+        Origin: 'https://studio.example.com',
+        Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${oauthSameSubSession.sessionId}`,
+      },
+    });
+    assert.equal(oauthProvidersRes.status, 200);
+    assert.equal(((await oauthProvidersRes.json()) as { aiStudio: { geminiConfigured: boolean } }).aiStudio.geminiConfigured, false);
+
+    const serviceProvidersRes = await fetchWithoutTestAuth(`${routeUrl}/api/ai/providers?task=text`, {
+      headers: { Authorization: `Bearer ${serviceToken}` },
+    });
+    assert.equal(serviceProvidersRes.status, 200);
+    assert.equal(((await serviceProvidersRes.json()) as { aiStudio: { geminiConfigured: boolean } }).aiStudio.geminiConfigured, false);
+
+    // 6. Invalid Firebase Bearer + valid OAuth cookie MUST fail closed with 401 (never fall back to OAuth)
+    const badBearerOAuthFallback = await fetchWithoutTestAuth(`${routeUrl}/api/ai/providers?task=text`, {
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: 'Bearer malformed.firebase.jwt',
+        Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${oauthSameSubSession.sessionId}`,
+      },
+    });
+    assert.equal(badBearerOAuthFallback.status, 401);
+
+    // 7. Reject legacy X-Mungil-* secret headers
+    const legacyHeaderRes = await fetchWithoutTestAuth(`${routeUrl}/api/images/gemini`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://studio.example.com',
+        Authorization: `Bearer ${aliceToken}`,
+        'X-Mungil-Gemini-Key': 'AIzaLegacyShouldBeRejected123',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prompt: 'Legacy reject', mode: 'create' }),
+    });
+    assert.equal(legacyHeaderRes.status, 400);
+    assert.equal(((await legacyHeaderRes.json()) as { code?: string }).code, 'LEGACY_SECRET_HEADERS_DISABLED');
+
+    const oauthLegacyRes = await fetchWithoutTestAuth(`${routeUrl}/api/ai/providers?task=text`, {
+      headers: {
+        Origin: 'https://studio.example.com',
+        Cookie: `${OAUTH_SESSION_COOKIE_NAME}=${oauthSameSubSession.sessionId}`,
+        'X-Mungil-Provider-Keys': JSON.stringify({ groqApiKey: 'gsk_legacy_reject' }),
+      },
+    });
+    assert.equal(oauthLegacyRes.status, 400);
+    assert.equal(((await oauthLegacyRes.json()) as { code?: string }).code, 'LEGACY_SECRET_HEADERS_DISABLED');
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevEnv.GEMINI_API_KEY !== undefined) process.env.GEMINI_API_KEY = prevEnv.GEMINI_API_KEY;
+    if (prevEnv.BRAVE_SEARCH_API_KEY !== undefined) process.env.BRAVE_SEARCH_API_KEY = prevEnv.BRAVE_SEARCH_API_KEY;
+    if (prevEnv.GROQ_API_KEY !== undefined) process.env.GROQ_API_KEY = prevEnv.GROQ_API_KEY;
+    if (prevEnv.CEREBRAS_API_KEY !== undefined) process.env.CEREBRAS_API_KEY = prevEnv.CEREBRAS_API_KEY;
+    await new Promise<void>((resolve, reject) => {
+      routeServer.close((err) => err ? reject(err) : resolve());
+    });
+  }
+});
+
 
 
 test('Provider Vault identity endpoint rejects requests without a Firebase ID token and rejects the privileged API token', async () => {

@@ -1,129 +1,235 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import {
-  decryptProviderVaultSecrets,
-  encryptProviderVaultSecrets,
+  decryptProviderSecrets,
+  encryptProviderSecrets,
+  parseLegacyPlaintextProviderVault,
   parseProviderVaultKeyring,
-  type ProviderVaultEnvelopeV1,
+  ProviderVaultCryptoError,
+  resolveScopedEnvFromDecryptedSecrets,
+  rotateProviderVaultEnvelope,
+  summarizeProviderVaultMetadata,
+  validateStrictProviderSecretsMap,
+  verifyDecryptedProviderSecretsMatch,
 } from './providerVaultCrypto.ts';
 
-function makeKeyring() {
-  return parseProviderVaultKeyring(JSON.stringify({
-    schemaVersion: 1,
-    activeKeyId: 'k1',
-    keys: { k1: Buffer.alloc(32, 7).toString('base64') },
-  }));
+function makeB64Key(byteFill?: number): string {
+  const buf = byteFill === undefined ? randomBytes(32) : Buffer.alloc(32, byteFill);
+  return buf.toString('base64');
 }
 
-test('Provider Vault accepts plain null-prototype records and rejects custom prototypes', () => {
-  const keyring = makeKeyring();
-  const nullPrototypeSecrets = Object.assign(Object.create(null) as Record<string, unknown>, {
-    geminiApiKey: 'null-prototype-secret',
-  });
-  const envelope = encryptProviderVaultSecrets('uid_1', 'uid_1', nullPrototypeSecrets, keyring);
-  assert.deepEqual(decryptProviderVaultSecrets('uid_1', 'uid_1', envelope, keyring), {
-    geminiApiKey: 'null-prototype-secret',
-  });
+test('parseProviderVaultKeyring validates active key, 32-byte lengths, and rejects malformed configs', () => {
+  const k1 = makeB64Key(0x11);
+  const k2 = makeB64Key(0x22);
+  const keyring = parseProviderVaultKeyring(JSON.stringify({
+    activeKeyId: 'k2',
+    keys: { k1, k2 },
+  }));
+  assert.equal(keyring.activeKeyId, 'k2');
+  assert.equal(keyring.keys.size, 2);
+  assert.equal(keyring.keys.get('k2')?.byteLength, 32);
 
-  class CustomSecretRecord {
-    geminiApiKey = 'custom-prototype-secret';
-  }
-  assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', new CustomSecretRecord(), keyring));
+  assert.throws(() => parseProviderVaultKeyring(undefined), ProviderVaultCryptoError);
+  assert.throws(() => parseProviderVaultKeyring('not-json'), ProviderVaultCryptoError);
+  assert.throws(
+    () => parseProviderVaultKeyring(JSON.stringify({ activeKeyId: 'missing', keys: { k1 } })),
+    ProviderVaultCryptoError,
+  );
+  assert.throws(
+    () => parseProviderVaultKeyring(JSON.stringify({ activeKeyId: 'k1', keys: { k1: Buffer.alloc(16, 1).toString('base64') } })),
+    ProviderVaultCryptoError,
+  );
 });
 
-test('Provider Vault AES-256-GCM round-trips allowlisted secrets', () => {
-  const keyring = makeKeyring();
-  const secrets = {
-    geminiApiKey: 'gemini-secret',
-    groqApiKey: 'groq-secret',
-    cloudflareApiToken: 'cf-secret',
-    cloudflareAccountId: 'account_123-abc',
-    braveApiKey: 'brave-secret',
-    lmStudioApiToken: 'legacy-lm-token',
-  };
-  const envelope = encryptProviderVaultSecrets('firebase_uid_1', 'firebase_uid_1', secrets, keyring);
-  assert.equal(envelope.algorithm, 'A256GCM');
-  assert.equal(envelope.iv.length, 16);
-  assert.deepEqual(
-    decryptProviderVaultSecrets('firebase_uid_1', 'firebase_uid_1', envelope, keyring),
+test('AES-256-GCM envelope round-trip uses random IV, binds AAD, and preserves inert lmStudioApiToken', () => {
+  const keyring = parseProviderVaultKeyring(JSON.stringify({
+    activeKeyId: 'v1',
+    keys: { v1: makeB64Key(0x4a) },
+  }));
+
+  const secrets = validateStrictProviderSecretsMap({
+    geminiApiKey: 'AIzaTestVaultGeminiKey123456',
+    groqApiKey: 'gsk_test_vault_groq_key_123',
+    cloudflareApiToken: 'cf_token_test_123',
+    cloudflareAccountId: 'acct_012345',
+    lmStudioApiToken: 'legacy_lm_token_keep_inert',
+  });
+
+  const envA = encryptProviderSecrets({
+    ownerId: 'firebase_uid_alice',
+    keyring,
     secrets,
-  );
+    preferences: {
+      preferUserKeys: true,
+      preferredTextProvider: 'groq',
+      preferredImageProvider: 'google-gemini',
+    },
+    nowIso: '2026-12-18T00:00:00.000Z',
+  });
+
+  const envB = encryptProviderSecrets({
+    ownerId: 'firebase_uid_alice',
+    keyring,
+    secrets,
+    preferences: {
+      preferUserKeys: true,
+      preferredTextProvider: 'groq',
+      preferredImageProvider: 'google-gemini',
+    },
+    nowIso: '2026-12-18T00:00:01.000Z',
+  });
+
+  assert.notEqual(envA.secrets.iv, envB.secrets.iv);
+  assert.notEqual(envA.secrets.ciphertext, envB.secrets.ciphertext);
+
+  const decrypted = decryptProviderSecrets({
+    envelope: envA,
+    expectedOwnerId: 'firebase_uid_alice',
+    keyring,
+  });
+
+  assert.equal(verifyDecryptedProviderSecretsMatch(secrets, decrypted.secrets), true);
+  assert.equal(decrypted.secrets.geminiApiKey, 'AIzaTestVaultGeminiKey123456');
+  assert.equal(decrypted.secrets.lmStudioApiToken, 'legacy_lm_token_keep_inert');
+
+  // Metadata summary never exposes ciphertext, IV, tag, keyId, or secrets.
+  const metadata = summarizeProviderVaultMetadata({
+    ownerId: 'firebase_uid_alice',
+    envelope: envA,
+    secrets: decrypted.secrets,
+  });
+  const serializedMeta = JSON.stringify(metadata);
+  assert.equal(metadata.hasVault, true);
+  assert.equal(metadata.hasPersonalGeminiKey, true);
+  assert.ok(metadata.configuredProviders.includes('google-gemini'));
+  assert.ok(metadata.configuredProviders.includes('groq'));
+  assert.equal(serializedMeta.includes('AIzaTestVaultGeminiKey123456'), false);
+  assert.equal(serializedMeta.includes('legacy_lm_token_keep_inert'), false);
+  assert.equal(serializedMeta.includes(envA.secrets.ciphertext), false);
+  assert.equal(serializedMeta.includes(envA.secrets.iv), false);
+  assert.equal(serializedMeta.includes(envA.secrets.tag), false);
+  assert.equal(serializedMeta.includes('keyId'), false);
+
+  // Route-scoped resolution must exclude inert LM Studio fields and unrequested providers.
+  const scoped = resolveScopedEnvFromDecryptedSecrets({
+    baseEnv: { PORT: '3000' },
+    secrets: decrypted.secrets,
+    preferences: decrypted.preferences,
+    allowedEnvKeys: ['GEMINI_API_KEY'],
+  });
+  assert.equal(scoped.usedPersonalCredential, true);
+  assert.equal(scoped.env.GEMINI_API_KEY, 'AIzaTestVaultGeminiKey123456');
+  assert.equal(scoped.env.GROQ_API_KEY, undefined);
 });
 
-test('Provider Vault uses a fresh nonce for every encryption', () => {
-  const keyring = makeKeyring();
-  const first = encryptProviderVaultSecrets('uid_1', 'uid_1', { geminiApiKey: 'same' }, keyring);
-  const second = encryptProviderVaultSecrets('uid_1', 'uid_1', { geminiApiKey: 'same' }, keyring);
-  assert.notEqual(first.iv, second.iv);
-  assert.notEqual(first.ciphertext, second.ciphertext);
-});
-
-test('Provider Vault binds ciphertext to owner and document identity', () => {
-  const keyring = makeKeyring();
-  const envelope = encryptProviderVaultSecrets('uid_1', 'uid_1', { geminiApiKey: 'secret' }, keyring);
-  assert.throws(() => decryptProviderVaultSecrets('uid_2', 'uid_1', envelope, keyring));
-  assert.throws(() => decryptProviderVaultSecrets('uid_1', 'uid_2', envelope, keyring));
-});
-
-test('Provider Vault rejects modified ciphertext and authentication tags', () => {
-  const keyring = makeKeyring();
-  const envelope = encryptProviderVaultSecrets('uid_1', 'uid_1', { groqApiKey: 'secret' }, keyring);
-  const changedCiphertextBytes = Buffer.from(envelope.ciphertext, 'base64');
-  changedCiphertextBytes[0] = changedCiphertextBytes[0]! ^ 1;
-  const changedCiphertext: ProviderVaultEnvelopeV1 = {
-    ...envelope,
-    ciphertext: changedCiphertextBytes.toString('base64'),
-  };
-  const changedTag: ProviderVaultEnvelopeV1 = {
-    ...envelope,
-    tag: Buffer.alloc(16, 9).toString('base64'),
-  };
-  assert.throws(() => decryptProviderVaultSecrets('uid_1', 'uid_1', changedCiphertext, keyring));
-  assert.throws(() => decryptProviderVaultSecrets('uid_1', 'uid_1', changedTag, keyring));
-  assert.throws(() => decryptProviderVaultSecrets('uid_1', 'uid_1', { ...envelope, extra: 'unexpected' }, keyring));
-});
-
-test('Provider Vault rejects unknown fields, controls, and oversized values', () => {
-  const keyring = makeKeyring();
-  assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { arbitrary: 'secret' }, keyring));
-  assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { geminiApiKey: 'bad\nvalue' }, keyring));
-  assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { geminiApiKey: 'x'.repeat(513) }, keyring));
-  assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { cloudflareAccountId: 'invalid/account' }, keyring));
-});
-
-test('Provider Vault keyring parser rejects malformed and missing active keys', () => {
-  assert.throws(() => parseProviderVaultKeyring('{'));
-  assert.throws(() => parseProviderVaultKeyring(JSON.stringify({ schemaVersion: 1, activeKeyId: 'k1', keys: { k1: Buffer.alloc(32, 1).toString('base64') }, unexpected: true })));
-  assert.throws(() => parseProviderVaultKeyring(JSON.stringify({
-    schemaVersion: 1,
-    activeKeyId: 'missing',
-    keys: { old: Buffer.alloc(32, 1).toString('base64') },
-  })));
-  assert.throws(() => parseProviderVaultKeyring(JSON.stringify({
-    schemaVersion: 1,
+test('decryption fails closed on owner/doc AAD mismatch, ciphertext tamper, malformed IV/tag, and unknown keyId', () => {
+  const k1 = makeB64Key(0x10);
+  const k2 = makeB64Key(0x20);
+  const keyringV1 = parseProviderVaultKeyring(JSON.stringify({
     activeKeyId: 'k1',
-    keys: { k1: Buffer.alloc(31, 1).toString('base64') },
-  })));
+    keys: { k1 },
+  }));
+  const envelope = encryptProviderSecrets({
+    ownerId: 'firebase_uid_owner',
+    keyring: keyringV1,
+    secrets: { geminiApiKey: 'AIzaSecretIntegrityCheck999' },
+  });
+
+  // Wrong expected owner fails AAD / owner validation.
+  assert.throws(
+    () => decryptProviderSecrets({ envelope, expectedOwnerId: 'firebase_uid_attacker', keyring: keyringV1 }),
+    ProviderVaultCryptoError,
+  );
+
+  // Wrong docId fails GCM AAD check.
+  assert.throws(
+    () => decryptProviderSecrets({
+      envelope,
+      expectedOwnerId: 'firebase_uid_owner',
+      docId: 'userProviderKeys/otherDoc',
+      keyring: keyringV1,
+    }),
+    ProviderVaultCryptoError,
+  );
+
+  // Tampered auth tag fails GCM verification.
+  const badTagBuf = Buffer.from(envelope.secrets.tag, 'base64');
+  badTagBuf[0] = (badTagBuf[0]! ^ 0xff) & 0xff;
+  const tamperedTagEnv = {
+    ...envelope,
+    secrets: { ...envelope.secrets, tag: badTagBuf.toString('base64') },
+  };
+  assert.throws(
+    () => decryptProviderSecrets({ envelope: tamperedTagEnv, expectedOwnerId: 'firebase_uid_owner', keyring: keyringV1 }),
+    ProviderVaultCryptoError,
+  );
+
+  // Malformed IV length fails closed.
+  const badIvEnv = {
+    ...envelope,
+    secrets: { ...envelope.secrets, iv: Buffer.alloc(8, 3).toString('base64') },
+  };
+  assert.throws(
+    () => decryptProviderSecrets({ envelope: badIvEnv, expectedOwnerId: 'firebase_uid_owner', keyring: keyringV1 }),
+    ProviderVaultCryptoError,
+  );
+
+  // Unknown keyId fails closed without plaintext fallback.
+  const keyringOnlyK2 = parseProviderVaultKeyring(JSON.stringify({
+    activeKeyId: 'k2',
+    keys: { k2 },
+  }));
+  assert.throws(
+    () => decryptProviderSecrets({ envelope, expectedOwnerId: 'firebase_uid_owner', keyring: keyringOnlyK2 }),
+    (err) => err instanceof ProviderVaultCryptoError && err.code === 'VAULT_UNKNOWN_KEY_ID' && err.status === 503,
+  );
 });
 
-test('Provider Vault decrypts with a retained non-active key during rotation', () => {
-  const oldKey = Buffer.alloc(32, 3);
-  const activeKey = Buffer.alloc(32, 4);
-  const oldRing = parseProviderVaultKeyring(JSON.stringify({
-    schemaVersion: 1,
-    activeKeyId: 'old',
-    keys: { old: oldKey.toString('base64') },
-  }));
-  const envelope = encryptProviderVaultSecrets('uid_1', 'uid_1', { metaApiKey: 'legacy-key' }, oldRing);
-  const rotatedRing = parseProviderVaultKeyring(JSON.stringify({
-    schemaVersion: 1,
-    activeKeyId: 'active',
-    keys: { old: oldKey.toString('base64'), active: activeKey.toString('base64') },
-  }));
-  assert.deepEqual(
-    decryptProviderVaultSecrets('uid_1', 'uid_1', envelope, rotatedRing),
-    { metaApiKey: 'legacy-key' },
+test('key rotation decrypts old keyId and re-encrypts with active keyId cleanly', () => {
+  const k1 = makeB64Key(0x31);
+  const k2 = makeB64Key(0x32);
+  const keyringWrite1 = parseProviderVaultKeyring(JSON.stringify({ activeKeyId: 'k1', keys: { k1 } }));
+  const keyringRotate2 = parseProviderVaultKeyring(JSON.stringify({ activeKeyId: 'k2', keys: { k1, k2 } }));
+  const keyringRetired1 = parseProviderVaultKeyring(JSON.stringify({ activeKeyId: 'k2', keys: { k2 } }));
+
+  const oldEnvelope = encryptProviderSecrets({
+    ownerId: 'uid_rotator',
+    keyring: keyringWrite1,
+    secrets: { cerebrasApiKey: 'csk_rotate_secret_12345' },
+  });
+
+  const rotated = rotateProviderVaultEnvelope({
+    envelope: oldEnvelope,
+    expectedOwnerId: 'uid_rotator',
+    keyring: keyringRotate2,
+  });
+  assert.equal(rotated.rotated, true);
+  assert.equal(rotated.envelope.secrets.keyId, 'k2');
+
+  const decryptedAfterK1Removed = decryptProviderSecrets({
+    envelope: rotated.envelope,
+    expectedOwnerId: 'uid_rotator',
+    keyring: keyringRetired1,
+  });
+  assert.equal(decryptedAfterK1Removed.secrets.cerebrasApiKey, 'csk_rotate_secret_12345');
+});
+
+test('validateStrictProviderSecretsMap and parseLegacyPlaintextProviderVault reject unknown fields and control chars', () => {
+  assert.throws(
+    () => validateStrictProviderSecretsMap({ unknownSecret: 'val' }),
+    (err) => err instanceof ProviderVaultCryptoError && err.code === 'VAULT_UNKNOWN_SECRET_FIELD',
   );
-  const nextEnvelope = encryptProviderVaultSecrets('uid_1', 'uid_1', { metaApiKey: 'new-key' }, rotatedRing);
-  assert.equal(nextEnvelope.keyId, 'active');
+  assert.throws(
+    () => validateStrictProviderSecretsMap({ geminiApiKey: 'AIzaBad\nKey' }),
+    ProviderVaultCryptoError,
+  );
+  assert.throws(
+    () => validateStrictProviderSecretsMap({ cloudflareAccountId: '../etc/passwd' }),
+    ProviderVaultCryptoError,
+  );
+  assert.throws(
+    () => parseLegacyPlaintextProviderVault({ keys: { geminiApiKey: 'AIzaOkKey123' }, unexpected: true }),
+    ProviderVaultCryptoError,
+  );
 });

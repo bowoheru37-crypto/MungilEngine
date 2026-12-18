@@ -79,8 +79,10 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
         prefer: snap.preferUserKeys,
         text: snap.preferredTextProvider,
         keys: snap.keys,
+        serverActive: snap.serverVaultActive,
+        fields: snap.configuredFields,
       }),
-    [snap.user?.uid, snap.preferUserKeys, snap.preferredTextProvider, snap.keys]
+    [snap.user?.uid, snap.preferUserKeys, snap.preferredTextProvider, snap.keys, snap.serverVaultActive, snap.configuredFields]
   );
 
   useEffect(() => {
@@ -149,6 +151,10 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
     });
 
     if (res.ok) {
+      if (snap.serverVaultActive) {
+        setDraftKeys(createEmptyUserProviderKeys());
+        setRevealed({});
+      }
       setSaveNotice({
         tone: snap.user ? 'ok' : 'warn',
         text: snap.user
@@ -166,6 +172,29 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
       setSaveNotice({
         tone: 'err',
         text: res.error || 'Gagal menyimpan API key.',
+      });
+    }
+  };
+
+  const handleRemoveProvider = async (providerId: string, label: string) => {
+    setSaveNotice(null);
+    setConfirmClear(false);
+    const catalogEntry = PROVIDER_CREDENTIAL_CATALOG.find((item) => item.id === providerId);
+    if (catalogEntry) {
+      setDraftKeys((prev) => ({
+        ...prev,
+        [catalogEntry.keyField]: '',
+        ...(catalogEntry.accountField ? { [catalogEntry.accountField]: '' } : {}),
+      }));
+    }
+    const res = await userProviderKeyVault.removeProvider(providerId);
+    if (res.ok) {
+      setSaveNotice({ tone: 'ok', text: `Kredensial ${label} telah dihapus.` });
+      onVaultUpdated?.();
+    } else {
+      setSaveNotice({
+        tone: 'err',
+        text: res.error || `Gagal menghapus kredensial ${label}.`,
       });
     }
   };
@@ -366,9 +395,15 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
               const secondaryValue = secondaryField ? draftKeys[secondaryField] : '';
               const primaryVisible = Boolean(revealed[item.keyField]);
               const secondaryVisible = secondaryField ? Boolean(revealed[secondaryField]) : false;
+              const primarySavedOnServer = snap.serverVaultActive && snap.configuredFields.includes(item.keyField);
+              const secondarySavedOnServer = Boolean(
+                secondaryField && snap.serverVaultActive && snap.configuredFields.includes(secondaryField),
+              );
+              const hasPrimary = primarySavedOnServer || Boolean(primaryValue);
+              const hasSecondary = secondarySavedOnServer || Boolean(secondaryValue);
               const isConfigured = secondaryField && item.id === 'cloudflare-workers-ai'
-                ? Boolean(primaryValue && secondaryValue)
-                : Boolean(primaryValue);
+                ? (hasPrimary && hasSecondary)
+                : hasPrimary;
 
               return (
                 <div
@@ -400,6 +435,17 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
                         {item.tasksSummary} · <span className="font-mono">{item.consoleHint}</span>
                       </p>
                     </div>
+                    {isConfigured && (
+                      <button
+                        type="button"
+                        data-testid={`remove-provider-${item.id}`}
+                        disabled={snap.status === 'saving'}
+                        onClick={() => void handleRemoveProvider(item.id, item.label)}
+                        className="shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-1 text-[10px] font-semibold text-slate-600 hover:border-rose-400 hover:text-rose-600 disabled:opacity-50 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-300 cursor-pointer"
+                      >
+                        Hapus
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -412,7 +458,7 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
                       data-testid={`input-${item.keyField}`}
                       value={primaryValue}
                       onChange={(e) => handleFieldChange(item.keyField, e.target.value)}
-                      placeholder={item.placeholder}
+                      placeholder={primarySavedOnServer ? 'Tersimpan terenkripsi (isi untuk ganti)' : item.placeholder}
                       className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-[#101725] dark:text-white"
                     />
                     {!item.isEndpoint && (
@@ -438,7 +484,7 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
                         data-testid={`input-${secondaryField}`}
                         value={secondaryValue}
                         onChange={(e) => handleFieldChange(secondaryField, e.target.value)}
-                        placeholder={item.accountPlaceholder || 'Account / Token'}
+                        placeholder={secondarySavedOnServer ? 'Tersimpan terenkripsi (isi untuk ganti)' : (item.accountPlaceholder || 'Account / Token')}
                         className="min-h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-mono text-slate-900 placeholder:text-slate-400 focus:border-amber-500 focus:outline-none dark:border-slate-700 dark:bg-[#101725] dark:text-white"
                       />
                       {item.id !== 'cloudflare-workers-ai' && (
@@ -460,7 +506,9 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Disimpan terpisah per UID Google pada Firestore (tidak pernah masuk ke localStorage).
+              {snap.serverVaultActive
+                ? 'Kunci terenkripsi AES-256-GCM per UID di server (tidak disimpan di localStorage atau browser).'
+                : 'Disimpan terpisah per UID Google pada Firestore (tidak pernah masuk ke localStorage).'}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <button

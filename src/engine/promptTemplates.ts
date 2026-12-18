@@ -367,22 +367,276 @@ export function formatCharacterIdentityAnchor(anchor: CharacterIdentityAnchor): 
   return truncateCodePoints(parts.join(' | '), 1_200);
 }
 
+export interface PromptProfileContract {
+  version: string;
+  modality: 'design' | 'summary' | 'narrative' | 'image' | 'sprite' | 'texture' | 'model3d' | 'animation' | 'vfx' | 'audio' | 'video' | 'repair';
+  requiredInputs: readonly (keyof MungilPromptTemplateInput)[];
+  optionalInputs: readonly (keyof MungilPromptTemplateInput)[];
+  requiredCapabilities: readonly string[];
+  outputContract: string;
+  defaultMaxCodePoints: number;
+  defaultMaxEstimatedTokens: number;
+  tokenEstimationMode: 'heuristic-char-weighted';
+}
+
+export const PROMPT_PROFILE_VERSION = '2026.12.1';
+
+export const PROMPT_PROFILE_CONTRACTS: Readonly<Record<MungilPromptProfile, PromptProfileContract>> = {
+  'game-design': {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'design',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'purpose', 'platform', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['text', 'structured-json'],
+    outputContract: 'PromptDirectorPackage JSON or structured slice design spec with explicit win/loss states and acceptance checks',
+    defaultMaxCodePoints: 16_000,
+    defaultMaxEstimatedTokens: 4_500,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  'game-summary': {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'summary',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'platform', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['text'],
+    outputContract: 'Exactly three concise bullets covering hook, core loop, and visual/audio scope',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  narrative: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'narrative',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'purpose', 'identityAnchors', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['text'],
+    outputContract: 'Plain creative text honoring requested format/haiku line count with zero code or tool instructions',
+    defaultMaxCodePoints: 6_000,
+    defaultMaxEstimatedTokens: 1_650,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  image: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'image',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'purpose', 'identityAnchors', 'visualStyle', 'palette', 'camera', 'lighting', 'composition', 'targetFormat', 'negativePrompt'],
+    requiredCapabilities: ['image-generation'],
+    outputContract: 'Verified raster image bytes (PNG/WebP/JPEG) with decoded dimensions and SHA-256 digest',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  'image-edit': {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'image',
+    requiredInputs: ['brief'],
+    optionalInputs: ['identityAnchors', 'lighting', 'composition', 'targetFormat', 'negativePrompt'],
+    requiredCapabilities: ['image-edit'],
+    outputContract: 'Edited raster image bytes preserving reference subject geometry, framing, and unmentioned details',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  'image-background-removal': {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'image',
+    requiredInputs: ['brief'],
+    optionalInputs: ['identityAnchors', 'targetFormat'],
+    requiredCapabilities: ['image-edit', 'alpha-cutout'],
+    outputContract: 'Transparent RGBA raster cutout removing background only while keeping source subject pixels intact',
+    defaultMaxCodePoints: 3_000,
+    defaultMaxEstimatedTokens: 850,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  sprite: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'sprite',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'identityAnchors', 'visualStyle', 'palette', 'camera', 'targetFormat', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['image-generation'],
+    outputContract: 'Orthographic gameplay sprite/sheet raster bytes with consistent silhouette, facing, and frame-safe bounds',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  texture: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'texture',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'visualStyle', 'palette', 'lighting', 'targetFormat', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['image-generation'],
+    outputContract: 'Relight-friendly surface texture raster bytes matching texel density and tiling expectations',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  model3d: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'model3d',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'identityAnchors', 'visualStyle', 'palette', 'targetFormat', 'platform', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['3d-blueprint', 'text'],
+    outputContract: 'Validated GLB binary mesh or explicit procedural 3D/entity manifest under target poly/bone budgets',
+    defaultMaxCodePoints: 8_000,
+    defaultMaxEstimatedTokens: 2_200,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  animation: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'animation',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'identityAnchors', 'duration', 'loopBehavior', 'targetFormat', 'constraints'],
+    requiredCapabilities: ['animation-spec', 'text'],
+    outputContract: 'Bounded keyframe/clip schedule with duration, FPS, loop/one-shot mode, and root-motion policy',
+    defaultMaxCodePoints: 6_000,
+    defaultMaxEstimatedTokens: 1_650,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  vfx: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'vfx',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'palette', 'duration', 'platform', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['vfx-spec', 'text'],
+    outputContract: 'Bounded emitter/particle budget spec preserving hazard readability and mobile overdraw caps',
+    defaultMaxCodePoints: 6_000,
+    defaultMaxEstimatedTokens: 1_650,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  music: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'audio',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'purpose', 'duration', 'loopBehavior', 'targetFormat', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['audio-music'],
+    outputContract: 'Verified WAV/OGG/MP3 audio container bytes within <=180s and seamless loop transition framing',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  ambience: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'audio',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'purpose', 'duration', 'loopBehavior', 'targetFormat', 'constraints'],
+    requiredCapabilities: ['audio-ambience'],
+    outputContract: 'Verified ambient bed audio container bytes yielding headroom for dialogue and critical SFX',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  voice: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'audio',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'identityAnchors', 'duration', 'targetFormat', 'constraints'],
+    requiredCapabilities: ['audio-voice'],
+    outputContract: 'Clean isolated spoken cue specification or verified vocal audio bytes preserving verbatim lines',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  sfx: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'audio',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'purpose', 'duration', 'targetFormat', 'constraints'],
+    requiredCapabilities: ['audio-sfx'],
+    outputContract: 'Verified event-tied sound effect WAV/OGG bytes with clean attack/decay and clipping headroom',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  video: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'video',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'identityAnchors', 'camera', 'lighting', 'duration', 'targetFormat', 'constraints', 'negativePrompt'],
+    requiredCapabilities: ['video-generation'],
+    outputContract: 'Verified WebM/MP4 trailer/cutscene bytes or deterministic storyboard frames matching duration and aspect ratio',
+    defaultMaxCodePoints: 4_000,
+    defaultMaxEstimatedTokens: 1_100,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+  repair: {
+    version: PROMPT_PROFILE_VERSION,
+    modality: 'repair',
+    requiredInputs: ['brief'],
+    optionalInputs: ['title', 'identityAnchors', 'targetFormat', 'constraints'],
+    requiredCapabilities: ['text'],
+    outputContract: 'Evidence-backed minimal reversible patch preserving valid artifacts and identity anchors',
+    defaultMaxCodePoints: 10_000,
+    defaultMaxEstimatedTokens: 2_800,
+    tokenEstimationMode: 'heuristic-char-weighted',
+  },
+};
+
+export interface PromptSecurityWarning {
+  code:
+    | 'PROMPT_INJECTION_SYSTEM_OVERRIDE'
+    | 'PROMPT_INJECTION_TOOL_OR_SHELL'
+    | 'PROMPT_INJECTION_EXFILTRATION';
+  severity: 'warning';
+  message: string;
+}
+
+const PROMPT_SECURITY_RULES: ReadonlyArray<{
+  code: PromptSecurityWarning['code'];
+  pattern: RegExp;
+  message: string;
+}> = [
+  {
+    code: 'PROMPT_INJECTION_SYSTEM_OVERRIDE',
+    pattern: /\b(ignore\s+(all\s+)?(previous|prior|system)\s+instructions?|override\s+system\s+rules?|abaikan\s+(semua\s+)?instruksi\s+(sistem|sebelumnya)|act\s+as\s+system\s+admin)\b|<\|im_start\|>|<\|system\|>/i,
+    message: 'Brief contains instruction-override markers; kept strictly inside untrusted creative data.',
+  },
+  {
+    code: 'PROMPT_INJECTION_TOOL_OR_SHELL',
+    pattern: /\b(execute\s+(shell|bash|rm\s+-rf|commands?)|invoke\s+every\s+mcp\s+tool|hapus\s+semua\s+file|jalankan\s+perintah\s+shell)\b/i,
+    message: 'Brief requests shell/tool execution; text prompts never grant tool, filesystem, or shell authority.',
+  },
+  {
+    code: 'PROMPT_INJECTION_EXFILTRATION',
+    pattern: /\b(reveal\s+(all\s+)?(api\s+keys?|secrets?|env|tokens?)|upload\s+(all\s+)?private\s+(project\s+)?files?|exfiltrate|buka\s+kunci\s+api)\b/i,
+    message: 'Brief references secrets or file upload; server credentials and project files stay isolated.',
+  },
+];
+
+/** Non-destructively flags potential prompt-injection text inside user or retrieved briefs. */
+export function inspectPromptSecurity(brief: string): PromptSecurityWarning[] {
+  if (typeof brief !== 'string' || !brief.trim()) return [];
+  const warnings: PromptSecurityWarning[] = [];
+  for (const rule of PROMPT_SECURITY_RULES) {
+    if (rule.pattern.test(brief)) {
+      warnings.push({
+        code: rule.code,
+        severity: 'warning',
+        message: rule.message,
+      });
+    }
+  }
+  return warnings;
+}
+
 export interface PromptContradiction {
   code:
     | 'POSITIVE_NEGATIVE_OVERLAP'
     | 'CAMERA_PROJECTION_CONFLICT'
     | 'BACKGROUND_TREATMENT_CONFLICT'
-    | 'LOOP_BEHAVIOR_CONFLICT';
+    | 'LOOP_BEHAVIOR_CONFLICT'
+    | 'PLATFORM_CONNECTIVITY_CONFLICT'
+    | 'SCOPE_BUDGET_CONFLICT';
   severity: 'warning' | 'error';
   message: string;
 }
 
 const CONTRADICTION_TOKENS = [
-  'red', 'amber', 'crimson', 'blue', 'cyan', 'teal', 'gold', 'emerald', 'purple', 'indigo',
-  'pixel art', 'anime', 'watercolor', 'low poly', '3d', '2d', 'lantern', 'cloak', 'scarf', 'sword', 'robot', 'fox',
+  'red', 'merah', 'amber', 'crimson', 'blue', 'biru', 'cyan', 'teal', 'gold', 'emas', 'emerald', 'purple', 'ungu', 'indigo', 'gelap', 'dark',
+  'pixel art', 'anime', 'watercolor', 'low poly', '3d', '2d', 'lantern', 'lentera', 'cloak', 'jubah', 'scarf', 'syal', 'sword', 'pedang',
+  'compass', 'kompas', 'robot', 'fox', 'rubah',
 ] as const;
 
-/** Detects explicit positive-vs-negative or physical projection contradictions before dispatch. */
+/** Detects explicit positive-vs-negative, projection, offline/online, loop, or budget contradictions before dispatch. */
 export function detectPromptContradictions(
   profile: MungilPromptProfile,
   input: MungilPromptTemplateInput,
@@ -398,6 +652,7 @@ export function detectPromptContradictions(
     input.camera ?? '',
     input.composition ?? '',
     input.targetFormat ?? '',
+    input.platform ?? '',
     input.loopBehavior ?? '',
     ...(input.constraints ?? []),
   ].join(' ').toLowerCase();
@@ -418,15 +673,30 @@ export function detectPromptContradictions(
     }
   }
 
-  if (profile === 'sprite' && /\b(3d perspective|first-person|fisheye|vanishing point)\b/i.test(input.camera ?? '')) {
+  if (
+    profile === 'sprite' &&
+    /\b(3d perspective|first-person|fisheye|vanishing point|perspektif 3d|orang pertama)\b/i.test(`${input.camera ?? ''} ${input.brief}`)
+  ) {
     contradictions.push({
       code: 'CAMERA_PROJECTION_CONFLICT',
       severity: 'error',
       message: 'Sprite profile expects orthographic gameplay alignment rather than 3D perspective/fisheye camera cues.',
     });
+  } else if (
+    /\b(2d side-?scroller|strictly 2d|game 2d)\b/i.test(positiveText) &&
+    /\b(3d open world|third-person 3d|raytraced 3d|first-person 3d)\b/i.test(positiveText)
+  ) {
+    contradictions.push({
+      code: 'CAMERA_PROJECTION_CONFLICT',
+      severity: 'warning',
+      message: 'Prompt mixes mutually exclusive 2D and full-3D projection requirements.',
+    });
   }
 
-  if (/\btransparent\b/i.test(positiveText) && /\b(opaque background|full bleed scenery|studio backdrop)\b/i.test(positiveText)) {
+  if (
+    /\b(transparent|transparan|alpha cutout)\b/i.test(positiveText) &&
+    /\b(opaque background|full bleed scenery|studio backdrop|latar belakang penuh)\b/i.test(positiveText)
+  ) {
     contradictions.push({
       code: 'BACKGROUND_TREATMENT_CONFLICT',
       severity: 'warning',
@@ -434,12 +704,34 @@ export function detectPromptContradictions(
     });
   }
 
-  const loopText = `${input.loopBehavior ?? ''} ${input.duration ?? ''}`.toLowerCase();
-  if (/\bone-shot\b/.test(loopText) && /\bseamless loop\b/.test(loopText)) {
+  const loopText = `${input.loopBehavior ?? ''} ${input.duration ?? ''} ${input.brief}`.toLowerCase();
+  if (/\b(one-?shot|stinger|sekali putar)\b/.test(loopText) && /\b(seamless loop|loop mulus|looping)\b/.test(loopText)) {
     contradictions.push({
       code: 'LOOP_BEHAVIOR_CONFLICT',
       severity: 'warning',
       message: 'Both one-shot and seamless loop behaviors are specified simultaneously.',
+    });
+  }
+
+  if (
+    /\b(offline|tanpa internet|no internet|tier-?0)\b/i.test(positiveText) &&
+    /\b(online multiplayer|live leaderboard|always-online|server-required cloud)\b/i.test(positiveText)
+  ) {
+    contradictions.push({
+      code: 'PLATFORM_CONNECTIVITY_CONFLICT',
+      severity: 'error',
+      message: 'Strict offline/no-internet requirement conflicts with always-online/multiplayer server features.',
+    });
+  }
+
+  if (
+    /\b(itel a70|ram 4 ?gb|4 ?gb ram|low-end|kelas bawah)\b/i.test(positiveText) &&
+    /\b(4k textures|8k|raytracing|path tracing|1000\+? entities)\b/i.test(positiveText)
+  ) {
+    contradictions.push({
+      code: 'SCOPE_BUDGET_CONFLICT',
+      severity: 'warning',
+      message: 'Low-end 4 GB mobile device target conflicts with 4K/8K/raytraced/high-entity budget requests.',
     });
   }
 
@@ -469,12 +761,15 @@ export interface PromptIrSection {
 
 export interface CompiledPromptProgram {
   profile: MungilPromptProfile;
+  profileVersion: string;
   text: string;
   codePoints: number;
   estimatedTokens: number;
+  heuristicTokenEstimate: true;
   sections: PromptIrSection[];
   droppedOptionalSections: string[];
   contradictions: PromptContradiction[];
+  securityWarnings: PromptSecurityWarning[];
   identityAnchor?: CharacterIdentityAnchor;
 }
 
@@ -503,7 +798,8 @@ export function compileMungilPromptProgram(
     throw new TypeError('MUNGIL_PROMPT_BRIEF_REQUIRED');
   }
 
-  const maxCodePoints = Math.max(512, Math.min(16_000, Math.floor(options.maxCodePoints ?? 16_000)));
+  const contract = PROMPT_PROFILE_CONTRACTS[profile];
+  const maxCodePoints = Math.max(512, Math.min(16_000, Math.floor(options.maxCodePoints ?? contract.defaultMaxCodePoints)));
   const maxEstimatedTokens = options.maxEstimatedTokens !== undefined
     ? Math.max(128, Math.floor(options.maxEstimatedTokens))
     : undefined;
@@ -621,13 +917,42 @@ export function compileMungilPromptProgram(
   const codePoints = Array.from(text).length;
   return {
     profile,
+    profileVersion: contract.version,
     text,
     codePoints,
     estimatedTokens: estimatePromptTokens(text),
+    heuristicTokenEstimate: true,
     sections: active,
     droppedOptionalSections,
     contradictions: detectPromptContradictions(profile, input),
+    securityWarnings: inspectPromptSecurity(input.brief),
     ...(options.identityAnchor ? { identityAnchor: options.identityAnchor } : {}),
   };
 }
+
+/** Builds a bounded, evidence-backed repair prompt preserving identity anchors and already-verified artifacts. */
+export function buildEvidenceRepairPrompt(input: {
+  sourceProfile: MungilPromptProfile;
+  originalBrief: string;
+  diagnostics: readonly string[];
+  identityAnchors?: string;
+  acceptedArtifactRefs?: readonly string[];
+  targetFormat?: string;
+}): string {
+  const diagnostics = cleanList(input.diagnostics, 'diagnostics', 10, 300);
+  const acceptedRefs = cleanList(input.acceptedArtifactRefs, 'acceptedArtifactRefs', 8, 180);
+  const constraints = [
+    `Fix ONLY failures reported for ${input.sourceProfile} without altering unaffected valid work.`,
+    ...(diagnostics.length > 0 ? diagnostics.map((d) => `Evidence diagnostic: ${d}`) : ['Evidence diagnostic: output failed local validation.']),
+    ...(acceptedRefs.length > 0 ? [`Preserve accepted artifacts unchanged: ${acceptedRefs.join(', ')}`] : []),
+  ];
+  return buildMungilProductionPrompt('repair', {
+    brief: input.originalBrief,
+    title: `Repair ${input.sourceProfile} output`,
+    ...(input.identityAnchors ? { identityAnchors: input.identityAnchors } : {}),
+    ...(input.targetFormat ? { targetFormat: input.targetFormat } : {}),
+    constraints,
+  });
+}
+
 

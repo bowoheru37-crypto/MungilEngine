@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import { handleBase44Gateway } from './src/engine/base44Gateway.ts';
-import { createFirebaseProviderVaultAuth } from './src/engine/firebaseProviderVaultAuth.ts';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
@@ -38,7 +37,7 @@ import { GoogleGenAI } from '@google/genai';
 import { callMetaMuse } from './src/engine/metaProvider.ts';
 import { BraveSearchError, searchBraveWeb } from './src/engine/braveSearch.ts';
 import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './src/engine/aiProviderRegistry.ts';
-import { generateStructuredPrompt, type TextAiProviderId } from './src/engine/aiPromptRouter.ts';
+import { generateStructuredPromptDetailed, type TextAiProviderId } from './src/engine/aiPromptRouter.ts';
 import {
   MAX_PROMPT_DIRECTOR_PROMPT_CHARS,
   buildPromptDirectorPackageFallback,
@@ -72,6 +71,14 @@ import {
 import { validateCanonicalV1Envelope } from './src/engine/canonicalContractV1.ts';
 import { compilePromptToCanonicalProject, computeProductionSchedule } from './src/engine/gameProductionCompiler.ts';
 import {
+  computeBytesSha256Hex,
+  inspectAudioContainerBytes,
+  inspectGenerationArtifactStructureSync,
+  inspectJpegDimensions,
+  inspectVideoContainerBytes,
+} from './src/engine/generationContracts.ts';
+import { synthesizeOfflineMusicWav } from './src/engine/offlineMusicSynth.ts';
+import {
   DECISION_MODEL_ID,
   normalizeDecisionResponse,
   validateDecisionRequest,
@@ -89,6 +96,36 @@ import {
   renderOAuthCallbackHtml,
   type VerifiedMcpAccessToken,
 } from './src/engine/mcpOAuthServer.ts';
+import {
+  FirebaseIdTokenVerifier,
+  FirebaseTokenVerificationError,
+  InMemoryFirebaseRevocationStore,
+  isValidFirebaseProjectId,
+  UpstashFirebaseRevocationStore,
+  type FirebaseRevocationWatermarkStore,
+} from './src/engine/firebaseIdToken.ts';
+import {
+  decryptProviderSecrets,
+  encryptProviderSecrets,
+  parseLegacyPlaintextProviderVault,
+  parseProviderVaultKeyring,
+  PROVIDER_TO_KEY_FIELDS,
+  ProviderVaultCryptoError,
+  resolveScopedEnvFromDecryptedSecrets,
+  summarizeProviderVaultMetadata,
+  validateStrictProviderPreferences,
+  validateStrictProviderSecretsMap,
+  verifyDecryptedProviderSecretsMatch,
+  type ProviderVaultKeyring,
+  type ProviderVaultPreferences,
+} from './src/engine/providerVaultCrypto.ts';
+import {
+  createProductionProviderVaultStore,
+  ProviderVaultConcurrencyError,
+  ProviderVaultStoreUnavailableError,
+  type ProviderVaultServerStore,
+} from './src/engine/providerVaultStore.ts';
+import { USER_PROVIDER_KEY_FIELDS, type UserProviderKeysMap } from './src/engine/userProviderKeys.ts';
 import { compileAndRunMungilSource, MUNGIL_PRESET_PROGRAMS } from './src/engine/mungilLang.ts';
 import { ServerDiagnosticLogStore } from './src/engine/diagnostics/serverLogStore.ts';
 import type { DiagnosticCategory, DiagnosticSeverity } from './src/engine/diagnostics/mungilDiagnostics.ts';
@@ -142,12 +179,13 @@ const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
 type AuthenticatedPrincipal =
   | { kind: 'user'; subject: string }
+  | { kind: 'firebase-user'; subject: string; emailVerified: boolean; authTimeSec: number }
   | { kind: 'service'; subject: 'server-api-token' };
 
 function canAccessOwnedResource(owner: AuthenticatedPrincipal, principal: AuthenticatedPrincipal): boolean {
-  // The server-only bearer is a privileged service principal; browser sessions are owner-scoped.
+  // The server-only bearer is a privileged service principal; user sessions stay isolated per namespace.
   return principal.kind === 'service' ||
-    (owner.kind === 'user' && principal.kind === 'user' && owner.subject === principal.subject);
+    (owner.kind === principal.kind && owner.subject === principal.subject);
 }
 
 interface GenerationJobRecord {
@@ -304,6 +342,10 @@ export async function createApp(options: {
   serveFrontend?: boolean;
   diagnosticsLogDir?: string;
   oauthServer?: McpOAuthAuthorizationServer;
+  firebaseTokenVerifier?: FirebaseIdTokenVerifier;
+  providerVaultStore?: ProviderVaultServerStore;
+  providerVaultKeyring?: ProviderVaultKeyring;
+  rejectLegacyProviderHeaders?: boolean;
 } = {}) {
   const app = express();
   const serverStartedAtMs = Date.now();
@@ -348,7 +390,6 @@ export async function createApp(options: {
   const guideRateStore = createRateLimitStore('guide', 60);
   const promptDirectorRateStore = createRateLimitStore('prompt-director', 12);
   const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
-  const providerVaultIdentityRateStore = createRateLimitStore('provider-vault-identity', 30);
   const webSearchRateStore = createRateLimitStore('web-search', 30);
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
   const imageRateStore = createRateLimitStore('images', 120);
@@ -366,6 +407,9 @@ export async function createApp(options: {
   const playableWorldRateStore = createRateLimitStore('ai-playable-world', 10);
   const mcpRateStore = createRateLimitStore('mcp', 120);
   const diagnosticsRateStore = createRateLimitStore('diagnostics-logs', 120);
+  const vaultReadRateStore = createRateLimitStore('provider-vault-read', 60);
+  const vaultWriteRateStore = createRateLimitStore('provider-vault-write', 20);
+  const vaultRevokeRateStore = createRateLimitStore('provider-vault-revoke', 20);
   const staticAssetRateStore = createRateLimitStore('static-assets', 1_200);
   const staticAssetRateLimit = rateLimit({
     windowMs: 60_000,
@@ -495,7 +539,7 @@ export async function createApp(options: {
         res.setHeader('Access-Control-Allow-Credentials', 'true');
       }
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account, X-Mungil-Provider-Keys, X-Mungil-Gemini-Key, X-Mungil-Search-Key, X-Mungil-Prefer-User-Keys');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
@@ -516,10 +560,6 @@ export async function createApp(options: {
     new McpOAuthAuthorizationServer(
       createProductionMcpOAuthStore(process.env, { allowFailClosedInProduction: true }),
     );
-
-  // Provider Vault has its own Firebase user boundary. It deliberately does not
-  // accept MCP OAuth cookies or the privileged MUNGIL_API_TOKEN service principal.
-  const requireFirebaseProviderVaultAuth = createFirebaseProviderVaultAuth();
 
   // Origin, Referer and Fetch Metadata are browser/CORS signals only, never authentication.
   // Browser API access requires a server-verified OAuth session; machine clients use the
@@ -558,33 +598,249 @@ export async function createApp(options: {
       next();
     });
   };
-  app.get(
-    '/api/provider-vault/identity',
-    noStoreMiddleware,
-    rateLimit({
-      windowMs: 60_000,
-      limit: 30,
-      standardHeaders: 'draft-8',
-      legacyHeaders: false,
-      ipv6Subnet: 56,
-      store: providerVaultIdentityRateStore,
-      message: { error: 'Provider Vault authentication rate limit exceeded.' },
-    }),
-    requireFirebaseProviderVaultAuth,
-    (_req: Request, res: Response) => {
-      const principal = res.locals.firebaseProviderVaultPrincipal as {
-        uid: string;
-        authTime: number;
-      };
-      res.setHeader('Cache-Control', 'no-store, private');
-      res.status(200).json({
-        authenticated: true,
-        uid: principal.uid,
-        authTime: principal.authTime,
-      });
-    },
-  );
 
+  // AI & Media route middleware: verified Firebase Bearer tokens establish a
+  // dedicated `firebase-user` principal; invalid Bearer tokens ALWAYS fail
+  // closed without falling back to OAuth session cookies or dev-open access.
+  const requireAiAppAuth = async (req: Request, res: Response, next: NextFunction) => {
+    const authHeader = req.get('authorization');
+    const bearer = extractBearerToken(authHeader);
+    const expectedServiceToken = process.env.MUNGIL_API_TOKEN?.trim() || '';
+
+    if (bearer) {
+      if (expectedServiceToken && verifyApiBearerToken(authHeader, expectedServiceToken)) {
+        res.locals.authPrincipal = { kind: 'service', subject: 'server-api-token' } satisfies AuthenticatedPrincipal;
+        next();
+        return;
+      }
+
+      if (!firebaseTokenVerifier) {
+        res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-engine", error="invalid_token"');
+        res.status(401).json({
+          error: 'Unauthorized: valid Bearer token required.',
+          code: 'FIREBASE_AUTH_UNCONFIGURED',
+        });
+        return;
+      }
+
+      try {
+        const verified = await firebaseTokenVerifier.verifyIdToken(bearer);
+        res.locals.authPrincipal = {
+          kind: 'firebase-user',
+          subject: verified.uid,
+          emailVerified: verified.emailVerified,
+          authTimeSec: verified.authTimeSec,
+        } satisfies AuthenticatedPrincipal;
+        next();
+        return;
+      } catch (error) {
+        if (error instanceof FirebaseTokenVerificationError) {
+          if (error.status === 401) {
+            res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-engine", error="invalid_token"');
+          }
+          res.status(error.status).json({ error: error.message, code: error.code });
+          return;
+        }
+        res.status(401).json({
+          error: 'Unauthorized: valid Bearer token required.',
+          code: 'FIREBASE_VERIFICATION_FAILED',
+        });
+        return;
+      }
+    }
+
+    await requireBrowserOrApiToken(req, res, next);
+  };
+
+  const defaultFirebaseRevocationStore: FirebaseRevocationWatermarkStore | undefined =
+    options.firebaseTokenVerifier?.revocationStore ??
+    (sharedQuotaConfigured
+      ? new UpstashFirebaseRevocationStore({ url: redisUrl!, token: redisToken! })
+      : process.env.NODE_ENV !== 'production'
+        ? new InMemoryFirebaseRevocationStore()
+        : undefined);
+
+  const configuredFirebaseProjectId = process.env.FIREBASE_PROJECT_ID?.trim();
+  const firebaseTokenVerifier: FirebaseIdTokenVerifier | null =
+    options.firebaseTokenVerifier ??
+    (isValidFirebaseProjectId(configuredFirebaseProjectId)
+      ? new FirebaseIdTokenVerifier({
+          projectId: configuredFirebaseProjectId,
+          revocationStore: defaultFirebaseRevocationStore,
+        })
+      : null);
+
+  const providerVaultStore: ProviderVaultServerStore | null =
+    options.providerVaultStore ?? createProductionProviderVaultStore(process.env);
+  const resolveProviderVaultRuntime = ():
+    | { ok: true; store: ProviderVaultServerStore; keyring: ProviderVaultKeyring }
+    | { ok: false; status: number; code: string; error: string } => {
+    if (!providerVaultStore) {
+      return {
+        ok: false,
+        status: 503,
+        code: 'PROVIDER_VAULT_UNAVAILABLE',
+        error: 'Personal provider vault storage is not configured for this deployment.',
+      };
+    }
+    if (options.providerVaultKeyring) {
+      return { ok: true, store: providerVaultStore, keyring: options.providerVaultKeyring };
+    }
+    try {
+      const keyring = parseProviderVaultKeyring(process.env.MUNGIL_PROVIDER_VAULT_KEYRING);
+      return { ok: true, store: providerVaultStore, keyring };
+    } catch {
+      return {
+        ok: false,
+        status: 503,
+        code: 'PROVIDER_VAULT_UNAVAILABLE',
+        error: 'Personal provider vault encryption keyring is not configured for this deployment.',
+      };
+    }
+  };
+
+  const LEGACY_SECRET_HEADER_NAMES = [
+    'x-mungil-provider-keys',
+    'x-mungil-gemini-key',
+    'x-mungil-search-key',
+    'x-mungil-ai-key',
+    'x-mungil-image-key',
+    'x-meta-api-key',
+  ] as const;
+
+  const hasLegacyProviderSecretHeader = (req: Request): boolean =>
+    LEGACY_SECRET_HEADER_NAMES.some((headerName) => Boolean(req.get(headerName)?.trim()));
+
+  const resolveScopedRequestProviderContext = async (
+    req: Request,
+    res: Response,
+    allowedEnvKeys: readonly string[],
+  ): Promise<
+    | { aborted: true }
+    | {
+        aborted: false;
+        env: Record<string, string | undefined>;
+        usedPersonalCredential: boolean;
+        preferences: ProviderVaultPreferences | null;
+        vaultActiveForPrincipal: boolean;
+      }
+  > => {
+    if (options.rejectLegacyProviderHeaders === true && hasLegacyProviderSecretHeader(req)) {
+      res.status(400).json({
+        error: 'Legacy provider secret headers are disabled. Use personal Provider Vault authentication.',
+        code: 'LEGACY_SECRET_HEADERS_DISABLED',
+      });
+      return { aborted: true };
+    }
+
+    const principal = res.locals.authPrincipal as AuthenticatedPrincipal | undefined;
+    if (principal?.kind === 'firebase-user') {
+      const runtime = resolveProviderVaultRuntime();
+      if (runtime.ok) {
+        try {
+          const envelope = await runtime.store.getEnvelope(principal.subject);
+          if (envelope) {
+            if (hasLegacyProviderSecretHeader(req)) {
+              res.status(400).json({
+                error: 'Legacy provider secret headers cannot be combined with an encrypted server vault.',
+                code: 'LEGACY_SECRET_HEADERS_DISABLED',
+              });
+              return { aborted: true };
+            }
+            const decrypted = decryptProviderSecrets({
+              envelope,
+              expectedOwnerId: principal.subject,
+              keyring: runtime.keyring,
+            });
+            const scoped = resolveScopedEnvFromDecryptedSecrets({
+              baseEnv: process.env,
+              secrets: decrypted.secrets,
+              preferences: decrypted.preferences,
+              allowedEnvKeys,
+            });
+            return {
+              aborted: false,
+              env: scoped.env,
+              usedPersonalCredential: scoped.usedPersonalCredential,
+              preferences: decrypted.preferences,
+              vaultActiveForPrincipal: true,
+            };
+          }
+        } catch (error) {
+          handleVaultRouteError(error, res, 'Unable to resolve personal provider vault.');
+          return { aborted: true };
+        }
+      }
+    }
+
+    // OAuth-only and service principals never touch any Firebase user's vault.
+    // Compatibility header resolution applies only when legacy headers are permitted.
+    const env = options.rejectLegacyProviderHeaders === true
+      ? { ...process.env }
+      : getRequestProviderEnv(req, allowedEnvKeys);
+    const usedPersonalCredential = allowedEnvKeys.some((envKey) => {
+      const resolvedVal = env[envKey]?.trim();
+      const baseVal = process.env[envKey]?.trim();
+      return Boolean(resolvedVal && resolvedVal !== baseVal);
+    });
+    return {
+      aborted: false,
+      env,
+      usedPersonalCredential,
+      preferences: null,
+      vaultActiveForPrincipal: false,
+    };
+  };
+
+  // Dedicated Firebase-only authentication middleware for personal Provider Vault operations.
+  // Rejects MUNGIL_API_TOKEN service tokens, MCP OAuth cookies/tokens, and caller-supplied UIDs.
+  const requireFirebaseVaultAuth = async (req: Request, res: Response, next: NextFunction) => {
+    const authHeader = req.get('authorization');
+    const bearer = extractBearerToken(authHeader);
+    if (!bearer) {
+      res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-firebase-vault"');
+      res.status(401).json({ error: 'Unauthorized: Firebase ID token required.', code: 'FIREBASE_TOKEN_MISSING' });
+      return;
+    }
+
+    const expectedServiceToken = process.env.MUNGIL_API_TOKEN?.trim() || '';
+    if (expectedServiceToken && verifyApiBearerToken(authHeader, expectedServiceToken)) {
+      res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-firebase-vault", error="invalid_token"');
+      res.status(401).json({
+        error: 'Personal vault endpoints require a Firebase user ID token, not a service token.',
+        code: 'FIREBASE_AUTH_REQUIRED',
+      });
+      return;
+    }
+
+    if (!firebaseTokenVerifier) {
+      res.status(503).json({
+        error: 'Firebase authentication is not configured for this deployment.',
+        code: 'FIREBASE_AUTH_UNCONFIGURED',
+      });
+      return;
+    }
+
+    try {
+      const verified = await firebaseTokenVerifier.verifyIdToken(bearer);
+      res.locals.authPrincipal = {
+        kind: 'firebase-user',
+        subject: verified.uid,
+        emailVerified: verified.emailVerified,
+        authTimeSec: verified.authTimeSec,
+      } satisfies AuthenticatedPrincipal;
+      next();
+    } catch (error) {
+      if (error instanceof FirebaseTokenVerificationError) {
+        if (error.status === 401) {
+          res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-firebase-vault", error="invalid_token"');
+        }
+        res.status(error.status).json({ error: error.message, code: error.code });
+        return;
+      }
+      res.status(500).json({ error: 'Firebase token verification failed.', code: 'FIREBASE_VERIFICATION_FAILED' });
+    }
+  };
   const resolveOAuthIssuer = (): string => {
     const raw = process.env.OAUTH_ISSUER?.trim() || process.env.APP_URL?.trim() || `http://localhost:${PORT}`;
     return raw.replace(/\/+$/, '');
@@ -722,24 +978,503 @@ export async function createApp(options: {
   // Rate-limit every attempt before authentication and body parsing; failed token
   // guesses and malformed-body floods must consume the same bounded IP budget.
   app.use('/api/mcp', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: mcpRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireMcpAuth, createInFlightMiddleware(MAX_MCP_IN_FLIGHT), express.json({ limit: MAX_MCP_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/prompt-director', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: promptDirectorRateStore, message: { error: 'Prompt director rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
-  app.post('/api/ai/decisions', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: decisionsRateStore, message: { error: 'Decisions API rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '16mb', inflate: false }), sanitizeJsonBody);
+  app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/prompt-director', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: promptDirectorRateStore, message: { error: 'Prompt director rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/decisions', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: decisionsRateStore, message: { error: 'Decisions API rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(4), express.json({ limit: '16mb', inflate: false }), sanitizeJsonBody);
   app.post('/api/ai/compile-production', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: compileProdRateStore, message: { error: 'Compile production rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
   app.post('/api/canonical/validate', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: canonicalRateStore, message: { error: 'Canonical validation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
-  app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken);
-  app.use('/api/ai/web/search', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: webSearchRateStore, message: { error: 'Web search rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
+  app.use('/api/ai/providers', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: providerRegistryRateStore, message: { error: 'Provider registry rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth);
+  app.use('/api/ai/web/search', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: webSearchRateStore, message: { error: 'Web search rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(4), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
   app.use('/api/meta/mcp', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: metaMcpRateStore, message: { error: 'Meta MCP rate limit exceeded. Please wait before retrying.' } }), requireApiToken, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
-  app.use('/api/images/gemini', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: geminiImageRateStore, message: { error: 'Gemini image rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
-  app.post('/api/ai/music', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: musicRateStore, message: { error: 'Music generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
-  app.post('/api/ai/video', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoRateStore, message: { error: 'Video generation rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
-  app.get('/api/ai/video/files/:fileId/download', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoDownloadRateStore, message: { error: 'Video download rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
-  app.get('/api/ai/video/jobs/:jobId', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobPollRateStore, message: { error: 'Video job polling rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4));
-  app.post('/api/ai/video/jobs/:jobId/cancel', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobCancelRateStore, message: { error: 'Video job cancellation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2));
-  app.post('/api/ai/playable-world/session', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: playableWorldRateStore, message: { error: 'Playable world session rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(2), express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
-  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
+  app.use('/api/images/gemini', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: geminiImageRateStore, message: { error: 'Gemini image rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/music', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: musicRateStore, message: { error: 'Music generation rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/video', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoRateStore, message: { error: 'Video generation rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(2), express.json({ limit: '4mb', inflate: false }), sanitizeJsonBody);
+  app.get('/api/ai/video/files/:fileId/download', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoDownloadRateStore, message: { error: 'Video download rate limit exceeded.' } }), requireAiAppAuth, createInFlightMiddleware(4));
+  app.get('/api/ai/video/jobs/:jobId', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 240, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobPollRateStore, message: { error: 'Video job polling rate limit exceeded.' } }), requireAiAppAuth, createInFlightMiddleware(4));
+  app.post('/api/ai/video/jobs/:jobId/cancel', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: videoJobCancelRateStore, message: { error: 'Video job cancellation rate limit exceeded.' } }), requireAiAppAuth, createInFlightMiddleware(2));
+  app.post('/api/ai/playable-world/session', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: playableWorldRateStore, message: { error: 'Playable world session rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(2), express.json({ limit: '128kb', inflate: false }), sanitizeJsonBody);
+  app.use('/api/images', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: imageRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(MAX_IMAGE_IN_FLIGHT), express.json({ limit: MAX_IMAGE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/diagnostics/logs', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: diagnosticsRateStore, message: { error: 'Diagnostics log rate limit exceeded. Please wait before retrying.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '64kb', inflate: false }), sanitizeJsonBody);
+
+  const vaultReadRateLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 60,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    ipv6Subnet: 56,
+    store: vaultReadRateStore,
+    message: { error: 'Provider vault read rate limit exceeded. Please wait before retrying.' },
+  });
+  const vaultWriteRateLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    ipv6Subnet: 56,
+    store: vaultWriteRateStore,
+    message: { error: 'Provider vault write rate limit exceeded. Please wait before retrying.' },
+  });
+  const vaultRevokeRateLimit = rateLimit({
+    windowMs: 60_000,
+    limit: 20,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    ipv6Subnet: 56,
+    store: vaultRevokeRateStore,
+    message: { error: 'Session revocation rate limit exceeded. Please wait before retrying.' },
+  });
+
+  const handleVaultRouteError = (error: unknown, res: Response, fallbackMessage: string) => {
+    if (error instanceof ProviderVaultStoreUnavailableError || error instanceof ProviderVaultConcurrencyError) {
+      res.status(error.status).json({ error: error.message, code: error.code });
+      return;
+    }
+    if (error instanceof ProviderVaultCryptoError) {
+      const safeStatus = error.status === 400 || error.status === 403 || error.status === 413 || error.status === 503
+        ? error.status
+        : 500;
+      res.status(safeStatus).json({ error: error.message, code: error.code });
+      return;
+    }
+    if (error instanceof FirebaseTokenVerificationError) {
+      res.status(error.status).json({ error: error.message, code: error.code });
+      return;
+    }
+    res.status(500).json({ error: fallbackMessage, code: 'PROVIDER_VAULT_ERROR' });
+  };
+
+  const getVerifiedFirebaseVaultPrincipal = (res: Response): string | null => {
+    const principal = res.locals.authPrincipal as AuthenticatedPrincipal | undefined;
+    if (!principal || principal.kind !== 'firebase-user') {
+      res.status(401).json({ error: 'Firebase user authentication required.', code: 'FIREBASE_AUTH_REQUIRED' });
+      return null;
+    }
+    return principal.subject;
+  };
+
+  app.get('/api/user/provider-vault', noStoreMiddleware, vaultReadRateLimit, requireFirebaseVaultAuth, async (_req: Request, res: Response) => {
+    const ownerId = getVerifiedFirebaseVaultPrincipal(res);
+    if (!ownerId) return;
+    const runtime = resolveProviderVaultRuntime();
+    if (!runtime.ok) {
+      res.status(runtime.status).json({ error: runtime.error, code: runtime.code });
+      return;
+    }
+    try {
+      const envelope = await runtime.store.getEnvelope(ownerId);
+      if (!envelope) {
+        res.json({
+          ok: true,
+          vault: summarizeProviderVaultMetadata({ ownerId, envelope: null, secrets: null }),
+        });
+        return;
+      }
+      const decrypted = decryptProviderSecrets({
+        envelope,
+        expectedOwnerId: ownerId,
+        keyring: runtime.keyring,
+      });
+      res.json({
+        ok: true,
+        vault: summarizeProviderVaultMetadata({
+          ownerId,
+          envelope,
+          secrets: decrypted.secrets,
+        }),
+      });
+    } catch (error) {
+      handleVaultRouteError(error, res, 'Unable to read provider vault metadata.');
+    }
+  });
+
+  app.put(
+    '/api/user/provider-vault',
+    noStoreMiddleware,
+    vaultWriteRateLimit,
+    requireFirebaseVaultAuth,
+    createInFlightMiddleware(4),
+    express.json({ limit: '16kb', inflate: false }),
+    sanitizeJsonBody,
+    async (req: Request, res: Response) => {
+      const ownerId = getVerifiedFirebaseVaultPrincipal(res);
+      if (!ownerId) return;
+      const runtime = resolveProviderVaultRuntime();
+      if (!runtime.ok) {
+        res.status(runtime.status).json({ error: runtime.error, code: runtime.code });
+        return;
+      }
+      if (!isPlainJsonObject(req.body)) {
+        res.status(400).json({ error: 'Request body must be a JSON object.', code: 'VAULT_INVALID_BODY' });
+        return;
+      }
+
+      const allowedPutKeys = new Set([
+        'preferences',
+        'secrets',
+        'keys',
+        'preferUserKeys',
+        'preferredTextProvider',
+        'preferredImageProvider',
+        // Explicitly ignored spoofing keys: owner is derived exclusively from verified Firebase token UID.
+        'uid',
+        'ownerId',
+      ]);
+      for (const key of Object.keys(req.body)) {
+        if (!allowedPutKeys.has(key)) {
+          res.status(400).json({ error: `Unsupported field "${key}" in provider vault payload.`, code: 'VAULT_INVALID_BODY' });
+          return;
+        }
+      }
+
+      try {
+        const existingEnvelope = await runtime.store.getEnvelope(ownerId);
+        let mergedSecrets: Partial<UserProviderKeysMap> = {};
+        let nextPrefsInput: Record<string, unknown> = existingEnvelope ? { ...existingEnvelope.preferences } : {};
+
+        if (existingEnvelope) {
+          const existingDecrypted = decryptProviderSecrets({
+            envelope: existingEnvelope,
+            expectedOwnerId: ownerId,
+            keyring: runtime.keyring,
+          });
+          mergedSecrets = { ...existingDecrypted.secrets };
+        }
+
+        const rawPreferences = req.body.preferences !== undefined
+          ? req.body.preferences
+          : {
+              ...(req.body.preferUserKeys !== undefined ? { preferUserKeys: req.body.preferUserKeys } : {}),
+              ...(req.body.preferredTextProvider !== undefined ? { preferredTextProvider: req.body.preferredTextProvider } : {}),
+              ...(req.body.preferredImageProvider !== undefined ? { preferredImageProvider: req.body.preferredImageProvider } : {}),
+            };
+        if (!isPlainJsonObject(rawPreferences)) {
+          res.status(400).json({ error: 'preferences must be a JSON object.', code: 'VAULT_INVALID_PREFERENCES' });
+          return;
+        }
+        nextPrefsInput = { ...nextPrefsInput, ...rawPreferences };
+        const preferences: ProviderVaultPreferences = validateStrictProviderPreferences(nextPrefsInput);
+
+        const rawSecretsPatch = req.body.secrets !== undefined ? req.body.secrets : req.body.keys;
+        if (rawSecretsPatch !== undefined) {
+          const validatedPatch = validateStrictProviderSecretsMap(rawSecretsPatch);
+          for (const field of USER_PROVIDER_KEY_FIELDS) {
+            const incoming = validatedPatch[field];
+            if (typeof incoming === 'string' && incoming.length > 0) {
+              mergedSecrets[field] = incoming;
+            }
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        const nextEnvelope = encryptProviderSecrets({
+          ownerId,
+          keyring: runtime.keyring,
+          secrets: mergedSecrets,
+          preferences,
+          nowIso,
+          createdAtIso: existingEnvelope?.createdAt ?? nowIso,
+          ...(existingEnvelope?.migratedFromLegacyAt ? { migratedFromLegacyAt: existingEnvelope.migratedFromLegacyAt } : {}),
+        });
+
+        await runtime.store.putEnvelope(ownerId, nextEnvelope, {
+          expectedUpdatedAt: existingEnvelope?.updatedAt ?? null,
+        });
+
+        const readBackEnvelope = await runtime.store.getEnvelope(ownerId);
+        if (!readBackEnvelope) {
+          throw new ProviderVaultStoreUnavailableError('Provider vault write could not be verified.');
+        }
+        const readBackDecrypted = decryptProviderSecrets({
+          envelope: readBackEnvelope,
+          expectedOwnerId: ownerId,
+          keyring: runtime.keyring,
+        });
+        if (!verifyDecryptedProviderSecretsMatch(mergedSecrets, readBackDecrypted.secrets)) {
+          throw new ProviderVaultCryptoError('VAULT_READBACK_MISMATCH', 'Provider vault write verification failed.', 500);
+        }
+
+        res.status(200).json({
+          ok: true,
+          vault: summarizeProviderVaultMetadata({
+            ownerId,
+            envelope: readBackEnvelope,
+            secrets: readBackDecrypted.secrets,
+          }),
+        });
+      } catch (error) {
+        handleVaultRouteError(error, res, 'Unable to update provider vault.');
+      }
+    },
+  );
+
+  app.delete('/api/user/provider-vault/:provider', noStoreMiddleware, vaultWriteRateLimit, requireFirebaseVaultAuth, createInFlightMiddleware(4), async (req: Request, res: Response) => {
+    const ownerId = getVerifiedFirebaseVaultPrincipal(res);
+    if (!ownerId) return;
+    const runtime = resolveProviderVaultRuntime();
+    if (!runtime.ok) {
+      res.status(runtime.status).json({ error: runtime.error, code: runtime.code });
+      return;
+    }
+
+    const providerId = typeof req.params.provider === 'string' ? req.params.provider.trim() : '';
+    const fieldsToRemove = PROVIDER_TO_KEY_FIELDS[providerId];
+    if (!fieldsToRemove) {
+      res.status(400).json({ error: 'Unknown provider identifier.', code: 'VAULT_UNKNOWN_PROVIDER' });
+      return;
+    }
+
+    try {
+      const existingEnvelope = await runtime.store.getEnvelope(ownerId);
+      if (!existingEnvelope) {
+        res.status(200).json({
+          ok: true,
+          deletedProvider: providerId,
+          changed: false,
+          vault: summarizeProviderVaultMetadata({ ownerId, envelope: null, secrets: null }),
+        });
+        return;
+      }
+
+      const decrypted = decryptProviderSecrets({
+        envelope: existingEnvelope,
+        expectedOwnerId: ownerId,
+        keyring: runtime.keyring,
+      });
+      const updatedSecrets: Partial<UserProviderKeysMap> = { ...decrypted.secrets };
+      let changed = false;
+      for (const field of fieldsToRemove) {
+        if (updatedSecrets[field]) {
+          delete updatedSecrets[field];
+          changed = true;
+        }
+      }
+
+      if (!changed) {
+        res.status(200).json({
+          ok: true,
+          deletedProvider: providerId,
+          changed: false,
+          vault: summarizeProviderVaultMetadata({
+            ownerId,
+            envelope: existingEnvelope,
+            secrets: updatedSecrets,
+          }),
+        });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const nextEnvelope = encryptProviderSecrets({
+        ownerId,
+        keyring: runtime.keyring,
+        secrets: updatedSecrets,
+        preferences: decrypted.preferences,
+        nowIso,
+        createdAtIso: existingEnvelope.createdAt,
+        ...(existingEnvelope.migratedFromLegacyAt ? { migratedFromLegacyAt: existingEnvelope.migratedFromLegacyAt } : {}),
+      });
+      await runtime.store.putEnvelope(ownerId, nextEnvelope, {
+        expectedUpdatedAt: existingEnvelope.updatedAt,
+      });
+
+      const readBackEnvelope = await runtime.store.getEnvelope(ownerId);
+      if (!readBackEnvelope) {
+        throw new ProviderVaultStoreUnavailableError('Provider vault deletion could not be verified.');
+      }
+      const readBackDecrypted = decryptProviderSecrets({
+        envelope: readBackEnvelope,
+        expectedOwnerId: ownerId,
+        keyring: runtime.keyring,
+      });
+      if (!verifyDecryptedProviderSecretsMatch(updatedSecrets, readBackDecrypted.secrets)) {
+        throw new ProviderVaultCryptoError('VAULT_READBACK_MISMATCH', 'Provider vault update verification failed.', 500);
+      }
+
+      res.status(200).json({
+        ok: true,
+        deletedProvider: providerId,
+        changed: true,
+        vault: summarizeProviderVaultMetadata({
+          ownerId,
+          envelope: readBackEnvelope,
+          secrets: readBackDecrypted.secrets,
+        }),
+      });
+    } catch (error) {
+      handleVaultRouteError(error, res, 'Unable to remove provider credentials.');
+    }
+  });
+
+  app.delete('/api/user/provider-vault', noStoreMiddleware, vaultWriteRateLimit, requireFirebaseVaultAuth, createInFlightMiddleware(4), async (_req: Request, res: Response) => {
+    const ownerId = getVerifiedFirebaseVaultPrincipal(res);
+    if (!ownerId) return;
+    const runtime = resolveProviderVaultRuntime();
+    if (!runtime.ok) {
+      res.status(runtime.status).json({ error: runtime.error, code: runtime.code });
+      return;
+    }
+    try {
+      const deleted = await runtime.store.deleteEnvelope(ownerId);
+      res.status(200).json({
+        ok: true,
+        deleted,
+        vault: summarizeProviderVaultMetadata({ ownerId, envelope: null, secrets: null }),
+      });
+    } catch (error) {
+      handleVaultRouteError(error, res, 'Unable to delete provider vault.');
+    }
+  });
+
+  app.post(
+    '/api/user/provider-vault/migrate',
+    noStoreMiddleware,
+    vaultWriteRateLimit,
+    requireFirebaseVaultAuth,
+    createInFlightMiddleware(2),
+    express.json({ limit: '16kb', inflate: false }),
+    sanitizeJsonBody,
+    async (req: Request, res: Response) => {
+      const ownerId = getVerifiedFirebaseVaultPrincipal(res);
+      if (!ownerId) return;
+      const runtime = resolveProviderVaultRuntime();
+      if (!runtime.ok) {
+        res.status(runtime.status).json({ error: runtime.error, code: runtime.code });
+        return;
+      }
+
+      if (req.body !== undefined) {
+        if (!isPlainJsonObject(req.body)) {
+          res.status(400).json({ error: 'Request body must be a JSON object.', code: 'VAULT_INVALID_BODY' });
+          return;
+        }
+        const allowedMigrateKeys = new Set(['legacyVault', 'uid', 'ownerId']);
+        for (const key of Object.keys(req.body)) {
+          if (!allowedMigrateKeys.has(key)) {
+            res.status(400).json({ error: `Unsupported field "${key}" in migration payload.`, code: 'VAULT_INVALID_BODY' });
+            return;
+          }
+        }
+      }
+
+      try {
+        const existingEnvelope = await runtime.store.getEnvelope(ownerId);
+        const bodyLegacy = isPlainJsonObject(req.body) ? req.body.legacyVault : undefined;
+        let legacyRaw: unknown = bodyLegacy;
+        if (legacyRaw === undefined) {
+          legacyRaw = runtime.store.getLegacyPlaintext ? await runtime.store.getLegacyPlaintext(ownerId) : null;
+        }
+
+        if (!legacyRaw) {
+          if (existingEnvelope) {
+            const decrypted = decryptProviderSecrets({
+              envelope: existingEnvelope,
+              expectedOwnerId: ownerId,
+              keyring: runtime.keyring,
+            });
+            res.status(200).json({
+              ok: true,
+              status: 'already-migrated',
+              readBackVerified: true,
+              vault: summarizeProviderVaultMetadata({ ownerId, envelope: existingEnvelope, secrets: decrypted.secrets }),
+            });
+            return;
+          }
+          res.status(200).json({
+            ok: true,
+            status: 'no-legacy-record',
+            readBackVerified: true,
+            vault: summarizeProviderVaultMetadata({ ownerId, envelope: null, secrets: null }),
+          });
+          return;
+        }
+
+        const parsedLegacy = parseLegacyPlaintextProviderVault(legacyRaw, ownerId);
+        let mergedSecrets: Partial<UserProviderKeysMap> = { ...parsedLegacy.secrets };
+        let finalPrefs = parsedLegacy.preferences;
+
+        if (existingEnvelope) {
+          const existingDecrypted = decryptProviderSecrets({
+            envelope: existingEnvelope,
+            expectedOwnerId: ownerId,
+            keyring: runtime.keyring,
+          });
+          finalPrefs = existingDecrypted.preferences;
+          for (const field of USER_PROVIDER_KEY_FIELDS) {
+            if (existingDecrypted.secrets[field]) {
+              mergedSecrets[field] = existingDecrypted.secrets[field];
+            }
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        const nextEnvelope = encryptProviderSecrets({
+          ownerId,
+          keyring: runtime.keyring,
+          secrets: mergedSecrets,
+          preferences: finalPrefs,
+          nowIso,
+          createdAtIso: existingEnvelope?.createdAt ?? parsedLegacy.createdAt ?? nowIso,
+          migratedFromLegacyAt: existingEnvelope?.migratedFromLegacyAt ?? nowIso,
+        });
+
+        await runtime.store.putEnvelope(ownerId, nextEnvelope, {
+          expectedUpdatedAt: existingEnvelope?.updatedAt ?? null,
+        });
+
+        const verifyEnvelope = await runtime.store.getEnvelope(ownerId);
+        if (!verifyEnvelope) {
+          throw new ProviderVaultStoreUnavailableError('Migrated vault envelope could not be read back.');
+        }
+        const verifyDecrypted = decryptProviderSecrets({
+          envelope: verifyEnvelope,
+          expectedOwnerId: ownerId,
+          keyring: runtime.keyring,
+        });
+        if (!verifyDecryptedProviderSecretsMatch(mergedSecrets, verifyDecrypted.secrets)) {
+          throw new ProviderVaultCryptoError('VAULT_READBACK_MISMATCH', 'Migrated vault contents failed read-back comparison.', 500);
+        }
+
+        res.status(200).json({
+          ok: true,
+          status: existingEnvelope ? 'already-migrated' : 'migrated',
+          readBackVerified: true,
+          vault: summarizeProviderVaultMetadata({
+            ownerId,
+            envelope: verifyEnvelope,
+            secrets: verifyDecrypted.secrets,
+          }),
+        });
+      } catch (error) {
+        handleVaultRouteError(error, res, 'Unable to migrate legacy provider vault.');
+      }
+    },
+  );
+
+  app.post('/api/user/provider-vault/revoke-sessions', noStoreMiddleware, vaultRevokeRateLimit, requireFirebaseVaultAuth, createInFlightMiddleware(4), async (_req: Request, res: Response) => {
+    const ownerId = getVerifiedFirebaseVaultPrincipal(res);
+    if (!ownerId) return;
+    const revocationStore = firebaseTokenVerifier?.revocationStore ?? defaultFirebaseRevocationStore;
+    if (!revocationStore) {
+      res.status(503).json({
+        error: 'Session revocation storage is not configured for this deployment.',
+        code: 'FIREBASE_REVOCATION_UNAVAILABLE',
+      });
+      return;
+    }
+    try {
+      const revokedAtSec = Math.floor(Date.now() / 1000);
+      await revocationStore.revokeSessionsAtSec(ownerId, revokedAtSec);
+      res.status(200).json({
+        ok: true,
+        uid: ownerId,
+        revokedAtSec,
+      });
+    } catch (error) {
+      handleVaultRouteError(error, res, 'Unable to revoke Firebase sessions.');
+    }
+  });
+
   app.use('/api/health', noStoreMiddleware);
   app.use('/oauth/token', express.urlencoded({ extended: false, limit: '32kb' }));
   app.use('/oauth/revoke', express.urlencoded({ extended: false, limit: '32kb' }));
@@ -1044,8 +1779,10 @@ export async function createApp(options: {
       return;
     }
 
-    // Credentials are server-managed only; never accept a provider token from the browser body.
-    const requestEnv = getRequestProviderEnv(req, ['BRAVE_SEARCH_API_KEY']);
+    // Credentials are server-managed or resolved from verified user vault; never accept a provider token from body.
+    const providerCtx = await resolveScopedRequestProviderContext(req, res, ['BRAVE_SEARCH_API_KEY']);
+    if (providerCtx.aborted) return;
+    const requestEnv = providerCtx.env;
     const apiKey = requestEnv.BRAVE_SEARCH_API_KEY?.trim() || process.env.MUNGIL_WEB_01_API_KEY?.trim();
     if (!apiKey) {
       res.status(503).json({ ok: false, error: 'Brave Search is not configured.', code: 'PROVIDER_NOT_CONFIGURED' });
@@ -1061,12 +1798,7 @@ export async function createApp(options: {
     try {
       // Personal provider keys are billed by the user's provider account, not the
       // shared server credential budget. Keep the budget for server-managed keys only.
-      const personalBraveKey = Boolean(
-        requestEnv.BRAVE_SEARCH_API_KEY?.trim() &&
-        requestEnv.BRAVE_SEARCH_API_KEY.trim() !== process.env.BRAVE_SEARCH_API_KEY?.trim() &&
-        requestEnv.BRAVE_SEARCH_API_KEY.trim() !== process.env.MUNGIL_WEB_01_API_KEY?.trim()
-      );
-      const budget = await consumeServerUpstreamBudget(!personalBraveKey);
+      const budget = await consumeServerUpstreamBudget(!providerCtx.usedPersonalCredential);
       if (!budget.allowed) {
         res.setHeader('Retry-After', String(budget.retryAfterSec));
         res.status(429).json({
@@ -1096,13 +1828,15 @@ export async function createApp(options: {
     }
   });
 
-  app.get('/api/ai/providers', (req: Request, res: Response) => {
+  app.get('/api/ai/providers', async (req: Request, res: Response) => {
     const taskRaw = typeof req.query.task === 'string' ? req.query.task : '';
     if (taskRaw && !isAiTask(taskRaw)) {
       res.status(400).json({ error: 'Unsupported AI task.' });
       return;
     }
-    const requestEnv = getRequestProviderEnv(req, Object.values(USER_PROVIDER_ENV_FIELDS));
+    const providerCtx = await resolveScopedRequestProviderContext(req, res, Object.values(USER_PROVIDER_ENV_FIELDS));
+    if (providerCtx.aborted) return;
+    const requestEnv = providerCtx.env;
     const providers = getAiProviderRegistry(requestEnv);
     const validTask = isAiTask(taskRaw) ? taskRaw : undefined;
     const configuredForTask = validTask ? getConfiguredProvidersForTask(validTask, requestEnv) : [];
@@ -1168,18 +1902,28 @@ export async function createApp(options: {
       res.status(400).json({ error: 'Unsupported generation provider. Use auto, local or meta.' });
       return;
     }
-    const useMetaMuse = requestedProvider === 'meta' || kind === 'haiku' || kind === 'creative';
+    const freeOnlyMode = (process.env.MUNGIL_AI_FREE_ONLY ?? 'true').trim().toLowerCase() !== 'false';
+    const useMetaMuse = requestedProvider === 'meta' || ((kind === 'haiku' || kind === 'creative') && requestedProvider !== 'local' && !freeOnlyMode);
+
+    const providerCtx = await resolveScopedRequestProviderContext(
+      req,
+      res,
+      useMetaMuse ? ['META_MODEL_API_KEY'] : ['GEMINI_API_KEY'],
+    );
+    if (providerCtx.aborted) return;
 
     const { descriptivePrompt, variantSignature, creativeAngle } = buildBackendDescriptivePrompt(body, rawPrompt);
     const id = `gen_${Date.now().toString(36)}_${randomBytes(6).toString('hex')}`;
 
-    const ai = useMetaMuse ? null : getGeminiClient();
-    const canSpendServerUpstream = (await consumeServerUpstreamBudget(useMetaMuse || ai !== null)).allowed;
+    const ai = useMetaMuse || requestedProvider === 'local' ? null : getGeminiClient(undefined, providerCtx.env);
+    const canSpendServerUpstream = (await consumeServerUpstreamBudget(
+      !providerCtx.usedPersonalCredential && (useMetaMuse || ai !== null),
+    )).allowed;
     let aiNotes = '';
     let provider = 'local-deterministic-forge';
     let model = 'mungil-loomis-v7';
 
-    if (useMetaMuse && canSpendServerUpstream) {
+    if (useMetaMuse && (providerCtx.usedPersonalCredential || canSpendServerUpstream)) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
         res.setHeader('Retry-After', '2');
@@ -1201,7 +1945,11 @@ export async function createApp(options: {
         });
         const metaResult = await callMetaMuse(
           narrativePrompt,
-          { timeoutMs: 12_000, maxOutputChars: 1_200 },
+          {
+            timeoutMs: 12_000,
+            maxOutputChars: 1_200,
+            apiKeyOverride: providerCtx.env.META_MODEL_API_KEY,
+          },
         );
         if (metaResult) {
           aiNotes = metaResult.text;
@@ -1254,6 +2002,71 @@ export async function createApp(options: {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
+
+    let verifiedArtifact: Record<string, unknown> | undefined;
+    let artifactStatus: 'artifact-validated' | 'engine-integrated' | 'descriptor-only' = 'descriptor-only';
+
+    if (kind === 'sprite') {
+      const forged = createForgedImageFromPrompt({ prompt: rawPrompt, seed: normalizeFiniteSeed(body.seed, 2026), size: 64 });
+      const b64Part = forged.dataUrl.split(',')[1] ?? '';
+      const rawBytes = Uint8Array.from(Buffer.from(b64Part, 'base64'));
+      const fmt = forged.dataUrl.startsWith('data:image/svg+xml') ? 'svg' as const : 'png' as const;
+      const sha256 = await computeBytesSha256Hex(rawBytes);
+      const checked = inspectGenerationArtifactStructureSync(fmt, rawBytes, sha256 ?? '');
+      if (checked.ok && sha256) {
+        artifactStatus = 'artifact-validated';
+        verifiedArtifact = {
+          artifactId: forged.id,
+          format: fmt,
+          byteLength: checked.byteLength,
+          sha256,
+          status: 'validated',
+          maturity: 'artifact-validated',
+          dataUrl: forged.dataUrl,
+          mpak7Key: forged.mpak7Key,
+        };
+      }
+    } else if (kind === 'audio') {
+      const synth = synthesizeOfflineMusicWav({ prompt: rawPrompt, mode: 'bgm', variationSeed: normalizeFiniteSeed(body.seed, 2026) });
+      const sha256 = await computeBytesSha256Hex(synth.audioBytes);
+      const checked = inspectGenerationArtifactStructureSync('wav', synth.audioBytes, sha256 ?? '');
+      if (checked.ok && sha256) {
+        artifactStatus = 'artifact-validated';
+        verifiedArtifact = {
+          artifactId: synth.id,
+          format: 'wav',
+          byteLength: checked.byteLength,
+          sha256,
+          status: 'validated',
+          maturity: 'artifact-validated',
+          durationSec: synth.durationSec,
+          sampleRate: synth.sampleRate,
+          audioDataUrl: synth.audioDataUrl,
+        };
+      }
+    } else if (kind === 'blueprint') {
+      const compiled = compilePromptToCanonicalProject({
+        prompt: rawPrompt,
+        seed: normalizeFiniteSeed(body.seed, 2026),
+      });
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(compiled.canonicalEnvelope));
+      const sha256 = await computeBytesSha256Hex(jsonBytes);
+      const checked = inspectGenerationArtifactStructureSync('json', jsonBytes, sha256 ?? '');
+      if (checked.ok && compiled.canonicalValidation.ok && sha256) {
+        artifactStatus = 'engine-integrated';
+        verifiedArtifact = {
+          artifactId: `bp_${id}`,
+          format: 'json',
+          byteLength: checked.byteLength,
+          sha256,
+          status: 'validated',
+          maturity: 'engine-integrated',
+          projectTitle: compiled.production.gameSpec.meta.title,
+          tasksCount: compiled.production.promptTasks.length,
+        };
+      }
+    }
+
     const record: GenerationJobRecord = {
       id,
       owner: principal,
@@ -1269,6 +2082,9 @@ export async function createApp(options: {
         variantSignature,
         creativeAngle,
         aiNotes,
+        artifactStatus,
+        freeOnlyApplied: freeOnlyMode,
+        ...(verifiedArtifact ? { artifact: verifiedArtifact } : {}),
         itelA70Budget: {
           maxDrawCalls: 35,
           maxTrisFrame: 44000,
@@ -1329,8 +2145,12 @@ export async function createApp(options: {
       ? evidence.map((entry) => `[${entry.id}] ${entry.title}: ${entry.content} Source: ${entry.sourceUrl ?? 'repository knowledge'}`).join('\n')
       : 'No matching curated repository knowledge was found. State uncertainty and do not invent implementation details.';
 
-    const ai = getGeminiClient();
-    const canSpendGuideUpstream = ai ? (await consumeServerUpstreamBudget(true)).allowed : false;
+    const guideProviderCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (guideProviderCtx.aborted) return;
+    const ai = getGeminiClient(undefined, guideProviderCtx.env);
+    const canSpendGuideUpstream = ai
+      ? (guideProviderCtx.usedPersonalCredential || (await consumeServerUpstreamBudget(true)).allowed)
+      : false;
     if (ai && canSpendGuideUpstream) {
       const release = aiConcurrencyGuard.tryAcquire();
       if (!release) {
@@ -1481,21 +2301,41 @@ export async function createApp(options: {
       outputIntent: 'Build a coherent production prompt package for gameplay, scenes, images, 3D assets, animation, VFX, music, ambience, voice direction and event-based sound effects. Keep prompts copy-ready and internally consistent. Do not claim assets or audio have been rendered.',
     };
 
+    const promptDirectorCtx = await resolveScopedRequestProviderContext(req, res, [
+      'META_MODEL_API_KEY',
+      'GEMINI_API_KEY',
+      'GROQ_API_KEY',
+      'CEREBRAS_API_KEY',
+      'CLOUDFLARE_API_TOKEN',
+      'CLOUDFLARE_ACCOUNT_ID',
+      'OPENROUTER_API_KEY',
+      'NVIDIA_API_KEY',
+      'MISTRAL_API_KEY',
+      'COHERE_API_KEY',
+      'HF_TOKEN',
+      'GITHUB_MODELS_TOKEN',
+    ]);
+    if (promptDirectorCtx.aborted) return;
+    const requestEnv = promptDirectorCtx.env;
+
     const providerHeader = req.get('x-mungil-ai-provider');
     const apiKeyHeader = req.get('x-mungil-ai-key');
     const accountHeader = req.get('x-mungil-ai-account');
     const modelHeader = req.get('x-mungil-ai-model');
     const endpointHeader = req.get('x-mungil-ai-endpoint');
-    // Keep this endpoint aligned with the providers implemented by generateStructuredPrompt.
-    // Other text providers remain available through their own provider-specific routes.
+    // Keep this endpoint aligned with hosted text providers implemented by generateStructuredPrompt.
     const supportedTextProviders: readonly TextAiProviderId[] = [
       'meta-model-api',
       'google-gemini',
       'groq',
-      'cloudflare-workers-ai',
-      'openrouter',
+      'cerebras',
       'nvidia-nim',
+      'mistral',
       'cohere',
+      'cloudflare-workers-ai',
+      'huggingface',
+      'github-models',
+      'openrouter',
     ];
     let providerOverride: {
       provider: TextAiProviderId;
@@ -1529,7 +2369,7 @@ export async function createApp(options: {
         res.status(400).json({ error: 'Account ID is only supported for Cloudflare Workers AI.', code: 'AI_ACCOUNT_ID_UNEXPECTED' });
         return;
       }
-      if (providerHeader === 'cloudflare-workers-ai' && apiKeyHeader && !accountHeader && !process.env.CLOUDFLARE_ACCOUNT_ID?.trim()) {
+      if (providerHeader === 'cloudflare-workers-ai' && apiKeyHeader && !accountHeader && !requestEnv.CLOUDFLARE_ACCOUNT_ID?.trim()) {
         res.status(400).json({ error: 'Cloudflare Workers AI requires an account ID.', code: 'AI_ACCOUNT_ID_REQUIRED' });
         return;
       }
@@ -1546,10 +2386,19 @@ export async function createApp(options: {
     } else if (accountHeader || modelHeader || endpointHeader) {
       res.status(400).json({ error: 'Select a provider before supplying account, model, or endpoint settings.', code: 'AI_PROVIDER_REQUIRED' });
       return;
+    } else if (
+      promptDirectorCtx.preferences &&
+      promptDirectorCtx.preferences.preferUserKeys &&
+      promptDirectorCtx.preferences.preferredTextProvider !== 'auto' &&
+      supportedTextProviders.includes(promptDirectorCtx.preferences.preferredTextProvider as TextAiProviderId)
+    ) {
+      providerOverride = {
+        provider: promptDirectorCtx.preferences.preferredTextProvider as TextAiProviderId,
+      };
     }
 
-    const hasServerTextProvider = getConfiguredProvidersForTask('text').length > 0;
-    if (!providerOverride?.apiKey && hasServerTextProvider) {
+    const hasServerTextProvider = getConfiguredProvidersForTask('text', requestEnv).length > 0;
+    if (!providerOverride?.apiKey && !promptDirectorCtx.usedPersonalCredential && hasServerTextProvider) {
       const budget = await consumeServerUpstreamBudget(true);
       if (!budget.allowed) {
         res.setHeader('Retry-After', String(budget.retryAfterSec));
@@ -1567,6 +2416,11 @@ export async function createApp(options: {
       res.status(503).json({ error: 'AI prompt director queue is busy. Retry shortly.', code: 'AI_QUEUE_BUSY' });
       return;
     }
+    const directorAbort = new AbortController();
+    const abortDirectorOnClose = () => {
+      if (!res.writableEnded) directorAbort.abort();
+    };
+    res.once('close', abortDirectorOnClose);
     try {
       const diagnoseText = (text: string): string[] => {
         try {
@@ -1576,18 +2430,20 @@ export async function createApp(options: {
           return ['JSON_PARSE_ERROR: ' + sanitizeSafeErrorMessage(err, 'Response is not valid JSON.')];
         }
       };
-      const generated = await generateStructuredPrompt(
+      const outcome = await generateStructuredPromptDetailed(
         inputContext,
         (text) => diagnoseText(text).length === 0,
-        process.env,
+        requestEnv,
         fetch,
         providerOverride,
         {
           diagnoseText,
           maxRepairAttempts: 1,
+          signal: directorAbort.signal,
         },
       );
-      if (!generated) {
+      if (directorAbort.signal.aborted && res.writableEnded) return;
+      if (!outcome.ok) {
         serverLogStore.append({
           severity: 'warning',
           category: 'integration',
@@ -1595,24 +2451,37 @@ export async function createApp(options: {
           message: 'No configured AI text provider returned a valid prompt director package.',
           fields: {
             requestedProvider: providerOverride?.provider ?? 'auto',
+            errorCode: outcome.errorCode,
+            attempts: outcome.attempts.length,
           },
         }, 'server');
         res.setHeader('Retry-After', '10');
-        res.status(503).json({
+        res.status(outcome.errorCode === 'ABORTED' ? 499 : 503).json({
           error: 'No configured AI text provider completed a valid prompt package. Configure a provider and check its quota/model access.',
           code: 'AI_PROVIDERS_UNAVAILABLE',
+          errorCode: outcome.errorCode,
+          freeOnlyApplied: outcome.freeOnlyApplied ?? (requestEnv.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false'),
+          attempts: outcome.attempts,
+          ...(outcome.skippedProviders ? { skippedProviders: outcome.skippedProviders } : {}),
         });
         return;
       }
+      const generated = outcome.result;
       const parsed = JSON.parse(generated.text) as unknown;
       res.json({
         provider: generated.provider,
         model: generated.model,
         repaired: Boolean(generated.repaired),
+        repairAttempts: generated.repairAttempts ?? 0,
+        fallbackUsed: Boolean(generated.fallbackUsed),
+        freeOnlyApplied: Boolean(generated.freeOnlyApplied),
+        attempts: generated.attempts ?? [],
+        ...(generated.skippedProviders ? { skippedProviders: generated.skippedProviders } : {}),
         result: parsed,
         localContext: { analysisProvided: true, knowledgeItemsUsed: localKnowledge.length },
       });
     } finally {
+      res.removeListener('close', abortDirectorOnClose);
       release();
     }
   });
@@ -1640,6 +2509,15 @@ export async function createApp(options: {
       return;
     }
     const provider = providerRaw as ImageProviderId;
+    const imageProviderCtx = await resolveScopedRequestProviderContext(req, res, [
+      'CLOUDFLARE_API_TOKEN',
+      'CLOUDFLARE_ACCOUNT_ID',
+      'STABILITY_API_KEY',
+      'HF_TOKEN',
+    ]);
+    if (imageProviderCtx.aborted) return;
+    const requestEnv = imageProviderCtx.env;
+
     const imageCredentialProvider = req.get('x-mungil-image-provider');
     const imageKeyHeader = req.get('x-mungil-image-key');
     const imageAccountHeader = req.get('x-mungil-image-account');
@@ -1660,7 +2538,7 @@ export async function createApp(options: {
         return;
       }
       if (imageCredentialProvider === 'cloudflare-workers-ai' &&
-          !(imageAccountHeader || process.env.CLOUDFLARE_ACCOUNT_ID?.trim())) {
+          !(imageAccountHeader || requestEnv.CLOUDFLARE_ACCOUNT_ID?.trim())) {
         res.status(400).json({ error: 'Cloudflare image generation requires an account ID.', code: 'IMAGE_ACCOUNT_ID_REQUIRED' });
         return;
       }
@@ -1679,8 +2557,8 @@ export async function createApp(options: {
     const imagePrompt = synthesized.descriptivePrompt.replace(/\s+\|\s+Target:.*$/i, '').trim();
 
     if (provider !== 'local-fast-raster') {
-      const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation').some((entry) => entry.id !== 'local-fast-raster');
-      if (!imageCredentials?.apiKey && hasHostedServerImageProvider) {
+      const hasHostedServerImageProvider = getConfiguredProvidersForTask('image-generation', requestEnv).some((entry) => entry.id !== 'local-fast-raster');
+      if (!imageCredentials?.apiKey && !imageProviderCtx.usedPersonalCredential && hasHostedServerImageProvider) {
         const budget = await consumeServerUpstreamBudget(true);
         if (!budget.allowed) {
           res.setHeader('Retry-After', String(budget.retryAfterSec));
@@ -1701,6 +2579,11 @@ export async function createApp(options: {
         });
         return;
       }
+      const imageAbort = new AbortController();
+      const abortImageOnClose = () => {
+        if (!res.writableEnded) imageAbort.abort();
+      };
+      res.once('close', abortImageOnClose);
       try {
         const generated = await generateImageWithProvider({
           provider,
@@ -1720,7 +2603,8 @@ export async function createApp(options: {
           guidanceScale: clampFiniteNumber(body.guidanceScale, 0, 30, 7),
           aspectRatio: boundedString(body.aspectRatio, '1:1', 16),
           stylePreset: boundedString(body.stylePreset, '', 80),
-        }, process.env, fetch, imageCredentials);
+          signal: imageAbort.signal,
+        }, requestEnv, fetch, imageCredentials);
         let mpak7Key: string | null = null;
         let cacheWarning: string | undefined;
         try {
@@ -1755,6 +2639,10 @@ export async function createApp(options: {
           mpak7Key,
           cacheWarning,
           mimeType: generated.mimeType,
+          byteLength: generated.byteLength,
+          sha256: generated.sha256,
+          verificationStatus: generated.verificationStatus ?? 'artifact-validated',
+          ...(generated.skippedProviders ? { skippedProviders: generated.skippedProviders } : {}),
           provider: generated.provider,
           model: generated.model,
           appliedParameters: generated.appliedParameters,
@@ -1766,11 +2654,12 @@ export async function createApp(options: {
         });
         return;
       } catch (error) {
+        if (imageAbort.signal.aborted && res.writableEnded) return;
         const rawMessage = error instanceof Error ? error.message : 'IMAGE_GENERATION_FAILED';
         const isConfigOrUnavailable = rawMessage.includes('NOT_CONFIGURED') ||
           rawMessage.includes('NO_IMAGE_PROVIDER_SUCCEEDED') ||
           rawMessage.includes('IMAGE_PROVIDER_UNSUPPORTED');
-        res.status(isConfigOrUnavailable ? 503 : 502).json({
+        res.status(imageAbort.signal.aborted ? 499 : isConfigOrUnavailable ? 503 : 502).json({
           error: sanitizeSafeErrorMessage(rawMessage, 'IMAGE_GENERATION_FAILED', 240),
           code: 'IMAGE_PROVIDER_FAILED',
           requestedProvider: provider,
@@ -1778,6 +2667,7 @@ export async function createApp(options: {
         });
         return;
       } finally {
+        res.removeListener('close', abortImageOnClose);
         release();
       }
     }
@@ -1788,6 +2678,14 @@ export async function createApp(options: {
       return;
     }
     const forged = createForgedImageFromPrompt({ prompt: imagePrompt, seed, salt: synthesized.variationSalt, size, context: synthesized.context });
+    const forgedBytes = Uint8Array.from(Buffer.from(forged.dataUrl.split(',')[1] ?? '', 'base64'));
+    const forgedFmt = forged.dataUrl.startsWith('data:image/svg+xml') ? 'svg' as const : 'png' as const;
+    const forgedSha256 = await computeBytesSha256Hex(forgedBytes);
+    const forgedInspect = inspectGenerationArtifactStructureSync(forgedFmt, forgedBytes, forgedSha256 ?? '');
+    if (!forgedInspect.ok || !forgedSha256) {
+      res.status(500).json({ error: 'Local procedural image verification failed.', code: 'LOCAL_IMAGE_VERIFICATION_FAILED' });
+      return;
+    }
     trimOldestEntriesBeforeInsert(imageSessions, MAX_IMAGE_SESSION_ENTRIES);
     imageSessions.set(forged.id, { owner: principal, asset: forged });
     res.status(201).json({
@@ -1801,6 +2699,9 @@ export async function createApp(options: {
       variationSalt: forged.salt,
       dataUrl: forged.dataUrl,
       mimeType: forged.dataUrl.slice(5, forged.dataUrl.indexOf(';')) || 'image/png',
+      byteLength: forgedInspect.byteLength,
+      sha256: forgedSha256,
+      verificationStatus: 'artifact-validated',
       mpak7Key: forged.mpak7Key,
       provider: 'local-fast-raster',
       model: 'loomis-v7-procedural',
@@ -1895,25 +2796,12 @@ export async function createApp(options: {
     const transparentBackground = body.transparentBackground === true || mode === 'remove_bg';
 
     const sourceImageBase64 = typeof body.sourceImageBase64 === 'string' ? body.sourceImageBase64.trim() : '';
-    const sourceMimeType = body.sourceMimeType === undefined
-      ? 'image/png'
-      : typeof body.sourceMimeType === 'string' ? body.sourceMimeType : '';
-    const MAX_IMAGE_REFERENCE_COUNT = 3;
-    const MAX_IMAGE_INPUT_BASE64_CHARS = 3_200_000;
-    const matchesImageSignature = (base64: string, mimeType: string): boolean => {
-      const prefix = Buffer.from(base64.slice(0, 40), 'base64');
-      return (mimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
-        (mimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff) ||
-        (mimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP');
-    };
+    const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
+      ? body.sourceMimeType
+      : 'image/png';
     if (sourceImageBase64) {
-      if (sourceImageBase64.length < 4 || sourceImageBase64.length > MAX_IMAGE_INPUT_BASE64_CHARS ||
-          sourceImageBase64.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(sourceImageBase64)) {
-        res.status(400).json({ error: 'Source image payload must be valid bounded base64.', code: 'SOURCE_IMAGE_INVALID' });
-        return;
-      }
-      if (!matchesImageSignature(sourceImageBase64, sourceMimeType)) {
-        res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+      if (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64)) {
+        res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
         return;
       }
     } else if (mode !== 'create') {
@@ -1921,60 +2809,9 @@ export async function createApp(options: {
       return;
     }
 
-    const referenceImages: Array<{ imageBase64: string; mimeType: 'image/png' | 'image/jpeg' | 'image/webp' }> = [];
-    if (body.referenceImages !== undefined) {
-      if (!Array.isArray(body.referenceImages) || body.referenceImages.length < 1 ||
-          body.referenceImages.length > MAX_IMAGE_REFERENCE_COUNT) {
-        res.status(400).json({ error: 'Provide between 1 and 3 image references.', code: 'IMAGE_REFERENCE_LIST_INVALID' });
-        return;
-      }
-      let totalImageBase64Chars = sourceImageBase64.length;
-      const seenReferences = new Set<string>();
-      for (const item of body.referenceImages) {
-        if (!item || typeof item !== 'object' || Array.isArray(item)) {
-          res.status(400).json({ error: 'Each image reference must be an object.', code: 'IMAGE_REFERENCE_ITEM_INVALID' });
-          return;
-        }
-        const reference = item as Record<string, unknown>;
-        const imageBase64 = reference.imageBase64;
-        const mimeType = reference.mimeType;
-        if (typeof imageBase64 !== 'string' || imageBase64.length < 4 ||
-            imageBase64.length > MAX_IMAGE_INPUT_BASE64_CHARS || imageBase64.length % 4 !== 0 ||
-            !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(imageBase64)) {
-          res.status(400).json({ error: 'Image reference data must be valid bounded base64.', code: 'IMAGE_REFERENCE_BASE64_INVALID' });
-          return;
-        }
-        if (mimeType !== 'image/png' && mimeType !== 'image/jpeg' && mimeType !== 'image/webp') {
-          res.status(400).json({ error: 'Image references must be PNG, JPEG, or WebP.', code: 'IMAGE_REFERENCE_MIME_UNSUPPORTED' });
-          return;
-        }
-        totalImageBase64Chars += imageBase64.length;
-        if (totalImageBase64Chars > MAX_IMAGE_INPUT_BASE64_CHARS) {
-          res.status(413).json({ error: 'Source and reference images exceed the combined 2.4 MB upload budget.', code: 'IMAGE_INPUT_TOTAL_SIZE_EXCEEDED' });
-          return;
-        }
-        if (!matchesImageSignature(imageBase64, mimeType)) {
-          res.status(400).json({ error: 'Image reference bytes do not match the declared MIME type.', code: 'IMAGE_REFERENCE_SIGNATURE_MISMATCH' });
-          return;
-        }
-        if (!seenReferences.has(imageBase64)) {
-          seenReferences.add(imageBase64);
-          referenceImages.push({ imageBase64, mimeType });
-        }
-      }
-    }
-    if (referenceImages.length > 0 && model !== 'gemini-nano-banana-3') {
-      res.status(400).json({ error: 'Multiple reference images are supported only by the Nano Banana 3 image model.', code: 'IMAGE_REFERENCE_MODEL_UNSUPPORTED' });
-      return;
-    }
-    const camera = boundedString(body.camera, '', 180);
-    const lens = boundedString(body.lens, '', 180);
-    const focalLengthMm = typeof body.focalLengthMm === 'number' &&
-      Number.isFinite(body.focalLengthMm) && body.focalLengthMm > 0 && body.focalLengthMm <= 2_000
-      ? Math.round(body.focalLengthMm * 10) / 10
-      : undefined;
-    const aperture = boundedString(body.aperture, '', 32);
-    const requestEnv = getRequestProviderEnv(req, ['GEMINI_API_KEY']);
+    const geminiImageCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (geminiImageCtx.aborted) return;
+    const requestEnv = geminiImageCtx.env;
     const ai = getGeminiClient(undefined, requestEnv);
     if (!ai) {
       res.status(503).json({
@@ -1984,11 +2821,7 @@ export async function createApp(options: {
       return;
     }
 
-    const personalGeminiKey = Boolean(
-      requestEnv.GEMINI_API_KEY?.trim() &&
-      requestEnv.GEMINI_API_KEY.trim() !== process.env.GEMINI_API_KEY?.trim()
-    );
-    const budget = await consumeServerUpstreamBudget(!personalGeminiKey);
+    const budget = await consumeServerUpstreamBudget(!geminiImageCtx.usedPersonalCredential);
     if (!budget.allowed) {
       res.setHeader('Retry-After', String(budget.retryAfterSec));
       res.status(429).json({
@@ -2022,14 +2855,9 @@ export async function createApp(options: {
             ? 'Apply only the requested image edit while preserving source identity.'
             : 'Create a coherent game-ready visual asset.',
         brief: rawPromptWithBg,
-        camera,
-        lens,
-        focalLengthMm,
-        aperture,
         targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
         constraints: [
-          ...(sourceImageBase64 ? ['Use the first attached image as the primary source and preserve all unrequested details.'] : []),
-          ...(referenceImages.length > 0 ? ['Use additional attached images in their supplied order as visual references; preserve their subjects, identity and defining design details.'] : []),
+          ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
           ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
           'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
         ],
@@ -2039,85 +2867,131 @@ export async function createApp(options: {
       if (sourceImageBase64) {
         contentParts.push({ inlineData: { data: sourceImageBase64, mimeType: sourceMimeType } });
       }
-      for (const reference of referenceImages) {
-        contentParts.push({ inlineData: { data: reference.imageBase64, mimeType: reference.mimeType } });
-      }
       contentParts.push({ text: instructionPrompt });
 
-      const response = await withTimeout(
-        ai.models.generateContent({
-          model,
-          contents: { parts: contentParts },
-          ...(mode === 'create'
-            ? {
-                config: {
-                  imageConfig: {
-                    aspectRatio,
-                    ...(model === 'gemini-nano-banana-3' ? { imageSize } : {}),
-                  },
-                },
-              }
-            : {}),
-        }),
-        60_000,
-        'gemini-image'
-      );
-
-      let imgData: string | undefined;
-      let imgMime = 'image/png';
-      let notesText = '';
-      for (const part of response.candidates?.[0]?.content?.parts ?? []) {
-        if ((part as { thought?: boolean }).thought) continue;
-        if (part.inlineData?.data && !imgData) {
-          imgData = part.inlineData.data;
-          imgMime = part.inlineData.mimeType || 'image/png';
-        } else if (typeof part.text === 'string' && !notesText) {
-          notesText = part.text;
-        }
-      }
-
-      if (!imgData) {
-        res.status(502).json({
-          error: 'Gemini returned no image output bytes.',
-          code: 'GEMINI_EMPTY_IMAGE_OUTPUT',
-        });
-        return;
-      }
-
-      const dataUrl = `data:${imgMime};base64,${imgData}`;
-      const dim = imageSize === '4K' ? 4096 : imageSize === '2K' ? 2048 : imageSize === '1K' ? 1024 : 512;
-      let mpak7Key: string | null = null;
+      const geminiImgAbort = new AbortController();
+      const abortGeminiImgOnClose = () => {
+        if (!res.writableEnded) geminiImgAbort.abort();
+      };
+      res.once('close', abortGeminiImgOnClose);
       try {
-        mpak7Key = cacheExternalGeneratedImage({
-          dataUrl,
-          prompt: rawPrompt,
-          provider: 'google-genai',
-          model,
-          seed,
-          variationSalt: salt,
-          width: dim,
-          height: dim,
-        });
-      } catch {
-        mpak7Key = null;
-      }
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model,
+            contents: { parts: contentParts },
+            config: {
+              abortSignal: geminiImgAbort.signal,
+              ...(mode === 'create'
+                ? {
+                    imageConfig: {
+                      aspectRatio,
+                      ...(model === 'gemini-nano-banana-3' ? { imageSize } : {}),
+                    },
+                  }
+                : {}),
+            },
+          }),
+          60_000,
+          'gemini-image'
+        );
 
-      res.status(201).json({
-        id: `gem_img_${seed.toString(36)}_${salt.toString(36)}`,
-        mode,
-        prompt: rawPrompt,
-        model,
-        provider: 'google-genai',
-        aspectRatio,
-        imageSize,
-        width: dim,
-        height: dim,
-        mimeType: imgMime,
-        dataUrl,
-        mpak7Key,
-        notes: notesText,
-      });
+        let imgData: string | undefined;
+        let imgMime = 'image/png';
+        let notesText = '';
+        for (const part of response.candidates?.[0]?.content?.parts ?? []) {
+          if ((part as { thought?: boolean }).thought) continue;
+          if (part.inlineData?.data && !imgData) {
+            imgData = part.inlineData.data;
+            imgMime = (part.inlineData.mimeType || 'image/png').split(';')[0]!.trim().toLowerCase();
+          } else if (typeof part.text === 'string' && !notesText) {
+            notesText = part.text;
+          }
+        }
+
+        if (!imgData) {
+          res.status(502).json({
+            error: 'Gemini returned no image output bytes.',
+            code: 'GEMINI_EMPTY_IMAGE_OUTPUT',
+          });
+          return;
+        }
+
+        const rawImageBytes = Uint8Array.from(Buffer.from(imgData, 'base64'));
+        const imageSha256 = await computeBytesSha256Hex(rawImageBytes);
+        const requestedFallbackDim = imageSize === '4K' ? 4096 : imageSize === '2K' ? 2048 : imageSize === '1K' ? 1024 : 512;
+        let verifiedWidth = requestedFallbackDim;
+        let verifiedHeight = requestedFallbackDim;
+        if (imgMime === 'image/png' || imgMime === 'image/webp') {
+          const check = inspectGenerationArtifactStructureSync(imgMime === 'image/png' ? 'png' : 'webp', rawImageBytes, imageSha256 ?? '');
+          if (!check.ok || !check.metrics.width || !check.metrics.height) {
+            res.status(502).json({
+              error: check.ok ? 'Gemini image missing pixel dimensions.' : (check.details ?? 'Gemini image failed container verification.'),
+              code: 'GEMINI_IMAGE_VERIFICATION_FAILED',
+            });
+            return;
+          }
+          verifiedWidth = check.metrics.width;
+          verifiedHeight = check.metrics.height;
+        } else if (imgMime === 'image/jpeg' || imgMime === 'image/jpg') {
+          imgMime = 'image/jpeg';
+          const jpegCheck = inspectJpegDimensions(rawImageBytes);
+          if (!jpegCheck.ok) {
+            res.status(502).json({
+              error: jpegCheck.details,
+              code: 'GEMINI_IMAGE_VERIFICATION_FAILED',
+            });
+            return;
+          }
+          verifiedWidth = jpegCheck.width;
+          verifiedHeight = jpegCheck.height;
+        } else {
+          res.status(502).json({
+            error: `Gemini returned unsupported image MIME type ${imgMime}.`,
+            code: 'GEMINI_IMAGE_VERIFICATION_FAILED',
+          });
+          return;
+        }
+
+        const dataUrl = `data:${imgMime};base64,${imgData}`;
+        let mpak7Key: string | null = null;
+        try {
+          mpak7Key = cacheExternalGeneratedImage({
+            dataUrl,
+            prompt: rawPrompt,
+            provider: 'google-genai',
+            model,
+            seed,
+            variationSalt: salt,
+            width: verifiedWidth,
+            height: verifiedHeight,
+          });
+        } catch {
+          mpak7Key = null;
+        }
+
+        res.status(201).json({
+          id: `gem_img_${seed.toString(36)}_${salt.toString(36)}`,
+          mode,
+          prompt: rawPrompt,
+          model,
+          provider: 'google-genai',
+          aspectRatio,
+          imageSize,
+          width: verifiedWidth,
+          height: verifiedHeight,
+          mimeType: imgMime,
+          byteLength: rawImageBytes.byteLength,
+          sha256: imageSha256,
+          verificationStatus: 'artifact-validated',
+          dataUrl,
+          mpak7Key,
+          notes: notesText,
+        });
+      } finally {
+        res.removeListener('close', abortGeminiImgOnClose);
+      }
     } catch (error) {
+      if (res.writableEnded) return;
       const rawMsg = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
       const cleaned = sanitizeSafeErrorMessage(
         rawMsg.replace(/AIza[0-9A-Za-z_-]{16,}/g, '[redacted-key]'),
@@ -2141,17 +3015,16 @@ export async function createApp(options: {
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
     const expiresAt = typeof req.query.exp === 'string' && /^\d{9,12}$/.test(req.query.exp)
       ? Number(req.query.exp) : 0;
-    const secret = process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
-      process.env.MUNGIL_API_TOKEN?.trim() ||
-      process.env.GEMINI_API_KEY?.trim() ||
-      '';
+    const videoDownloadCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (videoDownloadCtx.aborted) return;
+    const secret = videoProxySecret(videoDownloadCtx.env);
     const ownerScope = principalScopeForResponse(res);
     if (!ownerScope || !isValidMungilVideoFileId(fileId) ||
         !verifyMungilVideoFileSignature(fileId, signature, secret, expiresAt, ownerScope)) {
       res.status(404).json({ error: 'Video asset not found.' });
       return;
     }
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const apiKey = videoDownloadCtx.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       res.status(503).json({ error: 'Gemini video media access is not configured.' });
       return;
@@ -2231,10 +3104,11 @@ export async function createApp(options: {
     return `${principal.kind}:${principal.subject}`;
   };
 
-  const videoProxySecret = () =>
+  const videoProxySecret = (env: Record<string, string | undefined> = process.env) =>
     process.env.MUNGIL_VIDEO_PROXY_SECRET?.trim() ||
     process.env.MUNGIL_API_TOKEN?.trim() ||
     process.env.GEMINI_API_KEY?.trim() ||
+    env.GEMINI_API_KEY?.trim() ||
     '';
 
   app.get('/api/ai/video/jobs/:jobId', async (req: Request, res: Response) => {
@@ -2242,13 +3116,16 @@ export async function createApp(options: {
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
     const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
     const expiresAt = rawExpiry.length >= 9 && rawExpiry.length <= 12 && /^\d+$/.test(rawExpiry) ? Number(rawExpiry) : 0;
+    const videoJobCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (videoJobCtx.aborted) return;
+    const proxySecret = videoProxySecret(videoJobCtx.env);
     const ownerScope = principalScopeForResponse(res);
     if (!ownerScope || !isValidMungilVideoFileId(interactionId) ||
-        !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt, ownerScope)) {
+        !verifyMungilVideoJobSignature(interactionId, signature, proxySecret, expiresAt, ownerScope)) {
       res.status(404).json({ error: 'Video job not found.', code: 'VIDEO_JOB_NOT_FOUND' });
       return;
     }
-    const ai = getGeminiClient('v1beta');
+    const ai = getGeminiClient('v1beta', videoJobCtx.env);
     if (!ai) {
       res.status(503).json({ error: 'Gemini API key is not configured.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' });
       return;
@@ -2287,7 +3164,7 @@ export async function createApp(options: {
       if (videoUri) {
         const fileId = videoUri.split('/files/')[1]?.split(/[/:?#]/, 1)[0] ?? '';
         if (isValidMungilVideoFileId(fileId)) {
-          const reference = ownerScope ? signMungilVideoFileId(fileId, videoProxySecret(), ownerScope) : null;
+          const reference = ownerScope ? signMungilVideoFileId(fileId, proxySecret, ownerScope) : null;
           if (!reference) { res.status(503).json({ ...metadata, error: 'Video media signing is not configured.', code: 'VIDEO_PROXY_SECRET_NOT_CONFIGURED' }); return; }
           const info = await ai.files.get({ name: 'files/' + fileId });
           const fileInfo = info as unknown as { state?: string; sizeBytes?: string | number; size_bytes?: string | number };
@@ -2304,9 +3181,20 @@ export async function createApp(options: {
         res.status(502).json({ ...metadata, error: 'Gemini returned no usable video media reference.', code: 'GEMINI_EMPTY_VIDEO_OUTPUT' });
         return;
       }
-      if (!signedVideoUri && typeof videoData === 'string' && videoData.length > 48 * 1024 * 1024) {
-        res.status(502).json({ ...metadata, error: 'Gemini returned inline video data above the bounded browser fallback limit; URI delivery is required for this output size.', code: 'GEMINI_VIDEO_INLINE_TOO_LARGE' });
-        return;
+      let inlineVideoSha256: string | null = null;
+      if (!signedVideoUri && videoData) {
+        if (videoData.length > 48 * 1024 * 1024) {
+          res.status(502).json({ ...metadata, error: 'Gemini returned inline video data above the bounded browser fallback limit; URI delivery is required for this output size.', code: 'GEMINI_VIDEO_INLINE_TOO_LARGE' });
+          return;
+        }
+        const rawVideoBytes = Uint8Array.from(Buffer.from(videoData, 'base64'));
+        const videoCheck = inspectVideoContainerBytes(videoMime, rawVideoBytes);
+        if (!videoCheck.ok) {
+          res.status(502).json({ ...metadata, error: videoCheck.details, code: 'GEMINI_VIDEO_VERIFICATION_FAILED' });
+          return;
+        }
+        byteLength = videoCheck.byteLength;
+        inlineVideoSha256 = await computeBytesSha256Hex(rawVideoBytes);
       }
       res.status(200).json({
         ...metadata,
@@ -2315,6 +3203,7 @@ export async function createApp(options: {
         dataUrl: !signedVideoUri && videoData ? 'data:' + videoMime + ';base64,' + videoData : null,
         videoUri: signedVideoUri,
         byteLength,
+        ...(inlineVideoSha256 ? { sha256: inlineVideoSha256, verificationStatus: 'artifact-validated' } : { verificationStatus: 'uri-staged' }),
         notes: interaction.output_text ?? '',
       });
     } catch (error) {
@@ -2329,13 +3218,15 @@ export async function createApp(options: {
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
     const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
     const expiresAt = rawExpiry.length >= 9 && rawExpiry.length <= 12 && /^\d+$/.test(rawExpiry) ? Number(rawExpiry) : 0;
+    const videoCancelCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (videoCancelCtx.aborted) return;
     const ownerScope = principalScopeForResponse(res);
     if (!ownerScope || !isValidMungilVideoFileId(interactionId) ||
-        !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(), expiresAt, ownerScope)) {
+        !verifyMungilVideoJobSignature(interactionId, signature, videoProxySecret(videoCancelCtx.env), expiresAt, ownerScope)) {
       res.status(404).json({ error: 'Video job not found.', code: 'VIDEO_JOB_NOT_FOUND' });
       return;
     }
-    const ai = getGeminiClient('v1beta');
+    const ai = getGeminiClient('v1beta', videoCancelCtx.env);
     if (!ai) { res.status(503).json({ error: 'Gemini API key is not configured.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' }); return; }
     try {
       const interaction = await ai.interactions.cancel(interactionId);
@@ -2363,29 +3254,11 @@ export async function createApp(options: {
         return;
       }
     }
-    if (request.endImageBase64 && request.endImageMimeType) {
-      const prefix = Buffer.from(request.endImageBase64.slice(0, 40), 'base64');
-      const isPng = request.endImageMimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      const isJpeg = request.endImageMimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
-      const isWebp = request.endImageMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
-      if (!isPng && !isJpeg && !isWebp) {
-        res.status(400).json({ error: 'Ending frame bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH' });
-        return;
-      }
-    }
-    for (const reference of request.referenceImages ?? []) {
-      const prefix = Buffer.from(reference.imageBase64.slice(0, 40), 'base64');
-      const isPng = reference.mimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      const isJpeg = reference.mimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
-      const isWebp = reference.mimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
-      if (!isPng && !isJpeg && !isWebp) {
-        res.status(400).json({ error: 'Reference image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_REFERENCE_IMAGE_SIGNATURE_MISMATCH' });
-        return;
-      }
-    }
-    const ai = getGeminiClient('v1beta');
+    const videoCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (videoCtx.aborted) return;
+    const ai = getGeminiClient('v1beta', videoCtx.env);
     if (!ai) { res.status(503).json({ error: 'Gemini API key is not configured on the server.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' }); return; }
-    const budget = await consumeServerUpstreamBudget(true);
+    const budget = await consumeServerUpstreamBudget(!videoCtx.usedPersonalCredential);
     if (!budget.allowed) { res.setHeader('Retry-After', String(budget.retryAfterSec)); res.status(429).json({ error: 'Hourly server AI budget exceeded. Please retry later.', code: 'VIDEO_UPSTREAM_BUDGET_EXCEEDED' }); return; }
     const release = aiConcurrencyGuard.tryAcquire();
     if (!release) { res.setHeader('Retry-After', '5'); res.status(503).json({ error: 'Video generation queue is busy. Retry shortly.', code: 'VIDEO_QUEUE_BUSY' }); return; }
@@ -2401,7 +3274,7 @@ export async function createApp(options: {
       if (typeof interaction.id !== 'string' || !interaction.id) { res.status(502).json({ error: 'Gemini did not return a trackable video job ID.', code: 'GEMINI_VIDEO_JOB_ID_MISSING' }); return; }
       const ownerScope = principalScopeForResponse(res);
       if (!ownerScope) { res.status(401).json({ error: 'Authentication required.', code: 'AUTHENTICATION_REQUIRED' }); return; }
-      const reference = signMungilVideoJobId(interaction.id, videoProxySecret(), ownerScope);
+      const reference = signMungilVideoJobId(interaction.id, videoProxySecret(videoCtx.env), ownerScope);
       if (!reference) { res.status(503).json({ error: 'Video job signing is not configured.', code: 'VIDEO_JOB_SECRET_NOT_CONFIGURED' }); return; }
       const jobUri = '/api/ai/video/jobs/' + encodeURIComponent(interaction.id) + '?exp=' + String(reference.expiresAt) + '&sig=' + encodeURIComponent(reference.signature);
       res.status(202).json({
@@ -2439,13 +3312,15 @@ export async function createApp(options: {
       }
     }
 
-    const ai = getGeminiClient();
+    const musicCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (musicCtx.aborted) return;
+    const ai = getGeminiClient(undefined, musicCtx.env);
     if (!ai) {
       res.status(503).json({ error: 'Gemini API key is not configured on the server.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' });
       return;
     }
 
-    const budget = await consumeServerUpstreamBudget(true);
+    const budget = await consumeServerUpstreamBudget(!musicCtx.usedPersonalCredential);
     if (!budget.allowed) {
       res.setHeader('Retry-After', String(budget.retryAfterSec));
       res.status(429).json({ error: 'Hourly server AI budget exceeded. Please retry later.', code: 'MUSIC_UPSTREAM_BUDGET_EXCEEDED' });
@@ -2479,6 +3354,12 @@ export async function createApp(options: {
         res.status(502).json({ error: collected.error, code: collected.code });
         return;
       }
+      const audioCheck = inspectAudioContainerBytes(collected.mimeType, collected.audioBytes);
+      if (!audioCheck.ok) {
+        res.status(502).json({ error: audioCheck.details, code: 'GEMINI_MUSIC_VERIFICATION_FAILED' });
+        return;
+      }
+      const audioSha256 = await computeBytesSha256Hex(collected.audioBytes);
 
       const audioBase64 = Buffer.from(
         collected.audioBytes.buffer,
@@ -2494,6 +3375,8 @@ export async function createApp(options: {
         mimeType: collected.mimeType,
         audioDataUrl: `data:${collected.mimeType};base64,${audioBase64}`,
         byteLength: collected.audioBytes.byteLength,
+        sha256: audioSha256,
+        verificationStatus: 'artifact-validated',
         lyrics: collected.lyrics,
         prompt: request.prompt,
       });
@@ -2526,7 +3409,9 @@ export async function createApp(options: {
       return;
     }
 
-    const ai = getGeminiClient('v1beta');
+    const worldCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (worldCtx.aborted) return;
+    const ai = getGeminiClient('v1beta', worldCtx.env);
     if (!ai) {
       res.status(503).json({
         error: 'Gemini API key is not configured on the server. Use Offline Interactive World or configure GEMINI_API_KEY.',
@@ -2535,7 +3420,7 @@ export async function createApp(options: {
       return;
     }
 
-    const budget = await consumeServerUpstreamBudget(true);
+    const budget = await consumeServerUpstreamBudget(!worldCtx.usedPersonalCredential);
     if (!budget.allowed) {
       res.setHeader('Retry-After', String(budget.retryAfterSec));
       res.status(429).json({
@@ -2614,7 +3499,9 @@ export async function createApp(options: {
       return;
     }
 
-    const ai = getGeminiClient('v1beta');
+    const decisionCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (decisionCtx.aborted) return;
+    const ai = getGeminiClient('v1beta', decisionCtx.env);
     if (!ai) {
       res.status(503).json({
         error: 'Gemini API key is not configured on the server.',
@@ -2623,7 +3510,7 @@ export async function createApp(options: {
       return;
     }
 
-    const budget = await consumeServerUpstreamBudget(true);
+    const budget = await consumeServerUpstreamBudget(!decisionCtx.usedPersonalCredential);
     if (!budget.allowed) {
       res.setHeader('Retry-After', String(budget.retryAfterSec));
       res.status(429).json({ error: 'Hourly server AI budget exceeded.', code: 'DECISION_BUDGET_EXCEEDED' });

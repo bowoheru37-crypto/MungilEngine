@@ -1,239 +1,551 @@
-import crypto from 'node:crypto';
-import { isPlainRecord, readBoundedResponseText } from './runtime/core.ts';
+import { createHash, createPublicKey, verify, type JsonWebKey, type KeyObject } from 'node:crypto';
+import { isPlainRecord, readBoundedResponseText, stripUnsafeKeysDeep } from './runtime/core.ts';
 
-export const FIREBASE_ID_TOKEN_JWKS_URL =
+/**
+ * Server-side Firebase ID Token verifier (SecureToken RS256 JWKS + session revocation watermarks).
+ *
+ * Uses Google's public SecureToken JWK endpoint so signature, issuer, audience,
+ * expiry, `auth_time`, and email-verification checks work with zero IAM permissions.
+ * Pluggable revocation watermarks / checkers enforce session invalidation fail-closed.
+ */
+
+export const FIREBASE_SECURE_TOKEN_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-export const FIREBASE_ID_TOKEN_MAX_JWKS_BYTES = 64 * 1024;
-export const FIREBASE_ID_TOKEN_MAX_JWKS_KEYS = 32;
-export const FIREBASE_ID_TOKEN_MAX_TTL_MS = 60 * 60 * 1000;
-export const FIREBASE_ID_TOKEN_JWKS_REFRESH_COOLDOWN_MS = 15_000;
-export const FIREBASE_ID_TOKEN_CLOCK_SKEW_SEC = 60;
+export const MAX_FIREBASE_TOKEN_BYTES = 8_192;
+export const MAX_JWKS_RESPONSE_BYTES = 128 * 1024;
+export const DEFAULT_CLOCK_TOLERANCE_SEC = 5;
+export const MIN_JWKS_TTL_MS = 60_000;
+export const MAX_JWKS_TTL_MS = 3_600_000;
 
-export interface FirebaseIdentityToken {
+const FIREBASE_PROJECT_ID_REGEX = /^[a-z0-9-]{4,64}$/;
+const FIREBASE_UID_REGEX = /^[A-Za-z0-9:_-]{1,128}$/;
+const MAX_REVOCATION_ENTRIES = 4_096;
+
+export interface VerifiedFirebaseIdToken {
   uid: string;
-  email: string;
-  emailVerified: true;
-  authTime: number;
-  issuedAt: number;
-  expiresAt: number;
-  signInProvider?: string;
+  email: string | null;
+  emailVerified: boolean;
+  authTimeSec: number;
+  issuedAtSec: number;
+  expiresAtSec: number;
+  signInProvider: string | null;
+  issuer: string;
+  audience: string;
 }
 
-export interface FirebaseJwksCacheEntry {
-  keys: Array<Record<string, unknown>>;
-  expiresAtMs: number;
-}
+export class FirebaseTokenVerificationError extends Error {
+  readonly code: string;
+  readonly status: number;
 
-export interface VerifyFirebaseIdTokenOptions {
-  projectId: string;
-  nowMs?: number;
-  fetchImpl?: typeof fetch;
-  jwksOverride?: Array<Record<string, unknown>>;
-}
-
-const jwksCache = new Map<string, FirebaseJwksCacheEntry>();
-const jwksFetchInFlight = new Map<string, Promise<Array<Record<string, unknown>>>>();
-const jwksForcedRefreshAtMs = new Map<string, number>();
-
-function decodeJwtSegment(segment: string): Record<string, unknown> | null {
-  if (!segment || segment.length > 16_384 || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
-  try {
-    const decoded = Buffer.from(segment, 'base64url').toString('utf8');
-    const parsed: unknown = JSON.parse(decoded);
-    return isPlainRecord(parsed) ? parsed : null;
-  } catch {
-    return null;
+  constructor(code: string, message: string, status = 401) {
+    super(message);
+    this.name = 'FirebaseTokenVerificationError';
+    this.code = code;
+    this.status = status;
   }
 }
 
-function parseBearerJwt(token: string): {
-  header: Record<string, unknown>;
-  payload: Record<string, unknown>;
-  signingInput: string;
-  signature: Buffer;
-} | null {
-  if (typeof token !== 'string' || token.length > 16_384) return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  const header = decodeJwtSegment(parts[0]!);
-  const payload = decodeJwtSegment(parts[1]!);
-  const signaturePart = parts[2]!;
-  if (!header || !payload || !/^[A-Za-z0-9_-]+$/.test(signaturePart)) return null;
-  const signature = Buffer.from(signaturePart, 'base64url');
-  if (signature.length !== 256 && signature.length !== 384 && signature.length !== 512) return null;
-  return { header, payload, signingInput: parts.slice(0, 2).join('.'), signature };
+export interface FirebaseRevocationWatermarkStore {
+  getRevokedBeforeSec: (uid: string) => Promise<number | null>;
+  revokeSessionsAtSec: (uid: string, revokedAtSec: number) => Promise<void>;
+  ping?: () => Promise<boolean>;
 }
 
-function safeProjectId(projectId: string): string {
-  if (typeof projectId !== 'string' || !/^[a-z][a-z0-9-]{4,62}$/.test(projectId)) {
-    throw new TypeError('Firebase project ID is invalid or missing.');
+/**
+ * Bounded in-memory session revocation watermark store for development & unit testing.
+ * Keeps up to `maxEntries` most recent revocation watermarks.
+ */
+export class InMemoryFirebaseRevocationStore implements FirebaseRevocationWatermarkStore {
+  private readonly entries = new Map<string, number>();
+  private readonly maxEntries: number;
+
+  constructor(maxEntries = MAX_REVOCATION_ENTRIES) {
+    this.maxEntries = Math.max(16, Math.min(32_768, Math.floor(maxEntries)));
   }
-  return projectId;
-}
 
-async function fetchFirebaseJwks(
-  fetchImpl: typeof fetch,
-  projectId: string,
-  nowMs: number,
-  forceRefresh = false,
-): Promise<Array<Record<string, unknown>>> {
-  const cached = jwksCache.get(projectId);
-  if (!forceRefresh && cached && cached.expiresAtMs > nowMs) return cached.keys;
+  async getRevokedBeforeSec(uid: string): Promise<number | null> {
+    if (!FIREBASE_UID_REGEX.test(uid)) return null;
+    const val = this.entries.get(uid);
+    return val === undefined ? null : val;
+  }
 
-  // Coalesce both normal cache misses and forced unknown-kid refreshes. Check
-  // the in-flight request before the cooldown so concurrent callers share it.
-  const inFlight = jwksFetchInFlight.get(projectId);
-  if (inFlight) return inFlight;
-
-  if (forceRefresh) {
-    const lastForcedRefresh = jwksForcedRefreshAtMs.get(projectId);
-    if (lastForcedRefresh !== undefined &&
-        nowMs - lastForcedRefresh < FIREBASE_ID_TOKEN_JWKS_REFRESH_COOLDOWN_MS) {
-      // Reuse the last known key set during the cooldown. An unknown kid will
-      // still fail verification, but cannot force another outbound request.
-      if (cached) return cached.keys;
-      throw new Error('Firebase signing-key refresh is temporarily rate limited.');
+  async revokeSessionsAtSec(uid: string, revokedAtSec: number): Promise<void> {
+    if (!FIREBASE_UID_REGEX.test(uid) || !Number.isSafeInteger(revokedAtSec) || revokedAtSec < 0) {
+      throw new FirebaseTokenVerificationError('FIREBASE_INVALID_UID', 'Invalid Firebase UID for session revocation.', 400);
     }
-    // Set before starting I/O so failures are also covered by the cooldown.
-    jwksForcedRefreshAtMs.set(projectId, nowMs);
+    const existing = this.entries.get(uid);
+    const nextWatermark = existing === undefined ? revokedAtSec : Math.max(existing, revokedAtSec);
+    if (!this.entries.has(uid) && this.entries.size >= this.maxEntries) {
+      const oldest = this.entries.keys().next();
+      if (!oldest.done) this.entries.delete(oldest.value);
+    }
+    this.entries.delete(uid);
+    this.entries.set(uid, nextWatermark);
   }
 
-  const fetchPromise = (async (): Promise<Array<Record<string, unknown>>> => {
-    const response = await fetchImpl(FIREBASE_ID_TOKEN_JWKS_URL, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!response.ok) throw new Error(`Firebase signing-key endpoint returned HTTP ${response.status}.`);
-    const bodyText = await readBoundedResponseText(response, FIREBASE_ID_TOKEN_MAX_JWKS_BYTES, {
-      checkContentLength: true,
-      emptyIfNoBody: false,
-      onExceedError: () => new Error('Firebase signing-key response exceeded its size limit.'),
-    });
-    let body: unknown;
+  async ping(): Promise<boolean> {
+    return true;
+  }
+}
+
+function validateUpstashHttpsUrl(raw: string): string {
+  const parsed = new URL(raw);
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
+  }
+  return parsed.toString().replace(/\/$/, '');
+}
+
+/**
+ * Shared fail-closed Firebase session revocation store backed by Upstash Redis REST.
+ */
+export class UpstashFirebaseRevocationStore implements FirebaseRevocationWatermarkStore {
+  private readonly url: string;
+  private readonly token: string;
+  private readonly prefix: string;
+  private readonly timeoutMs: number;
+  private readonly ttlSeconds: number;
+
+  constructor(options: {
+    url: string;
+    token: string;
+    prefix?: string;
+    timeoutMs?: number;
+    ttlSeconds?: number;
+  }) {
+    this.url = validateUpstashHttpsUrl(options.url);
+    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
+      throw new TypeError('Upstash Redis REST token is invalid.');
+    }
+    this.token = options.token.trim();
+    this.prefix = (options.prefix ?? 'mungil:fb-revoked').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64) || 'mungil:fb-revoked';
+    this.timeoutMs = Math.max(100, Math.min(10_000, Math.floor(options.timeoutMs ?? 1_500)));
+    // Retain revocation watermarks beyond standard Firebase refresh lifetime (14 days default)
+    this.ttlSeconds = Math.max(3_600, Math.min(365 * 86_400, Math.floor(options.ttlSeconds ?? 14 * 86_400)));
+  }
+
+  private storageKey(uid: string): string {
+    const digest = createHash('sha256').update(uid, 'utf8').digest('hex');
+    return `${this.prefix}:${digest}`;
+  }
+
+  private async execCommand<T>(command: unknown[]): Promise<T> {
+    let response: Response;
     try {
-      body = JSON.parse(bodyText ?? '{}');
+      response = await fetch(this.url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(command),
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.timeoutMs),
+        cache: 'no-store',
+      });
     } catch {
-      throw new Error('Firebase signing-key response is malformed.');
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_REVOCATION_UNAVAILABLE',
+        'Firebase session revocation backend is unreachable.',
+        503,
+      );
     }
-    if (!isPlainRecord(body) || !Array.isArray(body.keys) || body.keys.length < 1 ||
-        body.keys.length > FIREBASE_ID_TOKEN_MAX_JWKS_KEYS) {
-      throw new Error('Firebase signing-key response has an invalid key set.');
+    if (!response.ok) {
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_REVOCATION_UNAVAILABLE',
+        'Firebase session revocation backend returned an error.',
+        503,
+      );
     }
-    const keys = body.keys.filter((key): key is Record<string, unknown> =>
-      isPlainRecord(key) && key.kty === 'RSA' && key.use === 'sig' &&
-      key.alg === 'RS256' && typeof key.kid === 'string' &&
-      /^[A-Za-z0-9_-]{1,128}$/.test(key.kid),
-    );
-    if (keys.length < 1) throw new Error('Firebase signing-key response has no usable RSA signing keys.');
+    const raw = (await readBoundedResponseText(response, 32 * 1024, {
+      checkContentLength: true,
+      emptyIfNoBody: true,
+      onExceedError: () => new FirebaseTokenVerificationError(
+        'FIREBASE_REVOCATION_UNAVAILABLE',
+        'Revocation response exceeded size limit.',
+        503,
+      ),
+    })) ?? '';
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_REVOCATION_UNAVAILABLE',
+        'Revocation backend returned invalid JSON.',
+        503,
+      );
+    }
+    if (!isPlainRecord(payload) || !('result' in payload) || typeof payload.error === 'string') {
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_REVOCATION_UNAVAILABLE',
+        'Revocation backend rejected the command.',
+        503,
+      );
+    }
+    return payload.result as T;
+  }
 
-    let ttlMs = 5 * 60 * 1000;
-    const maxAge = response.headers.get('cache-control')?.match(/(?:^|,)\s*max-age=(\d+)/i);
-    if (maxAge?.[1]) ttlMs = Math.max(30_000, Math.min(FIREBASE_ID_TOKEN_MAX_TTL_MS, Number(maxAge[1]) * 1000));
-    jwksCache.set(projectId, { keys, expiresAtMs: nowMs + ttlMs });
-    while (jwksCache.size > 8) {
-      const oldest = jwksCache.keys().next();
-      if (oldest.done) break;
-      jwksCache.delete(oldest.value);
-    }
-    return keys;
-  })();
+  async getRevokedBeforeSec(uid: string): Promise<number | null> {
+    if (!FIREBASE_UID_REGEX.test(uid)) return null;
+    const raw = await this.execCommand<string | number | null>(['GET', this.storageKey(uid)]);
+    if (raw === null || raw === undefined) return null;
+    const num = typeof raw === 'number' ? raw : Number(String(raw).trim());
+    return Number.isSafeInteger(num) && num >= 0 ? num : null;
+  }
 
-  jwksFetchInFlight.set(projectId, fetchPromise);
-  try {
-    return await fetchPromise;
-  } finally {
-    if (jwksFetchInFlight.get(projectId) === fetchPromise) jwksFetchInFlight.delete(projectId);
+  async revokeSessionsAtSec(uid: string, revokedAtSec: number): Promise<void> {
+    if (!FIREBASE_UID_REGEX.test(uid) || !Number.isSafeInteger(revokedAtSec) || revokedAtSec < 0) {
+      throw new FirebaseTokenVerificationError('FIREBASE_INVALID_UID', 'Invalid Firebase UID for session revocation.', 400);
+    }
+    const existing = await this.getRevokedBeforeSec(uid);
+    const nextWatermark = existing === null ? revokedAtSec : Math.max(existing, revokedAtSec);
+    await this.execCommand(['SET', this.storageKey(uid), String(nextWatermark), 'EX', String(this.ttlSeconds)]);
+  }
+
+  async ping(): Promise<boolean> {
+    try {
+      const pong = await this.execCommand<string>(['PING']);
+      return pong === 'PONG';
+    } catch {
+      return false;
+    }
   }
 }
 
-export function clearFirebaseIdTokenJwksCacheForTests(): void {
-  jwksCache.clear();
-  jwksFetchInFlight.clear();
-  jwksForcedRefreshAtMs.clear();
+export interface FirebaseIdTokenVerifierOptions {
+  projectId: string;
+  jwksUrl?: string;
+  fetchImpl?: typeof fetch;
+  nowMs?: () => number;
+  clockToleranceSec?: number;
+  requireEmailVerified?: boolean;
+  revocationStore?: FirebaseRevocationWatermarkStore;
+  externalRevocationChecker?: (claims: VerifiedFirebaseIdToken) => Promise<boolean>;
 }
 
-export async function verifyFirebaseIdToken(
-  token: string,
-  options: VerifyFirebaseIdTokenOptions,
-): Promise<FirebaseIdentityToken> {
-  const projectId = safeProjectId(options.projectId);
-  const nowMs = options.nowMs ?? Date.now();
-  if (!Number.isFinite(nowMs) || nowMs <= 0) throw new TypeError('Firebase token verification time is invalid.');
+interface CachedJwks {
+  keysByKid: Map<string, KeyObject>;
+  expiresAtMs: number;
+  fetchedAtMs: number;
+}
 
-  const decoded = parseBearerJwt(token);
-  if (!decoded) throw new Error('Firebase ID token is malformed.');
-  const { header, payload, signingInput, signature } = decoded;
-  if (header.alg !== 'RS256' || typeof header.kid !== 'string' ||
-      !/^[A-Za-z0-9_-]{1,128}$/.test(header.kid) ||
-      header.typ !== 'JWT' ||
-      Object.keys(header).some((key) => !['alg', 'kid', 'typ'].includes(key))) {
-    throw new Error('Firebase ID token header is invalid.');
+function decodeBase64UrlToBuffer(segment: string, label: string): Buffer {
+  if (!/^[A-Za-z0-9_-]+$/.test(segment)) {
+    throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MALFORMED', `Malformed ${label} encoding.`, 401);
+  }
+  const padLen = (4 - (segment.length % 4)) % 4;
+  const standardB64 = segment.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
+  return Buffer.from(standardB64, 'base64');
+}
+
+function parseCacheControlMaxAgeMs(headerValue: string | null): number {
+  if (!headerValue) return 300_000;
+  const match = /\bmax-age=(\d{1,7})\b/i.exec(headerValue);
+  if (!match) return 300_000;
+  const seconds = Number(match[1]);
+  if (!Number.isFinite(seconds)) return 300_000;
+  return Math.max(MIN_JWKS_TTL_MS, Math.min(MAX_JWKS_TTL_MS, seconds * 1000));
+}
+
+export function isValidFirebaseProjectId(value: unknown): value is string {
+  return typeof value === 'string' && FIREBASE_PROJECT_ID_REGEX.test(value.trim());
+}
+
+export class FirebaseIdTokenVerifier {
+  readonly projectId: string;
+  private readonly expectedIssuer: string;
+  private readonly jwksUrl: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly nowMs: () => number;
+  private readonly clockToleranceSec: number;
+  private readonly requireEmailVerified: boolean;
+  readonly revocationStore: FirebaseRevocationWatermarkStore | null;
+  private readonly externalRevocationChecker: ((claims: VerifiedFirebaseIdToken) => Promise<boolean>) | null;
+  private jwksCache: CachedJwks | null = null;
+  private inFlightJwksFetch: Promise<CachedJwks> | null = null;
+
+  constructor(options: FirebaseIdTokenVerifierOptions) {
+    const cleanProject = typeof options.projectId === 'string' ? options.projectId.trim() : '';
+    if (!FIREBASE_PROJECT_ID_REGEX.test(cleanProject)) {
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_PROJECT_UNCONFIGURED',
+        'A valid FIREBASE_PROJECT_ID is required for Firebase ID token verification.',
+        503,
+      );
+    }
+    const rawJwksUrl = (options.jwksUrl ?? FIREBASE_SECURE_TOKEN_JWKS_URL).trim();
+    const parsedJwks = new URL(rawJwksUrl);
+    if (parsedJwks.protocol !== 'https:') {
+      throw new TypeError('Firebase JWKS endpoint must use HTTPS.');
+    }
+
+    this.projectId = cleanProject;
+    this.expectedIssuer = `https://securetoken.google.com/${cleanProject}`;
+    this.jwksUrl = parsedJwks.toString();
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.nowMs = options.nowMs ?? (() => Date.now());
+    this.clockToleranceSec = Math.max(0, Math.min(60, Math.floor(options.clockToleranceSec ?? DEFAULT_CLOCK_TOLERANCE_SEC)));
+    this.requireEmailVerified = options.requireEmailVerified ?? true;
+    this.revocationStore = options.revocationStore ?? null;
+    this.externalRevocationChecker = options.externalRevocationChecker ?? null;
   }
 
-  let keys = options.jwksOverride ?? await fetchFirebaseJwks(options.fetchImpl ?? fetch, projectId, nowMs);
-  let matchingKey = keys.find((key) => key.kid === header.kid);
-  if (!matchingKey && !options.jwksOverride) {
-    keys = await fetchFirebaseJwks(options.fetchImpl ?? fetch, projectId, nowMs, true);
-    matchingKey = keys.find((key) => key.kid === header.kid);
-  }
-  if (!matchingKey) throw new Error('Firebase ID token signing key was not found.');
+  private async fetchJwksKeys(): Promise<CachedJwks> {
+    if (this.inFlightJwksFetch) {
+      return this.inFlightJwksFetch;
+    }
+    const task = (async (): Promise<CachedJwks> => {
+      let response: Response;
+      try {
+        response = await this.fetchImpl(this.jwksUrl, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          redirect: 'error',
+          signal: AbortSignal.timeout(5_000),
+          cache: 'no-store',
+        });
+      } catch {
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_JWKS_UNAVAILABLE',
+          'Unable to fetch Firebase public signing keys.',
+          503,
+        );
+      }
+      if (!response.ok) {
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_JWKS_UNAVAILABLE',
+          'Firebase public signing key endpoint returned an error.',
+          503,
+        );
+      }
+      const raw = (await readBoundedResponseText(response, MAX_JWKS_RESPONSE_BYTES, {
+        checkContentLength: true,
+        emptyIfNoBody: true,
+        onExceedError: () => new FirebaseTokenVerificationError(
+          'FIREBASE_JWKS_UNAVAILABLE',
+          'Firebase public signing key response exceeded size cap.',
+          503,
+        ),
+      })) ?? '';
 
-  let signatureValid = false;
-  try {
-    const publicKey = crypto.createPublicKey({ key: matchingKey as crypto.JsonWebKey, format: 'jwk' });
-    signatureValid = crypto.verify('RSA-SHA256', Buffer.from(signingInput, 'utf8'), publicKey, signature);
-  } catch {
-    throw new Error('Firebase ID token signing key is invalid.');
-  }
-  if (!signatureValid) throw new Error('Firebase ID token signature is invalid.');
+      let parsed: unknown;
+      try {
+        parsed = stripUnsafeKeysDeep(JSON.parse(raw));
+      } catch {
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_JWKS_UNAVAILABLE',
+          'Firebase public signing keys response was not valid JSON.',
+          503,
+        );
+      }
+      if (!isPlainRecord(parsed) || !Array.isArray(parsed.keys) || parsed.keys.length === 0 || parsed.keys.length > 32) {
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_JWKS_UNAVAILABLE',
+          'Firebase public signing keys response did not contain a valid key set.',
+          503,
+        );
+      }
 
-  const nowSec = Math.floor(nowMs / 1000);
-  const skew = FIREBASE_ID_TOKEN_CLOCK_SKEW_SEC;
-  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
-    throw new Error('Firebase ID token issuer does not match the configured project.');
-  }
-  if (payload.aud !== projectId) throw new Error('Firebase ID token audience does not match the configured project.');
-  if (typeof payload.sub !== 'string' || payload.sub.length < 1 || payload.sub.length > 128 ||
-      !/^[^\u0000-\u001f\u007f]+$/.test(payload.sub)) {
-    throw new Error('Firebase ID token subject is invalid.');
-  }
-  if (!Number.isInteger(payload.iat) || !Number.isInteger(payload.exp) ||
-      !Number.isInteger(payload.auth_time)) {
-    throw new Error('Firebase ID token time claims are invalid.');
-  }
-  const issuedAt = payload.iat as number;
-  const expiresAt = payload.exp as number;
-  const authTime = payload.auth_time as number;
-  if (issuedAt < 1 || authTime < 1 ||
-      issuedAt > nowSec + skew || authTime > nowSec + skew ||
-      authTime > issuedAt ||
-      expiresAt <= nowSec - skew || expiresAt <= issuedAt ||
-      expiresAt - issuedAt > 3600 + skew || authTime > expiresAt) {
-    throw new Error('Firebase ID token is expired or has invalid time bounds.');
-  }
-  if (payload.email_verified !== true) {
-    throw new Error('Firebase account email must be verified.');
-  }
-  if (payload.firebase !== undefined) {
-    if (!isPlainRecord(payload.firebase) ||
-        (payload.firebase.sign_in_provider !== undefined &&
-          (typeof payload.firebase.sign_in_provider !== 'string' ||
-           payload.firebase.sign_in_provider.length > 128))) {
-      throw new Error('Firebase ID token authentication metadata is invalid.');
+      const keysByKid = new Map<string, KeyObject>();
+      for (const entry of parsed.keys) {
+        if (!isPlainRecord(entry)) continue;
+        const kid = typeof entry.kid === 'string' ? entry.kid.trim() : '';
+        const kty = typeof entry.kty === 'string' ? entry.kty : '';
+        const alg = typeof entry.alg === 'string' ? entry.alg : '';
+        if (!kid || kid.length > 128 || kty !== 'RSA' || (alg && alg !== 'RS256')) continue;
+        try {
+          const publicKey = createPublicKey({
+            key: entry as unknown as JsonWebKey,
+            format: 'jwk',
+          });
+          keysByKid.set(kid, publicKey);
+        } catch {
+          // Ignore malformed individual key entry; fail closed if matching kid is absent.
+        }
+      }
+      if (keysByKid.size === 0) {
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_JWKS_UNAVAILABLE',
+          'No usable RS256 keys found in Firebase JWKS.',
+          503,
+        );
+      }
+
+      const now = this.nowMs();
+      const ttlMs = parseCacheControlMaxAgeMs(response.headers.get('cache-control'));
+      const cache: CachedJwks = {
+        keysByKid,
+        fetchedAtMs: now,
+        expiresAtMs: now + ttlMs,
+      };
+      this.jwksCache = cache;
+      return cache;
+    })();
+
+    this.inFlightJwksFetch = task;
+    try {
+      return await task;
+    } finally {
+      this.inFlightJwksFetch = null;
     }
   }
 
-  const email = typeof payload.email === 'string' && payload.email.length <= 320 ? payload.email : '';
-  const signInProvider = isPlainRecord(payload.firebase) && typeof payload.firebase.sign_in_provider === 'string'
-    ? payload.firebase.sign_in_provider
-    : undefined;
-  return {
-    uid: payload.sub,
-    email,
-    emailVerified: true,
-    authTime,
-    issuedAt,
-    expiresAt,
-    ...(signInProvider ? { signInProvider } : {}),
-  };
+  private async resolveSigningKey(kid: string): Promise<KeyObject | null> {
+    const now = this.nowMs();
+    if (this.jwksCache && now < this.jwksCache.expiresAtMs) {
+      const hit = this.jwksCache.keysByKid.get(kid);
+      if (hit) return hit;
+      // Throttle forced refresh on unknown kid to avoid unauthenticated JWKS fetch floods.
+      if (now - this.jwksCache.fetchedAtMs < 15_000) {
+        return null;
+      }
+    }
+    const refreshed = await this.fetchJwksKeys();
+    return refreshed.keysByKid.get(kid) ?? null;
+  }
+
+  async verifyIdToken(rawToken: unknown): Promise<VerifiedFirebaseIdToken> {
+    if (typeof rawToken !== 'string') {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MISSING', 'Firebase ID token is required.', 401);
+    }
+    const token = rawToken.trim();
+    if (!token || Buffer.byteLength(token, 'utf8') > MAX_FIREBASE_TOKEN_BYTES) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MALFORMED', 'Firebase ID token is missing or too large.', 401);
+    }
+
+    const parts = token.split('.');
+    if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MALFORMED', 'Firebase ID token must be a three-part JWT.', 401);
+    }
+    const [headerB64, payloadB64, sigB64] = parts;
+
+    let headerJson: unknown;
+    let payloadJson: unknown;
+    try {
+      headerJson = stripUnsafeKeysDeep(JSON.parse(decodeBase64UrlToBuffer(headerB64, 'header').toString('utf8')));
+      payloadJson = stripUnsafeKeysDeep(JSON.parse(decodeBase64UrlToBuffer(payloadB64, 'payload').toString('utf8')));
+    } catch (error) {
+      if (error instanceof FirebaseTokenVerificationError) throw error;
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MALFORMED', 'Firebase ID token contains invalid JSON.', 401);
+    }
+
+    if (!isPlainRecord(headerJson) || !isPlainRecord(payloadJson)) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MALFORMED', 'Firebase ID token structure is invalid.', 401);
+    }
+
+    if (headerJson.alg !== 'RS256') {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_INVALID_ALG', 'Firebase ID token algorithm must be RS256.', 401);
+    }
+    const kid = typeof headerJson.kid === 'string' ? headerJson.kid.trim() : '';
+    if (!kid || kid.length > 128) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MISSING_KID', 'Firebase ID token is missing key ID.', 401);
+    }
+
+    const signingKey = await this.resolveSigningKey(kid);
+    if (!signingKey) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_UNKNOWN_KID', 'Firebase ID token signing key is unknown.', 401);
+    }
+
+    const sigBytes = decodeBase64UrlToBuffer(sigB64, 'signature');
+    const signedData = Buffer.from(`${headerB64}.${payloadB64}`, 'ascii');
+    const signatureValid = verify('RSA-SHA256', signedData, signingKey, sigBytes);
+    if (!signatureValid) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_INVALID_SIGNATURE', 'Firebase ID token signature failed.', 401);
+    }
+
+    const nowSec = Math.floor(this.nowMs() / 1000);
+    const exp = payloadJson.exp;
+    const iat = payloadJson.iat;
+    const authTime = payloadJson.auth_time;
+
+    if (typeof exp !== 'number' || !Number.isSafeInteger(exp)) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_MALFORMED', 'Firebase ID token exp claim is invalid.', 401);
+    }
+    if (exp <= nowSec - this.clockToleranceSec) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_EXPIRED', 'Firebase ID token has expired.', 401);
+    }
+    if (typeof iat !== 'number' || !Number.isSafeInteger(iat) || iat > nowSec + this.clockToleranceSec) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_INVALID_IAT', 'Firebase ID token iat claim is invalid.', 401);
+    }
+    if (typeof authTime !== 'number' || !Number.isSafeInteger(authTime) || authTime > nowSec + this.clockToleranceSec) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_INVALID_AUTH_TIME', 'Firebase ID token auth_time claim is invalid.', 401);
+    }
+
+    if (payloadJson.iss !== this.expectedIssuer) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_WRONG_ISSUER', 'Firebase ID token issuer mismatch.', 401);
+    }
+    if (payloadJson.aud !== this.projectId) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_WRONG_AUDIENCE', 'Firebase ID token project mismatch.', 401);
+    }
+
+    const uid = typeof payloadJson.sub === 'string' ? payloadJson.sub : '';
+    if (!FIREBASE_UID_REGEX.test(uid)) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_INVALID_SUBJECT', 'Firebase ID token subject UID is invalid.', 401);
+    }
+    if (payloadJson.user_id !== undefined && payloadJson.user_id !== uid) {
+      throw new FirebaseTokenVerificationError('FIREBASE_TOKEN_INVALID_SUBJECT', 'Firebase ID token user_id mismatch.', 401);
+    }
+
+    const emailVerified = payloadJson.email_verified === true;
+    if (this.requireEmailVerified && !emailVerified) {
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_EMAIL_UNVERIFIED',
+        'A verified email on your Firebase account is required.',
+        403,
+      );
+    }
+
+    const email = typeof payloadJson.email === 'string' && payloadJson.email.length <= 320 ? payloadJson.email : null;
+    let signInProvider: string | null = null;
+    if (isPlainRecord(payloadJson.firebase) && typeof payloadJson.firebase.sign_in_provider === 'string') {
+      signInProvider = payloadJson.firebase.sign_in_provider.slice(0, 64);
+    }
+
+    const verified: VerifiedFirebaseIdToken = {
+      uid,
+      email,
+      emailVerified,
+      authTimeSec: authTime,
+      issuedAtSec: iat,
+      expiresAtSec: exp,
+      signInProvider,
+      issuer: payloadJson.iss,
+      audience: payloadJson.aud,
+    };
+
+    if (this.revocationStore) {
+      const revokedBeforeSec = await this.revocationStore.getRevokedBeforeSec(uid);
+      if (revokedBeforeSec !== null && authTime <= revokedBeforeSec) {
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_TOKEN_REVOKED',
+          'Firebase session has been revoked. Please sign in again.',
+          401,
+        );
+      }
+    }
+
+    if (this.externalRevocationChecker) {
+      let notRevoked = false;
+      try {
+        notRevoked = await this.externalRevocationChecker(verified);
+      } catch (error) {
+        if (error instanceof FirebaseTokenVerificationError) throw error;
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_REVOCATION_UNAVAILABLE',
+          'Firebase token revocation status could not be verified.',
+          503,
+        );
+      }
+      if (!notRevoked) {
+        throw new FirebaseTokenVerificationError(
+          'FIREBASE_TOKEN_REVOKED',
+          'Firebase session has been revoked by Firebase Auth.',
+          401,
+        );
+      }
+    }
+
+    return verified;
+  }
 }

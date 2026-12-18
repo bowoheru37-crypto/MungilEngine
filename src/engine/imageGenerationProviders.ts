@@ -6,6 +6,7 @@
  * as a diffusion model. Variation salt changes the actual sampler seed.
  */
 import { createHash } from 'node:crypto';
+import { inspectGenerationArtifactStructureSync, inspectJpegDimensions } from './generationContracts.ts';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
 import { clampFinite, clampInt, isPublicHttpsOriginUrl, readBoundedResponseBytes } from './runtime/core.ts';
 
@@ -41,6 +42,7 @@ export interface ImageGenerationOptions {
   guidanceScale?: number;
   aspectRatio?: string;
   stylePreset?: string;
+  signal?: AbortSignal;
 }
 export interface ImageGenerationResult {
   provider: Exclude<ImageProviderId, 'auto' | 'local-fast-raster'>;
@@ -51,11 +53,16 @@ export interface ImageGenerationResult {
   height: number;
   mimeType: string;
   dataUrl: string;
+  byteLength?: number;
+  sha256?: string;
+  verificationStatus?: 'artifact-validated';
+  skippedProviders?: Array<{ provider: string; reason: string }>;
   appliedParameters: Record<string, string | number | boolean>;
   ignoredParameters: string[];
   finishReason?: string;
 }
 export interface ImageProviderEnvironment {
+  MUNGIL_AI_FREE_ONLY?: string;
   IMAGE_GENERATION_PROVIDER?: string;
   STABILITY_API_KEY?: string;
   CLOUDFLARE_API_TOKEN?: string;
@@ -117,40 +124,36 @@ async function readBoundedText(response: Response, limit: number): Promise<strin
   const bytes = await readBoundedBytes(response, limit);
   return new TextDecoder().decode(bytes);
 }
-function inspectImageDimensions(bytes: Uint8Array, mime: string, fallbackWidth: number, fallbackHeight: number): { width: number; height: number } {
-  const data = Buffer.from(bytes);
-  let width = fallbackWidth;
-  let height = fallbackHeight;
-  if (mime === 'image/png') {
-    if (data.length < 24 || data.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
-    width = data.readUInt32BE(16);
-    height = data.readUInt32BE(20);
-  } else if (mime === 'image/jpeg') {
-    if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8) throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
-    let offset = 2;
-    while (offset + 4 < data.length) {
-      if (data[offset] !== 0xff) { offset += 1; continue; }
-      const marker = data[offset + 1]!;
-      const segmentLength = data.readUInt16BE(offset + 2);
-      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
-        height = data.readUInt16BE(offset + 5);
-        width = data.readUInt16BE(offset + 7);
-        break;
-      }
-      if (segmentLength < 2) break;
-      offset += 2 + segmentLength;
-    }
-  } else if (mime === 'image/webp') {
-    if (data.length < 30 || data.toString('ascii', 0, 4) !== 'RIFF' || data.toString('ascii', 8, 12) !== 'WEBP') throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
-    if (data.toString('ascii', 12, 16) === 'VP8X') {
-      width = 1 + data.readUIntLE(24, 3);
-      height = 1 + data.readUIntLE(27, 3);
-    }
+function verifyAndInspectImageBytes(
+  bytes: Uint8Array,
+  mime: string,
+  _fallbackWidth: number,
+  _fallbackHeight: number,
+): { width: number; height: number; byteLength: number; sha256: string } {
+  if (!/^image\/(png|jpeg|webp)$/.test(mime)) {
+    throw new Error('IMAGE_OUTPUT_MIME_UNSUPPORTED');
   }
-  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 67_108_864) {
-    throw new Error('IMAGE_OUTPUT_DIMENSIONS_INVALID');
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  if (mime === 'image/png' || mime === 'image/webp') {
+    const format = mime === 'image/png' ? 'png' : 'webp';
+    const inspected = inspectGenerationArtifactStructureSync(format, bytes, sha256);
+    if (!inspected.ok) {
+      throw new Error(inspected.error === 'GENERATION_ARTIFACT_SIGNATURE_MISMATCH'
+        ? 'IMAGE_OUTPUT_SIGNATURE_INVALID'
+        : 'IMAGE_OUTPUT_DIMENSIONS_INVALID');
+    }
+    const width = inspected.metrics.width ?? 0;
+    const height = inspected.metrics.height ?? 0;
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 67_108_864) {
+      throw new Error('IMAGE_OUTPUT_DIMENSIONS_INVALID');
+    }
+    return { width, height, byteLength: bytes.byteLength, sha256 };
   }
-  return { width, height };
+  const jpegCheck = inspectJpegDimensions(bytes);
+  if (!jpegCheck.ok) {
+    throw new Error(jpegCheck.details.includes('SOI') ? 'IMAGE_OUTPUT_SIGNATURE_INVALID' : 'IMAGE_OUTPUT_DIMENSIONS_INVALID');
+  }
+  return { width: jpegCheck.width, height: jpegCheck.height, byteLength: bytes.byteLength, sha256 };
 }
 
 function boundedDataUrl(bytes: Uint8Array, mime: string): string {
@@ -158,18 +161,82 @@ function boundedDataUrl(bytes: Uint8Array, mime: string): string {
   if (!/^image\/(png|jpeg|webp)$/.test(mime)) throw new Error('IMAGE_OUTPUT_MIME_UNSUPPORTED');
   return 'data:' + mime + ';base64,' + Buffer.from(bytes).toString('base64');
 }
-async function fetchWithTimeout(fetchImpl: typeof fetch, input: string | URL, init: RequestInit, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+function parseImageRetryAfterMs(headerValue: string | null): number | null {
+  if (!headerValue) return null;
+  const trimmed = headerValue.trim();
+  if (/^\d{1,3}$/.test(trimmed)) {
+    return Math.min(1_200, Math.max(50, Number(trimmed) * 1000));
+  }
+  const parsed = Date.parse(trimmed);
+  if (Number.isFinite(parsed)) {
+    return Math.min(1_200, Math.max(50, parsed - Date.now()));
+  }
+  return null;
+}
+
+function waitMsWithAbort(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function fetchWithTimeout(
+  fetchImpl: typeof fetch,
+  input: string | URL,
+  init: RequestInit,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  externalSignal?: AbortSignal,
+): Promise<Response> {
+  if (externalSignal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
+  const makeController = () => {
+    const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    return {
+      controller,
+      cleanup: () => {
+        clearTimeout(timer);
+        externalSignal?.removeEventListener('abort', onExternalAbort);
+      },
+    };
+  };
+
+  let attempt = makeController();
   try {
-    const response = await fetchImpl(input, { ...init, redirect: 'error', signal: controller.signal });
-    responseTimeouts.set(response, timer);
+    let response = await fetchImpl(input, { ...init, redirect: 'error', signal: attempt.controller.signal });
+    if (!response.ok && (response.status === 429 || response.status === 503) && !externalSignal?.aborted) {
+      const waitMs = parseImageRetryAfterMs(response.headers?.get('retry-after') ?? null);
+      if (waitMs !== null) {
+        attempt.cleanup();
+        await response.body?.cancel().catch(() => undefined);
+        const slept = await waitMsWithAbort(waitMs, externalSignal);
+        if (!slept || externalSignal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
+        attempt = makeController();
+        response = await fetchImpl(input, { ...init, redirect: 'error', signal: attempt.controller.signal });
+      }
+    }
+    const timer = setTimeout(() => attempt.cleanup(), 0);
+    clearTimeout(timer);
+    responseTimeouts.set(response, setTimeout(() => attempt.cleanup(), timeoutMs));
     return response;
   } catch (error) {
-    clearTimeout(timer);
+    attempt.cleanup();
+    if (externalSignal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
     throw error;
   }
 }
+
 async function readImageResponse(response: Response, provider: ImageGenerationResult['provider'], model: string, seed: number, salt: number, width: number, height: number, appliedParameters: ImageGenerationResult['appliedParameters'], ignoredParameters: string[]): Promise<ImageGenerationResult> {
   if (!response.ok) {
     const message = (await readBoundedText(response, 2_048)).slice(0, 500);
@@ -177,12 +244,27 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
   }
   const mime = (response.headers.get('content-type') || 'image/png').split(';')[0]!.trim().toLowerCase();
   const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
-  const dimensions = inspectImageDimensions(bytes, mime, width, height);
+  const inspected = verifyAndInspectImageBytes(bytes, mime, width, height);
   const seedHeader = response.headers.get('seed');
   const responseSeed = seedHeader === null ? Number.NaN : Number(seedHeader);
   const actualSeed = Number.isInteger(responseSeed) && responseSeed >= 0 && responseSeed <= 4_294_967_294 ? responseSeed : seed;
   const finishReason = response.headers.get('finish-reason') || undefined;
-  return { provider, model, seed: actualSeed, variationSalt: salt, ...dimensions, mimeType: mime, dataUrl: boundedDataUrl(bytes, mime), appliedParameters: { ...appliedParameters, seed: actualSeed }, ignoredParameters, ...(finishReason ? { finishReason } : {}) };
+  return {
+    provider,
+    model,
+    seed: actualSeed,
+    variationSalt: salt,
+    width: inspected.width,
+    height: inspected.height,
+    mimeType: mime,
+    dataUrl: boundedDataUrl(bytes, mime),
+    byteLength: inspected.byteLength,
+    sha256: inspected.sha256,
+    verificationStatus: 'artifact-validated',
+    appliedParameters: { ...appliedParameters, seed: actualSeed },
+    ignoredParameters,
+    ...(finishReason ? { finishReason } : {}),
+  };
 }
 function buildNormalized(input: ImageGenerationOptions) {
   if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8_192) throw new Error('IMAGE_PROMPT_INVALID');
@@ -215,6 +297,7 @@ function buildNormalized(input: ImageGenerationOptions) {
     aspectRatio: (input.aspectRatio || '1:1').slice(0, 16),
     stylePreset: (input.stylePreset || '').slice(0, 80),
     model: (input.model || '').slice(0, 160),
+    signal: input.signal,
   };
 }
 
@@ -232,15 +315,15 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
     scheduler: input.scheduler, denoising_strength: input.denoise,
     batch_size: 1, n_iter: 1, override_settings: input.model ? { sd_model_checkpoint: input.model } : {},
   };
-  const response = await fetchWithTimeout(fetchImpl, new URL('/sdapi/v1/txt2img', root), { method: 'POST', headers, body: JSON.stringify(body) });
+  const response = await fetchWithTimeout(fetchImpl, new URL('/sdapi/v1/txt2img', root), { method: 'POST', headers, body: JSON.stringify(body) }, DEFAULT_TIMEOUT_MS, input.signal);
   if (!response.ok) throw new Error('STABLE_DIFFUSION_WEBUI_HTTP_' + response.status + ':' + (await readBoundedText(response, 2_048)).slice(0, 500));
   const json = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { images?: string[]; info?: string };
   const encoded = json.images?.[0];
   if (typeof encoded !== 'string' || encoded.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256) throw new Error('STABLE_DIFFUSION_WEBUI_IMAGE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
-  const dimensions = inspectImageDimensions(bytes, 'image/png', input.width, input.height);
+  const inspected = verifyAndInspectImageBytes(bytes, 'image/png', input.width, input.height);
   const dataUrl = boundedDataUrl(bytes, 'image/png');
-  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl, appliedParameters: { seed: input.seed, width: dimensions.width, height: dimensions.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, negativePrompt: Boolean(input.negativePrompt), ...(input.model ? { model: input.model } : {}) }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
+  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: inspected.width, height: inspected.height, mimeType: 'image/png', dataUrl, byteLength: inspected.byteLength, sha256: inspected.sha256, verificationStatus: 'artifact-validated', appliedParameters: { seed: input.seed, width: inspected.width, height: inspected.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, negativePrompt: Boolean(input.negativePrompt), ...(input.model ? { model: input.model } : {}) }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
 }
 
 function normalizeComfySampler(value: string): string {
@@ -301,7 +384,7 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   const submitted = await fetchWithTimeout(fetchImpl, new URL('/prompt', root), {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ prompt: workflow, client_id: 'mungil-engine' }),
-  });
+  }, DEFAULT_TIMEOUT_MS, input.signal);
   if (!submitted.ok) throw new Error('COMFYUI_SUBMIT_HTTP_' + submitted.status + ':' + (await readBoundedText(submitted, 2_048)).slice(0, 400));
   const submitJson = JSON.parse(await readBoundedText(submitted, 64 * 1024)) as { prompt_id?: string; error?: unknown };
   const promptId = submitJson.prompt_id;
@@ -309,8 +392,9 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   const deadline = Date.now() + DEFAULT_TIMEOUT_MS;
   let history: Record<string, unknown> | undefined;
   while (Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 750));
-    const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, 12_000);
+    const slept = await waitMsWithAbort(750, input.signal);
+    if (!slept || input.signal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
+    const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, 12_000, input.signal);
     if (!response.ok) { await readBoundedText(response, 1_024).catch(() => ''); continue; }
     const payload = JSON.parse(await readBoundedText(response, 2 * 1024 * 1024)) as Record<string, unknown>;
     const job = payload[promptId] as Record<string, unknown> | undefined;
@@ -329,7 +413,7 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   viewUrl.searchParams.set('filename', image.filename);
   viewUrl.searchParams.set('subfolder', image.subfolder || '');
   viewUrl.searchParams.set('type', image.type || 'output');
-  const imageResponse = await fetchWithTimeout(fetchImpl, viewUrl, { headers: { Accept: 'image/png' } });
+  const imageResponse = await fetchWithTimeout(fetchImpl, viewUrl, { headers: { Accept: 'image/png' } }, DEFAULT_TIMEOUT_MS, input.signal);
   const ignored = ['guidanceScale', 'stylePreset', 'aspectRatio'];
   if (input.negativePrompt && !map.negativePrompt) ignored.push('negativePrompt');
   if (input.model && !map.checkpoint) ignored.push('model');
@@ -362,7 +446,7 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
     body: form,
-  });
+  }, DEFAULT_TIMEOUT_MS, input.signal);
   if (!response.ok) throw new Error('CLOUDFLARE_IMAGE_HTTP_' + response.status + ':' + (await readBoundedText(response, 2_048)).slice(0, 500));
   const mime = (response.headers.get('content-type') || '').toLowerCase();
   const applied = {
@@ -380,8 +464,8 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const encoded = json.result?.image || json.image;
   if (typeof encoded !== 'string') throw new Error('CLOUDFLARE_IMAGE_RESPONSE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
-  const dimensions = inspectImageDimensions(bytes, 'image/png', input.width, input.height);
-  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, ...dimensions, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), appliedParameters: applied, ignoredParameters: ignored };
+  const inspected = verifyAndInspectImageBytes(bytes, 'image/png', input.width, input.height);
+  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, width: inspected.width, height: inspected.height, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), byteLength: inspected.byteLength, sha256: inspected.sha256, verificationStatus: 'artifact-validated', appliedParameters: applied, ignoredParameters: ignored };
 }
 
 async function runStability(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
@@ -401,7 +485,7 @@ async function runStability(input: ReturnType<typeof buildNormalized>, env: Imag
   form.set('output_format', 'png');
   const response = await fetchWithTimeout(fetchImpl, 'https://api.stability.ai/v2beta/stable-image/generate/core', {
     method: 'POST', headers: { Authorization: 'Bearer ' + key, Accept: 'image/*' }, body: form,
-  });
+  }, DEFAULT_TIMEOUT_MS, input.signal);
   return readImageResponse(response, 'stability-ai', 'stable-image-core', seed, input.salt, input.width, input.height,
     { seed, aspectRatio: input.aspectRatio, outputFormat: 'png', negativePrompt: Boolean(input.negativePrompt), ...(input.stylePreset ? { stylePreset: input.stylePreset } : {}) },
     ['width', 'height', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', ...(input.model ? ['model'] : [])]);
@@ -418,11 +502,10 @@ async function runHuggingFace(input: ReturnType<typeof buildNormalized>, env: Im
   const candidateModel = input.model?.trim() || env.HF_IMAGE_MODEL?.trim() || 'black-forest-labs/FLUX.1-schnell';
   const model = HUGGINGFACE_IMAGE_MODEL_ALLOWLIST.has(candidateModel) ? candidateModel : 'black-forest-labs/FLUX.1-schnell';
   const seed = input.seed ?? 2026;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-  let response: Response;
-  try {
-    response = await fetchImpl(`https://router.huggingface.co/hf-inference/models/${model}`, {
+  const response = await fetchWithTimeout(
+    fetchImpl,
+    `https://router.huggingface.co/hf-inference/models/${model}`,
+    {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
@@ -440,11 +523,10 @@ async function runHuggingFace(input: ReturnType<typeof buildNormalized>, env: Im
           seed,
         },
       }),
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
+    },
+    30_000,
+    input.signal,
+  );
   return readImageResponse(
     response,
     'huggingface',
@@ -467,7 +549,7 @@ async function runHuggingFace(input: ReturnType<typeof buildNormalized>, env: Im
 
 /**
  * Executes an actual image model. Auto mode only selects configured adapters;
- * it never silently labels a text-only model as an image generator.
+ * it never silently labels a text-only model as an image generator and honors free-only routing.
  */
 export async function generateImageWithProvider(
   options: ImageGenerationOptions,
@@ -475,6 +557,7 @@ export async function generateImageWithProvider(
   fetchImpl: typeof fetch = fetch,
   requestCredentials?: ImageProviderRequestCredentials,
 ): Promise<ImageGenerationResult> {
+  if (options.signal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
   const input = buildNormalized(options);
   const requested = options.provider || 'auto';
   if (requestCredentials) {
@@ -498,6 +581,9 @@ export async function generateImageWithProvider(
     env = scopedEnv;
   }
   if (requested === 'local-fast-raster') throw new Error('LOCAL_FAST_RASTER_IS_HANDLED_BY_IMAGE_FORGE');
+
+  const freeOnly = env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
+  const skippedProviders: Array<{ provider: string; reason: string }> = [];
   const attempts: Array<{ id: Exclude<ImageProviderId, 'auto' | 'local-fast-raster'>; run: () => Promise<ImageGenerationResult> }> = [];
   if (requested === 'auto' || requested === 'stable-diffusion-webui') attempts.push({ id: 'stable-diffusion-webui', run: () => runStableDiffusionWebUi(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'comfyui') {
@@ -507,23 +593,32 @@ export async function generateImageWithProvider(
   }
   if (requested === 'auto' || requested === 'cloudflare-workers-ai') attempts.push({ id: 'cloudflare-workers-ai', run: () => runCloudflare(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'huggingface') attempts.push({ id: 'huggingface', run: () => runHuggingFace(input, env, fetchImpl) });
-  if (requested === 'auto' || requested === 'stability-ai') attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
+  if (requested === 'stability-ai') {
+    attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
+  } else if (requested === 'auto') {
+    if (!freeOnly) {
+      attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
+    } else if (env.STABILITY_API_KEY?.trim()) {
+      skippedProviders.push({ provider: 'stability-ai', reason: 'excluded_by_free_only_policy' });
+    }
+  }
+
   if (requested === 'auto' && process.env.VERCEL) {
     // Vercel functions cannot reach private LAN inference hosts and have a
     // bounded request lifetime. Prefer one configured hosted provider.
     const hosted = attempts.filter(attempt =>
       (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim()) && (!env.CLOUDFLARE_IMAGE_MODEL?.trim() || ['@cf/black-forest-labs/flux-2-dev', '@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-2-klein-9b'].includes(env.CLOUDFLARE_IMAGE_MODEL.trim()))) ||
       (attempt.id === 'huggingface' && Boolean(env.HF_TOKEN?.trim() || env.HUGGINGFACE_API_KEY?.trim())) ||
-      (attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim())) ||
+      (!freeOnly && attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim())) ||
       (attempt.id === 'stable-diffusion-webui' && isPublicHttpsImageEndpoint(env.STABLE_DIFFUSION_WEBUI_URL)) ||
       (attempt.id === 'comfyui' && isPublicHttpsImageEndpoint(env.COMFYUI_BASE_URL) && Boolean(env.COMFYUI_WORKFLOW_JSON && env.COMFYUI_NODE_MAP_JSON))
     );
     hosted.sort((a, b) => {
       const priority = (attempt: typeof hosted[number]) =>
-        attempt.id === 'stability-ai' ? 0 :
-        attempt.id === 'huggingface' ? 1 :
-        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 2 :
-        attempt.id === 'cloudflare-workers-ai' ? 3 : 4;
+        attempt.id === 'huggingface' ? 0 :
+        attempt.id === 'cloudflare-workers-ai' && env.CLOUDFLARE_IMAGE_MODEL?.includes('flux-2-klein') ? 1 :
+        attempt.id === 'cloudflare-workers-ai' ? 2 :
+        attempt.id === 'stability-ai' ? 3 : 4;
       return priority(a) - priority(b);
     });
     attempts.splice(0, attempts.length, ...hosted.slice(0, 1));
@@ -531,9 +626,13 @@ export async function generateImageWithProvider(
   if (!attempts.length) throw new Error('IMAGE_PROVIDER_UNSUPPORTED');
   const failures: string[] = [];
   for (const attempt of attempts) {
-    try { return await attempt.run(); }
-    catch (error) {
+    if (options.signal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
+    try {
+      const res = await attempt.run();
+      return skippedProviders.length > 0 ? { ...res, skippedProviders } : res;
+    } catch (error) {
       const message = error instanceof Error ? error.message : 'PROVIDER_ERROR';
+      if (message === 'IMAGE_GENERATION_ABORTED' || options.signal?.aborted) throw error;
       failures.push(attempt.id + ':' + message.slice(0, 240));
       if (requested !== 'auto') throw error;
     }

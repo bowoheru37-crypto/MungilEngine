@@ -290,3 +290,20 @@ This contract remains a proposed target, not evidence of a deployed vault. Befor
 7. Validate each production deployment's credentials independently. A Cloud Run build/smoke test does not prove live Firestore access or Vercel secret provisioning.
 
 Release remains **HOLD** until these gates and the acceptance tests in §7 pass.
+
+## 15. Starter Tier non-IAM implementation & staged client rollout — 18 December 2026
+
+Implemented within the Google-hosted Firebase Starter Tier (`ace-catcher-n9brs`, no billing or IAM upgrade required):
+
+- **Server-only verification & storage (`server.ts`, `src/engine/firebaseIdToken.ts`, `src/engine/providerVaultCrypto.ts`, `src/engine/providerVaultStore.ts`)**:
+  - JWKS RS256 signature verification, strict `iss`/`aud`/`exp`/`sub`/`email_verified` checks, and Redis/in-memory `auth_time` session revocation (`POST /api/user/provider-vault/revoke-sessions`) without `firebase-admin` or GCP IAM service accounts.
+  - Encrypted AES-256-GCM envelopes stored in `UpstashProviderVaultServerStore` using SHA-256 hashed UID storage keys, optimistic-concurrency Lua CAS (`409` on race), structure checks on tamper, and `503` fail-closed behavior on Redis/keyring outage.
+  - Explicit namespace isolation (`firebase-user` vs `mcp-oauth-user` vs `service`) enforced across vault endpoints and all 14 AI/media routes, decrypting only route-allowlisted keys per request, rejecting combined legacy secret headers, and supporting owner-uploaded `legacyVault` migration (`POST /api/user/provider-vault/migrate`) with `lmStudioApiToken` preserved as inert compatibility data and zero automatic deletion of legacy Firestore records.
+- **Browser staged rollout (`src/engine/userProviderKeys.ts`, `src/engine/backendConfig.ts`, `src/engine/firebaseClient.ts`, `src/components/AccountAiKeysCard.tsx`)**:
+  - On Firebase login, the client probes `GET /api/user/provider-vault` with an explicit Firebase ID token. When active (`200`), it switches to server metadata-only mode (secrets cleared from browser JS state, `buildHeadersForRoute()` returns `{}`, blank edit inputs preserve existing server credentials, explicit per-provider removal and automatic non-destructive `legacyVault` migration).
+  - When unprovisioned (`503`/`401` on dev/unconfigured deployments), it stays cleanly on the existing `firestore.rules` compatibility path until server environment variables are configured.
+- **Server activation prerequisites**:
+  - `FIREBASE_PROJECT_ID=ace-catcher-n9brs`
+  - `MUNGIL_PROVIDER_VAULT_KEYRING` (versioned JSON keyring with 32-byte base64 AES-256 keys)
+  - `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` (HTTPS REST Redis/Upstash endpoint)
+  - Set `MUNGIL_REJECT_LEGACY_PROVIDER_HEADERS=1` and lock down `firestore.rules` only after live deployment acceptance verifies end-to-end encrypted migration and rollback readiness.

@@ -12,6 +12,7 @@ export type AiFailureKind =
   | 'schema_invalid'
   | 'budget_exceeded'
   | 'timeout'
+  | 'aborted'
   | 'oversized'
   | 'network_error'
   | 'auth_error'
@@ -26,12 +27,20 @@ export interface StructuredPromptAttemptTelemetry {
   httpStatus?: number;
 }
 
+export interface SkippedProviderTelemetry {
+  provider: string;
+  reason: string;
+}
+
 export interface StructuredPromptResult {
   provider: string;
   model: string;
   text: string;
   repaired?: boolean;
   repairAttempts?: number;
+  fallbackUsed?: boolean;
+  freeOnlyApplied?: boolean;
+  skippedProviders?: SkippedProviderTelemetry[];
   attempts?: StructuredPromptAttemptTelemetry[];
 }
 
@@ -40,12 +49,15 @@ export type StructuredPromptDetailedOutcome =
   | {
       ok: false;
       attempts: StructuredPromptAttemptTelemetry[];
-      errorCode: 'NO_ELIGIBLE_PROVIDER' | 'ALL_PROVIDERS_FAILED';
+      errorCode: 'NO_ELIGIBLE_PROVIDER' | 'ALL_PROVIDERS_FAILED' | 'ABORTED';
+      freeOnlyApplied?: boolean;
+      skippedProviders?: SkippedProviderTelemetry[];
     };
 
 export interface StructuredPromptOptions {
   diagnoseText?: (text: string) => string[];
   maxRepairAttempts?: number;
+  signal?: AbortSignal;
 }
 
 export type TextAiProviderId =
@@ -246,7 +258,13 @@ function buildOpenAiAttempt(
   };
 }
 
-function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): ProviderAttempt[] {
+interface BuiltAttemptPlan {
+  attempts: ProviderAttempt[];
+  freeOnlyApplied: boolean;
+  skippedProviders: SkippedProviderTelemetry[];
+}
+
+function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): BuiltAttemptPlan {
   let effectiveEnv = env;
   if (override) {
     const scopedEnv: Record<string, string | undefined> = { ...env };
@@ -298,7 +316,11 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     if (requestedModel && !sessionKey && serverKey
       && requestedModel !== configuredModel
       && !SAFE_SERVER_MODEL_OVERRIDES[override.provider].includes(requestedModel)) {
-      return [];
+      return {
+        attempts: [],
+        freeOnlyApplied: env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false',
+        skippedProviders: [{ provider: override.provider, reason: 'unapproved_server_model_override' }],
+      };
     }
     if (override.provider === 'ollama') {
       scopedEnv.OLLAMA_BASE_URL = override.endpointUrl?.trim() || env.OLLAMA_BASE_URL;
@@ -483,11 +505,26 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     openrouter: 50,
   };
   const freeOnly = env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
+  const skippedProviders: SkippedProviderTelemetry[] = [];
   const eligibleAttempts = freeOnly
-    ? attempts.filter((attempt) => attempt.provider !== 'meta-model-api' &&
-        (FREE_ONLY_MODEL_IDS[attempt.provider as TextAiProviderId] ?? []).includes(attempt.model))
+    ? attempts.filter((attempt) => {
+        if (attempt.provider === 'meta-model-api') {
+          skippedProviders.push({ provider: attempt.provider, reason: 'excluded_by_free_only_policy' });
+          return false;
+        }
+        const allowedModels = FREE_ONLY_MODEL_IDS[attempt.provider as TextAiProviderId] ?? [];
+        if (!allowedModels.includes(attempt.model)) {
+          skippedProviders.push({ provider: attempt.provider, reason: 'model_not_in_free_allowlist' });
+          return false;
+        }
+        return true;
+      })
     : attempts;
-  return eligibleAttempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100));
+  return {
+    attempts: eligibleAttempts.sort((a, b) => (priority[a.provider] ?? 100) - (priority[b.provider] ?? 100)),
+    freeOnlyApplied: freeOnly,
+    skippedProviders,
+  };
 }
 
 function classifyHttpFailure(status: number): AiFailureKind {
@@ -503,6 +540,12 @@ function parseRetryAfterMs(headerValue: string | null): number | null {
   if (/^\d{1,4}$/.test(trimmed)) {
     return Math.min(1_500, Math.max(50, Number(trimmed) * 1000));
   }
+  const timestamp = Date.parse(trimmed);
+  if (Number.isFinite(timestamp)) {
+    const delta = timestamp - Date.now();
+    if (delta <= 0) return 50;
+    return Math.min(1_500, Math.max(50, delta));
+  }
   return null;
 }
 
@@ -510,8 +553,19 @@ function isRetryableTransientStatus(status: number): boolean {
   return status === 429 || status === 502 || status === 503 || status === 504;
 }
 
-function sleepMs(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function sleepMs(ms: number, signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(true);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function buildRepairMessage(rawInput: unknown, brokenOutput: string, issues: string[]): string {
@@ -539,22 +593,41 @@ export async function generateStructuredPromptDetailed(
   providerOverride?: TextAiProviderOverride,
   options?: StructuredPromptOptions,
 ): Promise<StructuredPromptDetailedOutcome> {
+  if (options?.signal?.aborted) {
+    return { ok: false, attempts: [], errorCode: 'ABORTED' };
+  }
   const deadline = Date.now() + 24_000;
-  const attempts = buildAttempts(input, env, providerOverride);
+  const { attempts, freeOnlyApplied, skippedProviders } = buildAttempts(input, env, providerOverride);
   if (attempts.length === 0) {
-    return { ok: false, attempts: [], errorCode: 'NO_ELIGIBLE_PROVIDER' };
+    return {
+      ok: false,
+      attempts: [],
+      errorCode: 'NO_ELIGIBLE_PROVIDER',
+      ...(skippedProviders.length > 0 ? { freeOnlyApplied, skippedProviders } : {}),
+    };
   }
   const telemetry: StructuredPromptAttemptTelemetry[] = [];
   const maxRepairs = Math.max(0, Math.min(1, Math.floor(options?.maxRepairAttempts ?? (options?.diagnoseText ? 1 : 0))));
   let totalRepairAttempts = 0;
 
   for (let attemptIndex = 0; attemptIndex < attempts.length; attemptIndex += 1) {
+    if (options?.signal?.aborted) {
+      return {
+        ok: false,
+        attempts: telemetry,
+        errorCode: 'ABORTED',
+        freeOnlyApplied,
+        ...(skippedProviders.length > 0 ? { skippedProviders } : {}),
+      };
+    }
     const attempt = attempts[attemptIndex]!;
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) break;
     const remainingAttempts = attempts.length - attemptIndex;
     const timeoutMs = Math.min(20_000, remainingMs, Math.max(2_000, Math.floor(remainingMs / remainingAttempts)));
     const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    options?.signal?.addEventListener('abort', onExternalAbort, { once: true });
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const attemptStart = Date.now();
 
@@ -587,11 +660,21 @@ export async function generateStructuredPromptDetailed(
       });
 
       // Bounded single transient retry only when upstream provides Retry-After (or 503) and ample deadline remains.
-      if (!response.ok && isRetryableTransientStatus(response.status)) {
+      if (!response.ok && isRetryableTransientStatus(response.status) && !options?.signal?.aborted) {
         const retryWait = parseRetryAfterMs(response.headers?.get('retry-after') ?? null);
         if (retryWait !== null && deadline - Date.now() > retryWait + 3_000) {
           await response.body?.cancel().catch(() => undefined);
-          await sleepMs(retryWait);
+          const slept = await sleepMs(retryWait, options?.signal);
+          if (!slept || options?.signal?.aborted) {
+            recordAttempt('aborted', attempt.model, false, response.status);
+            return {
+              ok: false,
+              attempts: telemetry,
+              errorCode: 'ABORTED',
+              freeOnlyApplied,
+              ...(skippedProviders.length > 0 ? { skippedProviders } : {}),
+            };
+          }
           if (deadline - Date.now() > 1_000) {
             response = await fetchImpl(attempt.url, {
               method: 'POST',
@@ -628,12 +711,15 @@ export async function generateStructuredPromptDetailed(
             model: attempt.model,
             text,
             repairAttempts: totalRepairAttempts,
+            fallbackUsed: attemptIndex > 0,
+            freeOnlyApplied,
+            ...(skippedProviders.length > 0 ? { skippedProviders } : {}),
             attempts: telemetry,
           },
         };
       }
 
-      if (text && maxRepairs > 0 && options?.diagnoseText && deadline - Date.now() > 2_500) {
+      if (text && maxRepairs > 0 && options?.diagnoseText && !options?.signal?.aborted && deadline - Date.now() > 2_500) {
         const issues = options.diagnoseText(text);
         if (issues.length > 0) {
           totalRepairAttempts += 1;
@@ -659,6 +745,9 @@ export async function generateStructuredPromptDetailed(
                       text: repairedText,
                       repaired: true,
                       repairAttempts: totalRepairAttempts,
+                      fallbackUsed: attemptIndex > 0,
+                      freeOnlyApplied,
+                      ...(skippedProviders.length > 0 ? { skippedProviders } : {}),
                       attempts: telemetry,
                     },
                   };
@@ -674,13 +763,30 @@ export async function generateStructuredPromptDetailed(
       }
       recordAttempt('schema_invalid', attempt.model, false);
     } catch (error) {
+      const externallyAborted = Boolean(options?.signal?.aborted);
       const isTimeout = error instanceof Error && error.name === 'AbortError';
-      recordAttempt(isTimeout ? 'timeout' : 'network_error', attempt.model, false);
+      recordAttempt(externallyAborted ? 'aborted' : isTimeout ? 'timeout' : 'network_error', attempt.model, false);
+      if (externallyAborted) {
+        return {
+          ok: false,
+          attempts: telemetry,
+          errorCode: 'ABORTED',
+          freeOnlyApplied,
+          ...(skippedProviders.length > 0 ? { skippedProviders } : {}),
+        };
+      }
     } finally {
       clearTimeout(timeout);
+      options?.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
-  return { ok: false, attempts: telemetry, errorCode: 'ALL_PROVIDERS_FAILED' };
+  return {
+    ok: false,
+    attempts: telemetry,
+    errorCode: 'ALL_PROVIDERS_FAILED',
+    freeOnlyApplied,
+    ...(skippedProviders.length > 0 ? { skippedProviders } : {}),
+  };
 }
 
 /**

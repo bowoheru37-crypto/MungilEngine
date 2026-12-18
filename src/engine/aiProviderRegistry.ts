@@ -37,7 +37,7 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     label: 'Ollama (Local / Open Weights)',
     envKeys: ['OLLAMA_BASE_URL'],
     capabilities: ['text', 'coding', 'vision'],
-    implementedTasks: [],
+    implementedTasks: ['text', 'coding'],
     routingPriority: 16,
     freeTier: 'recurring',
     quotaUnit: 'none',
@@ -328,6 +328,83 @@ export function getConfiguredProvidersForTask(
       (provider.id !== 'cloudflare-workers-ai' || task !== 'image-generation' || isCloudflareImageConfigured(env)) &&
       (provider.id !== 'huggingface' || task !== 'image-generation' || isHuggingFaceImageConfigured(env)))
     .sort((a, b) => a.routingPriority - b.routingPriority);
+}
+
+export interface AiProviderAdapterMetadata {
+  testedCapabilities: readonly AiTask[];
+  supportsStructuredOutput: boolean;
+  supportsCancellation: boolean;
+  supportsSeed: boolean;
+  freeOnlyEligible: boolean;
+}
+
+const ADAPTER_METADATA: Readonly<Record<string, AiProviderAdapterMetadata>> = {
+  'brave-search': { testedCapabilities: ['web-search'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  ollama: { testedCapabilities: ['text', 'coding'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  'google-gemini': { testedCapabilities: ['text'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  groq: { testedCapabilities: ['text'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  cerebras: { testedCapabilities: ['text', 'coding'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  'cloudflare-workers-ai': { testedCapabilities: ['text', 'image-generation'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  'nvidia-nim': { testedCapabilities: ['text', 'coding'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  mistral: { testedCapabilities: ['text', 'coding'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  cohere: { testedCapabilities: ['text', 'coding'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  huggingface: { testedCapabilities: ['text', 'coding', 'image-generation'], supportsStructuredOutput: false, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  'github-models': { testedCapabilities: ['text', 'coding'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  openrouter: { testedCapabilities: ['text'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: true },
+  'local-fast-raster': { testedCapabilities: ['image-generation'], supportsStructuredOutput: false, supportsCancellation: true, supportsSeed: true, freeOnlyEligible: true },
+  'stability-ai': { testedCapabilities: ['image-generation'], supportsStructuredOutput: false, supportsCancellation: true, supportsSeed: true, freeOnlyEligible: false },
+  'stable-diffusion-webui': { testedCapabilities: ['image-generation'], supportsStructuredOutput: false, supportsCancellation: true, supportsSeed: true, freeOnlyEligible: true },
+  comfyui: { testedCapabilities: ['image-generation'], supportsStructuredOutput: false, supportsCancellation: true, supportsSeed: true, freeOnlyEligible: true },
+  'meta-model-api': { testedCapabilities: ['text'], supportsStructuredOutput: true, supportsCancellation: true, supportsSeed: false, freeOnlyEligible: false },
+};
+
+export function getAiProviderAdapterMetadata(providerId: string): AiProviderAdapterMetadata | null {
+  return ADAPTER_METADATA[providerId] ?? null;
+}
+
+export interface ProviderSelectionRequirements {
+  allowPaid?: boolean;
+  requireStructuredOutput?: boolean;
+  requireSeed?: boolean;
+  requireCancellation?: boolean;
+}
+
+export function selectEligibleProvidersForTask(
+  task: AiTask,
+  env: Record<string, string | undefined> = process.env,
+  requirements: ProviderSelectionRequirements = {},
+) {
+  const freeOnly = !requirements.allowPaid && env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
+  const configured = getConfiguredProvidersForTask(task, env);
+  const eligible: ReturnType<typeof getConfiguredProvidersForTask> = [];
+  const skipped: Array<{ id: string; reason: string }> = [];
+
+  for (const provider of configured) {
+    const adapter = ADAPTER_METADATA[provider.id];
+    if (!adapter || !adapter.testedCapabilities.includes(task)) {
+      skipped.push({ id: provider.id, reason: 'untested_adapter_capability' });
+      continue;
+    }
+    if (freeOnly && !adapter.freeOnlyEligible) {
+      skipped.push({ id: provider.id, reason: 'excluded_by_free_only_policy' });
+      continue;
+    }
+    if (requirements.requireStructuredOutput && !adapter.supportsStructuredOutput) {
+      skipped.push({ id: provider.id, reason: 'structured_json_schema_unsupported' });
+      continue;
+    }
+    if (requirements.requireSeed && !adapter.supportsSeed) {
+      skipped.push({ id: provider.id, reason: 'seed_unsupported' });
+      continue;
+    }
+    if (requirements.requireCancellation && !adapter.supportsCancellation) {
+      skipped.push({ id: provider.id, reason: 'cancellation_unsupported' });
+      continue;
+    }
+    eligible.push(provider);
+  }
+
+  return { freeOnly, eligible, skipped };
 }
 
 export function isAiTask(value: unknown): value is AiTask {

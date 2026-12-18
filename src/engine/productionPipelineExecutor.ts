@@ -3,19 +3,32 @@
  *
  * Drives the canonical `ProductionRunJournal` reducer (`productionRunJournal.ts`)
  * across `GameProductionCompileResult.promptTasks` (`gameProductionCompiler.ts`)
- * in deterministic dependency order, with:
+ * in deterministic topological wave order, with:
  *  - unique per-attempt idempotency keys,
- *  - bounded retries with deterministic offline Tier-0 procedural fallback refs,
- *  - AbortSignal cancellation (`run_cancel_requested` + `task_cancelled`),
- *  - immutable journal replay verification (`replayProductionRunJournal`),
- *  - crash-recovery replay helper (`recoverProductionPipelineFromEvents`).
+ *  - real deterministic Tier-0 artifact byte synthesis & SHA-256 / container validation,
+ *  - bounded retries + evidence-backed repair hook (`onRepairTask`),
+ *  - AbortSignal, wall-clock deadline (`maxDurationMs`), and total byte budget caps,
+ *  - incremental resume (`resumeProductionPipeline`) with upstream fingerprint invalidation,
+ *  - immutable journal replay verification (`replayProductionRunJournal`) and crash recovery.
  */
 
 import { computeChecksum } from './bytecode.ts';
-import type {
-  GameProductionCompileResult,
-  ProductionPromptTask,
+import {
+  computeProductionSchedule,
+  type GameProductionCompileResult,
+  type ProductionPromptTask,
 } from './gameProductionCompiler.ts';
+import {
+  ENGINE_GENERATION_LIMITS,
+  computeBytesSha256Hex,
+  inspectGenerationArtifactStructureSync,
+  type EngineArtifactFormat,
+  type GenerationArtifactModalityMetrics,
+  type GenerationMaturityLevel,
+} from './generationContracts.ts';
+import { createForgedImageFromPrompt } from './imageForge.ts';
+import { compileMungilSource } from './mungilLang.ts';
+import { synthesizeOfflineMusicWav } from './offlineMusicSynth.ts';
 import {
   PRODUCTION_RUN_JOURNAL_LIMITS,
   PRODUCTION_RUN_JOURNAL_VERSION,
@@ -25,8 +38,29 @@ import {
   type ProductionRunSnapshot,
 } from './productionRunJournal.ts';
 
+export interface VerifiedPipelineArtifact {
+  readonly artifactRef: string;
+  readonly format: EngineArtifactFormat;
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly maturity: GenerationMaturityLevel;
+  readonly metrics?: GenerationArtifactModalityMetrics;
+}
+
+export interface RawPipelineArtifactInput {
+  readonly artifactRef?: string;
+  readonly format: EngineArtifactFormat;
+  readonly bytes: Uint8Array;
+}
+
 export type ProductionTaskAttemptOutcome =
-  | { readonly ok: true; readonly artifactRefs: readonly string[]; readonly summary?: string }
+  | {
+      readonly ok: true;
+      readonly artifactRefs: readonly string[];
+      readonly verifiedArtifacts?: readonly VerifiedPipelineArtifact[];
+      readonly rawArtifactBytes?: readonly RawPipelineArtifactInput[];
+      readonly summary?: string;
+    }
   | { readonly ok: false; readonly errorCode: string; readonly retryable: boolean };
 
 export type ProductionTaskExecutorFn = (
@@ -46,6 +80,22 @@ export interface ExecuteProductionPipelineOptions {
   readonly nowMs?: () => number;
   readonly taskExecutor?: ProductionTaskExecutorFn;
   readonly onSnapshot?: (snapshot: ProductionRunSnapshot, latestEvent: ProductionRunJournalEvent) => void;
+  readonly previousReport?: ProductionPipelineRunReport;
+  readonly maxDurationMs?: number;
+  readonly maxTotalArtifactBytes?: number;
+  readonly maxRepairAttemptsPerTask?: number;
+  readonly onRepairTask?: (context: {
+    readonly task: ProductionPromptTask;
+    readonly errorCode: string;
+    readonly attempt: number;
+    readonly repairAttempt: number;
+  }) => ProductionPromptTask | null | Promise<ProductionPromptTask | null>;
+  readonly onApprovalRequired?: (summary: {
+    readonly runId: string;
+    readonly totalTasks: number;
+    readonly maxTotalArtifactBytes: number;
+    readonly taskKinds: readonly string[];
+  }) => boolean | Promise<boolean>;
 }
 
 export interface ProductionTaskExecutionRecord {
@@ -55,6 +105,11 @@ export interface ProductionTaskExecutionRecord {
   readonly status: 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled';
   readonly attempts: number;
   readonly artifactRefs: readonly string[];
+  readonly verifiedArtifacts: readonly VerifiedPipelineArtifact[];
+  readonly totalVerifiedBytes: number;
+  readonly inputFingerprint: string;
+  readonly reusedFromPrevious: boolean;
+  readonly repairCount: number;
   readonly lastErrorCode?: string;
   readonly summary?: string;
 }
@@ -68,6 +123,9 @@ export interface ProductionPipelineRunReport {
   readonly replayVerified: boolean;
   readonly error?: string;
   readonly records: readonly ProductionTaskExecutionRecord[];
+  readonly waves: readonly (readonly string[])[];
+  readonly totalVerifiedBytes: number;
+  readonly reusedCount: number;
   readonly completedCount: number;
   readonly failedCount: number;
   readonly cancelledCount: number;
@@ -77,6 +135,49 @@ function sanitizeJournalToken(raw: string, fallback: string, maxLen: number): st
   const cleaned = raw.replace(/[^A-Za-z0-9._:-]/g, '_').replace(/^[^A-Za-z0-9]+/, '');
   const value = cleaned.length > 0 ? cleaned : fallback;
   return value.slice(0, maxLen);
+}
+
+function decodeBase64Universal(b64: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') {
+    return Uint8Array.from(Buffer.from(b64, 'base64'));
+  }
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Deterministic topological execution waves of `ProductionPromptTask` IDs.
+ */
+export function computeProductionWaves(tasks: readonly ProductionPromptTask[]): string[][] {
+  const capped = tasks.slice(0, PRODUCTION_RUN_JOURNAL_LIMITS.maxTasks);
+  const schedule = computeProductionSchedule(capped);
+  const waves = schedule.waves.map((wave) => [...wave.taskIds]);
+  const seen = new Set<string>(waves.flat());
+  const remaining = capped.filter((t) => !seen.has(t.id)).map((t) => t.id);
+  if (remaining.length > 0) {
+    waves.push(remaining);
+  }
+  return waves;
+}
+
+/**
+ * Computes a deterministic input fingerprint incorporating upstream dependency fingerprints
+ * so downstream tasks are cleanly invalidated whenever any upstream task input changes.
+ */
+export function computeTaskInputFingerprint(
+  task: ProductionPromptTask,
+  upstreamFingerprints: Readonly<Record<string, string>> = {}
+): string {
+  const depParts = [...task.dependsOn]
+    .sort()
+    .map((depId) => `${depId}=${upstreamFingerprints[depId] ?? 'none'}`);
+  return computeChecksum(
+    [task.id, task.kind, task.target, task.prompt, task.negativePrompt, ...depParts].join('|')
+  );
 }
 
 /**
@@ -114,30 +215,144 @@ function defaultOfflineTaskExecutor(
   task: ProductionPromptTask,
   context: { runId: string; attempt: number; idempotencyKey: string }
 ): ProductionTaskAttemptOutcome {
-  const digest = computeChecksum(
-    `${task.id}|${task.kind}|${task.target}|${task.prompt}|${context.attempt}`
-  );
-  const ref = sanitizeJournalToken(
-    `asset:procedural:${task.kind}:${digest}`,
-    `asset:procedural:${digest}`,
-    160
-  );
+  const seed = Number.parseInt(computeChecksum(`${task.id}|${task.target}|${context.attempt}`), 16) || 2026;
+
+  if (task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx') {
+    const forged = createForgedImageFromPrompt({
+      prompt: task.prompt,
+      seed,
+      salt: context.attempt * 37 + 13,
+      size: 64,
+    });
+    const b64Part = forged.dataUrl.split(',')[1] ?? '';
+    const format: EngineArtifactFormat = forged.dataUrl.startsWith('data:image/svg+xml') ? 'svg' : 'png';
+    const bytes = decodeBase64Universal(b64Part);
+    const ref = sanitizeJournalToken(`asset:raster:${task.kind}:${forged.id}`, `asset:raster:${task.id}`, 160);
+    return {
+      ok: true,
+      artifactRefs: [ref],
+      rawArtifactBytes: [{ artifactRef: ref, format, bytes }],
+      summary: `Synthesized deterministic ${format.toUpperCase()} (${bytes.byteLength}B) for ${task.target}`,
+    };
+  }
+
+  if (task.kind === 'audio' || task.kind === 'voice') {
+    const synth = synthesizeOfflineMusicWav({
+      prompt: task.prompt,
+      mode: task.target === 'audio_sfx' ? 'jingle' : 'bgm',
+      variationSeed: seed,
+    });
+    const ref = sanitizeJournalToken(`asset:wav:${synth.id}`, `asset:wav:${task.id}`, 160);
+    return {
+      ok: true,
+      artifactRefs: [ref],
+      rawArtifactBytes: [{ artifactRef: ref, format: 'wav', bytes: synth.audioBytes }],
+      summary: `Synthesized offline WAV (${synth.byteLength}B, ${synth.bpm} BPM) for ${task.target}`,
+    };
+  }
+
+  if (task.kind === 'gameplay') {
+    const source = [
+      `// Mungil gameplay slice for ${sanitizeJournalToken(task.target, 'gameplay', 48)}`,
+      `let score = 0;`,
+      `let stamina = 3;`,
+      `let wave = 1;`,
+      `if (stamina > 0) { score = score + wave * 10; }`,
+      `score`,
+    ].join('\n');
+    const compiled = compileMungilSource(source);
+    if (!compiled.ok) {
+      return { ok: false, errorCode: 'OFFLINE_MUNGIL_COMPILE_FAILED', retryable: false };
+    }
+    const bytes = new TextEncoder().encode(source);
+    const ref = sanitizeJournalToken(`asset:mg:${task.id}:${computeChecksum(source)}`, `asset:mg:${task.id}`, 160);
+    return {
+      ok: true,
+      artifactRefs: [ref],
+      rawArtifactBytes: [{ artifactRef: ref, format: 'mg', bytes }],
+      summary: `Compiled deterministic .mg gameplay script (${compiled.assembly?.instructions.length ?? 0} instr) for ${task.target}`,
+    };
+  }
+
+  // Model / animation / video offline stage emits structured JSON descriptor (honestly marked artifact-validated, not claimed as GLB/MP4)
+  const descriptor = JSON.stringify({
+    schemaVersion: '1.0',
+    taskId: task.id,
+    kind: task.kind,
+    target: task.target,
+    promptChecksum: computeChecksum(task.prompt),
+    offlineStatus: 'descriptor-ready',
+  });
+  const bytes = new TextEncoder().encode(descriptor);
+  const ref = sanitizeJournalToken(`asset:descriptor:${task.kind}:${computeChecksum(descriptor)}`, `asset:descriptor:${task.id}`, 160);
   return {
     ok: true,
     artifactRefs: [ref],
-    summary: `Synthesized deterministic ${task.kind} artifact for ${task.target}`,
+    rawArtifactBytes: [{ artifactRef: ref, format: 'json', bytes }],
+    summary: `Synthesized deterministic JSON descriptor (${bytes.byteLength}B) for ${task.kind}:${task.target}`,
   };
+}
+
+async function verifyOutcomeArtifacts(
+  outcome: Extract<ProductionTaskAttemptOutcome, { ok: true }>,
+  refs: readonly string[]
+): Promise<{ ok: true; verifiedArtifacts: VerifiedPipelineArtifact[]; addedBytes: number } | { ok: false; errorCode: string }> {
+  const verifiedArtifacts: VerifiedPipelineArtifact[] = [];
+  let addedBytes = 0;
+
+  if (outcome.rawArtifactBytes && outcome.rawArtifactBytes.length > 0) {
+    for (let i = 0; i < outcome.rawArtifactBytes.length; i += 1) {
+      const raw = outcome.rawArtifactBytes[i]!;
+      const sha256 = await computeBytesSha256Hex(raw.bytes);
+      if (!sha256) {
+        return { ok: false, errorCode: 'ARTIFACT_HASH_FAILED' };
+      }
+      const inspected = inspectGenerationArtifactStructureSync(raw.format, raw.bytes, sha256);
+      if (!inspected.ok) {
+        return { ok: false, errorCode: inspected.error };
+      }
+      const artifactRef = sanitizeJournalToken(
+        raw.artifactRef ?? refs[i] ?? refs[0] ?? `artifact_${i}`,
+        `artifact_${i}`,
+        512
+      );
+      verifiedArtifacts.push({
+        artifactRef,
+        format: raw.format,
+        byteLength: inspected.byteLength,
+        sha256,
+        maturity: inspected.maturity,
+        metrics: inspected.metrics,
+      });
+      addedBytes += inspected.byteLength;
+    }
+    return { ok: true, verifiedArtifacts, addedBytes };
+  }
+
+  if (outcome.verifiedArtifacts && outcome.verifiedArtifacts.length > 0) {
+    for (const art of outcome.verifiedArtifacts) {
+      if (!/^[a-f0-9]{64}$/i.test(art.sha256) || !Number.isSafeInteger(art.byteLength) || art.byteLength < 1) {
+        return { ok: false, errorCode: 'INVALID_VERIFIED_ARTIFACT_METADATA' };
+      }
+      verifiedArtifacts.push(art);
+      addedBytes += art.byteLength;
+    }
+    return { ok: true, verifiedArtifacts, addedBytes };
+  }
+
+  return { ok: true, verifiedArtifacts: [], addedBytes: 0 };
 }
 
 /**
  * Executes a compiled Game Production plan through the canonical `ProductionRunJournal`
- * reducer with bounded retries, AbortSignal cancellation, and full replay verification.
+ * reducer with bounded retries, optional repair, budgets, incremental resume, and replay verification.
  */
 export async function executeProductionPipeline(
   compiled: GameProductionCompileResult,
   options: ExecuteProductionPipelineOptions = {}
 ): Promise<ProductionPipelineRunReport> {
   const orderedTasks = orderProductionTasksDeterministically(compiled.promptTasks);
+  const waves = computeProductionWaves(orderedTasks);
   const graphFingerprint = sanitizeJournalToken(
     `graph:${compiled.assetGraph.graphId}:${computeChecksum(
       JSON.stringify(orderedTasks.map((t) => [t.id, t.kind, t.target]))
@@ -145,8 +360,11 @@ export async function executeProductionPipeline(
     'graph:default',
     120
   );
+  const defaultRunId = options.previousReport
+    ? `${options.previousReport.runId}_resume`
+    : `run_${computeChecksum(`${compiled.request.requestId}:${graphFingerprint}`)}`;
   const runId = sanitizeJournalToken(
-    options.runId ?? `run_${computeChecksum(`${compiled.request.requestId}:${graphFingerprint}`)}`,
+    options.runId ?? defaultRunId,
     'run_default',
     PRODUCTION_RUN_JOURNAL_LIMITS.maxIdLength
   );
@@ -161,6 +379,9 @@ export async function executeProductionPipeline(
       replayVerified: false,
       error: 'NO_PRODUCTION_TASKS',
       records: [],
+      waves,
+      totalVerifiedBytes: 0,
+      reusedCount: 0,
       completedCount: 0,
       failedCount: 0,
       cancelledCount: 0,
@@ -168,19 +389,35 @@ export async function executeProductionPipeline(
   }
 
   const maxAttempts = Math.max(1, Math.min(5, Math.floor(options.maxAttempts ?? 2)));
+  const maxRepairAttemptsPerTask = Math.max(0, Math.min(2, Math.floor(options.maxRepairAttemptsPerTask ?? 1)));
+  const maxTotalArtifactBytes = Math.max(
+    1024,
+    Math.min(ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes, Math.floor(options.maxTotalArtifactBytes ?? ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes))
+  );
+  const maxDurationMs = options.maxDurationMs !== undefined
+    ? Math.max(1, Math.floor(options.maxDurationMs))
+    : undefined;
   const nowFn = options.nowMs ?? (() => Date.now());
   const executor = options.taskExecutor ?? defaultOfflineTaskExecutor;
-  let lastTimestamp = Math.max(1, Math.floor(nowFn()));
+  const startedAtMs = Math.max(1, Math.floor(nowFn()));
+  let lastTimestamp = startedAtMs;
   const nextTimestamp = (): number => {
     const candidate = Math.floor(nowFn());
     lastTimestamp = candidate >= lastTimestamp ? candidate : lastTimestamp;
     return lastTimestamp;
   };
+  const deadlineExceeded = (): boolean => maxDurationMs !== undefined && nextTimestamp() - startedAtMs >= maxDurationMs;
 
   const events: ProductionRunJournalEvent[] = [];
   const summaries = new Map<string, string>();
+  const verifiedByTaskId = new Map<string, VerifiedPipelineArtifact[]>();
+  const taskBytesByTaskId = new Map<string, number>();
+  const reusedTasks = new Set<string>();
+  const repairCounts = new Map<string, number>();
+  const fingerprintsByOrigId: Record<string, string> = {};
   let snapshot: ProductionRunSnapshot | null = null;
   let sequence = 0;
+  let totalVerifiedBytes = 0;
 
   const appendEvent = (event: ProductionRunJournalEvent): { ok: true } | { ok: false; error: string } => {
     const res = applyProductionRunJournalEvent(snapshot, event);
@@ -204,6 +441,7 @@ export async function executeProductionPipeline(
     usedIds.add(token);
     taskIdMap.set(t.id, token);
     journalTaskIds.push(token);
+    fingerprintsByOrigId[t.id] = computeTaskInputFingerprint(t, fingerprintsByOrigId);
   }
 
   sequence += 1;
@@ -228,17 +466,51 @@ export async function executeProductionPipeline(
       replayVerified: false,
       error: created.error,
       records: [],
+      waves,
+      totalVerifiedBytes: 0,
+      reusedCount: 0,
       completedCount: 0,
       failedCount: 0,
       cancelledCount: 0,
     };
   }
 
-  let cancelRequested = false;
+  if (options.onApprovalRequired) {
+    const approved = await options.onApprovalRequired({
+      runId,
+      totalTasks: orderedTasks.length,
+      maxTotalArtifactBytes,
+      taskKinds: Array.from(new Set(orderedTasks.map((t) => t.kind))),
+    });
+    if (!approved) {
+      sequence += 1;
+      appendEvent({
+        journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
+        runId,
+        eventId: `evt_${sequence}`,
+        sequence,
+        occurredAtMs: nextTimestamp(),
+        type: 'run_cancel_requested',
+        reasonCode: 'APPROVAL_DECLINED',
+      });
+    }
+  }
+
+  const previousByTaskId = new Map<string, ProductionTaskExecutionRecord>();
+  if (options.previousReport) {
+    for (const rec of options.previousReport.records) {
+      previousByTaskId.set(rec.taskId, rec);
+    }
+  }
+
+  let cancelRequested = snapshot !== null && (snapshot as ProductionRunSnapshot).status === 'cancelled';
+  let cancelReason: string | undefined = cancelRequested ? 'APPROVAL_DECLINED' : undefined;
   const requestCancelIfNeeded = (reasonCode: string) => {
     if (cancelRequested || !snapshot) return;
     if (snapshot.status === 'completed' || snapshot.status === 'failed' || snapshot.status === 'cancelled') return;
     cancelRequested = true;
+    const sanitizedReason = sanitizeJournalToken(reasonCode, 'ABORT_SIGNAL', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength);
+    cancelReason = sanitizedReason;
     sequence += 1;
     appendEvent({
       journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
@@ -247,22 +519,82 @@ export async function executeProductionPipeline(
       sequence,
       occurredAtMs: nextTimestamp(),
       type: 'run_cancel_requested',
-      reasonCode: sanitizeJournalToken(reasonCode, 'ABORT_SIGNAL', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength),
+      reasonCode: sanitizedReason,
     });
   };
 
   const failedDepIds = new Set<string>();
+  const invalidatedIds = new Set<string>();
 
-  for (const task of orderedTasks) {
-    const jTaskId = taskIdMap.get(task.id)!;
+  for (const baseTask of orderedTasks) {
+    if (cancelRequested) break;
+
+    const jTaskId = taskIdMap.get(baseTask.id)!;
+    const currentFingerprint = fingerprintsByOrigId[baseTask.id]!;
 
     if (options.signal?.aborted) {
       requestCancelIfNeeded('ABORT_SIGNAL');
       break;
     }
+    if (deadlineExceeded()) {
+      requestCancelIfNeeded('PIPELINE_DEADLINE_EXCEEDED');
+      break;
+    }
 
-    // Check if an upstream dependency failed
-    const upstreamFailed = task.dependsOn.some((dep) => failedDepIds.has(dep));
+    // Check if upstream dependency changed or failed
+    const upstreamFailed = baseTask.dependsOn.some((dep) => failedDepIds.has(dep));
+    const upstreamInvalidated = baseTask.dependsOn.some((dep) => invalidatedIds.has(dep));
+
+    // Check incremental resume eligibility
+    const prevRec = previousByTaskId.get(jTaskId);
+    const canReusePrevious =
+      prevRec !== undefined &&
+      prevRec.status === 'succeeded' &&
+      prevRec.artifactRefs.length > 0 &&
+      prevRec.inputFingerprint === currentFingerprint &&
+      !upstreamFailed &&
+      !upstreamInvalidated;
+
+    if (canReusePrevious && prevRec) {
+      if (totalVerifiedBytes + prevRec.totalVerifiedBytes <= maxTotalArtifactBytes) {
+        const key = sanitizeJournalToken(`idem:${runId}:${jTaskId}:reuse`, `idem_${sequence + 1}`, PRODUCTION_RUN_JOURNAL_LIMITS.maxIdempotencyKeyLength);
+        sequence += 1;
+        appendEvent({
+          journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
+          runId,
+          eventId: `evt_${sequence}`,
+          sequence,
+          occurredAtMs: nextTimestamp(),
+          type: 'task_started',
+          taskId: jTaskId,
+          attempt: 1,
+          idempotencyKey: key,
+        });
+        sequence += 1;
+        appendEvent({
+          journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
+          runId,
+          eventId: `evt_${sequence}`,
+          sequence,
+          occurredAtMs: nextTimestamp(),
+          type: 'task_succeeded',
+          taskId: jTaskId,
+          attempt: 1,
+          artifactRefs: prevRec.artifactRefs,
+        });
+        verifiedByTaskId.set(jTaskId, [...prevRec.verifiedArtifacts]);
+        taskBytesByTaskId.set(jTaskId, prevRec.totalVerifiedBytes);
+        totalVerifiedBytes += prevRec.totalVerifiedBytes;
+        reusedTasks.add(jTaskId);
+        if (prevRec.summary) summaries.set(jTaskId, prevRec.summary);
+        continue;
+      }
+    }
+
+    if (prevRec && (prevRec.inputFingerprint !== currentFingerprint || upstreamInvalidated)) {
+      invalidatedIds.add(baseTask.id);
+    }
+
     if (upstreamFailed) {
       sequence += 1;
       const key = sanitizeJournalToken(
@@ -294,14 +626,21 @@ export async function executeProductionPipeline(
         errorCode: 'UPSTREAM_DEPENDENCY_FAILED',
         retryable: false,
       });
-      failedDepIds.add(task.id);
+      failedDepIds.add(baseTask.id);
       continue;
     }
 
+    let currentTask = baseTask;
+    let repairCount = 0;
     let taskSucceeded = false;
+
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       if (options.signal?.aborted) {
         requestCancelIfNeeded('ABORT_SIGNAL');
+        break;
+      }
+      if (deadlineExceeded()) {
+        requestCancelIfNeeded('PIPELINE_DEADLINE_EXCEEDED');
         break;
       }
 
@@ -327,7 +666,7 @@ export async function executeProductionPipeline(
 
       let outcome: ProductionTaskAttemptOutcome;
       try {
-        outcome = await executor(task, {
+        outcome = await executor(currentTask, {
           runId,
           attempt,
           idempotencyKey,
@@ -370,7 +709,65 @@ export async function executeProductionPipeline(
         if (refs.length === 0) {
           refs.push(sanitizeJournalToken(`asset:fallback:${jTaskId}`, 'asset:fallback', 512));
         }
+
+        const verification = await verifyOutcomeArtifacts(outcome, refs);
+        if (!verification.ok) {
+          const canRetry = attempt < maxAttempts;
+          sequence += 1;
+          appendEvent({
+            journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
+            runId,
+            eventId: `evt_${sequence}`,
+            sequence,
+            occurredAtMs: nextTimestamp(),
+            type: 'task_failed',
+            taskId: jTaskId,
+            attempt,
+            errorCode: sanitizeJournalToken(verification.errorCode, 'ARTIFACT_VERIFICATION_FAILED', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength),
+            retryable: canRetry,
+          });
+          if (canRetry && options.onRepairTask && repairCount < maxRepairAttemptsPerTask) {
+            const patched = await options.onRepairTask({
+              task: currentTask,
+              errorCode: verification.errorCode,
+              attempt,
+              repairAttempt: repairCount + 1,
+            });
+            if (patched) {
+              currentTask = patched;
+              repairCount += 1;
+              repairCounts.set(jTaskId, repairCount);
+            }
+          }
+          if (!canRetry) {
+            failedDepIds.add(baseTask.id);
+            break;
+          }
+          continue;
+        }
+
+        if (totalVerifiedBytes + verification.addedBytes > maxTotalArtifactBytes) {
+          sequence += 1;
+          appendEvent({
+            journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
+            runId,
+            eventId: `evt_${sequence}`,
+            sequence,
+            occurredAtMs: nextTimestamp(),
+            type: 'task_failed',
+            taskId: jTaskId,
+            attempt,
+            errorCode: 'ARTIFACT_BYTE_BUDGET_EXCEEDED',
+            retryable: false,
+          });
+          failedDepIds.add(baseTask.id);
+          break;
+        }
+
         if (outcome.summary) summaries.set(jTaskId, outcome.summary);
+        verifiedByTaskId.set(jTaskId, verification.verifiedArtifacts);
+        taskBytesByTaskId.set(jTaskId, verification.addedBytes);
+        totalVerifiedBytes += verification.addedBytes;
 
         sequence += 1;
         appendEvent({
@@ -407,14 +804,31 @@ export async function executeProductionPipeline(
         retryable: canRetry,
       });
 
+      if (canRetry && options.onRepairTask && repairCount < maxRepairAttemptsPerTask) {
+        const patched = await options.onRepairTask({
+          task: currentTask,
+          errorCode: outcome.errorCode,
+          attempt,
+          repairAttempt: repairCount + 1,
+        });
+        if (patched) {
+          currentTask = patched;
+          repairCount += 1;
+          repairCounts.set(jTaskId, repairCount);
+        }
+      }
+
       if (!canRetry) {
-        failedDepIds.add(task.id);
+        failedDepIds.add(baseTask.id);
         break;
       }
     }
 
     if (cancelRequested) break;
-    if (!taskSucceeded) failedDepIds.add(task.id);
+    if (!taskSucceeded) {
+      failedDepIds.add(baseTask.id);
+      invalidatedIds.add(baseTask.id);
+    }
   }
 
   // Verify immutable event replay parity
@@ -437,6 +851,11 @@ export async function executeProductionPipeline(
       status: tSnap?.status ?? 'pending',
       attempts: tSnap?.attempt ?? 0,
       artifactRefs: tSnap?.artifactRefs ?? [],
+      verifiedArtifacts: verifiedByTaskId.get(jTaskId) ?? [],
+      totalVerifiedBytes: taskBytesByTaskId.get(jTaskId) ?? 0,
+      inputFingerprint: fingerprintsByOrigId[task.id] ?? '',
+      reusedFromPrevious: reusedTasks.has(jTaskId),
+      repairCount: repairCounts.get(jTaskId) ?? 0,
       lastErrorCode: tSnap?.lastErrorCode,
       summary: summaries.get(jTaskId),
     };
@@ -445,6 +864,7 @@ export async function executeProductionPipeline(
   const completedCount = records.filter((r) => r.status === 'succeeded').length;
   const failedCount = records.filter((r) => r.status === 'failed').length;
   const cancelledCount = records.filter((r) => r.status === 'cancelled').length;
+  const reusedCount = records.filter((r) => r.reusedFromPrevious).length;
 
   return {
     ok: Boolean(finalSnapshot && finalSnapshot.status === 'completed' && replayVerified),
@@ -455,14 +875,34 @@ export async function executeProductionPipeline(
     replayVerified,
     error: !replayVerified
       ? 'REPLAY_VERIFICATION_FAILED'
-      : finalSnapshot?.status !== 'completed'
-        ? `RUN_STATUS_${(finalSnapshot?.status ?? 'unknown').toUpperCase()}`
-        : undefined,
+      : cancelReason
+        ? cancelReason
+        : finalSnapshot?.status !== 'completed'
+          ? `RUN_STATUS_${(finalSnapshot?.status ?? 'unknown').toUpperCase()}`
+          : undefined,
     records,
+    waves,
+    totalVerifiedBytes,
+    reusedCount,
     completedCount,
     failedCount,
     cancelledCount,
   };
+}
+
+/**
+ * Resumes an incomplete, failed, or partially-edited pipeline run by reusing unchanged
+ * upstream `succeeded` tasks and re-running failed/cancelled/invalidated downstream work.
+ */
+export async function resumeProductionPipeline(
+  compiled: GameProductionCompileResult,
+  previousReport: ProductionPipelineRunReport,
+  options: Omit<ExecuteProductionPipelineOptions, 'previousReport'> = {}
+): Promise<ProductionPipelineRunReport> {
+  return executeProductionPipeline(compiled, {
+    ...options,
+    previousReport,
+  });
 }
 
 /**

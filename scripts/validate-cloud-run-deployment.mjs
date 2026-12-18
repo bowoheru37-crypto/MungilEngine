@@ -196,16 +196,17 @@ async function runSuiteAgainstBaseUrl(baseUrl, originUrl, apiToken, modeLabel, r
   });
   assert.equal(evilOriginRes.status, 403);
 
+  const authHeaders = apiToken ? { Authorization: `Bearer ${apiToken}` } : {};
   const oversizedRes = await fetch(`${baseUrl}/v1/generations`, {
     method: 'POST',
-    headers: { Origin: originUrl, 'Content-Type': 'application/json' },
+    headers: { Origin: originUrl, ...authHeaders, 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt: 'a'.repeat(18_000) }),
   });
   assert.equal(oversizedRes.status, 413);
 
   const providersRes = await fetch(`${baseUrl}/api/ai/providers`, {
     method: 'GET',
-    headers: { Origin: originUrl },
+    headers: { Origin: originUrl, ...authHeaders },
   });
   assert.equal(providersRes.status, 200);
   const providersText = await providersRes.text();
@@ -245,11 +246,11 @@ async function runSuiteAgainstBaseUrl(baseUrl, originUrl, apiToken, modeLabel, r
     if (idx % 3 === 0) {
       res = await fetch(`${baseUrl}/api/health/ready`, { cache: 'no-store' });
     } else if (idx % 3 === 1) {
-      res = await fetch(`${baseUrl}/api/ai/providers`, { headers: { Origin: originUrl } });
+      res = await fetch(`${baseUrl}/api/ai/providers`, { headers: { Origin: originUrl, ...authHeaders } });
     } else {
       res = await fetch(`${baseUrl}/api/images/generate`, {
         method: 'POST',
-        headers: { Origin: originUrl, 'Content-Type': 'application/json' },
+        headers: { Origin: originUrl, ...authHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: `Bowo lantern sprite variant ${idx}`, seed: 1000 + idx, provider: 'local-fast-raster' }),
       });
     }

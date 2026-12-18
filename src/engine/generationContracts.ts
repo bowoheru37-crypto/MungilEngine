@@ -636,6 +636,143 @@ export function inspectGenerationArtifactStructureSync(
  * Deeper post-hash structural decoder verification for generated binary/text artifacts.
  * Upgrades validation from header-only magic bytes to container/mesh/audio/compiler verification.
  */
+/** Compute lowercase hex SHA-256 digest of binary/text bytes using WebCrypto. */
+export async function computeBytesSha256Hex(bytes: Uint8Array): Promise<string | null> {
+  if (!(bytes instanceof Uint8Array) || !globalThis.crypto?.subtle) return null;
+  try {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', copy.buffer);
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+}
+
+/** Parse actual SOF frame dimensions from JPEG bytes. */
+export function inspectJpegDimensions(
+  bytes: Uint8Array,
+): { ok: true; width: number; height: number } | { ok: false; details: string } {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 12) {
+    return { ok: false, details: 'JPEG buffer truncated before SOI/SOF markers.' };
+  }
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) {
+    return { ok: false, details: 'JPEG missing SOI (FF D8) signature.' };
+  }
+  let offset = 2;
+  let segments = 0;
+  while (offset + 4 <= bytes.byteLength && segments++ < 2048) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    while (offset < bytes.byteLength && bytes[offset] === 0xff) offset += 1;
+    if (offset >= bytes.byteLength) break;
+    const marker = bytes[offset]!;
+    offset += 1;
+    if (marker === 0xd9 || marker === 0xda) break; // EOI or SOS
+    if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+    if (offset + 2 > bytes.byteLength) {
+      return { ok: false, details: 'JPEG segment truncated before length.' };
+    }
+    const segLen = (bytes[offset]! << 8) | bytes[offset + 1]!;
+    if (segLen < 2 || offset + segLen > bytes.byteLength) {
+      return { ok: false, details: 'JPEG segment length overflows buffer.' };
+    }
+    const isSof =
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf);
+    if (isSof) {
+      if (segLen < 7) return { ok: false, details: 'JPEG SOF segment truncated.' };
+      const height = (bytes[offset + 3]! << 8) | bytes[offset + 4]!;
+      const width = (bytes[offset + 5]! << 8) | bytes[offset + 6]!;
+      if (
+        width < 1 ||
+        height < 1 ||
+        width > ENGINE_GENERATION_LIMITS.maxTextureDimension * 2 ||
+        height > ENGINE_GENERATION_LIMITS.maxTextureDimension * 2
+      ) {
+        return { ok: false, details: `JPEG dimensions ${width}x${height} out of bounds.` };
+      }
+      return { ok: true, width, height };
+    }
+    offset += segLen;
+  }
+  return { ok: false, details: 'JPEG missing SOF frame dimensions.' };
+}
+
+/** Validate synthesized or upstream audio container bytes against declared MIME type. */
+export function inspectAudioContainerBytes(
+  mimeType: string,
+  bytes: Uint8Array,
+): { ok: true; format: 'wav' | 'ogg' | 'mp3' | 'mp4'; byteLength: number } | { ok: false; details: string } {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 12 || bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+    return { ok: false, details: 'Audio buffer empty or out of bounds.' };
+  }
+  const cleanMime = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const ascii = (start: number, length: number): string =>
+    String.fromCharCode(...bytes.subarray(start, start + length));
+
+  if (cleanMime === 'audio/wav' || cleanMime === 'audio/wave' || cleanMime === 'audio/x-wav') {
+    const inspected = inspectGenerationArtifactStructureSync('wav', bytes);
+    return inspected.ok
+      ? { ok: true, format: 'wav', byteLength: inspected.byteLength }
+      : { ok: false, details: inspected.details ?? 'Invalid WAV container.' };
+  }
+  if (cleanMime === 'audio/ogg') {
+    const inspected = inspectGenerationArtifactStructureSync('ogg', bytes);
+    return inspected.ok
+      ? { ok: true, format: 'ogg', byteLength: inspected.byteLength }
+      : { ok: false, details: inspected.details ?? 'Invalid Ogg container.' };
+  }
+  if (cleanMime === 'audio/mpeg' || cleanMime === 'audio/mp3') {
+    const hasId3 = ascii(0, 3) === 'ID3';
+    const hasMpegSync = bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0;
+    if (!hasId3 && !hasMpegSync) {
+      return { ok: false, details: 'MP3 bytes missing ID3 tag or MPEG frame sync.' };
+    }
+    return { ok: true, format: 'mp3', byteLength: bytes.byteLength };
+  }
+  if (cleanMime === 'audio/mp4' || cleanMime === 'audio/aac') {
+    const isFtyp = ascii(4, 4) === 'ftyp';
+    const isAdts = bytes[0] === 0xff && (bytes[1]! & 0xf0) === 0xf0;
+    if (!isFtyp && !isAdts) {
+      return { ok: false, details: 'AAC/MP4 bytes missing ftyp box or ADTS sync.' };
+    }
+    return { ok: true, format: 'mp4', byteLength: bytes.byteLength };
+  }
+  return { ok: false, details: `Unsupported audio MIME type ${cleanMime || 'unknown'}.` };
+}
+
+/** Validate MP4/WebM video container signatures and byte bounds. */
+export function inspectVideoContainerBytes(
+  mimeType: string,
+  bytes: Uint8Array,
+): { ok: true; format: 'mp4' | 'webm'; byteLength: number } | { ok: false; details: string } {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 12 || bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+    return { ok: false, details: 'Video buffer empty or out of bounds.' };
+  }
+  const cleanMime = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const ascii = (start: number, length: number): string =>
+    String.fromCharCode(...bytes.subarray(start, start + length));
+
+  if (cleanMime === 'video/mp4') {
+    if (ascii(4, 4) !== 'ftyp') {
+      return { ok: false, details: 'MP4 video bytes missing ISO-BMFF ftyp box.' };
+    }
+    return { ok: true, format: 'mp4', byteLength: bytes.byteLength };
+  }
+  if (cleanMime === 'video/webm') {
+    if (bytes[0] !== 0x1a || bytes[1] !== 0x45 || bytes[2] !== 0xdf || bytes[3] !== 0xa3) {
+      return { ok: false, details: 'WebM video bytes missing EBML header.' };
+    }
+    return { ok: true, format: 'webm', byteLength: bytes.byteLength };
+  }
+  return { ok: false, details: `Unsupported video MIME type ${cleanMime || 'unknown'}.` };
+}
+
 export async function verifyAndInspectGenerationArtifact(
   artifact: EngineGenerationArtifact,
   bytes: Uint8Array,
@@ -677,16 +814,14 @@ export async function verifyEngineGenerationArtifactBytes(
   if (!globalThis.crypto?.subtle) {
     return { ok: false, error: 'GENERATION_ARTIFACT_CRYPTO_UNAVAILABLE' };
   }
-  try {
-    const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes.slice().buffer);
-    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-    if (sha256.toLowerCase() !== artifact.sha256.toLowerCase()) {
-      return { ok: false, error: 'GENERATION_ARTIFACT_HASH_MISMATCH' };
-    }
-    return { ok: true, byteLength: bytes.byteLength, sha256 };
-  } catch {
+  const sha256 = await computeBytesSha256Hex(bytes);
+  if (!sha256) {
     return { ok: false, error: 'GENERATION_ARTIFACT_HASH_FAILED' };
   }
+  if (sha256.toLowerCase() !== artifact.sha256.toLowerCase()) {
+    return { ok: false, error: 'GENERATION_ARTIFACT_HASH_MISMATCH' };
+  }
+  return { ok: true, byteLength: bytes.byteLength, sha256 };
 }
 
 
