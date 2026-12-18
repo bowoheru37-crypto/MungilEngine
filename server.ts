@@ -96,7 +96,7 @@ import {
   renderOAuthCallbackHtml,
   type VerifiedMcpAccessToken,
 } from './src/engine/mcpOAuthServer.ts';
-import { lookupFirebaseAccountStatus, type FirebaseAccountStatus } from './src/engine/firebaseProviderVaultAuth.ts';
+import { lookupFirebaseAccountStatus, type FirebaseAccountStatus } from './src/engine/firebaseIdToken.ts';
 import {
   FirebaseIdTokenVerifier,
   FirebaseTokenVerificationError,
