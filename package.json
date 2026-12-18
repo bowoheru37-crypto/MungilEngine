@@ -15,7 +15,8 @@
     "validate:cloudrun": "node scripts/validate-cloud-run-deployment.mjs",
     "assets:optimize": "node scripts/asset-pipeline.mjs --verify --out public/assets/optimized",
     "assets:import-kaykit": "python3 scripts/import_kaykit_animations.py",
-    "verify:no-zod": "node scripts/verify-no-zod.mjs"
+    "verify:no-zod": "node scripts/verify-no-zod.mjs",
+    "test:provider-vault-auth": "tsx --test src/engine/firebaseProviderVaultAuth.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
