@@ -2896,7 +2896,6 @@ export function verifyTypedIr(
   const fail = (message: string) => {
     if (errors.length < 128) errors.push(message);
   };
-  const isRecord = isPlainRecord;
   const isName = (value: unknown): value is string =>
     typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(value);
   const isI32 = (value: unknown): value is number =>
@@ -2909,7 +2908,7 @@ export function verifyTypedIr(
   const isCapability = (value: unknown): value is MungilCapability =>
     typeof value === "string" && CAPABILITY_SET.has(value as MungilCapability);
   const isSpan = (value: unknown): boolean =>
-    isRecord(value) &&
+    isPlainRecord(value) &&
     Number.isInteger(value.line) && (value.line as number) >= 1 &&
     Number.isInteger(value.col) && (value.col as number) >= 1 &&
     Number.isInteger(value.offset) && (value.offset as number) >= 0;
@@ -2935,7 +2934,7 @@ export function verifyTypedIr(
   };
 
   try {
-    if (!isRecord(program) || program.irVersion !== "mungil-ir-v1") {
+    if (!isPlainRecord(program) || program.irVersion !== "mungil-ir-v1") {
       return { valid: false, errors: ["Invalid or unsupported Typed IR version."] };
     }
     if (
@@ -2951,7 +2950,7 @@ export function verifyTypedIr(
     if (!Array.isArray(program.capabilitiesUsed) || program.capabilitiesUsed.length > ALL_MUNGIL_CAPABILITIES.length) {
       return { valid: false, errors: ["Typed IR capabilitiesUsed must be a bounded array."] };
     }
-    if (!isRecord(program.consts)) {
+    if (!isPlainRecord(program.consts)) {
       return { valid: false, errors: ["Typed IR consts must be an object."] };
     }
     const constNames = Object.keys(program.consts);
@@ -2959,7 +2958,7 @@ export function verifyTypedIr(
       return { valid: false, errors: ["Typed IR const count exceeds structural bound."] };
     }
     for (const [name, raw] of Object.entries(program.consts)) {
-      if (!isName(name) || !isRecord(raw) || !isValueType(raw.type) || !isI32(raw.value)) {
+      if (!isName(name) || !isPlainRecord(raw) || !isValueType(raw.type) || !isI32(raw.value)) {
         fail("Typed IR constant \"" + name + "\" has an invalid name, type, or value.");
       } else if (raw.type === "bool" && raw.value !== 0 && raw.value !== 1) {
         fail("Typed IR boolean constant \"" + name + "\" must be 0 or 1.");
@@ -2992,7 +2991,7 @@ export function verifyTypedIr(
     const fnMap = new Map<string, TypedIrFunction>();
     let totalInstrs = 0;
     for (const rawFn of program.functions) {
-      if (!isRecord(rawFn)) {
+      if (!isPlainRecord(rawFn)) {
         fail("Typed IR contains a malformed function record.");
         continue;
       }
@@ -3055,7 +3054,7 @@ export function verifyTypedIr(
       const paramNames = new Set<string>();
       const paramRegs = new Set<number>();
       for (const rawParam of fn.params) {
-        if (!isRecord(rawParam) || !isName(rawParam.name) || !isValueType(rawParam.type)) {
+        if (!isPlainRecord(rawParam) || !isName(rawParam.name) || !isValueType(rawParam.type)) {
           fail("Function \"" + fn.name + "\" contains a malformed parameter.");
           continue;
         }
@@ -3072,7 +3071,7 @@ export function verifyTypedIr(
 
       const labels = new Set<string>();
       for (const rawIns of fn.instrs) {
-        if (!isRecord(rawIns) || typeof rawIns.op !== "string") {
+        if (!isPlainRecord(rawIns) || typeof rawIns.op !== "string") {
           fail("Function \"" + fn.name + "\" contains a malformed instruction.");
           continue;
         }
@@ -3088,7 +3087,7 @@ export function verifyTypedIr(
       }
 
       for (const rawIns of fn.instrs) {
-        if (!isRecord(rawIns) || typeof rawIns.op !== "string") continue;
+        if (!isPlainRecord(rawIns) || typeof rawIns.op !== "string") continue;
         const ins = rawIns as unknown as IrInstr;
         const spanRequired = ins.op !== "label" && ins.op !== "jmp" && ins.op !== "jz" && ins.op !== "jnz";
         if (spanRequired && !isSpan((rawIns as Record<string, unknown>).span)) {
@@ -3316,14 +3315,14 @@ export function verifyTypedIr(
         const labelPositions = new Map<string, number>();
         for (let index = 0; index < fn.instrs.length; index += 1) {
           const raw = fn.instrs[index] as unknown;
-          if (isRecord(raw) && raw.op === "label" && typeof raw.id === "string" && !labelPositions.has(raw.id)) {
+          if (isPlainRecord(raw) && raw.op === "label" && typeof raw.id === "string" && !labelPositions.has(raw.id)) {
             labelPositions.set(raw.id, index);
           }
         }
 
         const entryState: RegisterTypes = new Map();
         for (const rawParam of fn.params) {
-          if (isRecord(rawParam) && isValueType(rawParam.type) &&
+          if (isPlainRecord(rawParam) && isValueType(rawParam.type) &&
               Number.isInteger(rawParam.reg) && (rawParam.reg as number) >= 0 &&
               (rawParam.reg as number) < regCap) {
             entryState.set(rawParam.reg as number, rawParam.type);
@@ -3366,7 +3365,7 @@ export function verifyTypedIr(
           const input = incoming[index];
           if (!input) continue;
           const raw = fn.instrs[index] as unknown;
-          if (!isRecord(raw) || typeof raw.op !== "string") continue;
+          if (!isPlainRecord(raw) || typeof raw.op !== "string") continue;
 
           const readRegisters: unknown[] = [];
           switch (raw.op) {
