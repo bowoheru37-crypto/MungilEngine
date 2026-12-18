@@ -129,3 +129,14 @@ Priority order:
 - PR #454 head advanced to `9e27a24a26757d7b7eeead10ee2325547ec79be0`. Its exact-head Web/TypeScript, Android and Cloud Run workflows completed / success. Comparison to current main `114a5164ba1a4d1cb0eb23561e3dbd77a2febacc` is diverged: 5 commits ahead, 9 behind, merge-base `e086011cf3d68c195f0ab83398ed5ccb52f17000`. Keep Draft until reconciled and exact-head checks rerun.
 - PR #454 remains a standalone Firebase verifier; it is not wired to server middleware or Provider Vault routes. No production security acceptance is claimed.
 - A detailed stale-base/CI note was posted to PR #454. Remaining PRs #450/#452/#453 also require current-main reconciliation; #330 remains an extraction workspace.
+
+
+## Provider Vault mainline extraction — 18 December 2026
+
+- Created branch `feat/provider-vault-foundations-mainline` from main `9fc25b8e3be894899af33d283601ab8e8603cf71` and opened Draft PR #456: https://github.com/bowoheru37-crypto/MungilEngine/pull/456.
+- Added `src/engine/providerVaultCrypto.ts` and tests: bounded AES-256-GCM envelope, random 96-bit IV, strict allowlisted provider secret fields, canonical base64/keyring validation, AAD binding to owner/document/key ID, key rotation support and tamper/identity tests.
+- Added `src/engine/firebaseIdToken.ts` and tests: RS256 Firebase Secure Token verification, project issuer/audience checks, bounded JWKS fetch/cache, time-claim and auth_time ordering checks, signature and malformed-token tests.
+- Registered both test files in `package.json` test script. No new dependency was added; no stale branch history was merged.
+- Initial Actions lookup for PR #456 head `c910ea8a6709e7caa1f6021ddad745ae7c2da4ab` returned no workflow runs/status checks. CI remains **pending / unverified**, not green.
+- PR #456 is deliberately not wired into Express middleware or Provider Vault endpoints. No Firebase revocation lookup, server-side Firestore data plane, key provisioning, migration/read-back, browser transport removal or Firestore rules cutover is implemented yet. Existing browser plaintext storage remains active and is a release blocker.
+- Updated issue #106, #110 and #445 with this exact scope and remaining acceptance gates. Updated live roadmap in commit `3028d7c81fa4023579a726f4a35900a6c9fc185a`.
