@@ -2267,6 +2267,16 @@ export async function createApp(options: {
         return;
       }
     }
+    if (request.endImageBase64 && request.endImageMimeType) {
+      const prefix = Buffer.from(request.endImageBase64.slice(0, 40), 'base64');
+      const isPng = request.endImageMimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isJpeg = request.endImageMimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+      const isWebp = request.endImageMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+      if (!isPng && !isJpeg && !isWebp) {
+        res.status(400).json({ error: 'Ending frame bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH' });
+        return;
+      }
+    }
     const ai = getGeminiClient('v1beta');
     if (!ai) { res.status(503).json({ error: 'Gemini API key is not configured on the server.', code: 'GEMINI_API_KEY_NOT_CONFIGURED' }); return; }
     const budget = await consumeServerUpstreamBudget(true);
