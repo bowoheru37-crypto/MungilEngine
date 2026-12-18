@@ -16,7 +16,7 @@ export interface FirebaseAccountStatus {
 export interface FirebaseProviderVaultPrincipal {
   kind: 'firebase-user';
   uid: string;
-  email: string;
+  email: string | null;
   authTime: number;
   tokenExpiresAt: number;
 }
