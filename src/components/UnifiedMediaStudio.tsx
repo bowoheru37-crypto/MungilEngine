@@ -1035,7 +1035,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   };
 
   const decodeFileToAttachedImage = async (file: File, maxDimension: number): Promise<AttachedMediaImage> => {
-    const buf = new Uint8Array(await file.arrayBuffer());
+    const buf = await readBoundedImageFileBytes(file);
     const decoded = await decodeImageBytesToRgba(buf, { fileName: file.name, maxDimension });
     const pngBytes = encodeRgbaToPngBytes(decoded.width, decoded.height, decoded.rgba);
     return {
