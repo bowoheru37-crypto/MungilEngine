@@ -970,6 +970,49 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
   const mismatchedSourceBody = await mismatchedSourceImageVid.json() as { code?: string };
   assert.equal(mismatchedSourceBody.code, 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH');
 
+  const endFrameWithoutStart = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Transition to the ending frame.',
+      endImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      endImageMimeType: 'image/png',
+    }),
+  });
+  assert.equal(endFrameWithoutStart.status, 400);
+  const endWithoutStartBody = await endFrameWithoutStart.json() as { code?: string };
+  assert.equal(endWithoutStartBody.code, 'VIDEO_START_IMAGE_REQUIRED');
+
+  const invalidEndFrameMime = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Transition between frames.',
+      sourceImageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+      sourceMimeType: 'image/png',
+      endImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      endImageMimeType: 'image/gif',
+    }),
+  });
+  assert.equal(invalidEndFrameMime.status, 400);
+  const invalidEndMimeBody = await invalidEndFrameMime.json() as { code?: string };
+  assert.equal(invalidEndMimeBody.code, 'VIDEO_END_MIME_UNSUPPORTED');
+
+  const mismatchedEndFrame = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Transition between frames.',
+      sourceImageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+      sourceMimeType: 'image/png',
+      endImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      endImageMimeType: 'image/png',
+    }),
+  });
+  assert.equal(mismatchedEndFrame.status, 400);
+  const mismatchedEndBody = await mismatchedEndFrame.json() as { code?: string };
+  assert.equal(mismatchedEndBody.code, 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH');
+
   const forgedVideoJob = await fetch(`${baseUrl}/api/ai/video/jobs/fake-interaction?exp=1796900000&sig=short`, {
     method: 'GET',
     headers: { Origin: 'https://studio.example.com' },
