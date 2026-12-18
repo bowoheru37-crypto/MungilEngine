@@ -43,7 +43,7 @@ export interface ProviderVaultEnvelopeV1 {
 
 const SECRET_FIELD_SET = new Set<string>(PROVIDER_VAULT_SECRET_FIELDS);
 const KEY_ID_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
-const SAFE_ID_PATTERN = /^[^\\u0000-\\u001f\\u007f/]{1,128}$/;
+const SAFE_ID_PATTERN = /^[^\\x00-\\x1f\\x7f/]{1,128}$/;
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
