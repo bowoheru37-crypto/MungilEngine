@@ -21,6 +21,7 @@ export const PROVIDER_VAULT_SECRET_FIELDS = [
   'stabilityApiKey',
   'braveApiKey',
   'metaApiKey',
+  'lmStudioApiToken',
 ] as const;
 
 export type ProviderVaultSecretField = (typeof PROVIDER_VAULT_SECRET_FIELDS)[number];
