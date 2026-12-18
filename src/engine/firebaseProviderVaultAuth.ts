@@ -27,6 +27,7 @@ export interface FirebaseProviderVaultAuthOptions {
   fetchImpl?: typeof fetch;
   verifyToken?: (token: string, options: { projectId: string; fetchImpl?: typeof fetch }) => Promise<FirebaseIdentityToken>;
   lookupAccount?: (token: string, options: { webApiKey: string; fetchImpl?: typeof fetch }) => Promise<FirebaseAccountStatus>;
+  now?: () => number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
