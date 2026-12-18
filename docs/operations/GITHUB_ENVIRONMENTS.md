@@ -108,6 +108,28 @@ The separate `cloud-run-backup` GitHub Environment also requires these **Variabl
 
 Cloud Run runtime secrets are managed separately in Google Secret Manager, not as empty GitHub secrets. The exact mapping and one-time infrastructure setup are documented in [Cloud Run disaster recovery](../CLOUD_RUN_DISASTER_RECOVERY.md).
 
+## Canonical Vercel runtime configuration
+
+The canonical Vercel project is `mungil-engine` (team `saung4`), Node.js `24.x`, production branch `main`, region `sin1`, with canonical origin `https://mungil-engine.vercel.app`.
+
+The following non-secret values have been populated across Production, Preview and Development from repository configuration:
+
+| Variable | Configured value |
+| --- | --- |
+| `APP_URL` | `https://mungil-engine.vercel.app` |
+| `PUBLIC_APP_ORIGIN` | `https://mungil-engine.vercel.app` |
+| `BACKEND_ALLOWED_ORIGINS` | `https://mungil-engine.vercel.app` |
+| `MCP_ALLOWED_ORIGINS` | `https://mungil-engine.vercel.app` |
+| `GOOGLE_CLIENT_ID` | Existing OAuth client ID from `firebase-applet-config.json` |
+| `FIREBASE_PROJECT_ID` | `ace-catcher-n9brs` |
+| `MUNGIL_AI_FREE_ONLY` | `true` |
+
+A 384-bit server-to-server `MUNGIL_API_TOKEN` has been generated and stored as a sensitive Vercel environment value. Its value is intentionally not written to Git or documentation. Before enabling the Cloud Run backup, store the matching value in Google Secret Manager as `mungil-api-token`.
+
+The following credentials remain intentionally blank for the owner to supply: Firebase Web API key, Google OAuth client secret, and provider API keys (Gemini, Groq, OpenRouter, Meta, Cloudflare, Stability and any other provider actually selected). Do not fill reserved provider slots unless their task adapter is implemented and tested.
+
+`MUNGIL_TRUST_PROXY_HOPS` is intentionally unset: the server detects Vercel's proxy topology automatically. Redis URL/token and encryption-key settings remain unset because no verified Redis instance/endpoint has been provided. Do not invent these values.
+
 ## 5. Reserved provider slots
 
 The Vercel project currently contains reserved `MUNGIL_T2I_*`, `MUNGIL_I2V_*`, `MUNGIL_T2V_*`, `MUNGIL_WEB_*`, and `MUNGIL_APK_*` credential slots. Their Vercel metadata explicitly says they are not runtime-enabled until reviewed adapters are implemented. Do not populate or duplicate these as GitHub secrets yet. Add them only with the corresponding adapter, tests, and documented provider contract.
