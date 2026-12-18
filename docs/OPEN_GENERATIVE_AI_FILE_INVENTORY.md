@@ -62,6 +62,7 @@ Measured inventory: **266 files**, **340 ZIP entries** (including directory entr
 | Upstream source | MungilEngine files changed | Status |
 |---|---|---|
 | `packages/studio/src/utils/generationLifecycle.js` — transient polling retry behavior only | `src/engine/mungilVideo.ts`, `src/engine/mungilVideo.test.ts` | Adapted in branch `integration/open-generative-ai-code-adaptations`; CI validation pending. Upstream browser persistence, API-key handling and separate polling runtime were excluded. |
+| `src/lib/promptUtils.js` — camera/lens/focal-length/aperture enrichment only | `src/engine/promptTemplates.ts`, `src/engine/promptTemplates.test.ts` | Adapted into the existing prioritized prompt IR; no second prompt composer or upstream preset catalog imported. CI validation pending. |
 
 ## Current integration state
 
