@@ -1,13 +1,22 @@
-# Live PR reconciliation — 18 December 2026
+# Live PR and roadmap status — 18 December 2026
 
-> Canonical main checkpoint reconciled: `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`. The Web dependency graph no longer contains `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, or `@lmstudio/lms-isomorphic`; `scripts/verify-no-zod.mjs` enforces this in Web CI. Issue #183 is now a dependency-free LM Studio capability decision, not an installed Zod vulnerability.
+> **Canonical main:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`.
 >
-> **Live open PR inventory:** #330 (divergent integration extraction workspace; do not bulk-merge) and #463 (latest-mainline Provider Vault crypto/Firebase verifier foundation; exact-head CI running). PRs #458 and #462 were closed as superseded by #463; PR #450 was closed as superseded by #461; #460 (glTF staging fix) and #461 (Provider Vault contract) are merged; #452/#453/#454 were closed as superseded by #458.
+> **Open PR inventory:** #330 only (Draft, ecosystem/zero-GC extraction workspace; do not bulk-merge). PRs #465–#470 are merged.
 >
-> Provider Vault remains foundation-only. Firebase revocation policy, route-scoped server identity, server-owned Firestore, key provisioning, migration/read-back/rollback, legacy header retirement and staged rules cutover remain release gates. Release remains **HOLD**.
+> **Open Generative AI fusion:** the uploaded 266-file archive has a measured inventory and explicit keep/adapt/exclude decisions. Five compatible behaviors are merged into existing owners: generation retry lifecycle, cinematic prompt controls, first/last video frames, Gemini video reference images, and Nano Banana 3 image reference inputs. PR #470 additionally hardens browser image intake by checking file size before allocation and decoding image/video references sequentially.
+>
+> **Merged PRs:** #465 Firebase Provider Vault identity/revocation boundary (`d3c38c61929fde8d6d81fceb1c93e15fd16829ad`); #466 archive inventory/license baseline (`f82615127d18df6c2a674ce370a04ec64524b2b3`); #467 core behavior adaptations (`c8bf2fd5386c6aa4895f2da134daf7f37a998c50`); #468 video references (`ed83b99ad2a7c71f556bf43bc14f522ec08df417`); #469 image references (`d9b54b19792be00260887e4d36c13fc45527447d`); #470 bounded image intake (`9815cbbdcf8b9d85f6fd2d61af868593356050bf`).
+>
+> **CI evidence for #467–#470:** Node 22/24/26 tests, type-check and production builds passed; CodeQL and Dependency Review passed; Cloud Run image build/smoke passed. Android scope passed and native Android/API21/instrumentation jobs were skipped because no Android source files changed. Actual Cloud Run deployment was skipped. No production deployment or physical-device acceptance is claimed.
+>
+> **Remaining integration boundaries:** no duplicate app shell, provider registry, workflow runtime, asset registry, or browser credential store is imported. Muapi-specific catalog/endpoints require a reviewed server adapter and server-owned secret path. Electron/Wan2GP, provider-specific masks, reference-video transport, video edit/extend/motion-transfer, and unverified demo assets remain excluded or gated.
+>
+> **Open issues:** #445, #386, #382, #353, #328, #265, #183, #134, #121, #114, #113, #110 and #106. #110 remains the production security blocker; #328 covers the remaining unified asset-I/O contract; #265 tracks API 21 compatibility.
+>
+> **Release: HOLD.** Provider Vault CRUD/migration, API 21 compatibility, full asset-I/O acceptance and production deployment evidence remain incomplete.
 
 ---
-
 # Live product and engineering status — 17 December 2026 (Asia/Jakarta)
 
 > **Latest runtime/source checkpoint:** 9f59650f006ba788931b19183e1e3430a1483e52. PR #432 merged scope-aware Android required-check reporting; PR #431 merged Asset Registry portability and conflict-policy hardening.
