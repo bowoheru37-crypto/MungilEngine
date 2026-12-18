@@ -301,6 +301,13 @@ test('multi-pass generator integrates deterministic art direction without overri
     pinStylisticParams: true,
   });
   assert.equal(pinnedDefaultStyle.context.ArtStyle, DEFAULT_GENERATION_CONTEXT.ArtStyle);
+  const pinnedExplicitDefault = constructMultiPassContext({
+    basePrompt: prompt,
+    seed: 551,
+    variationSalt: 11,
+    context: DEFAULT_GENERATION_CONTEXT,
+  });
+  assert.equal(pinnedDefaultStyle.creativeDirection.styleId, pinnedExplicitDefault.creativeDirection.styleId);
   assert.equal(pinned.creativeDirection.camera, 'orthographic');
   assert.equal(pinned.creativeDirection.palette, 'warm-analogous');
   assert.equal(pinned.creativeDirection.surfaceTechnique, 'cel-ramp');
