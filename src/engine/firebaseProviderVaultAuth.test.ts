@@ -24,6 +24,12 @@ function response() {
   return { res, state };
 }
 
+const MOCK_FIREBASE_ID_TOKEN = [
+  Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'test-key', typ: 'JWT' })).toString('base64url'),
+  Buffer.from(JSON.stringify({ sub: 'firebase-user-123' })).toString('base64url'),
+  Buffer.alloc(256, 1).toString('base64url'),
+].join('.');
+
 const identity = {
   uid: 'firebase-user-123',
   email: 'user@example.test',
@@ -66,7 +72,7 @@ async function runMiddleware(
 }
 
 test('Firebase Provider Vault middleware accepts only verified, active, non-revoked Firebase users', async () => {
-  const result = await runMiddleware('Bearer header.payload.signature');
+  const result = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`);
   assert.equal(result.nextCalled, true);
   assert.deepEqual(result.state.locals.firebaseProviderVaultPrincipal, {
     kind: 'firebase-user',
@@ -91,14 +97,14 @@ test('Firebase Provider Vault middleware rejects a different account, disabled u
     { ...activeAccount, disabled: true },
     { ...activeAccount, emailVerified: false },
   ]) {
-    const result = await runMiddleware('Bearer header.payload.signature', { account });
+    const result = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, { account });
     assert.equal(result.nextCalled, false);
     assert.equal(result.state.status, 401);
   }
 });
 
 test('Firebase Provider Vault middleware rejects revoked sessions at validSince boundary', async () => {
-  const result = await runMiddleware('Bearer header.payload.signature', {
+  const result = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, {
     account: { ...activeAccount, validSince: identity.authTime + 1 },
   });
   assert.equal(result.nextCalled, false);
@@ -111,7 +117,7 @@ test('Firebase Provider Vault middleware distinguishes invalid bearer tokens fro
   });
   assert.equal(invalid.nextCalled, false);
   assert.equal(invalid.state.status, 401);
-  const outage = await runMiddleware('Bearer header.payload.signature', {
+  const outage = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, {
     verifyError: new Error('Firebase signing-key endpoint returned HTTP 503.'),
   });
   assert.equal(outage.nextCalled, false);
@@ -119,13 +125,13 @@ test('Firebase Provider Vault middleware distinguishes invalid bearer tokens fro
 });
 
 test('Firebase Provider Vault middleware fails closed for missing config and validation outages', async () => {
-  const missing = await runMiddleware('Bearer header.payload.signature', { webApiKey: '' });
+  const missing = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, { webApiKey: '' });
   assert.equal(missing.nextCalled, false);
   assert.equal(missing.state.status, 503);
-  const verifierOutage = await runMiddleware('Bearer header.payload.signature', { verifyError: new Error('JWKS offline') });
+  const verifierOutage = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, { verifyError: new Error('JWKS offline') });
   assert.equal(verifierOutage.nextCalled, false);
   assert.equal(verifierOutage.state.status, 503);
-  const lookupOutage = await runMiddleware('Bearer header.payload.signature', { lookupError: new Error('Auth lookup offline') });
+  const lookupOutage = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, { lookupError: new Error('Auth lookup offline') });
   assert.equal(lookupOutage.nextCalled, false);
   assert.equal(lookupOutage.state.status, 503);
 });
