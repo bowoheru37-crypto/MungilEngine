@@ -2468,20 +2468,6 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   </div>
                 </div>
 
-                {videoEndImage && videoEngine !== OFFLINE_VIDEO_MODEL_ID && (
-                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-cyan-500/30 bg-white p-2 dark:border-cyan-500/25 dark:bg-[#101725]">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <img src={videoEndImage.dataUrl} alt={videoEndImage.label} className="h-11 w-11 rounded-md object-contain bg-slate-900" />
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{videoEndImage.label}</div>
-                        <div className="text-[11px] font-mono text-slate-500 tabular-nums">{videoEndImage.width}x{videoEndImage.height} · Ending frame attached</div>
-                      </div>
-                    </div>
-                    <button type="button" onClick={() => setVideoEndImage(null)} aria-label="Remove ending frame" className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer">
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
                 {videoSourceImage && (
                   <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-[#101725]">
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -2505,6 +2491,20 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       aria-label="Remove source image"
                       className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
                     >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                {videoEndImage && videoEngine !== OFFLINE_VIDEO_MODEL_ID && (
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-cyan-500/30 bg-white p-2 dark:border-cyan-500/25 dark:bg-[#101725]">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <img src={videoEndImage.dataUrl} alt={videoEndImage.label} className="h-11 w-11 rounded-md object-contain bg-slate-900" />
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{videoEndImage.label}</div>
+                        <div className="text-[11px] font-mono text-slate-500 tabular-nums">{videoEndImage.width}x{videoEndImage.height} · Ending frame attached</div>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => setVideoEndImage(null)} aria-label="Remove ending frame" className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer">
                       <X className="h-4 w-4" />
                     </button>
                   </div>
