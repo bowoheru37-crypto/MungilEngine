@@ -257,7 +257,7 @@ async function readLegacyFirestoreVaultOnce(uid: string): Promise<Record<string,
       ...(createdAt ? { createdAt } : {}),
     };
   } catch {
-    return null;
+    throw new Error('Unable to read the legacy Firestore Provider Vault record for migration.');
   }
 }
 
