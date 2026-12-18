@@ -468,7 +468,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     downloader: (route, init) => backendFetchOnce(route, init, { timeoutMs: 120_000 }),
   }), []);
   const [videoSourceImage, setVideoSourceImage] = useState<AttachedMediaImage | null>(null);
+  const [videoEndImage, setVideoEndImage] = useState<AttachedMediaImage | null>(null);
   const videoUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const videoEndUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [videoBusy, setVideoBusy] = useState(false);
   const videoAbortRef = useRef<AbortController | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -1147,8 +1149,22 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     }
   };
 
+  const handleUploadVideoEndImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setVideoError(null);
+    try {
+      const attached = await decodeFileToAttachedImage(file, 1024);
+      setVideoEndImage(attached);
+    } catch (err) {
+      setVideoError(err instanceof Error ? err.message : 'Unable to decode uploaded ending frame.');
+    }
+  };
+
   const handleSendActiveImageToVideo = () => {
     setVideoSourceImage(captureStudioRasterAsAttachedImage());
+    setVideoEndImage(null);
     if (!videoText.trim() || VIDEO_KINDS.some((v) => v.sample === videoText)) {
       setVideoKind('prompt');
       setVideoText(VIDEO_IMAGE_PRESETS[1]!.prompt);
@@ -1233,6 +1249,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         resolution: videoResolution,
         ...(videoSourceImage
           ? { sourceImageBase64: videoSourceImage.base64, sourceMimeType: videoSourceImage.mimeType }
+          : {}),
+        ...(videoEngine !== OFFLINE_VIDEO_MODEL_ID && videoEndImage
+          ? { endImageBase64: videoEndImage.base64, endImageMimeType: videoEndImage.mimeType }
           : {}),
       };
       const generated = await videoSdk.generate(request, controller.signal);
@@ -2426,9 +2445,42 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       <ImageIcon className="h-3.5 w-3.5" />
                       <span>Use Studio Image</span>
                     </button>
+                    {videoEngine !== OFFLINE_VIDEO_MODEL_ID && (
+                      <>
+                        <input
+                          ref={videoEndUploadInputRef}
+                          type="file"
+                          accept="image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg"
+                          onChange={(e) => void handleUploadVideoEndImage(e)}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => videoEndUploadInputRef.current?.click()}
+                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 text-xs font-medium text-cyan-700 hover:border-cyan-500 dark:text-cyan-300 cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>Upload End Frame</span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 
+                {videoEndImage && videoEngine !== OFFLINE_VIDEO_MODEL_ID && (
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-cyan-500/30 bg-white p-2 dark:border-cyan-500/25 dark:bg-[#101725]">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <img src={videoEndImage.dataUrl} alt={videoEndImage.label} className="h-11 w-11 rounded-md object-contain bg-slate-900" />
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{videoEndImage.label}</div>
+                        <div className="text-[11px] font-mono text-slate-500 tabular-nums">{videoEndImage.width}x{videoEndImage.height} · Ending frame attached</div>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => setVideoEndImage(null)} aria-label="Remove ending frame" className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
                 {videoSourceImage && (
                   <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-[#101725]">
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -2463,7 +2515,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <select
                     aria-label="Video engine"
                     value={videoEngine}
-                    onChange={(e) => setVideoEngine(e.target.value as VideoEngineChoice)}
+                    onChange={(e) => {
+                      const next = e.target.value as VideoEngineChoice;
+                      setVideoEngine(next);
+                      if (next === OFFLINE_VIDEO_MODEL_ID) setVideoEndImage(null);
+                    }}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
                     <option value={OFFLINE_VIDEO_MODEL_ID}>Offline Animator (Instant WebM)</option>
