@@ -26,7 +26,7 @@ The backup is deployed to its own `run.app` URL. The workflow does not alter Ver
 - Post-deployment health and frontend HTTP checks.
 - Exact-origin configuration for the deployed `run.app` hostname.
 
-The deployment job is intentionally skipped until the required Google Cloud GitHub variables and runtime secret exist. A green container smoke test is not a claim that Cloud Run has already been provisioned.
+The deployment job is intentionally skipped until the required Google Cloud GitHub variables are present. It then validates the required `mungil-api-token` secret and the pre-created Artifact Registry repository before deploying. A green container build/smoke test is not a claim that Cloud Run has been provisioned or that a live backup is healthy.
 
 ## One-time Google Cloud setup
 
@@ -38,7 +38,7 @@ Use a user-managed Google Cloud project. Enable these APIs:
 - Security Token Service API: `sts.googleapis.com`
 - Secret Manager API: `secretmanager.googleapis.com`
 
-Create the Artifact Registry Docker repository once in the selected region (for example, `mungil-engine`) before enabling deployment. The GitHub workflow verifies that it exists and only needs repository-level Artifact Registry Writer permission; it does not create project resources.
+Create the Artifact Registry Docker repository once in the selected region (for example, repository ID `mungil-engine`) before enabling deployment. The workflow only verifies that the repository exists; it does not create it. Grant the deployment identity repository-level Artifact Registry Writer permission.
 
 Create two service accounts:
 
@@ -78,7 +78,7 @@ The secret values must be copied from the approved production secret store by th
 
 ## GitHub repository variables
 
-In **Settings → Secrets and variables → Actions → Variables**, configure:
+In **Settings → Secrets and variables → Actions → Variables** (repository scope) or the `cloud-run-backup` environment's Variables, configure the following. The workflow uses the `vars` context and the environment named `cloud-run-backup`:
 
 | Variable | Required | Example |
 |---|---:|---|
@@ -90,7 +90,19 @@ In **Settings → Secrets and variables → Actions → Variables**, configure:
 | `GCP_CLOUD_RUN_SERVICE` | No | `mungil-engine-backup` |
 | `GCP_ARTIFACT_REGISTRY_REPOSITORY` | No | `mungil-engine` |
 
-The workflow creates the Artifact Registry repository if it does not exist. Keep the GitHub Environment named `cloud-run-backup`; configure environment approval rules if deployment approval is required.
+The workflow does not create Google Cloud resources. Pre-create the APIs, Artifact Registry repository, service accounts, Workload Identity Federation provider, IAM bindings and Secret Manager secret. Keep the GitHub Environment named `cloud-run-backup`; configure environment approval rules if deployment approval is required.
+
+## Environment inventory and evidence rules
+
+| Environment/service | Repository evidence | What that evidence does not prove |
+|---|---|---|
+| GitHub Actions | Web/TypeScript, Android and Cloud Run workflow definitions are committed. | A workflow definition is not proof that its latest run passed. |
+| Vercel | Canonical production host is documented as `https://mungil-engine.vercel.app/`; `vercel.json` pins region `sin1`. | Repository configuration does not prove the latest deployment is healthy or current. |
+| Google Cloud Run | Dockerfile and gated GitHub Actions deployment workflow exist. | Container smoke tests do not prove a Cloud Run service was provisioned or deployed. A successful deploy job and live URL/health check are required. |
+| Firebase / Google Cloud | Firebase client configuration and server-side integration code exist in the repository. | Client configuration does not prove Authentication, Firestore, Storage rules, IAM or production data flows are correctly configured. |
+| Local development | Node.js 24, Bun 1.4.5, Vite, Express and Docker build/runtime paths are defined. | Local development support is not a public hosting deployment. |
+
+Do not mark a hosting target as active solely because its configuration exists. Record the exact deployment URL, revision/commit, timestamp and health-test result from the provider or successful workflow run. Never copy secret values into this inventory.
 
 ## Deployment and verification
 
