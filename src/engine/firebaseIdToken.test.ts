@@ -77,6 +77,17 @@ test('Firebase ID token rejects unverified email and invalid subject', async () 
   await assert.rejects(() => verifyFirebaseIdToken(makeToken({ sub: 'x'.repeat(129) }), options), /subject/);
 });
 
+test('Firebase ID token rejects authentication time after token issuance', async () => {
+  await assert.rejects(
+    () => verifyFirebaseIdToken(makeToken({ auth_time: NOW_SEC }), options),
+    /time bounds/,
+  );
+  await assert.rejects(
+    () => verifyFirebaseIdToken(makeToken({ auth_time: 0 }), options),
+    /time bounds/,
+  );
+});
+
 test('Firebase ID token rejects unsupported algorithms and unexpected header claims', async () => {
   await assert.rejects(() => verifyFirebaseIdToken(makeToken({}, { alg: 'HS256' }), options), /header/);
   await assert.rejects(() => verifyFirebaseIdToken(makeToken({}, { crit: ['b64'] }), options), /header/);
