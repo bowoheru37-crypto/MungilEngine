@@ -92,4 +92,4 @@ This disposition covers the measured 266-file archive at the time of upload. It 
 
 ## Current state
 
-The integration baseline documentation is merged to `main`. The first behavior adaptation is now proposed on `integration/open-generative-ai-code-adaptations`; it is not yet merged. All other source areas remain under audit and are not claimed integrated. Required CI must pass before this code change can merge.
+The integration baseline documentation is merged to `main`. The first three compatible behavior adaptations were merged by PR #467 as `c8bf2fd5386c6aa4895f2da134daf7f37a998c50`. Web/TypeScript tests, type-check and production builds passed on Node 22/24/26; all CodeQL jobs and Dependency Review passed; Cloud Run image build/smoke passed. Android workflow remained pending without jobs because no Android source files changed; no Android/API 21 pass is claimed. Remaining source areas are classified below and are not claimed integrated.
