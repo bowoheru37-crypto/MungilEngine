@@ -2,7 +2,7 @@
 
 > Canonical main checkpoint reconciled: `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`. The Web dependency graph no longer contains `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, or `@lmstudio/lms-isomorphic`; `scripts/verify-no-zod.mjs` enforces this in Web CI. Issue #183 is now a dependency-free LM Studio capability decision, not an installed Zod vulnerability.
 >
-> **Live open PR inventory:** #330 (divergent integration extraction workspace; do not bulk-merge), #458 (Provider Vault crypto/Firebase verifier foundation; CI green for Web/CodeQL/Dependency Review/Cloud Run image smoke, Android jobs skipped by scope), #460 (mainline glTF staging fix; exact-head CI running), and #461 (mainline Provider Vault security/migration contract). PR #450 was closed as superseded by #461; #452/#453/#454 were closed as superseded by #458.
+> **Live open PR inventory:** #330 (divergent integration extraction workspace; do not bulk-merge) and #462 (clean-mainline Provider Vault crypto/Firebase verifier foundation; exact-head CI in progress). PR #458 was closed as superseded by #462; PR #450 was closed as superseded by #461; #460 (glTF staging fix) and #461 (Provider Vault contract) are merged; #452/#453/#454 were closed as superseded by #458.
 >
 > Provider Vault remains foundation-only. Firebase revocation policy, route-scoped server identity, server-owned Firestore, key provisioning, migration/read-back/rollback, legacy header retirement and staged rules cutover remain release gates. Release remains **HOLD**.
 
