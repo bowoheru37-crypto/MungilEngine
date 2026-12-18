@@ -158,3 +158,11 @@ For head `c910ea8a6709e7caa1f6021ddad745ae7c2da4ab`:
 | Cloud Run deployment | skipped — deployment configuration/credentials unavailable in workflow context |
 
 PR #456 remains Draft; exact-head CodeQL is not complete and Cloud Run deployment is not evidenced. Latest live roadmap update: `553557ecb45b6aa0279e2ccaab29d885cc710f9b`.
+
+
+## PR #457 current-main refresh — 18 December 2026
+
+- PR #456 was closed as a stale-base duplicate (6 commits behind current main and reported non-mergeable); its focused changes were recreated without stale history.
+- Created PR #457: https://github.com/bowoheru37-crypto/MungilEngine/pull/457 from `3c35e4fe10e77902a38f40faa0ecf71df825c862`, with five files: `package.json`, `src/engine/providerVaultCrypto.ts`, `src/engine/providerVaultCrypto.test.ts`, `src/engine/firebaseIdToken.ts`, `src/engine/firebaseIdToken.test.ts`.
+- Commit `fef8f6eb2a133683620a35c671181b3f728a77c1`; compare against main: ahead 5 / behind 0. Exact-head workflows had not appeared at first poll; CI pending/unverified.
+- PR #457 remains Draft. No route integration, revocation/session validation, server Firestore transport, key provisioning, migration/read-back, browser transport removal or Firestore rules cutover.
