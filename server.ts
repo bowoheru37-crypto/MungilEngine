@@ -1902,7 +1902,7 @@ export async function createApp(options: {
     const MAX_IMAGE_INPUT_BASE64_CHARS = 3_200_000;
     const matchesImageSignature = (base64: string, mimeType: string): boolean => {
       const prefix = Buffer.from(base64.slice(0, 40), 'base64');
-      return (mimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ) ||
+      return (mimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) ||
         (mimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff) ||
         (mimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP');
     };
@@ -1974,16 +1974,6 @@ export async function createApp(options: {
       ? Math.round(body.focalLengthMm * 10) / 10
       : undefined;
     const aperture = boundedString(body.aperture, '', 32);
-    if (sourceImageBase64) {
-      if (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64)) {
-        res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
-        return;
-      }
-    } else if (mode !== 'create') {
-      res.status(400).json({ error: 'Edit/remove_bg mode requires a source image.', code: 'SOURCE_IMAGE_REQUIRED' });
-      return;
-    }
-
     const requestEnv = getRequestProviderEnv(req, ['GEMINI_API_KEY']);
     const ai = getGeminiClient(undefined, requestEnv);
     if (!ai) {
