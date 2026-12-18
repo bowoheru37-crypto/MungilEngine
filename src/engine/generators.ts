@@ -475,7 +475,7 @@ export class ProceduralSpriteDrawingEngine {
   generate(
     basePrompt: string,
     seed: number,
-    context: GenerationContext = DEFAULT_GENERATION_CONTEXT,
+    context: Partial<GenerationContext> | undefined = undefined,
     opts: {
       lowFpsMode?: boolean;
       framePhase?: number;
