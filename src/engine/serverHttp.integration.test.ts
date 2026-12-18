@@ -2035,6 +2035,18 @@ test('Provider Vault enforces Firebase UID isolation, spoof rejection, metadata-
     diagnosticsLogDir: testLogsDir,
     oauthServer: vaultOAuth,
     firebaseTokenVerifier,
+    firebaseAccountStatusLookup: async (idToken: string) => {
+      const payload = JSON.parse(Buffer.from(idToken.split('.')[1] ?? '', 'base64url').toString('utf8')) as {
+        sub?: string;
+        email_verified?: boolean;
+      };
+      return {
+        uid: payload.sub ?? '',
+        disabled: payload.sub === 'firebase_uid_disabled',
+        emailVerified: payload.email_verified === true,
+        validSince: 0,
+      };
+    },
     providerVaultStore: vaultStore,
     providerVaultKeyring: vaultKeyring,
   });
@@ -2063,6 +2075,20 @@ test('Provider Vault enforces Firebase UID isolation, spoof rejection, metadata-
         ...overrides,
       },
     });
+    const signDisabled = () => makeSignedTestFirebaseJwt({
+      privateKey: keypair.privateKey,
+      kid: 'vault-k1',
+      payload: {
+        iss: 'https://securetoken.google.com/ace-catcher-n9brs',
+        aud: 'ace-catcher-n9brs',
+        sub: 'firebase_uid_disabled',
+        email: 'disabled@example.com',
+        email_verified: true,
+        iat: nowSec - 10,
+        auth_time: nowSec - 10,
+        exp: nowSec + 3600,
+      },
+    });
     const signBob = () => makeSignedTestFirebaseJwt({
       privateKey: keypair.privateKey,
       kid: 'vault-k1',
@@ -2080,6 +2106,13 @@ test('Provider Vault enforces Firebase UID isolation, spoof rejection, metadata-
 
     const aliceToken = signAlice();
     const bobToken = signBob();
+    const disabledToken = signDisabled();
+    const disabledAccountResponse = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
+      headers: { Authorization: `Bearer ${disabledToken}` },
+    });
+    assert.equal(disabledAccountResponse.status, 401);
+    const disabledAccountBody = await disabledAccountResponse.json() as { code?: string };
+    assert.equal(disabledAccountBody.code, 'FIREBASE_ACCOUNT_INACTIVE');
 
     // 1. CORS allows PUT on /api/user/provider-vault for trusted origins
     const preflight = await fetchWithoutTestAuth(`${vaultUrl}/api/user/provider-vault`, {
