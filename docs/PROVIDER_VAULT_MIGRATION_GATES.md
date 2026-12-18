@@ -79,4 +79,4 @@ The current `main` implementation is not yet a server-owned Provider Vault:
 
 ## Current disposition
 
-PR #458 remains Draft. Its crypto and Firebase token verifier are foundations only. Server middleware, revocation lookup, server-owned Firestore transport, key provisioning, migration/read-back, browser transport removal, and staged Firestore rules rollout remain unimplemented. Issue #110 remains a production blocker; release remains HOLD.
+PR #462 (clean-mainline replacement for superseded PR #458) remains Draft. Its crypto and Firebase token verifier are foundations only. Server middleware, revocation lookup, server-owned Firestore transport, key provisioning, migration/read-back, browser transport removal, and staged Firestore rules rollout remain unimplemented. Issue #110 remains a production blocker; release remains HOLD.
