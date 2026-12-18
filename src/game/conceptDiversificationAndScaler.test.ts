@@ -284,6 +284,7 @@ test('multi-pass generator integrates deterministic art direction without overri
   }).creativeDirection.styleId);
   assert.ok(renderedA.sprite.validation.passed);
   assert.ok(renderedB.sprite.validation.passed);
+  assert.notEqual(renderedA.context.ArtStyle, renderedB.context.ArtStyle);
 
   const pinned = constructMultiPassContext({
     basePrompt: prompt,
