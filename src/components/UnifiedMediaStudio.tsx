@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
+import { MUNGIL_IMAGE_REFERENCE_MAX_COUNT, MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS, validateMungilImageReferencePayloads } from '../engine/assetIntake';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
 import { AccountAiKeysCard } from './AccountAiKeysCard';
@@ -400,6 +401,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   // --- Image Studio State ---
   const [imagePrompt, setImagePrompt] = useState(IMAGE_PRESETS[0]!.prompt);
   const [imageModel, setImageModel] = useState<ImageModelChoice>('local-fast-raster');
+  const [imageReferenceImages, setImageReferenceImages] = useState<AttachedMediaImage[]>([]);
+  const imageReferenceUploadRef = useRef<HTMLInputElement | null>(null);
   const [camera, setCamera] = useState<string>(CAMERA_OPTIONS[1].value);
   const [lens, setLens] = useState<string>(LENS_OPTIONS[4].value);
   const [focalLengthMm, setFocalLengthMm] = useState<number>(35);
@@ -711,6 +714,34 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setImageNotice({ tone: 'ok', text: `${preset.label} ready.` });
   };
 
+  const handleUploadImageReferences = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setImageNotice(null);
+    try {
+      const decoded = await Promise.all(files.map((file) => decodeFileToAttachedImage(file, 768)));
+      const merged = [...imageReferenceImages];
+      for (const image of decoded) {
+        if (!merged.some((existing) => existing.base64 === image.base64)) merged.push(image);
+      }
+      const bounded = merged.slice(0, MUNGIL_IMAGE_REFERENCE_MAX_COUNT);
+      const validation = validateMungilImageReferencePayloads(
+        bounded.map((image) => ({ imageBase64: image.base64, mimeType: image.mimeType })),
+      );
+      if (!validation.ok) throw new Error(validation.error);
+      setImageReferenceImages(bounded);
+      setImageNotice({
+        tone: 'ok',
+        text: merged.length > MUNGIL_IMAGE_REFERENCE_MAX_COUNT
+          ? 'Only the first 3 unique references were kept.'
+          : `${bounded.length} reference image(s) ready.`,
+      });
+    } catch (err) {
+      setImageNotice({ tone: 'err', text: err instanceof Error ? err.message : 'Unable to decode image references.' });
+    }
+  };
+
   const handleGenerateImage = async (mode: 'create' | 'edit' | 'remove_bg' = 'create', remix = false) => {
     const cleanPrompt = imagePrompt.trim();
     if (!cleanPrompt && mode !== 'remove_bg') {
@@ -750,6 +781,15 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       const sourcePng = mode === 'edit' || mode === 'remove_bg'
         ? encodeRgbaToPngBytes(activeRaster.width, activeRaster.height, activeRaster.rgba)
         : null;
+      const sourceImageBase64 = sourcePng ? uint8ToBase64(sourcePng) : '';
+      const referenceImages = imageModel === 'gemini-nano-banana-3'
+        ? imageReferenceImages.map((image) => ({ imageBase64: image.base64, mimeType: image.mimeType }))
+        : [];
+      const combinedImageBase64Chars = sourceImageBase64.length +
+        referenceImages.reduce((total, image) => total + image.imageBase64.length, 0);
+      if (combinedImageBase64Chars > MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
+        throw new Error('Source and reference images exceed the combined 2.4 MB upload budget.');
+      }
       const resp = await backendFetch('/api/images/gemini', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -762,7 +802,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           transparentBackground: transparentBg || mode === 'remove_bg',
           seed,
           ...(imageModel !== 'local-fast-raster' ? { camera, lens, focalLengthMm, aperture } : {}),
-          ...(sourcePng ? { sourceImageBase64: uint8ToBase64(sourcePng), sourceMimeType: 'image/png' } : {}),
+          ...(sourceImageBase64 ? { sourceImageBase64, sourceMimeType: 'image/png' } : {}),
+          ...(referenceImages.length > 0 ? { referenceImages } : {}),
         }),
       });
       const payload = (await resp.json()) as {
@@ -1870,6 +1911,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   onChange={(e) => {
                     const next = e.target.value as ImageModelChoice;
                     setImageModel(next);
+                    if (next !== 'gemini-nano-banana-3') setImageReferenceImages([]);
                     if (next === 'gemini-nano-banana-3' && geminiSize === '512') {
                       setGeminiSize('1K');
                     }
@@ -1928,6 +1970,42 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <span>Transparent</span>
                 </label>
               </div>
+
+              {imageModel === 'gemini-nano-banana-3' && (
+                <section aria-label="Image reference inputs" className="rounded-xl border border-violet-500/30 bg-violet-500/[0.035] p-3 dark:border-violet-500/25">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">Visual reference images</div>
+                      <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">Up to 3 images · 768px decode · combined 2.4 MB limit</p>
+                    </div>
+                    <input
+                      ref={imageReferenceUploadRef}
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg"
+                      multiple
+                      onChange={(e) => void handleUploadImageReferences(e)}
+                      className="hidden"
+                    />
+                    <button type="button" onClick={() => imageReferenceUploadRef.current?.click()} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-violet-500/35 bg-violet-500/10 px-3 text-xs font-semibold text-violet-700 hover:border-violet-500 dark:text-violet-300 cursor-pointer">
+                      <ImageIcon className="h-3.5 w-3.5" />
+                      <span>Add References</span>
+                    </button>
+                  </div>
+                  {imageReferenceImages.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {imageReferenceImages.map((image, index) => (
+                        <div key={`${index}-${image.label}`} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-[#101725]">
+                          <img src={image.dataUrl} alt={image.label} className="h-10 w-10 rounded-md object-contain bg-slate-900" />
+                          <span className="max-w-24 truncate text-[11px] text-slate-600 dark:text-slate-300">{image.label}</span>
+                          <button type="button" onClick={() => setImageReferenceImages((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove image reference ${index + 1}`} className="flex min-h-8 min-w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {imageModel !== 'local-fast-raster' && (
                 <section aria-label="Cinematic camera controls" className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#090d16]">
