@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decodeImageBytesToRgba } from '../engine/browserMediaDecoder.ts';
+import { assertBrowserImageInputSize, decodeImageBytesToRgba, MAX_BROWSER_IMAGE_INPUT_BYTES, readBoundedImageFileBytes } from '../engine/browserMediaDecoder.ts';
 import {
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
@@ -9,6 +9,34 @@ import {
   parseStlBytesToMeshData,
   sanitizeSvgBytes,
 } from '../engine/mediaFormatDecoders.ts';
+
+test('rejects oversized image files before allocating their bytes', async () => {
+  assert.doesNotThrow(() => assertBrowserImageInputSize(1));
+  assert.doesNotThrow(() => assertBrowserImageInputSize(MAX_BROWSER_IMAGE_INPUT_BYTES));
+  assert.throws(() => assertBrowserImageInputSize(0), /IMAGE_INPUT_SIZE_INVALID/);
+  assert.throws(() => assertBrowserImageInputSize(-1), /IMAGE_INPUT_SIZE_INVALID/);
+  assert.throws(() => assertBrowserImageInputSize(Number.MAX_SAFE_INTEGER + 1), /IMAGE_INPUT_SIZE_INVALID/);
+  assert.throws(() => assertBrowserImageInputSize(MAX_BROWSER_IMAGE_INPUT_BYTES + 1), /IMAGE_INPUT_SIZE_INVALID/);
+
+  let oversizedReadAttempted = false;
+  await assert.rejects(
+    readBoundedImageFileBytes({
+      size: MAX_BROWSER_IMAGE_INPUT_BYTES + 1,
+      arrayBuffer: async () => {
+        oversizedReadAttempted = true;
+        return new ArrayBuffer(0);
+      },
+    }),
+    /IMAGE_INPUT_SIZE_INVALID/,
+  );
+  assert.equal(oversizedReadAttempted, false);
+
+  const boundedBytes = await readBoundedImageFileBytes({
+    size: 1,
+    arrayBuffer: async () => new Uint8Array([0x89]).buffer,
+  });
+  assert.deepEqual(boundedBytes, new Uint8Array([0x89]));
+});
 
 function buildMinimalAnimatedGif2x1(): Uint8Array {
   // Valid 2x1 2-frame GIF89a with NETSCAPE2.0 loop=0, GCE delay=120ms & 80ms, transparent idx=1
