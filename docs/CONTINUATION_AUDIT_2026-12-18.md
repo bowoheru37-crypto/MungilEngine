@@ -227,3 +227,37 @@ Current main still has browser Firestore reads/writes for `userProviderKeys/{uid
 ### Release disposition
 
 **HOLD.** Workflow success for code or image smoke is not a production deployment, Firestore migration, credential provisioning, Android device acceptance, or complete security acceptance.
+
+
+
+## Evening live reconciliation — 18 December 2026, 19:32 Asia/Jakarta
+
+This checkpoint supersedes the earlier PR/issue inventories above; it does not supersede the detailed acceptance gaps unless explicitly stated.
+
+### Canonical repository state
+
+- Canonical `main` HEAD: `3a832f8ee560e78c912d1e2980f5f012f209b874` — `docs(integration): record merged Gemini reference images`.
+- Open PRs: #469 and #330.
+- Open issues: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #445.
+- #330 remains Draft, non-mergeable and stale/divergent: 230 commits ahead, 118 behind, 58 changed files. It is an extraction workspace only; do not bulk-merge, force-update or close it merely to reduce the PR count.
+- #469 is a focused Nano Banana 3 visual-reference adaptation from branch `integration/open-generative-ai-image-references`, head `c6347d99066ac16deaba1b19fc15e97c0ca61a5a`, based on the then-current main SHA `3a832f8ee560e78c912d1e2980f5f012f209b874`. Changed files: `docs/OPEN_GENERATIVE_AI_FILE_INVENTORY.md`, `docs/OPEN_GENERATIVE_AI_UNIFICATION.md`, `server.ts`, `src/components/UnifiedMediaStudio.tsx`, `src/engine/serverHttp.integration.test.ts`.
+
+### PR #469 exact-head validation
+
+At the latest poll, Web/TypeScript Node 22, 24 and 26; Dependency Review; CodeQL Actions, C/C++, Python and JavaScript/TypeScript; and Cloud Run image build/smoke all completed successfully. The aggregate CodeQL check is neutral because the workflow aggregates analyzer results; individual analyzers listed above succeeded.
+
+Android JVM, instrumentation and API 21 jobs were skipped by the Android path-scope classifier. Actual Cloud Run deployment was skipped because deployment configuration/credentials were unavailable. These skipped jobs are not passes and do not establish Android or production deployment acceptance. Review the complete diff and ensure all required exact-head checks remain green before merge; mergeability metadata alone is insufficient.
+
+### Dependency policy correction
+
+The live main `package.json` and repository search confirm the Web workspace does not declare the retired LM Studio SDK or Zod packages. `scripts/verify-no-zod.mjs` is wired into `.github/workflows/web-ci.yml` and checks manifests, Bun lock records/edges, source imports and installed packages. Issue #183 remains open for dependency-free LM Studio capability parity; do not reintroduce `@lmstudio/sdk`, `zod`, `zod-to-json-schema` or an incompatible override.
+
+### Android minimum-SDK discrepancy — confirmed blocker
+
+Direct inspection of current `main:app/build.gradle.kts` reports `minSdk = 24`, while the product requirement remains Android API 21. This contradicts older Issue #265 text that records a previous API 21 merge/acceptance. Do not claim API 21 compatibility from that historical note or from the skipped Android jobs on #469. Resolve the current dependency/API constraint (including Firebase App Check) through a tested, feature-preserving compatibility plan; do not lower minSdk blindly or silently change the product target.
+
+### Release and next actions
+
+- Release remains **HOLD** while #110's durable identity/session, CSRF, tenant/project authorization, shared multi-instance quota, edge protection, server-only secrets and production smoke evidence remain incomplete.
+- Preserve MBIN2 v2, Typed IR/WASM Host ABI v1 and C99 ABI v1. Keep architecture ownership canonical; no duplicate parser, VM, registry, resolver, provider router, pipeline or OAuth owner.
+- Next: complete PR #469 code/diff review and post-merge decision only after applicable gates; reconcile Issue #265 against actual Gradle dependency constraints; continue the highest-priority narrow #110 security slice with exact tests and production evidence.
