@@ -60,6 +60,7 @@ test('Provider Vault rejects modified ciphertext and authentication tags', () =>
   };
   assert.throws(() => decryptProviderVaultSecrets('uid_1', 'uid_1', changedCiphertext, keyring));
   assert.throws(() => decryptProviderVaultSecrets('uid_1', 'uid_1', changedTag, keyring));
+  assert.throws(() => decryptProviderVaultSecrets('uid_1', 'uid_1', { ...envelope, extra: 'unexpected' }, keyring));
 });
 
 test('Provider Vault rejects unknown fields, controls, and oversized values', () => {
@@ -71,6 +72,7 @@ test('Provider Vault rejects unknown fields, controls, and oversized values', ()
 
 test('Provider Vault keyring parser rejects malformed and missing active keys', () => {
   assert.throws(() => parseProviderVaultKeyring('{'));
+  assert.throws(() => parseProviderVaultKeyring(JSON.stringify({ schemaVersion: 1, activeKeyId: 'k1', keys: { k1: Buffer.alloc(32, 1).toString('base64') }, unexpected: true })));
   assert.throws(() => parseProviderVaultKeyring(JSON.stringify({
     schemaVersion: 1,
     activeKeyId: 'missing',
