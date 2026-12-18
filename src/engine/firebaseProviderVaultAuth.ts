@@ -1,0 +1,145 @@
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { readBoundedResponseText } from './runtime/core.ts';
+import { verifyFirebaseIdToken, type FirebaseIdentityToken } from './firebaseIdToken.ts';
+
+const FIREBASE_ACCOUNT_LOOKUP_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup';
+const MAX_FIREBASE_ACCOUNT_RESPONSE_BYTES = 32 * 1024;
+const MAX_FIREBASE_ID_TOKEN_CHARS = 16_384;
+
+export interface FirebaseAccountStatus {
+  uid: string;
+  disabled: boolean;
+  emailVerified: boolean;
+  validSince: number;
+}
+
+export interface FirebaseProviderVaultPrincipal {
+  kind: 'firebase-user';
+  uid: string;
+  email: string;
+  authTime: number;
+  tokenExpiresAt: number;
+}
+
+export interface FirebaseProviderVaultAuthOptions {
+  projectId?: string;
+  webApiKey?: string;
+  fetchImpl?: typeof fetch;
+  verifyToken?: (token: string, options: { projectId: string; fetchImpl?: typeof fetch }) => Promise<FirebaseIdentityToken>;
+  lookupAccount?: (token: string, options: { webApiKey: string; fetchImpl?: typeof fetch }) => Promise<FirebaseAccountStatus>;
+  now?: () => number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseBearer(req: Request): string | null {
+  const value = req.get('authorization') ?? '';
+  if (value.length > MAX_FIREBASE_ID_TOKEN_CHARS + 16) return null;
+  const match = /^Bearer ([A-Za-z0-9._~-]+)$/.exec(value);
+  return match?.[1] && match[1].length <= MAX_FIREBASE_ID_TOKEN_CHARS ? match[1] : null;
+}
+
+export async function lookupFirebaseAccountStatus(
+  idToken: string,
+  options: { webApiKey: string; fetchImpl?: typeof fetch },
+): Promise<FirebaseAccountStatus> {
+  const apiKey = options.webApiKey.trim();
+  if (!apiKey || apiKey.length > 256 || /[\r\n]/.test(apiKey)) {
+    throw new TypeError('Firebase Web API key is not configured.');
+  }
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const response = await fetchImpl(`${FIREBASE_ACCOUNT_LOOKUP_URL}?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken }),
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!response.ok) {
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      throw Object.assign(new Error('Firebase account token is no longer valid.'), { code: 'INVALID_ACCOUNT_TOKEN' });
+    }
+    throw new Error('Firebase account status service is unavailable.');
+  }
+  const bodyText = await readBoundedResponseText(response, MAX_FIREBASE_ACCOUNT_RESPONSE_BYTES, {
+    checkContentLength: true,
+    emptyIfNoBody: false,
+    onExceedError: () => new Error('Firebase account response exceeded its size limit.'),
+  });
+  let body: unknown;
+  try {
+    body = JSON.parse(bodyText ?? '{}');
+  } catch {
+    throw new Error('Firebase account response is malformed.');
+  }
+  if (!isRecord(body) || !Array.isArray(body.users) || body.users.length !== 1) {
+    throw new Error('Firebase account response is invalid.');
+  }
+  const user = body.users[0];
+  if (!isRecord(user) || typeof user.localId !== 'string' ||
+      typeof user.disabled !== 'boolean' || typeof user.emailVerified !== 'boolean' ||
+      typeof user.validSince !== 'string' || !/^\d{1,16}$/.test(user.validSince)) {
+    throw new Error('Firebase account status claims are incomplete.');
+  }
+  const validSince = Number(user.validSince);
+  if (!Number.isSafeInteger(validSince) || validSince < 0) {
+    throw new Error('Firebase account revocation timestamp is invalid.');
+  }
+  return {
+    uid: user.localId,
+    disabled: user.disabled,
+    emailVerified: user.emailVerified,
+    validSince,
+  };
+}
+
+export function createFirebaseProviderVaultAuth(
+  options: FirebaseProviderVaultAuthOptions = {},
+): RequestHandler {
+  const projectId = options.projectId ?? process.env.FIREBASE_PROJECT_ID ?? '';
+  const webApiKey = options.webApiKey ?? process.env.FIREBASE_WEB_API_KEY ?? '';
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const verifyToken = options.verifyToken ?? verifyFirebaseIdToken;
+  const lookupAccount = options.lookupAccount ?? lookupFirebaseAccountStatus;
+  const now = options.now ?? Date.now;
+
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const token = parseBearer(req);
+    if (!token) {
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      res.status(401).json({ error: 'A valid Firebase ID token is required.' });
+      return;
+    }
+    if (!projectId || !webApiKey) {
+      res.status(503).json({ error: 'Firebase Provider Vault authentication is not configured.' });
+      return;
+    }
+
+    try {
+      const identity = await verifyToken(token, { projectId, fetchImpl });
+      const account = await lookupAccount(token, { webApiKey, fetchImpl });
+      if (account.uid !== identity.uid || account.disabled || !account.emailVerified ||
+          identity.authTime < account.validSince) {
+        res.status(401).json({ error: 'Firebase session is invalid, revoked, or disabled.' });
+        return;
+      }
+      res.locals.firebaseProviderVaultPrincipal = {
+        kind: 'firebase-user',
+        uid: identity.uid,
+        email: identity.email,
+        authTime: identity.authTime,
+        tokenExpiresAt: identity.expiresAt,
+      } satisfies FirebaseProviderVaultPrincipal;
+      next();
+    } catch (error) {
+      const code = isRecord(error) ? error.code : undefined;
+      if (code === 'INVALID_ACCOUNT_TOKEN') {
+        res.status(401).json({ error: 'Firebase session is invalid or expired.' });
+        return;
+      }
+      // Configuration, JWKS, account lookup, parsing and network failures all fail closed.
+      res.status(503).json({ error: 'Firebase session validation is temporarily unavailable.' });
+    }
+  };
+}
