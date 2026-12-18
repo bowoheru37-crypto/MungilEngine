@@ -1250,7 +1250,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         ...(videoSourceImage
           ? { sourceImageBase64: videoSourceImage.base64, sourceMimeType: videoSourceImage.mimeType }
           : {}),
-        ...(videoEngine !== OFFLINE_VIDEO_MODEL_ID && videoEndImage
+        ...(videoEndImage
           ? { endImageBase64: videoEndImage.base64, endImageMimeType: videoEndImage.mimeType }
           : {}),
       };
