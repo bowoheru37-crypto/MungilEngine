@@ -131,7 +131,7 @@ async function fetchFirebaseJwks(
     if (keys.length < 1) throw new Error('Firebase signing-key response has no usable RSA signing keys.');
 
     let ttlMs = 5 * 60 * 1000;
-    const maxAge = response.headers.get('cache-control')?.match(/(?:^|,)\\s*max-age=(\\d+)/i);
+    const maxAge = response.headers.get('cache-control')?.match(/(?:^|,)\s*max-age=(\d+)/i);
     if (maxAge?.[1]) ttlMs = Math.max(30_000, Math.min(FIREBASE_ID_TOKEN_MAX_TTL_MS, Number(maxAge[1]) * 1000));
     jwksCache.set(projectId, { keys, expiresAtMs: nowMs + ttlMs });
     while (jwksCache.size > 8) {
