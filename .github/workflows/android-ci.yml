@@ -34,6 +34,39 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate non-production Firebase CI fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_root="$(mktemp -d)"
+          trap 'rm -rf "$test_root"' EXIT
+          mkdir -p "$test_root/.github/scripts"
+          cp .github/scripts/firebase-ci-config.sh "$test_root/.github/scripts/"
+          (
+            cd "$test_root"
+            bash -n .github/scripts/firebase-ci-config.sh
+            bash .github/scripts/firebase-ci-config.sh
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          config = json.loads(Path("app/google-services.json").read_text())
+          assert config["project_info"]["project_id"] == "mungilengine-ci-placeholder"
+          client = config["client"][0]
+          assert client["client_info"]["android_client_info"]["package_name"] == "com.aistudio.mungilengine.kxqmzv"
+          assert client["api_key"][0]["current_key"].startswith("AIzaSyDUMMY_CI_ONLY")
+          PY
+            first_hash="$(sha256sum app/google-services.json)"
+            bash .github/scripts/firebase-ci-config.sh
+            test "$first_hash" = "$(sha256sum app/google-services.json)"
+            printf '{"sentinel":true}\n' > app/google-services.json
+            bash .github/scripts/firebase-ci-config.sh
+            python3 - <<'PY'
+          import json
+          from pathlib import Path
+          assert json.loads(Path("app/google-services.json").read_text()) == {"sentinel": True}
+          PY
+          )
+
       - name: Classify changed paths (fail safe to running Android checks)
         id: filter
         shell: bash
@@ -64,6 +97,7 @@ jobs:
             "modules/sample/build.gradle.kts:true"
             "src/engine/runtime.ts:false"
             "docs/ROADMAP_AND_STATUS.md:false"
+            ".github/scripts/firebase-ci-config.sh:false"
             ".github/workflows/android-ci.yml:false"
           )
           for fixture in "${fixtures[@]}"; do
@@ -118,6 +152,9 @@ jobs:
 
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Provision non-production Google Services config for CI
+        run: bash .github/scripts/firebase-ci-config.sh
 
       - name: Set up Gradle 9.9.3 (AGP 9.5.x compatible)
         uses: gradle/actions/setup-gradle@v6
@@ -204,6 +241,9 @@ jobs:
 
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Provision non-production Google Services config for CI
+        run: bash .github/scripts/firebase-ci-config.sh
 
       - name: Set up Gradle 9.9.3 (AGP 9.5.x compatible)
         uses: gradle/actions/setup-gradle@v6
