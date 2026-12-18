@@ -11,6 +11,8 @@ export const MUNGIL_VIDEO_CONTRACT_VERSION = '1.0.0' as const;
 export const MUNGIL_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash' as const;
 export const MUNGIL_VIDEO_MAX_PROMPT_CHARS = 12_000;
 export const MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS = 3_200_000;
+export const MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS = 3_200_000;
+const MAX_TRANSIENT_VIDEO_POLL_FAILURES = 3;
 export const MUNGIL_VIDEO_MAX_DURATION_SEC = 15;
 
 export type MungilVideoAspectRatio = '16:9' | '9:16';
@@ -26,6 +28,8 @@ export interface MungilVideoRequest {
   readonly resolution?: MungilVideoResolution;
   readonly sourceImageBase64?: string;
   readonly sourceMimeType?: MungilVideoMimeType;
+  readonly endImageBase64?: string;
+  readonly endImageMimeType?: MungilVideoMimeType;
 }
 
 export interface NormalizedMungilVideoRequest {
@@ -36,6 +40,8 @@ export interface NormalizedMungilVideoRequest {
   readonly resolution: MungilVideoResolution;
   readonly sourceImageBase64?: string;
   readonly sourceMimeType?: MungilVideoMimeType;
+  readonly endImageBase64?: string;
+  readonly endImageMimeType?: MungilVideoMimeType;
 }
 
 export type MungilVideoValidation =
@@ -91,19 +97,38 @@ export function normalizeMungilVideoRequest(input: unknown): MungilVideoValidati
 
   const sourceImageBase64 = input.sourceImageBase64;
   const sourceMimeType = input.sourceMimeType;
+  const endImageBase64 = input.endImageBase64;
+  const endImageMimeType = input.endImageMimeType;
   if (sourceImageBase64 !== undefined) {
     if (
       typeof sourceImageBase64 !== 'string' ||
       sourceImageBase64.length > MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS ||
       !isValidBase64(sourceImageBase64)
     ) {
-      return { ok: false, code: 'VIDEO_SOURCE_IMAGE_INVALID', error: 'Source image must be valid base64 and no larger than 2.4 MB.' };
+      return { ok: false, code: 'VIDEO_SOURCE_IMAGE_INVALID', error: 'Starting frame must be valid base64 and no larger than 2.4 MB.' };
     }
     if (sourceMimeType !== undefined && (typeof sourceMimeType !== 'string' || !MIME_TYPES.has(sourceMimeType as MungilVideoMimeType))) {
-      return { ok: false, code: 'VIDEO_SOURCE_MIME_UNSUPPORTED', error: 'Source image must be PNG, JPEG, or WebP.' };
+      return { ok: false, code: 'VIDEO_SOURCE_MIME_UNSUPPORTED', error: 'Starting frame must be PNG, JPEG, or WebP.' };
     }
   } else if (sourceMimeType !== undefined) {
     return { ok: false, code: 'VIDEO_SOURCE_IMAGE_REQUIRED', error: 'A source MIME type requires source image data.' };
+  }
+  if (endImageBase64 !== undefined) {
+    if (typeof endImageBase64 !== 'string' || endImageBase64.length > MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS ||
+        !isValidBase64(endImageBase64)) {
+      return { ok: false, code: 'VIDEO_END_IMAGE_INVALID', error: 'Ending frame must be valid base64 and no larger than 2.4 MB.' };
+    }
+    if (!sourceImageBase64) {
+      return { ok: false, code: 'VIDEO_START_IMAGE_REQUIRED', error: 'An ending frame requires a starting frame.' };
+    }
+    if (endImageMimeType !== undefined && (typeof endImageMimeType !== 'string' || !MIME_TYPES.has(endImageMimeType as MungilVideoMimeType))) {
+      return { ok: false, code: 'VIDEO_END_MIME_UNSUPPORTED', error: 'Ending frame must be PNG, JPEG, or WebP.' };
+    }
+    if (sourceImageBase64.length + endImageBase64.length > MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS) {
+      return { ok: false, code: 'VIDEO_SOURCE_IMAGES_TOO_LARGE', error: 'Starting and ending frames exceed the combined 2.4 MB image budget.' };
+    }
+  } else if (endImageMimeType !== undefined) {
+    return { ok: false, code: 'VIDEO_END_IMAGE_REQUIRED', error: 'An ending-frame MIME type requires ending-frame data.' };
   }
 
   return {
@@ -117,6 +142,10 @@ export function normalizeMungilVideoRequest(input: unknown): MungilVideoValidati
       ...(typeof sourceImageBase64 === 'string' ? {
         sourceImageBase64,
         sourceMimeType: (sourceMimeType ?? 'image/png') as MungilVideoMimeType,
+      } : {}),
+      ...(typeof endImageBase64 === 'string' ? {
+        endImageBase64,
+        endImageMimeType: (endImageMimeType ?? 'image/png') as MungilVideoMimeType,
       } : {}),
     },
   };
@@ -140,6 +169,9 @@ export function buildMungilVideoPrompt(request: NormalizedMungilVideoRequest): s
     constraints: [
       'Honor the selected content kind: ' + request.contentKind + '.',
       'Preserve source-image identity and composition when a reference image is supplied.',
+      ...(request.endImageBase64 ? [
+        'Treat the first attached image as the opening frame and the second as the ending frame; create a coherent transition that reaches the specified ending composition.',
+      ] : []),
       'Do not add logos, captions or text unless explicitly requested in the brief.',
     ],
   });
@@ -156,6 +188,14 @@ export type GeminiOmniVideoInput =
 export function toGeminiOmniVideoInput(request: NormalizedMungilVideoRequest): GeminiOmniVideoInput {
   const prompt = buildMungilVideoPrompt(request);
   if (!request.sourceImageBase64 || !request.sourceMimeType) return prompt;
+  if (request.endImageBase64 && request.endImageMimeType) {
+    // Gemini Omni 1.2 accepts text plus first and last frame images in one input.
+    return [
+      { type: 'text', text: prompt },
+      { type: 'image', mime_type: request.sourceMimeType, data: request.sourceImageBase64 },
+      { type: 'image', mime_type: request.endImageMimeType, data: request.endImageBase64 },
+    ];
+  }
   return [
     { type: 'image', mime_type: request.sourceMimeType, data: request.sourceImageBase64 },
     { type: 'text', text: prompt },
@@ -195,6 +235,15 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
     const value: unknown = await response.json();
     return isPlainRecord(value) ? value : {};
   } catch { return {}; }
+}
+
+function getVideoPollRetryDelay(attempt: number): number {
+  return Math.min(2_000, 250 * (2 ** Math.max(0, attempt - 1)));
+}
+
+function isRetryableVideoPollStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 ||
+    status === 500 || status === 502 || status === 503 || status === 504;
 }
 
 function createAbortError(): Error {
@@ -276,13 +325,35 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
         signedJob = parseSignedJobUri(startPayload.jobUri);
         if (!signedJob) throw new Error('Video provider returned an invalid signed job reference.');
 
+        let transientPollFailures = 0;
         while (true) {
           await waitForPoll(pollIntervalMs, signal);
           if (Date.now() - startedAt > maxWaitMs) {
             if (signedJob) { try { await fetcher(signedJob.cancelUri, { method: 'POST' }); } catch { /* Timeout cancellation is best-effort. */ } }
             throw new Error('Gemini video generation exceeded the configured 20-minute client wait limit.');
           }
-          const pollResponse = await fetcher(startPayload.jobUri, { method: 'GET', ...(signal ? { signal } : {}) });
+
+          let pollResponse: Response;
+          try {
+            pollResponse = await fetcher(startPayload.jobUri, { method: 'GET', ...(signal ? { signal } : {}) });
+          } catch (error) {
+            if (signal?.aborted) throw createAbortError();
+            transientPollFailures++;
+            if (transientPollFailures > MAX_TRANSIENT_VIDEO_POLL_FAILURES) throw error;
+            await waitForPoll(getVideoPollRetryDelay(transientPollFailures), signal);
+            continue;
+          }
+
+          if (isRetryableVideoPollStatus(pollResponse.status)) {
+            transientPollFailures++;
+            if (transientPollFailures <= MAX_TRANSIENT_VIDEO_POLL_FAILURES) {
+              await waitForPoll(getVideoPollRetryDelay(transientPollFailures), signal);
+              continue;
+            }
+          } else {
+            transientPollFailures = 0;
+          }
+
           const pollPayload = await readJson(pollResponse);
           const state = typeof pollPayload.status === 'string' ? pollPayload.status.toLowerCase() : 'unknown';
           if (pollResponse.status === 202 || state === 'idle' || state === 'queued' || state === 'in_progress' || state === 'processing_media' || state === 'requires_action' || state === 'requires_continuation') {

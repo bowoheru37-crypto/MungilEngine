@@ -1898,6 +1898,13 @@ export async function createApp(options: {
     const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
       ? body.sourceMimeType
       : 'image/png';
+    const camera = boundedString(body.camera, '', 180);
+    const lens = boundedString(body.lens, '', 180);
+    const focalLengthMm = typeof body.focalLengthMm === 'number' &&
+      Number.isFinite(body.focalLengthMm) && body.focalLengthMm > 0 && body.focalLengthMm <= 2_000
+      ? Math.round(body.focalLengthMm * 10) / 10
+      : undefined;
+    const aperture = boundedString(body.aperture, '', 32);
     if (sourceImageBase64) {
       if (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64)) {
         res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
@@ -1956,6 +1963,10 @@ export async function createApp(options: {
             ? 'Apply only the requested image edit while preserving source identity.'
             : 'Create a coherent game-ready visual asset.',
         brief: rawPromptWithBg,
+        camera,
+        lens,
+        focalLengthMm,
+        aperture,
         targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
         constraints: [
           ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
@@ -2286,6 +2297,16 @@ export async function createApp(options: {
       const isWebp = request.sourceMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
       if (!isPng && !isJpeg && !isWebp) {
         res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+        return;
+      }
+    }
+    if (request.endImageBase64 && request.endImageMimeType) {
+      const prefix = Buffer.from(request.endImageBase64.slice(0, 40), 'base64');
+      const isPng = request.endImageMimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      const isJpeg = request.endImageMimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+      const isWebp = request.endImageMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+      if (!isPng && !isJpeg && !isWebp) {
+        res.status(400).json({ error: 'Ending frame bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH' });
         return;
       }
     }

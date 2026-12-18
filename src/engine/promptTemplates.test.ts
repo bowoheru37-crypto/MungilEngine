@@ -29,6 +29,27 @@ test('modality templates preserve the source brief and add task-specific product
   assert.match(video, /same scarf and compass/);
 });
 
+test('prompt templates adapt structured camera, lens, focal length and aperture controls', () => {
+  const prompt = buildMungilProductionPrompt('image', {
+    brief: 'A brass observatory automaton under a stormy sky.',
+    camera: 'full-frame digital cinema camera',
+    lens: 'classic anamorphic lens',
+    focalLengthMm: 50,
+    aperture: 'f/1.4',
+  });
+  assert.match(prompt, /CAMERA \/ OPTICS/);
+  assert.match(prompt, /full-frame digital cinema camera/);
+  assert.match(prompt, /classic anamorphic lens/);
+  assert.match(prompt, /50mm focal length/);
+  assert.match(prompt, /f\/1\.4/);
+
+  const invalidFocal = buildMungilProductionPrompt('image', {
+    brief: 'A brass observatory automaton.',
+    focalLengthMm: Number.POSITIVE_INFINITY,
+  });
+  assert.doesNotMatch(invalidFocal, /focal length/);
+});
+
 test('long briefs remain intact ahead of optional template context', () => {
   const brief = 'ORIGINAL:' + 'B'.repeat(11_991);
   const prompt = buildMungilProductionPrompt('image', {

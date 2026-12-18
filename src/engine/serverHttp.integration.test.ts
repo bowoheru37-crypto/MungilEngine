@@ -970,6 +970,49 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
   const mismatchedSourceBody = await mismatchedSourceImageVid.json() as { code?: string };
   assert.equal(mismatchedSourceBody.code, 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH');
 
+  const endFrameWithoutStart = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Transition to the ending frame.',
+      endImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      endImageMimeType: 'image/png',
+    }),
+  });
+  assert.equal(endFrameWithoutStart.status, 400);
+  const endWithoutStartBody = await endFrameWithoutStart.json() as { code?: string };
+  assert.equal(endWithoutStartBody.code, 'VIDEO_START_IMAGE_REQUIRED');
+
+  const invalidEndFrameMime = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Transition between frames.',
+      sourceImageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+      sourceMimeType: 'image/png',
+      endImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      endImageMimeType: 'image/gif',
+    }),
+  });
+  assert.equal(invalidEndFrameMime.status, 400);
+  const invalidEndMimeBody = await invalidEndFrameMime.json() as { code?: string };
+  assert.equal(invalidEndMimeBody.code, 'VIDEO_END_MIME_UNSUPPORTED');
+
+  const mismatchedEndFrame = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Transition between frames.',
+      sourceImageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+      sourceMimeType: 'image/png',
+      endImageBase64: 'bm90IGEgcG5nIGZpbGU=',
+      endImageMimeType: 'image/png',
+    }),
+  });
+  assert.equal(mismatchedEndFrame.status, 400);
+  const mismatchedEndBody = await mismatchedEndFrame.json() as { code?: string };
+  assert.equal(mismatchedEndBody.code, 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH');
+
   const forgedVideoJob = await fetch(`${baseUrl}/api/ai/video/jobs/fake-interaction?exp=1796900000&sig=short`, {
     method: 'GET',
     headers: { Origin: 'https://studio.example.com' },
@@ -1742,9 +1785,11 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
 
     // 3. Passing X-Mungil-Gemini-Key bypasses the 503 GEMINI_API_KEY_NOT_CONFIGURED guard and reaches upstream client execution
     const origFetch = globalThis.fetch;
+    let capturedGeminiRequestBody = '';
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.startsWith('https://generativelanguage.googleapis.com/')) {
+        capturedGeminiRequestBody = String(init?.body ?? '');
         return new Response(JSON.stringify({
           candidates: [{
             content: {
@@ -1778,11 +1823,15 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           'X-Mungil-Gemini-Key': 'AIzaPersonalTestKeyForGemini99',
           'X-Forwarded-For': '198.51.100.31',
         },
-        body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1' }),
+        body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1', camera: 'full-frame digital cinema camera', lens: 'classic anamorphic lens', focalLengthMm: 50, aperture: 'f/1.4' }),
       });
       assert.equal(gemImgRes.status, 201);
       const gemImgJson = await gemImgRes.json() as { provider?: string; dataUrl?: string };
       assert.equal(gemImgJson.provider, 'google-genai');
+      assert.match(capturedGeminiRequestBody, /full-frame digital cinema camera/);
+      assert.match(capturedGeminiRequestBody, /classic anamorphic lens/);
+      assert.match(capturedGeminiRequestBody, /50mm focal length/);
+      assert.equal(capturedGeminiRequestBody.includes('f/1.4'), true);
       assert.match(gemImgJson.dataUrl ?? '', /^data:image\/png;base64,/);
 
       // 4. Passing X-Mungil-Search-Key routes Brave search with user's key when server env is empty

@@ -4,6 +4,7 @@ import {
   buildMungilVideoPrompt,
   createMungilVideoSdk,
   normalizeMungilVideoRequest,
+  toGeminiOmniVideoInput,
   MUNGIL_VIDEO_MODEL_ID,
   type MungilVideoGeneratedAsset,
 } from './mungilVideo.ts';
@@ -33,6 +34,57 @@ test('Mungil video request contract enforces prompt, durations, resolution, aspe
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, aspectRatio: '1:1' }).ok, false);
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, sourceMimeType: 'image/png' }).ok, false);
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, sourceImageBase64: 'not base64!' }).ok, false);
+});
+
+test('Mungil video contract validates bounded first and last frame inputs', () => {
+  const start = btoa('starting frame');
+  const end = btoa('ending frame');
+  const valid = normalizeMungilVideoRequest({
+    ...validRequest,
+    sourceImageBase64: start,
+    sourceMimeType: 'image/png',
+    endImageBase64: end,
+    endImageMimeType: 'image/webp',
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.value.sourceImageBase64, start);
+    assert.equal(valid.value.endImageBase64, end);
+    assert.equal(valid.value.endImageMimeType, 'image/webp');
+  }
+
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, endImageBase64: end, endImageMimeType: 'image/png',
+  }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, sourceImageBase64: start, sourceMimeType: 'image/png',
+    endImageBase64: end, endImageMimeType: 'image/gif',
+  }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, sourceImageBase64: 'a'.repeat(1_700_000), sourceMimeType: 'image/png',
+    endImageBase64: 'b'.repeat(1_700_000), endImageMimeType: 'image/png',
+  }).ok, false);
+});
+
+test('Gemini Omni video input maps start and end frames in documented order', () => {
+  const start = btoa('starting frame');
+  const end = btoa('ending frame');
+  const normalized = normalizeMungilVideoRequest({
+    ...validRequest,
+    sourceImageBase64: start,
+    sourceMimeType: 'image/png',
+    endImageBase64: end,
+    endImageMimeType: 'image/webp',
+  });
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  const input = toGeminiOmniVideoInput(normalized.value);
+  assert.equal(Array.isArray(input), true);
+  if (!Array.isArray(input)) return;
+  assert.deepEqual(input.map((part) => part.type), ['text', 'image', 'image']);
+  assert.equal(input[1]?.type === 'image' ? input[1].data : '', start);
+  assert.equal(input[2]?.type === 'image' ? input[2].data : '', end);
+  assert.match(input[0]?.type === 'text' ? input[0].text : '', /opening frame.*ending frame/i);
 });
 
 test('video prompt builder adds temporal continuity and provider-target constraints', () => {
@@ -123,6 +175,58 @@ test('video SDK starts a background job, polls its signed status URL, and return
   assert.equal(generated.videoUri, videoUri);
   assert.equal(requests.filter((request) => request.method === 'POST').length, 1);
   assert.equal(requests.some((request) => request.url === jobUri && request.method === 'GET'), true);
+});
+
+test('video SDK retries bounded transient network and server failures while polling a job', async () => {
+  const expires = String(Math.floor(Date.now() / 1000) + 3_600);
+  const signature = 'c'.repeat(64);
+  const jobUri = '/api/ai/video/jobs/job-retry?exp=' + expires + '&sig=' + signature;
+  const videoUri = '/api/ai/video/files/file-retry/download?exp=' + expires + '&sig=' + signature;
+  let pollAttempts = 0;
+  const sdk = createMungilVideoSdk({
+    pollIntervalMs: 50,
+    maxWaitMs: 5_000,
+    fetcher: async (input, init) => {
+      const url = String(input);
+      if (url === '/api/ai/video' && init?.method === 'POST') {
+        return new Response(JSON.stringify({ id: 'job-retry', jobUri, status: 'in_progress' }), { status: 202 });
+      }
+      if (url === jobUri && init?.method === 'GET') {
+        pollAttempts++;
+        if (pollAttempts === 1) return new Response('temporarily unavailable', { status: 503 });
+        if (pollAttempts === 2) throw new TypeError('temporary network failure');
+        return new Response(JSON.stringify({
+          id: 'job-retry', status: 'completed', model: MUNGIL_VIDEO_MODEL_ID,
+          mimeType: 'video/mp4', videoUri, byteLength: 4,
+        }), { status: 200 });
+      }
+      throw new Error('Unexpected video SDK request: ' + url);
+    },
+  });
+
+  const generated = await sdk.generate(validRequest);
+  assert.equal(generated.id, 'job-retry');
+  assert.equal(pollAttempts, 3);
+});
+
+test('video SDK stops after the bounded transient polling retry budget', async () => {
+  const expires = String(Math.floor(Date.now() / 1000) + 3_600);
+  const jobUri = '/api/ai/video/jobs/job-retry-limit?exp=' + expires + '&sig=' + 'd'.repeat(64);
+  let pollAttempts = 0;
+  const sdk = createMungilVideoSdk({
+    pollIntervalMs: 50,
+    maxWaitMs: 5_000,
+    fetcher: async (input, init) => {
+      if (String(input) === '/api/ai/video' && init?.method === 'POST') {
+        return new Response(JSON.stringify({ id: 'job-retry-limit', jobUri, status: 'in_progress' }), { status: 202 });
+      }
+      pollAttempts++;
+      return new Response('temporarily unavailable', { status: 503 });
+    },
+  });
+
+  await assert.rejects(() => sdk.generate(validRequest), /503/);
+  assert.equal(pollAttempts, 4);
 });
 
 test('aborting a background video job calls the signed provider cancellation endpoint', async () => {

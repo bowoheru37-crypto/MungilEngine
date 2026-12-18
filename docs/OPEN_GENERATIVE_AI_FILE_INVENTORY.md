@@ -31,7 +31,7 @@ Measured inventory: **266 files**, **340 ZIP entries** (including directory entr
 | `packages/studio/src/imageInputContracts.js`, `videoMediaInputs.js` | `src/engine/assetIntake.ts`, `src/engine/mungilVideo.ts` | Port compatible validation behavior into existing owners; do not create a second asset-intake layer. |
 | `packages/studio/src/utils/generationLifecycle.js`, `src/lib/pendingJobs.js` | Existing production job lifecycle, run journal and backend pipeline | Do not port browser localStorage job persistence as a second source of truth. |
 | `packages/studio/src/muapi.js`, `src/lib/muapi.js` | Existing server-side provider adapters and `server.ts` | Reuse protocol ideas only. Provider credentials must be resolved server-side through Provider Vault, never browser BYOK headers. |
-| `packages/studio/src/videoWorkflows.js`, `videoToolCapabilities.js` | Existing planner / asset graph / video contracts | Map workflow nodes into the existing planner and graph; no parallel workflow runtime. |
+| `packages/studio/src/videoWorkflows.js`, `videoToolCapabilities.js` | Existing planner / asset graph / video contracts | `animate_image` maps to existing generation; `keyframes` now maps to Gemini Omni start/end frames. References, edit, extend and motion-transfer remain disabled until matching provider adapters and bounded media contracts exist; no parallel workflow runtime. |
 | `packages/studio/src/components/*Studio.jsx`, `src/components/*Studio.js` | Existing MungilEngine studio UI and shared components | Port UX behavior and tests, not the standalone app shell or duplicate studios. |
 | `electron/lib/localInference*`, `wan2gp*` | Existing provider/runtime adapters and Ollama direction | Evaluate deployment/runtime constraints separately; do not add Electron or LM Studio dependencies to the engine. |
 | `src/lib/uploadProxyTarget.js` | Existing upload proxy and server safety boundaries | Security review only; retain MungilEngine's stricter URL, SSRF, content-signature and byte-limit controls. |
@@ -57,6 +57,14 @@ Measured inventory: **266 files**, **340 ZIP entries** (including directory entr
 7. MIT notice is retained for copied/adapted substantial portions; all transitive licenses are checked.
 8. Required TypeScript, web, security, dependency, Android API 21 and runtime checks pass before merge.
 
+## Implemented adaptation tracking
+
+| Upstream source | MungilEngine files changed | Status |
+|---|---|---|
+| `packages/studio/src/utils/generationLifecycle.js` — transient polling retry behavior only | `src/engine/mungilVideo.ts`, `src/engine/mungilVideo.test.ts` | Adapted in branch `integration/open-generative-ai-code-adaptations`; CI validation pending. Upstream browser persistence, API-key handling and separate polling runtime were excluded. |
+| `src/lib/promptUtils.js` and `src/components/CameraControls.js` — camera/lens/focal-length/aperture enrichment and controls | `src/engine/promptTemplates.ts`, `src/engine/promptTemplates.test.ts`, `src/components/UnifiedMediaStudio.tsx`, `server.ts`, `src/engine/serverHttp.integration.test.ts` | Adapted into the existing prompt IR and media studio; request values reach Gemini prompt. Source carousel assets and duplicate prompt composer excluded. CI validation pending. |
+| `packages/studio/src/videoMediaInputs.js` and the first/last-frame portion of `modelCapabilities.js` | `src/engine/mungilVideo.ts`, `src/engine/mungilVideo.test.ts`, `src/components/UnifiedMediaStudio.tsx`, `server.ts` | Start/end frame workflow adapted for Gemini Omni 1.2 with MIME signature checks, 2.4 MB combined base64 cap and online-only UI. Generic reference-list behavior is not enabled without provider support. CI validation pending. |
+
 ## Current integration state
 
-This archive inventory is an audit artifact, not a claim that all 266 files have been copied or integrated. The archive contains multiple standalone application shells and overlapping provider, media, workflow, storage and UI layers. Blindly importing those files would create the duplicate systems this reconciliation is intended to remove. Implementation changes must be made within the existing MungilEngine owners and reviewed in small, testable commits.
+This archive inventory is an audit artifact, not a claim that all 266 files have been copied or integrated. The archive contains multiple standalone application shells and overlapping provider, media, workflow, storage and UI layers. Blindly importing those files would create the duplicate systems this reconciliation is intended to remove. The first compatible lifecycle behavior is now adapted in the existing Mungil video SDK and its tests; all remaining source areas must still be reconciled individually, with tests and licensing review.

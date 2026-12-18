@@ -45,6 +45,51 @@ Each upstream capability must be mapped to its existing MungilEngine owner, adap
 - Any second model registry, provider router, job orchestrator, asset registry, or workflow runtime.
 - Generated outputs, caches, release binaries, and files whose provenance or licensing is unclear.
 
+## First code adaptation — generation polling
+
+The upstream `packages/studio/src/utils/generationLifecycle.js` retries transient network and server failures while polling asynchronous generation jobs. This behavior was compared with the existing Mungil video SDK and adapted into its existing owner rather than adding another lifecycle module:
+
+- `src/engine/mungilVideo.ts`: bounded retry handling for network errors and HTTP 408/425/429/500/502/503/504 while polling signed jobs; three transient retries with bounded exponential delay; existing overall timeout and cancellation behavior retained.
+- `src/engine/mungilVideo.test.ts`: coverage for recovery after a transient HTTP failure plus network failure, and for exhausting the retry budget.
+
+The adaptation intentionally does not port upstream `localStorage` job persistence, API-key handling, or its independent polling runtime.
+
+## Second code adaptation — structured camera optics
+
+The upstream `src/lib/promptUtils.js` provides camera/lens/focal-length/aperture prompt enrichment. The compatible behavior is now represented in the existing prompt contract:
+
+- `src/engine/promptTemplates.ts`: optional typed `lens`, `focalLengthMm`, and `aperture` fields are composed with the existing `camera` field into the existing prioritized `CAMERA / OPTICS` section. Focal length is accepted only when finite and within 0–2000 mm; the original user brief and prompt budget rules remain authoritative.
+- `src/engine/promptTemplates.test.ts`: tests verify all four optics values are included and non-finite focal lengths are ignored.
+
+The upstream standalone prompt maps, preset list, and duplicate prompt composer are not imported.
+
+The related upstream `src/components/CameraControls.js` interaction is adapted as compact responsive controls in the existing `src/components/UnifiedMediaStudio.tsx`; the selected values are passed through `server.ts` into the existing image prompt contract. The source's carousel-specific camera asset WebPs are not copied because their individual asset provenance and visual rights have not been separately verified. `src/engine/serverHttp.integration.test.ts` verifies that the selected optics reach the Gemini request prompt.
+
+## Third code adaptation — first/last video frames
+
+The upstream `packages/studio/src/videoMediaInputs.js` distinguishes a start/end keyframe workflow from a multi-reference image list. The compatible keyframe behavior is now integrated into the existing Mungil video path:
+
+- `src/engine/mungilVideo.ts`: optional ending-frame data and MIME contract, requiring a starting frame and enforcing a combined 2.4 MB base64 budget; `toGeminiOmniVideoInput` emits text, start frame and end frame in the documented order.
+- `server.ts`: validates the ending frame's PNG/JPEG/WebP byte signature before forwarding it to Gemini.
+- `src/components/UnifiedMediaStudio.tsx`: adds an online Gemini-only ending-frame upload, preview and remove control; the offline renderer does not advertise unsupported keyframe behavior.
+- `src/engine/mungilVideo.test.ts`: covers start/end frame normalization, invalid MIME, missing start frame, combined size bounds and provider input ordering.
+
+This is grounded in the official Gemini Omni 1.2 API documentation, which specifies two image inputs with a text prompt for first/last-frame video generation: https://docs.cloud.google.com/gemini/platform/models/video/generate-videos-from-first-and-last-frames. Generic multi-reference lists, other providers' model workflows and upload-by-URL behavior remain excluded until an adapter explicitly supports them.
+
+## Remaining source areas and explicit disposition
+
+- `packages/studio/src/models.js`, provider-specific model/parameter files and `models_dump.json`: no bulk import. They are a Muapi-specific catalog; a model is not enabled until a Mungil-owned provider adapter, secret resolution, capability schema and tests exist.
+- `packages/studio/src/imageInputContracts.js`: mask, garment, watermark and other auxiliary image inputs remain unported because the current Mungil Gemini image adapter exposes a single source-image edit contract, not those model-specific payloads.
+- `packages/studio/src/videoWorkflows.js`: `animate_image` already maps to the existing video generation path; `keyframes` is now implemented above. `references`, `edit_video`, `extend_uploaded_video` and `motion_transfer` are not enabled without a matching Mungil adapter and bounded media contract.
+- `packages/studio/src/muapi.js` and `src/lib/muapi.js`: protocol reference only. No Muapi provider is added in this change; server-side credential resolution and Provider Vault ownership must be designed and reviewed first.
+- `src/lib/pendingJobs.js`: excluded because browser `localStorage` is not a durable source of truth and duplicates Mungil's server-owned job lifecycle.
+- `src/lib/uploadProxyTarget.js`: security reference only; do not replace the existing Mungil upload proxy or its SSRF, DNS, signature and size protections with the archive's host allowlist.
+- `electron/**`, `build/local-ai/**`, `src/lib/localInferenceClient.js` and Wan2GP modules: excluded from the browser/Android engine. They form a desktop Python/GPU runtime and do not replace the server/VPS Ollama direction.
+- Standalone Next.js/Vite shells, Electron entry points, studio components, Tailwind/Vite/Next configs, lockfiles, submodule wiring and generated build outputs remain excluded. Their useful UX is adapted only into existing MungilEngine screens.
+- `public/assets/cinema/**` and documentation demo media remain excluded pending individual provenance and rights review; camera controls use text options instead.
+
+This disposition covers the measured 266-file archive at the time of upload. It does not claim that every upstream feature is available in MungilEngine; unsupported workflows remain visibly unsupported rather than being exposed as nonfunctional controls.
+
 ## Current state
 
-This document records the integration boundary only. It does not claim that upstream application code has been merged or that tests have passed. Implementation must proceed as small, reviewable changes in this branch and be proposed to `main` through a pull request after validation.
+The integration baseline documentation is merged to `main`. The first behavior adaptation is now proposed on `integration/open-generative-ai-code-adaptations`; it is not yet merged. All other source areas remain under audit and are not claimed integrated. Required CI must pass before this code change can merge.
