@@ -211,12 +211,10 @@ This section supersedes all earlier PR inventory and point-in-time references ab
 
 ### Current live open PRs
 
-- #330 — divergent integration / Zero-GC extraction workspace; remains Draft and non-mergeable. Its glTF staging review issue is being addressed in clean mainline PR #460. Do not bulk-merge.
-- #458 — Provider Vault crypto and Firebase verifier foundation; remains Draft. Exact-head Web/TypeScript Node 22/24/26, Dependency Review and CodeQL passed. Cloud Run image build/smoke passed; actual deployment skipped. Android build/instrumentation/API21 jobs skipped by scope.
-- #460 — narrow glTF self-contained staging/preview fix based on current main; exact-head CI was in progress at last poll.
-- #461 — clean-mainline Provider Vault security/migration contract; documentation-only, Draft and awaiting CI/review.
+- #330 — divergent integration / Zero-GC extraction workspace; remains Draft and non-mergeable. Its glTF staging review issue was fixed by merged PR #460; do not bulk-merge.
+- #462 — clean-mainline Provider Vault crypto and Firebase verifier foundation; Draft, exact-head CI running. It replaces stale-base #458.
 
-PR #450 is closed as superseded by #461. PRs #452/#453/#454 are closed as superseded by #458. None of these closed PRs were merged.
+#458 is closed as superseded by #462. #450 is closed as superseded by merged #461. #460 and #461 are merged. PRs #452/#453/#454 were closed as superseded by #458. None of these superseded PRs were merged.
 
 ### Current mainline dependency policy
 
