@@ -1,10 +1,10 @@
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Canonical main:** `392a5d1037eb8ad30465704a786ad4a3f8b7ef15`. This snapshot records only facts rechecked against the current GitHub repository state on this commit. Historical checkpoints below are retained as provenance, not live dashboards.
+> **Main baseline inspected for this update:** `d652c8b5732bbb388d127f18c0114d5033108fe1`. This snapshot records facts rechecked against GitHub immediately before this documentation-only status update; it is a dated baseline, not a dynamically updated dashboard. Historical checkpoints below are retained as provenance.
 
 ## Current pull requests
 
-- **#475 — Provider Vault shared plain-record guard:** open Draft; exact-head Web/CodeQL/Gradle/Cloud Run checks are still running. This is a narrow helper consolidation plus regression tests; no vault storage or authentication behavior changes.
+- **Merged #475** — Provider Vault crypto now reuses the canonical plain-record guard, with null-prototype/custom-prototype regression coverage: `d652c8b5732bbb388d127f18c0114d5033108fe1`.
 - **#472 — Provider Vault migration disposition correction:** open; its exact-head Web/CodeQL/Dependency Review/Gradle checks passed, but GitHub reports it non-mergeable against its older base. Reconcile/rebase before merge; do not assume the populated merge-commit metadata means it is merged.
 - **#330 — ecosystem and zero-GC integration workspace:** open Draft, based on an older divergent branch and currently non-mergeable. Keep as an extraction workspace; do not bulk-merge.
 - **Merged #473** — canonical documentation ownership and redundancy cleanup: `9368cd495098f5246501cac574d9332e9dfa3f38`.
