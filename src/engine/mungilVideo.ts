@@ -11,6 +11,7 @@ export const MUNGIL_VIDEO_CONTRACT_VERSION = '1.0.0' as const;
 export const MUNGIL_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash' as const;
 export const MUNGIL_VIDEO_MAX_PROMPT_CHARS = 12_000;
 export const MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS = 3_200_000;
+export const MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS = 3_200_000;
 const MAX_TRANSIENT_VIDEO_POLL_FAILURES = 3;
 export const MUNGIL_VIDEO_MAX_DURATION_SEC = 15;
 
@@ -27,6 +28,8 @@ export interface MungilVideoRequest {
   readonly resolution?: MungilVideoResolution;
   readonly sourceImageBase64?: string;
   readonly sourceMimeType?: MungilVideoMimeType;
+  readonly endImageBase64?: string;
+  readonly endImageMimeType?: MungilVideoMimeType;
 }
 
 export interface NormalizedMungilVideoRequest {
@@ -37,6 +40,8 @@ export interface NormalizedMungilVideoRequest {
   readonly resolution: MungilVideoResolution;
   readonly sourceImageBase64?: string;
   readonly sourceMimeType?: MungilVideoMimeType;
+  readonly endImageBase64?: string;
+  readonly endImageMimeType?: MungilVideoMimeType;
 }
 
 export type MungilVideoValidation =
@@ -92,19 +97,38 @@ export function normalizeMungilVideoRequest(input: unknown): MungilVideoValidati
 
   const sourceImageBase64 = input.sourceImageBase64;
   const sourceMimeType = input.sourceMimeType;
+  const endImageBase64 = input.endImageBase64;
+  const endImageMimeType = input.endImageMimeType;
   if (sourceImageBase64 !== undefined) {
     if (
       typeof sourceImageBase64 !== 'string' ||
       sourceImageBase64.length > MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS ||
       !isValidBase64(sourceImageBase64)
     ) {
-      return { ok: false, code: 'VIDEO_SOURCE_IMAGE_INVALID', error: 'Source image must be valid base64 and no larger than 2.4 MB.' };
+      return { ok: false, code: 'VIDEO_SOURCE_IMAGE_INVALID', error: 'Starting frame must be valid base64 and no larger than 2.4 MB.' };
     }
     if (sourceMimeType !== undefined && (typeof sourceMimeType !== 'string' || !MIME_TYPES.has(sourceMimeType as MungilVideoMimeType))) {
-      return { ok: false, code: 'VIDEO_SOURCE_MIME_UNSUPPORTED', error: 'Source image must be PNG, JPEG, or WebP.' };
+      return { ok: false, code: 'VIDEO_SOURCE_MIME_UNSUPPORTED', error: 'Starting frame must be PNG, JPEG, or WebP.' };
     }
   } else if (sourceMimeType !== undefined) {
     return { ok: false, code: 'VIDEO_SOURCE_IMAGE_REQUIRED', error: 'A source MIME type requires source image data.' };
+  }
+  if (endImageBase64 !== undefined) {
+    if (typeof endImageBase64 !== 'string' || endImageBase64.length > MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS ||
+        !isValidBase64(endImageBase64)) {
+      return { ok: false, code: 'VIDEO_END_IMAGE_INVALID', error: 'Ending frame must be valid base64 and no larger than 2.4 MB.' };
+    }
+    if (!sourceImageBase64) {
+      return { ok: false, code: 'VIDEO_START_IMAGE_REQUIRED', error: 'An ending frame requires a starting frame.' };
+    }
+    if (endImageMimeType !== undefined && (typeof endImageMimeType !== 'string' || !MIME_TYPES.has(endImageMimeType as MungilVideoMimeType))) {
+      return { ok: false, code: 'VIDEO_END_MIME_UNSUPPORTED', error: 'Ending frame must be PNG, JPEG, or WebP.' };
+    }
+    if (sourceImageBase64.length + endImageBase64.length > MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS) {
+      return { ok: false, code: 'VIDEO_SOURCE_IMAGES_TOO_LARGE', error: 'Starting and ending frames exceed the combined 2.4 MB image budget.' };
+    }
+  } else if (endImageMimeType !== undefined) {
+    return { ok: false, code: 'VIDEO_END_IMAGE_REQUIRED', error: 'An ending-frame MIME type requires ending-frame data.' };
   }
 
   return {
@@ -118,6 +142,10 @@ export function normalizeMungilVideoRequest(input: unknown): MungilVideoValidati
       ...(typeof sourceImageBase64 === 'string' ? {
         sourceImageBase64,
         sourceMimeType: (sourceMimeType ?? 'image/png') as MungilVideoMimeType,
+      } : {}),
+      ...(typeof endImageBase64 === 'string' ? {
+        endImageBase64,
+        endImageMimeType: (endImageMimeType ?? 'image/png') as MungilVideoMimeType,
       } : {}),
     },
   };
@@ -157,6 +185,14 @@ export type GeminiOmniVideoInput =
 export function toGeminiOmniVideoInput(request: NormalizedMungilVideoRequest): GeminiOmniVideoInput {
   const prompt = buildMungilVideoPrompt(request);
   if (!request.sourceImageBase64 || !request.sourceMimeType) return prompt;
+  if (request.endImageBase64 && request.endImageMimeType) {
+    // Gemini Omni 1.2 accepts text plus first and last frame images in one input.
+    return [
+      { type: 'text', text: prompt },
+      { type: 'image', mime_type: request.sourceMimeType, data: request.sourceImageBase64 },
+      { type: 'image', mime_type: request.endImageMimeType, data: request.endImageBase64 },
+    ];
+  }
   return [
     { type: 'image', mime_type: request.sourceMimeType, data: request.sourceImageBase64 },
     { type: 'text', text: prompt },
