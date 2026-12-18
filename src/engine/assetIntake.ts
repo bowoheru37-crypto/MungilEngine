@@ -282,6 +282,70 @@ export function classifyWorkshopIntake(
   return null;
 }
 
+export const MUNGIL_IMAGE_REFERENCE_MAX_COUNT = 3;
+export const MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS = 3_200_000;
+
+export interface MungilImageReferencePayload {
+  readonly imageBase64: string;
+  readonly mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+}
+
+export type MungilImageReferenceValidation =
+  | { readonly ok: true; readonly images: readonly MungilImageReferencePayload[] }
+  | { readonly ok: false; readonly code: string; readonly error: string };
+
+/** Validate bounded, inline image references against both their MIME and file signatures. */
+export function validateMungilImageReferencePayloads(value: unknown): MungilImageReferenceValidation {
+  if (value === undefined) return { ok: true, images: [] };
+  if (!Array.isArray(value) || value.length < 1 || value.length > MUNGIL_IMAGE_REFERENCE_MAX_COUNT) {
+    return { ok: false, code: 'IMAGE_REFERENCE_LIST_INVALID', error: 'Provide between 1 and 3 image references.' };
+  }
+
+  const images: MungilImageReferencePayload[] = [];
+  const seen = new Set<string>();
+  let totalChars = 0;
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      return { ok: false, code: 'IMAGE_REFERENCE_ITEM_INVALID', error: 'Each image reference must be an object.' };
+    }
+    const record = item as Record<string, unknown>;
+    const imageBase64 = record.imageBase64;
+    const mimeType = record.mimeType;
+    if (typeof imageBase64 !== 'string' || imageBase64.length < 4 ||
+        imageBase64.length > MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS ||
+        imageBase64.length % 4 !== 0 ||
+        !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(imageBase64)) {
+      return { ok: false, code: 'IMAGE_REFERENCE_BASE64_INVALID', error: 'Image reference data must be valid bounded base64.' };
+    }
+    if (mimeType !== 'image/png' && mimeType !== 'image/jpeg' && mimeType !== 'image/webp') {
+      return { ok: false, code: 'IMAGE_REFERENCE_MIME_UNSUPPORTED', error: 'Image references must be PNG, JPEG, or WebP.' };
+    }
+    totalChars += imageBase64.length;
+    if (totalChars > MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
+      return { ok: false, code: 'IMAGE_REFERENCE_TOTAL_SIZE_EXCEEDED', error: 'Image references exceed the combined 2.4 MB upload budget.' };
+    }
+    if (seen.has(imageBase64)) continue;
+
+    try {
+      const binary = atob(imageBase64);
+      const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp';
+      const classification = classifyWorkshopIntake('reference.' + extension, bytes, 2_400_000);
+      if (!classification || classification.mime !== mimeType) {
+        return { ok: false, code: 'IMAGE_REFERENCE_SIGNATURE_MISMATCH', error: 'Image reference bytes do not match the declared MIME type.' };
+      }
+    } catch {
+      return { ok: false, code: 'IMAGE_REFERENCE_BASE64_INVALID', error: 'Image reference data could not be decoded.' };
+    }
+    seen.add(imageBase64);
+    images.push({ imageBase64, mimeType });
+  }
+  if (images.length === 0) {
+    return { ok: false, code: 'IMAGE_REFERENCE_LIST_INVALID', error: 'At least one unique image reference is required.' };
+  }
+  return { ok: true, images };
+}
+
 /** Browser File.name should be a basename; reject path-like and control-character names. */
 export function normalizeWorkshopFileName(rawName: string): string | null {
   if (typeof rawName !== 'string' || rawName.length < 1 || rawName.length > 320 ||
