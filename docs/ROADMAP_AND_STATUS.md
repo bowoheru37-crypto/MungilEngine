@@ -46,6 +46,8 @@ This live header supersedes older status inventories below. Historical sections 
 ---
 
 
+## Historical snapshot — 18 December 2026 (pre-PR #473 and #474)
+
 > **Latest observed main checkpoint:** `b4f8694dfa104fc84679a302b73edbba5550fe13` — documentation/security-contract reconciliation. The workflow lookup for this documentation commit returned no run records; no CI pass is claimed for this SHA. The preceding source baseline `ebb3c348c9c31bdeceea09a5d7f509932b6518d6` had successful Web/TypeScript, Android-scope and Cloud Run image/smoke evidence recorded in the prior audit; those results do not certify the later commit or production deployment.
 >
 > **Product scope:** Web Project remains the active workstream; Android remains a separate platform tree. Preserve both and share only tested versioned contracts. Do not reset `main` or bulk-merge recovery branches.
@@ -64,7 +66,7 @@ This live header supersedes older status inventories below. Historical sections 
 >
 > **Files inspected in this checkpoint:** `src/engine/mcpOAuthServer.ts`, `server.ts`, `src/game/mcpOAuthDurableStore.test.ts`, `docs/security/OAUTH_DURABLE_STORE_CONTRACT.md`, `package.json`, `bun.lock` and `scripts/verify-no-zod.mjs`.
 
-This is the current live status block. Historical snapshots and continuation records below are retained as provenance; reconcile them against the latest source before using them as current status.
+This is a superseded historical snapshot. Do not use it as current status; consult the canonical live status block at the top of this file.
 
 ---
 
@@ -82,7 +84,7 @@ This live status block supersedes the 12 December snapshot below; historical rec
 
 ---
 
-# Roadmap and Live Repository Status
+# Historical roadmap and status ledger
 
 > **Current verified status — 12 December 2026, 12:06 Asia/Jakarta:** Latest merged runtime/code change: PR #380 at `062512b999e1c1b1f3a86836c60accdc4ff4c4ca` (deterministic creative art-direction variation planner). Its exact-head Node 22/24/26, TypeScript/build, CodeQL, Dependency Review, Android JVM/APK, GLES3 instrumentation, API 21 and Cloud Run image smoke checks passed. PR #372 also merged at `f0dbbed65c72cb6546db8878d56347a62edc59ad` (LM Studio embedding validation and IPv6 endpoint hardening); the Zod 3 advisory remains open. Latest continuation audit documentation commit: `54636296a1e993f5d9605ade0b05692d45079afd`. Push CI for that documentation commit is running; an earlier post-merge run on the #380 code commit was superseded/cancelled by the subsequent documentation push, not reported as a code failure.
 >
@@ -376,7 +378,7 @@ PR #189 is now merged into `main` at `5c26df4f2c139115c0b4617d8d031da6a557a175`.
 Source code passing CI is not evidence that production secrets are configured or the live Redis service is reachable. Issue #110 remains OPEN until identity/tenant authorization, edge protection and deployed verification also pass.
 
 
-## Live continuation audit — 8 December 2026, 11:25 WIB
+## Historical continuation audit — 8 December 2026, 11:25 WIB
 
 **This section supersedes older PR/issue counts and status snapshots above.** Main branch protection was not changed.
 
@@ -799,7 +801,7 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
 - **Release decision:** HOLD. No production deployment, multi-instance OAuth persistence, live tenant-isolation test or authenticated production smoke has been verified in this checkpoint.
 
 
-## Live checkpoint correction — 17 December 2026, 14:51 Asia/Jakarta
+## Historical checkpoint correction — 17 December 2026, 14:51 Asia/Jakarta
 
 - Latest canonical `main`: `a92aad273f32c08f8805a07de344f0ea5aabc60d` (documentation-only reconciliation commit).
 - Exact `main` push workflow run **49952556542** (Mungil Web & TypeScript CI): completed successfully. Gradle Automatic Dependency Submission **49952555409** and Pages build/deployment **49952555678** also completed successfully on the same SHA.
@@ -813,7 +815,7 @@ Observed workspace changes verified against source, tests and local Node/GCC/Pyt
 
 ---
 
-## Live continuation update — 17 December 2026, 15:00 Asia/Jakarta
+## Historical continuation update — 17 December 2026, 15:00 Asia/Jakarta
 
 - Documentation source checkpoint: `9ad93fdfa93c848c2cebdb9c765fefecbe5c884d`; exact Web/TypeScript CI run **50004749842** passed all eight jobs (Node 22/24/26, CodeQL Actions/JavaScript-TypeScript/C-C++/Python and Dependency Review).
 - PR #426 was closed as **superseded, not merged**. A complete main-vs-branch tree comparison found no unique application/runtime source remaining; residual differences are documentation, workflow/configuration and research artifacts. Its branch was retained, and Android Firebase checks were not bypassed.
@@ -861,7 +863,7 @@ PR [#443](https://github.com/bowoheru37-crypto/MungilEngine/pull/443) implements
 This is **partial implementation only**. Dynamic clients, authorization codes, refresh tokens, sessions, revocation records, signing keys and Google JWKS cache remain process-local. PR #443 is Draft pending exact-head validation. Issue #110 remains OPEN and release remains HOLD. Real Upstash multi-process/restart validation and production secret/deployment evidence are not yet available.
 
 
-## Live PR and dependency-policy reconciliation — 18 December 2026
+## Historical PR and dependency-policy reconciliation — 18 December 2026
 
 This section supersedes earlier point-in-time PR inventories and validation snapshots in this document.
 
