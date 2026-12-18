@@ -34,9 +34,12 @@ const identity = {
   uid: 'firebase-user-123',
   email: 'user@example.test',
   emailVerified: true as const,
-  authTime: 1_800_000_000,
-  issuedAt: 1_800_000_010,
-  expiresAt: 1_800_003_600,
+  authTimeSec: 1_800_000_000,
+  issuedAtSec: 1_800_000_010,
+  expiresAtSec: 1_800_003_600,
+  signInProvider: 'google.com',
+  issuer: 'https://securetoken.google.com/mungil-engine-prod',
+  audience: 'mungil-engine-prod',
 };
 const activeAccount: FirebaseAccountStatus = {
   uid: identity.uid, disabled: false, emailVerified: true, validSince: 1_799_999_000,
@@ -78,8 +81,8 @@ test('Firebase Provider Vault middleware accepts only verified, active, non-revo
     kind: 'firebase-user',
     uid: identity.uid,
     email: identity.email,
-    authTime: identity.authTime,
-    tokenExpiresAt: identity.expiresAt,
+    authTime: identity.authTimeSec,
+    tokenExpiresAt: identity.expiresAtSec,
   });
 });
 
