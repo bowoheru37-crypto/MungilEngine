@@ -176,7 +176,9 @@ export async function verifyFirebaseIdToken(
   const issuedAt = payload.iat as number;
   const expiresAt = payload.exp as number;
   const authTime = payload.auth_time as number;
-  if (issuedAt > nowSec + skew || authTime > nowSec + skew ||
+  if (issuedAt < 1 || authTime < 1 ||
+      issuedAt > nowSec + skew || authTime > nowSec + skew ||
+      authTime > issuedAt ||
       expiresAt <= nowSec - skew || expiresAt <= issuedAt ||
       expiresAt - issuedAt > 3600 + skew || authTime > expiresAt) {
     throw new Error('Firebase ID token is expired or has invalid time bounds.');
