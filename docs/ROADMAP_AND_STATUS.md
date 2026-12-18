@@ -1,12 +1,12 @@
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Latest documentation checkpoint:** `114a5164ba1a4d1cb0eb23561e3dbd77a2febacc` — continuation audit after PR #455 merge. Latest source baseline remains `02d144d41af96622e49838c5d95fd62cce3f7988`; PR #455 merged the lockfile-only correction as `64c3d2714ee1c22c687a09d9cd0fa95547458f34`.
+> **Latest verified main checkpoint for this PR audit:** `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`. PR #455 remains merged as `64c3d2714ee1c22c687a09d9cd0fa95547458f34`; later source and documentation commits must be assessed independently.
 >
 > **PR #455 — MERGED.** Exact-head Web/TypeScript Node 22/24/26, Android, Dependency Review, CodeQL and Cloud Run workflow checks passed. The resulting main Android CI passed. Main Web/TypeScript run `50232032862`: Node 22/24/26, Dependency Review, CodeQL Python, C/C++ and Actions passed; CodeQL JavaScript/TypeScript remained in progress at latest poll. Do not report this workflow as fully green yet.
 >
 > **Dependency/security correction:** canonical `bun.lock` no longer declares/resolves `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`. Retired LM Studio adapter files are absent. This removes the affected SDK path, not a drop-in REST/SSE replacement. Issue #183 remains OPEN for a separate capability decision and tests.
 >
-> **Open PRs (6):** #458 (Draft, current-main Provider Vault crypto + Firebase verifier foundations; exact-head CI pending and not wired to routes), #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge), #450 (Draft, Provider Vault identity/migration contract), #452 (Draft, AES-GCM primitive), #453 (Draft, status docs) and #454 (Draft, Firebase verifier). #450/#452/#453/#454 are stale/diverged from current main and should not be merged; PR #456 and #457 were closed as stale-base duplicates; PR #458 is the sole current-main extraction candidate. Keep #330 as an extraction workspace.
+> **Open PRs (3):** #458 (Draft, consolidated Provider Vault crypto + Firebase verifier foundations; exact-head Web/TypeScript, CodeQL, Dependency Review and Cloud Run image smoke passed; Android jobs skipped by scope; not wired to routes), #450 (Draft, identity/migration contract; stale base, requires reconciliation), and #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge). PRs #452, #453 and #454 were closed as superseded by #458. Keep #330 as an extraction workspace.
 >
 > **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #106 tracks Provider Vault migration/authorization; #183 tracks dependency-free LM Studio capability parity; #445 governs every Google AI Studio/main push audit.
 >
@@ -843,3 +843,8 @@ This is **partial implementation only**. Dynamic clients, authorization codes, r
 - PR #458 head `c9649f95a2cb8d7a44b36f39c18f79de618fe6b3` is exactly 5 commits ahead and 0 behind current main `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6` at branch creation.
 - Android CI, Web & TypeScript CI, and Cloud Run backup workflow were queued. No test result is claimed at this snapshot.
 - PR #456 and #457 are closed as stale-base duplicates; PR #458 is the only active clean-mainline security foundation candidate.
+
+
+## PR inventory and validation correction — 18 December 2026
+
+The authoritative live GitHub open-PR inventory is #330, #450 and #458. PRs #452 (AES-GCM), #453 (status docs) and #454 (Firebase verifier) are closed as superseded by the consolidated #458; #456/#457 are historical stale-base duplicates. PR #458 exact head is `1fa20a3252b6be6757096914fbadd389fa6a29d2`, based on `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6`, and is 12 commits ahead / 1 behind current main `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`. Exact-head Web/TypeScript, Dependency Review, CodeQL and Cloud Run image smoke passed; Android build/instrumentation/API21 and live deployment were skipped, not passed. The branch remains Draft pending reconciliation of the one mainline documentation-only commit and revalidation. Provider Vault remains a foundation only; do not claim server middleware, revocation, server-owned Firestore, key provisioning, migration/read-back, client transport retirement, or Firestore rules cutover.
