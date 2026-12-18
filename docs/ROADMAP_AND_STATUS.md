@@ -10,7 +10,7 @@
 
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Canonical main:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`. This checkpoint includes the Open Generative AI integration records and the post-merge browser image-intake hardening documentation.
+> **Canonical source checkpoint before this documentation-only status refresh:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`. Subsequent commits in this refresh update roadmap and audit records only; no runtime source is changed.
 >
 > **Open PRs:** #330 only (Draft, ecosystem/zero-GC integration workspace). Do not bulk-merge it; extract and validate scoped work against current main. PRs #465–#470 are merged.
 >
