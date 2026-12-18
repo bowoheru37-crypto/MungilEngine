@@ -1,6 +1,6 @@
 # Live PR and roadmap status — 18 December 2026
 
-> **Canonical main:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`.
+> **Canonical source checkpoint before this documentation-only status refresh:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`.
 >
 > **Open PR inventory:** #330 only (Draft, ecosystem/zero-GC extraction workspace; do not bulk-merge). PRs #465–#470 are merged.
 >
