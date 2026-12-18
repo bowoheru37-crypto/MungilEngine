@@ -4,6 +4,7 @@
 
 ## Current pull requests
 
+- **PR #486 (Draft)** — this documentation-only live-status refresh; exact-head Web/TypeScript and documentation checks are pending. It changes no runtime, dependency, workflow, secret, deployment or branch-protection configuration.
 - **PR #484 (Draft)** — focused production media/AI regression restoration. Exact head `09083ade894b95fd0487b3344f4a76e17f710c87`: Web/TypeScript Node 22/24/26, CodeQL analyzers and Dependency Review passed. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped. Cloud Run image build/smoke passed; actual deployment was skipped for missing deployment configuration. Review and merge approval remain outstanding.
 - **PR #485 (Draft)** — Firebase Provider Vault migration and mobile Google sign-in. Exact head `0ed1ba48bd533b260ac11a3dc79ce5b2f9461028`: Web unit tests failed on Node 22/24/26 (18 failures in the observed 906-test run); CodeQL and Dependency Review passed. Android scope classification passed but Android build/instrumentation/API 21 were skipped. Cloud Run image build/smoke passed; deployment was skipped. Reconcile against #484 after its acceptance, then rerun all exact-head checks. Do not merge yet.
 - **PR #330 (Draft)** — ecosystem and zero-GC integration workspace; non-mergeable/divergent. Retain for selective extraction only; do not bulk-merge.
