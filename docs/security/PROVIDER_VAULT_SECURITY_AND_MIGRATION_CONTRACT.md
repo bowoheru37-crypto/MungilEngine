@@ -235,3 +235,26 @@ Before implementing or enabling the production adapter:
 7. Do not switch the account UI off direct Firestore or start migration until the server adapter is live-tested against the exact database and a rollback copy/restore procedure is proven.
 
 Until these prerequisites are satisfied, a production vault endpoint must return a generic unavailable response (503) and must never fall back to plaintext Firestore or browser-supplied provider-secret headers.
+
+
+
+## 13. Mainline source checkpoint — 18 December 2026
+
+This contract is still a proposed migration plan, not an implemented Provider Vault. The following source-level state was rechecked on canonical `main` at `ebb3c348c9c31bdeceea09a5d7f509932b6518d6`:
+
+- `src/engine/firebaseClient.ts` still contains the direct browser Firestore vault transport for `userProviderKeys/{uid}`.
+- `firestore.rules` still grants the signed-in owner direct access to that legacy document. Do not revoke this access until the server migration, read-back verification, rollback procedure, and staged rollout are proven.
+- `src/engine/userProviderKeys.ts` and `src/engine/userProviderKeys.test.ts` still represent the legacy client-side key state/header contract. Migrate callers and tests together; do not remove the header path while any active route still depends on it.
+- `server.ts` still contains legacy provider-key request-header resolution. The route migration must be incremental and route-scoped, preserving the existing provider registry and task allowlists.
+- The repository's current mainline OAuth/Provider request integration commit does not by itself implement this Firebase-owned encrypted vault. OAuth session durability and Firebase Provider Vault ownership remain separate security domains.
+
+### Smallest safe implementation slice
+
+Start with a single read-only server capability before changing browser writes:
+
+1. Implement and unit-test the dedicated Firebase ID-token verifier and principal type in the existing server authentication owner. It must validate project/audience, issuer, expiry and revocation; never accept caller-supplied UID.
+2. Add a vault metadata GET route that returns only configured-provider presence and non-secret preferences, with `Cache-Control: no-store`, bounded parsing, independent rate limiting and Firebase-only identity.
+3. Keep the route unavailable (503) until its server-only Firestore adapter and keyring are configured and validated. Do not expose a partial route that silently falls back to browser Firestore, OAuth cookies, machine tokens, or client-supplied keys.
+4. Add cross-user, wrong-project, expired/revoked-token, service-token rejection, no-secret-response and storage-outage tests before proceeding to encrypted writes.
+
+The read-only slice is not complete until its tests run against the actual route and a Firestore emulator or isolated non-production project. No production deployment, legacy-data migration, or Firestore-rules tightening is implied by this documentation update.
