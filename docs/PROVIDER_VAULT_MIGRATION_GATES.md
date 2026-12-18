@@ -12,7 +12,7 @@ The current `main` implementation is not yet a server-owned Provider Vault:
 - `firestore.rules` still grants owner-scoped direct access to `userProviderKeys/{userId}`. This is a legacy compatibility path and must not be removed before migration/read-back acceptance.
 - `server.ts` accepts raw provider-key JSON through `x-mungil-provider-keys` in `getRequestProviderEnv()`. This is an existing credential transport, not the encrypted Provider Vault.
 - `requireBrowserOrApiToken` authenticates browser requests through the MCP OAuth session cookie, or falls back to the privileged server API bearer. It does not currently verify Firebase ID tokens.
-- PR #458 contains the Firebase RS256/JWKS verifier and AES-GCM envelope foundation, but neither is wired into the server request path or a Firestore data plane.
+- PR #463 contains the Firebase RS256/JWKS verifier and AES-GCM envelope foundation, but neither is wired into the server request path or a Firestore data plane.
 - The legacy `lmStudioApiToken` field must remain in the encrypted compatibility allowlist during migration. This does not restore the retired LM Studio SDK or provider adapter.
 
 ## Required architecture before route integration
@@ -79,4 +79,4 @@ The current `main` implementation is not yet a server-owned Provider Vault:
 
 ## Current disposition
 
-PR #462 (clean-mainline replacement for superseded PR #458) remains Draft. Its crypto and Firebase token verifier are foundations only. Server middleware, revocation lookup, server-owned Firestore transport, key provisioning, migration/read-back, browser transport removal, and staged Firestore rules rollout remain unimplemented. Issue #110 remains a production blocker; release remains HOLD.
+PR #463 (latest-mainline replacement for superseded PRs #458 and #462) remains Draft. Its crypto and Firebase token verifier are foundations only. Server middleware, revocation lookup, server-owned Firestore transport, key provisioning, migration/read-back, browser transport removal, and staged Firestore rules rollout remain unimplemented. Issue #110 remains a production blocker; release remains HOLD.
