@@ -96,7 +96,7 @@ import {
   renderOAuthCallbackHtml,
   type VerifiedMcpAccessToken,
 } from './src/engine/mcpOAuthServer.ts';
-import { lookupFirebaseAccountStatus } from './src/engine/firebaseProviderVaultAuth.ts';
+import { lookupFirebaseAccountStatus, type FirebaseAccountStatus } from './src/engine/firebaseProviderVaultAuth.ts';
 import {
   FirebaseIdTokenVerifier,
   FirebaseTokenVerificationError,
@@ -344,6 +344,7 @@ export async function createApp(options: {
   diagnosticsLogDir?: string;
   oauthServer?: McpOAuthAuthorizationServer;
   firebaseTokenVerifier?: FirebaseIdTokenVerifier;
+  firebaseAccountStatusLookup?: (idToken: string) => Promise<FirebaseAccountStatus>;
   providerVaultStore?: ProviderVaultServerStore;
   providerVaultKeyring?: ProviderVaultKeyring;
   rejectLegacyProviderHeaders?: boolean;
@@ -671,6 +672,10 @@ export async function createApp(options: {
         })
       : null);
 
+  const firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY?.trim() ?? '';
+  const firebaseAccountStatusLookup = options.firebaseAccountStatusLookup ??
+    ((idToken: string) => lookupFirebaseAccountStatus(idToken, { webApiKey: firebaseWebApiKey }));
+
   const providerVaultStore: ProviderVaultServerStore | null =
     options.providerVaultStore ?? createProductionProviderVaultStore(process.env);
   const resolveProviderVaultRuntime = ():
@@ -822,18 +827,9 @@ export async function createApp(options: {
       return;
     }
 
-    const firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY?.trim() ?? '';
-    if (!firebaseWebApiKey) {
-      res.status(503).json({
-        error: 'Firebase account status validation is not configured for this deployment.',
-        code: 'FIREBASE_ACCOUNT_STATUS_UNCONFIGURED',
-      });
-      return;
-    }
-
     try {
       const verified = await firebaseTokenVerifier.verifyIdToken(bearer);
-      const account = await lookupFirebaseAccountStatus(bearer, { webApiKey: firebaseWebApiKey });
+      const account = await firebaseAccountStatusLookup(bearer);
       if (account.uid !== verified.uid || account.disabled || !account.emailVerified ||
           verified.authTimeSec < account.validSince) {
         res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-firebase-vault", error="invalid_token"');
