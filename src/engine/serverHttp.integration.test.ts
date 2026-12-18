@@ -5,7 +5,7 @@ import net, { type AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { McpOAuthAuthorizationServer, OAUTH_SESSION_COOKIE_NAME } from './mcpOAuthServer.js';
+import { InMemoryMcpOAuthStore, McpOAuthAuthorizationServer, OAUTH_SESSION_COOKIE_NAME } from './mcpOAuthServer.js';
 
 process.env.NODE_ENV = 'production';
 process.env.VERCEL = '1';
@@ -37,7 +37,7 @@ delete process.env.CLOUDFLARE_IMAGE_MODEL;
 
 const testLogsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mungil-http-diag-'));
 const { createApp } = await import('../../server');
-const oauthServerForTests = new McpOAuthAuthorizationServer();
+const oauthServerForTests = new McpOAuthAuthorizationServer(new InMemoryMcpOAuthStore());
 const app = await createApp({
   serveFrontend: false,
   diagnosticsLogDir: testLogsDir,
@@ -101,12 +101,19 @@ test('serverless app factory serves health without exposing provider configurati
 test('external backend CORS preflight is exact-origin and denies unknown origins', async () => {
   const trusted = await fetch(`${baseUrl}/api/health`, {
     method: 'OPTIONS',
-    headers: { Origin: 'https://external.example', 'Access-Control-Request-Method': 'POST' },
+    headers: {
+      Origin: 'https://external.example',
+      'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'x-mungil-provider-keys,x-mungil-gemini-key,x-mungil-search-key',
+    },
   });
   assert.equal(trusted.status, 204);
   assert.equal(trusted.headers.get('access-control-allow-origin'), 'https://external.example');
   assert.equal(trusted.headers.get('access-control-allow-credentials'), 'true');
   assert.match(trusted.headers.get('access-control-allow-methods') ?? '', /DELETE/);
+  assert.match(trusted.headers.get('access-control-allow-headers') ?? '', /X-Mungil-Provider-Keys/i);
+  assert.match(trusted.headers.get('access-control-allow-headers') ?? '', /X-Mungil-Gemini-Key/i);
+  assert.match(trusted.headers.get('access-control-allow-headers') ?? '', /X-Mungil-Search-Key/i);
 
   const untrusted = await fetch(`${baseUrl}/api/health`, {
     method: 'OPTIONS',
@@ -460,7 +467,7 @@ test('image generation API keeps the procedural renderer explicit and returns ca
 
 test('procedural image edit sessions are isolated by authenticated OAuth subject', async () => {
   const now = Date.now();
-  const sessionA = oauthServerForTests.createSession({
+  const sessionA = await oauthServerForTests.createSession({
     sub: 'google:image-owner-a',
     email: 'image-owner-a@example.test',
     emailVerified: true,
@@ -468,7 +475,7 @@ test('procedural image edit sessions are isolated by authenticated OAuth subject
     provider: 'google-oidc',
     authenticatedAtMs: now,
   }, now);
-  const sessionB = oauthServerForTests.createSession({
+  const sessionB = await oauthServerForTests.createSession({
     sub: 'google:image-owner-b',
     email: 'image-owner-b@example.test',
     emailVerified: true,
@@ -1258,7 +1265,7 @@ test('/api/mcp enforces fail-closed Bearer auth and executes modern 2026-07-28 a
 
 test('generation jobs enforce OAuth subject ownership and hide internal owner metadata', async () => {
   const now = Date.now();
-  const sessionA = oauthServerForTests.createSession({
+  const sessionA = await oauthServerForTests.createSession({
     sub: 'google:tenant-a-user',
     email: 'tenant-a@example.test',
     emailVerified: true,
@@ -1266,7 +1273,7 @@ test('generation jobs enforce OAuth subject ownership and hide internal owner me
     provider: 'google-oidc',
     authenticatedAtMs: now,
   }, now);
-  const sessionB = oauthServerForTests.createSession({
+  const sessionB = await oauthServerForTests.createSession({
     sub: 'google:tenant-b-user',
     email: 'tenant-b@example.test',
     emailVerified: true,
@@ -1331,7 +1338,7 @@ test('generation jobs enforce OAuth subject ownership and hide internal owner me
 });
 
 test('ordinary OAuth users cannot inspect or clear global diagnostics', async () => {
-  const session = oauthServerForTests.createSession({
+  const session = await oauthServerForTests.createSession({
     sub: 'google:ordinary-user',
     email: 'ordinary@example.test',
     emailVerified: true,
@@ -1565,7 +1572,7 @@ test('Canonical validation and Prompt-to-Production HTTP endpoints return verifi
 test('MCP OAuth 2.1 server exposes RFC 9728/8414 metadata, enforces PKCE + scopes on /api/mcp, and validates CSRF on logout', async () => {
   const crypto = await import('node:crypto');
   const { McpOAuthAuthorizationServer } = await import('./mcpOAuthServer');
-  const oauth = new McpOAuthAuthorizationServer();
+  const oauth = oauthServerForTests;
 
   const prm = await fetch(`${baseUrl}/.well-known/oauth-protected-resource`);
   assert.equal(prm.status, 200);
@@ -1598,7 +1605,7 @@ test('MCP OAuth 2.1 server exposes RFC 9728/8414 metadata, enforces PKCE + scope
 
   const verifier = 'integration_test_pkce_verifier_at_least_43_chars_ok';
   const challenge = crypto.createHash('sha256').update(verifier, 'utf8').digest('base64url');
-  const authCheck = oauth.validateAuthorizeRequest(
+  const authCheck = await oauth.validateAuthorizeRequest(
     {
       responseType: 'code',
       clientId: regJson.client_id,
@@ -1613,7 +1620,7 @@ test('MCP OAuth 2.1 server exposes RFC 9728/8414 metadata, enforces PKCE + scope
   assert.equal(authCheck.ok, true);
   if (!authCheck.ok) return;
 
-  const code = oauth.issueAuthorizationCode(
+  const code = await oauth.issueAuthorizationCode(
     authCheck.auth,
     {
       sub: 'google:integ-1',
@@ -1769,6 +1776,7 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           Origin: 'https://studio.example.com',
           'Content-Type': 'application/json',
           'X-Mungil-Gemini-Key': 'AIzaPersonalTestKeyForGemini99',
+          'X-Forwarded-For': '198.51.100.31',
         },
         body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1' }),
       });
@@ -1784,6 +1792,7 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           Origin: 'https://studio.example.com',
           'Content-Type': 'application/json',
           'X-Mungil-Search-Key': 'BSA_user_search_override_999',
+          'X-Forwarded-For': '198.51.100.32',
         },
         body: JSON.stringify({ query: 'mungil engine architecture' }),
       });

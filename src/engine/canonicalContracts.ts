@@ -346,6 +346,7 @@ export interface RuntimeReadinessChecks {
   canonicalContracts: { ok: boolean; clockStepSec: number };
   mungilCompiler: { ok: boolean; trap: string; steps: number };
   quotaStore: { ok: boolean; mode: 'upstash-redis' | 'process-local' };
+  oauthStore: { ok: boolean; mode: 'upstash-redis' | 'in-memory' | 'fail-closed' };
   apiAuth: { ok: boolean; mode: 'bearer-configured' | 'invalid-token' | 'fail-closed-unset' | 'dev-open'; tokenConfigured: boolean };
   aiProviders: { ok: boolean; configuredCount: number; configuredIds: string[] };
   memory: { rssMb: number; heapUsedMb: number; heapTotalMb: number };

@@ -225,8 +225,68 @@ function buildBackendDescriptivePrompt(body: Record<string, unknown>, rawPromptO
   return { descriptivePrompt, variantSignature: diversification.variantSignature, creativeAngle: diversification.creativeAngle, context, variationSalt: effectiveSalt };
 }
 
-function getGeminiClient(apiVersion?: 'v1' | 'v1beta'): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+const USER_PROVIDER_ENV_FIELDS: Readonly<Record<string, string>> = Object.freeze({
+  geminiApiKey: 'GEMINI_API_KEY',
+  groqApiKey: 'GROQ_API_KEY',
+  cerebrasApiKey: 'CEREBRAS_API_KEY',
+  cloudflareApiToken: 'CLOUDFLARE_API_TOKEN',
+  cloudflareAccountId: 'CLOUDFLARE_ACCOUNT_ID',
+  openrouterApiKey: 'OPENROUTER_API_KEY',
+  nvidiaApiKey: 'NVIDIA_API_KEY',
+  mistralApiKey: 'MISTRAL_API_KEY',
+  cohereApiKey: 'COHERE_API_KEY',
+  huggingfaceApiKey: 'HF_TOKEN',
+  githubModelsToken: 'GITHUB_MODELS_TOKEN',
+  stabilityApiKey: 'STABILITY_API_KEY',
+  braveApiKey: 'BRAVE_SEARCH_API_KEY',
+  metaApiKey: 'META_MODEL_API_KEY',
+});
+
+function getRequestProviderEnv(req: Request, allowedEnvKeys: readonly string[]): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env };
+  if (req.get('x-mungil-prefer-user-keys')?.trim().toLowerCase() === 'false') return env;
+
+  const allow = new Set(allowedEnvKeys);
+  const raw = req.get('x-mungil-provider-keys') ?? '';
+  if (raw && Buffer.byteLength(raw, 'utf8') <= 6_144) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        for (const [field, envKey] of Object.entries(USER_PROVIDER_ENV_FIELDS)) {
+          if (!allow.has(envKey)) continue;
+          const value = (parsed as Record<string, unknown>)[field];
+          if (typeof value !== 'string') continue;
+          const cleaned = value.trim();
+          if (field === 'cloudflareAccountId' && !/^[A-Za-z0-9_-]{1,128}$/.test(cleaned)) continue;
+          if (cleaned.length > 0 && cleaned.length <= 512 && /^[ -~]+$/.test(cleaned)) {
+            env[envKey] = cleaned;
+          }
+        }
+      }
+    } catch {
+      // Malformed or oversized user vault headers are ignored; never turn them into server errors.
+    }
+  }
+
+  const directHeaders: ReadonlyArray<readonly [string, string]> = [
+    ['x-mungil-gemini-key', 'GEMINI_API_KEY'],
+    ['x-mungil-search-key', 'BRAVE_SEARCH_API_KEY'],
+  ];
+  for (const [header, envKey] of directHeaders) {
+    if (!allow.has(envKey)) continue;
+    const value = req.get(header)?.trim() ?? '';
+    if (value.length > 0 && value.length <= 512 && /^[ -~]+$/.test(value)) {
+      env[envKey] = value;
+    }
+  }
+  return env;
+}
+
+function getGeminiClient(
+  apiVersion?: 'v1' | 'v1beta',
+  env: Record<string, string | undefined> = process.env,
+): GoogleGenAI | null {
+  const apiKey = env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -434,7 +494,7 @@ export async function createApp(options: {
       }
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account');
+      res.setHeader('Access-Control-Allow-Headers', 'Accept, Authorization, Content-Type, Last-Event-ID, Mcp-Method, Mcp-Name, Mcp-Protocol-Version, Mcp-Session-Id, X-Meta-Api-Key, X-Mungil-AI-Provider, X-Mungil-AI-Key, X-Mungil-AI-Account, X-Mungil-AI-Model, X-Mungil-Image-Provider, X-Mungil-Image-Key, X-Mungil-Image-Account, X-Mungil-Provider-Keys, X-Mungil-Gemini-Key, X-Mungil-Search-Key, X-Mungil-Prefer-User-Keys');
       if (isMcpRoute) {
         res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, MCP-Protocol-Version');
       }
@@ -952,7 +1012,8 @@ export async function createApp(options: {
     }
 
     // Credentials are server-managed only; never accept a provider token from the browser body.
-    const apiKey = process.env.BRAVE_SEARCH_API_KEY?.trim() || process.env.MUNGIL_WEB_01_API_KEY?.trim();
+    const requestEnv = getRequestProviderEnv(req, ['BRAVE_SEARCH_API_KEY']);
+    const apiKey = requestEnv.BRAVE_SEARCH_API_KEY?.trim() || process.env.MUNGIL_WEB_01_API_KEY?.trim();
     if (!apiKey) {
       res.status(503).json({ ok: false, error: 'Brave Search is not configured.', code: 'PROVIDER_NOT_CONFIGURED' });
       return;
@@ -965,9 +1026,14 @@ export async function createApp(options: {
       return;
     }
     try {
-      // Reserve concurrency before consuming the shared spend budget so a full
-      // queue does not charge an upstream request that will never be sent.
-      const budget = await consumeServerUpstreamBudget(true);
+      // Personal provider keys are billed by the user's provider account, not the
+      // shared server credential budget. Keep the budget for server-managed keys only.
+      const personalBraveKey = Boolean(
+        requestEnv.BRAVE_SEARCH_API_KEY?.trim() &&
+        requestEnv.BRAVE_SEARCH_API_KEY.trim() !== process.env.BRAVE_SEARCH_API_KEY?.trim() &&
+        requestEnv.BRAVE_SEARCH_API_KEY.trim() !== process.env.MUNGIL_WEB_01_API_KEY?.trim()
+      );
+      const budget = await consumeServerUpstreamBudget(!personalBraveKey);
       if (!budget.allowed) {
         res.setHeader('Retry-After', String(budget.retryAfterSec));
         res.status(429).json({
@@ -1003,9 +1069,10 @@ export async function createApp(options: {
       res.status(400).json({ error: 'Unsupported AI task.' });
       return;
     }
-    const providers = getAiProviderRegistry();
+    const requestEnv = getRequestProviderEnv(req, Object.values(USER_PROVIDER_ENV_FIELDS));
+    const providers = getAiProviderRegistry(requestEnv);
     const validTask = isAiTask(taskRaw) ? taskRaw : undefined;
-    const configuredForTask = validTask ? getConfiguredProvidersForTask(validTask) : [];
+    const configuredForTask = validTask ? getConfiguredProvidersForTask(validTask, requestEnv) : [];
     res.json({
       ok: true,
       registryVersion: 1,
@@ -1013,7 +1080,7 @@ export async function createApp(options: {
       providers,
       configuredForTask: configuredForTask.map((provider) => provider.id),
       aiStudio: {
-        geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+        geminiConfigured: Boolean(requestEnv.GEMINI_API_KEY?.trim()),
         userAgent: 'aistudio-build',
         models: {
           text: process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-4-hydrogen',
@@ -1808,7 +1875,8 @@ export async function createApp(options: {
       return;
     }
 
-    const ai = getGeminiClient();
+    const requestEnv = getRequestProviderEnv(req, ['GEMINI_API_KEY']);
+    const ai = getGeminiClient(undefined, requestEnv);
     if (!ai) {
       res.status(503).json({
         error: 'Gemini API key is not configured on the server. Configure GEMINI_API_KEY or select local-fast-raster.',
@@ -1817,7 +1885,11 @@ export async function createApp(options: {
       return;
     }
 
-    const budget = await consumeServerUpstreamBudget(true);
+    const personalGeminiKey = Boolean(
+      requestEnv.GEMINI_API_KEY?.trim() &&
+      requestEnv.GEMINI_API_KEY.trim() !== process.env.GEMINI_API_KEY?.trim()
+    );
+    const budget = await consumeServerUpstreamBudget(!personalGeminiKey);
     if (!budget.allowed) {
       res.setHeader('Retry-After', String(budget.retryAfterSec));
       res.status(429).json({
