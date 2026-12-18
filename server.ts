@@ -96,6 +96,7 @@ import {
   renderOAuthCallbackHtml,
   type VerifiedMcpAccessToken,
 } from './src/engine/mcpOAuthServer.ts';
+import { lookupFirebaseAccountStatus } from './src/engine/firebaseProviderVaultAuth.ts';
 import {
   FirebaseIdTokenVerifier,
   FirebaseTokenVerificationError,
@@ -821,8 +822,27 @@ export async function createApp(options: {
       return;
     }
 
+    const firebaseWebApiKey = process.env.FIREBASE_WEB_API_KEY?.trim() ?? '';
+    if (!firebaseWebApiKey) {
+      res.status(503).json({
+        error: 'Firebase account status validation is not configured for this deployment.',
+        code: 'FIREBASE_ACCOUNT_STATUS_UNCONFIGURED',
+      });
+      return;
+    }
+
     try {
       const verified = await firebaseTokenVerifier.verifyIdToken(bearer);
+      const account = await lookupFirebaseAccountStatus(bearer, { webApiKey: firebaseWebApiKey });
+      if (account.uid !== verified.uid || account.disabled || !account.emailVerified ||
+          verified.authTimeSec < account.validSince) {
+        res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-firebase-vault", error="invalid_token"');
+        res.status(401).json({
+          error: 'Firebase account is disabled, unverified, or its session has been revoked.',
+          code: 'FIREBASE_ACCOUNT_INACTIVE',
+        });
+        return;
+      }
       res.locals.authPrincipal = {
         kind: 'firebase-user',
         subject: verified.uid,
@@ -838,7 +858,18 @@ export async function createApp(options: {
         res.status(error.status).json({ error: error.message, code: error.code });
         return;
       }
-      res.status(500).json({ error: 'Firebase token verification failed.', code: 'FIREBASE_VERIFICATION_FAILED' });
+      const errorCode = error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code ?? '')
+        : '';
+      if (errorCode === 'INVALID_ACCOUNT_TOKEN') {
+        res.setHeader('WWW-Authenticate', 'Bearer realm="mungil-firebase-vault", error="invalid_token"');
+        res.status(401).json({ error: 'Firebase account session is invalid or expired.', code: 'FIREBASE_ACCOUNT_INACTIVE' });
+        return;
+      }
+      res.status(503).json({
+        error: 'Firebase account status validation is temporarily unavailable.',
+        code: 'FIREBASE_ACCOUNT_STATUS_UNAVAILABLE',
+      });
     }
   };
   const resolveOAuthIssuer = (): string => {
