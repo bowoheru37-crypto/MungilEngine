@@ -108,7 +108,7 @@ test('Firebase Provider Vault middleware rejects a different account, disabled u
 
 test('Firebase Provider Vault middleware rejects revoked sessions at validSince boundary', async () => {
   const result = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, {
-    account: { ...activeAccount, validSince: identity.authTime + 1 },
+    account: { ...activeAccount, validSince: identity.authTimeSec + 1 },
   });
   assert.equal(result.nextCalled, false);
   assert.equal(result.state.status, 401);
