@@ -63,6 +63,7 @@ Measured inventory: **266 files**, **340 ZIP entries** (including directory entr
 |---|---|---|
 | `packages/studio/src/utils/generationLifecycle.js` — transient polling retry behavior only | `src/engine/mungilVideo.ts`, `src/engine/mungilVideo.test.ts` | Adapted in branch `integration/open-generative-ai-code-adaptations`; CI validation pending. Upstream browser persistence, API-key handling and separate polling runtime were excluded. |
 | `src/lib/promptUtils.js` and `src/components/CameraControls.js` — camera/lens/focal-length/aperture enrichment and controls | `src/engine/promptTemplates.ts`, `src/engine/promptTemplates.test.ts`, `src/components/UnifiedMediaStudio.tsx`, `server.ts`, `src/engine/serverHttp.integration.test.ts` | Adapted into the existing prompt IR and media studio; request values reach Gemini prompt. Source carousel assets and duplicate prompt composer excluded. CI validation pending. |
+| `packages/studio/src/videoMediaInputs.js` and the first/last-frame portion of `modelCapabilities.js` | `src/engine/mungilVideo.ts`, `src/engine/mungilVideo.test.ts`, `src/components/UnifiedMediaStudio.tsx`, `server.ts` | Start/end frame workflow adapted for Gemini Omni 1.2 with MIME signature checks, 2.4 MB combined base64 cap and online-only UI. Generic reference-list behavior is not enabled without provider support. CI validation pending. |
 
 ## Current integration state
 
