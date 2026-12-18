@@ -1,22 +1,22 @@
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Latest main checkpoint:** `64c3d2714ee1c22c687a09d9cd0fa95547458f34` — merge commit for PR #455, restoring the canonical `bun.lock` to the approved manifest. Source baseline remains `02d144d41af96622e49838c5d95fd62cce3f7988`; PR #455 changed only `bun.lock`.
+> **Latest documentation checkpoint:** `114a5164ba1a4d1cb0eb23561e3dbd77a2febacc` — continuation audit after PR #455 merge. Latest source baseline remains `02d144d41af96622e49838c5d95fd62cce3f7988`; PR #455 merged the lockfile-only correction as `64c3d2714ee1c22c687a09d9cd0fa95547458f34`.
 >
-> **PR #455 — MERGED.** Exact-head checks on `70626806f826321e2fa269e818e030b45c683ccd` passed: Web/TypeScript Node 22/24/26, Dependency Review, CodeQL (C/C++, JavaScript/TypeScript, Actions, Python), Android CI and Cloud Run image/smoke workflow. The merge-SHA workflows on `64c3d2714ee1c22c687a09d9cd0fa95547458f34` were still in progress at this audit; do not transfer PR-head results to the merge SHA.
+> **PR #455 — MERGED.** Exact-head Web/TypeScript Node 22/24/26, Android, Dependency Review, CodeQL and Cloud Run workflow checks passed. The resulting main Android CI passed. Main Web/TypeScript run `50232032862`: Node 22/24/26, Dependency Review, CodeQL Python, C/C++ and Actions passed; CodeQL JavaScript/TypeScript remained in progress at latest poll. Do not report this workflow as fully green yet.
 >
-> **Dependency/security correction:** the mainline `bun.lock` no longer declares or resolves `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`. The retired LM Studio adapter files are absent. This removes the affected dependency path; it does not provide LM Studio REST/SSE feature parity. Issue #183 remains OPEN for the separately tested provider replacement decision. Do not restore the SDK or force a Zod override.
+> **Dependency/security correction:** canonical `bun.lock` no longer declares/resolves `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`. Retired LM Studio adapter files are absent. This removes the affected SDK path, not a drop-in REST/SSE replacement. Issue #183 remains OPEN for a separate capability decision and tests.
 >
-> **Open PRs (5):** #330, #450, #452, #453 and #454. All remain Draft. #450/#452/#453/#454 were based on older main and require current-base reconciliation and exact-head revalidation. #330 remains a divergent integration workspace; do not bulk-merge.
+> **Open PRs (5):** #330, #450, #452, #453 and #454. All remain Draft. PR #454 exact-head workflows pass, but it is diverged from current main (5 commits ahead / 9 behind; merge-base `e086011cf3d68c195f0ab83398ed5ccb52f17000`); reconcile before integration. #450/#452/#453 also require current-base reconciliation. #330 remains a divergent integration workspace; do not bulk-merge.
 >
-> **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #106 tracks Provider Vault migration/authorization; #183 now tracks dependency-free LM Studio capability parity after SDK retirement; #445 governs each Google AI Studio/main push audit.
+> **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #106 tracks Provider Vault migration/authorization; #183 tracks dependency-free LM Studio capability parity; #445 governs every Google AI Studio/main push audit.
 >
-> **Release:** **HOLD**. Preserve Web as the active workstream and Android as a separate platform tree. Keep Android API 21 as the product target, MBIN2 v2 and Mungil Host ABI v1. Automated low-end benchmark results are not physical-device certification or sustained 60 FPS evidence. Source CI is not a production deployment.
+> **Release: HOLD.** Web remains the active workstream; Android remains a separate platform tree. Preserve Android API 21, MBIN2 v2 and Mungil Host ABI v1. Automated low-end benchmark results are not physical-device certification or sustained 60 FPS evidence. Source CI is not production deployment acceptance.
 >
 > **Provider Vault:** browser Firestore provider-key transport, server-owned vault API, verified legacy encrypted read-back, owner-isolation tests and staged Firestore rules rollout remain outstanding. Do not tighten Firestore rules before verified migration.
 >
-> **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests, but real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
+> **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests; real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
 >
-> **Next gate:** poll the three workflows triggered by merge SHA `64c3d2714ee1c22c687a09d9cd0fa95547458f34`, then reconcile PRs #450/#452/#453/#454 against this exact main. Keep release HOLD until production security, data migration, platform and deployment acceptance is evidenced.
+> **Next gate:** finish main CodeQL JavaScript/TypeScript workflow; reconcile #454 and remaining Provider Vault PRs against exact current main; wire authentication and server-owned vault routes only after reviewing the integrated diff and tests. Keep release HOLD until security, data migration, deployment and platform acceptance is evidenced.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
 
