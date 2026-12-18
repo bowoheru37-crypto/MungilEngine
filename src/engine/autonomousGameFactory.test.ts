@@ -9,10 +9,17 @@ test('factory rejects invalid prompt before starting generation', async () => {
   assert.equal(result.events.length, 0);
 });
 
-test('factory integrates adaptive planning and multi-agent build without overstating playability', async () => {
+test('factory integrates planning, bounded checkpoints and validation without overstating playability', async () => {
+  const checkpoints: string[] = [];
+  const checkpointSignals: AbortSignal[] = [];
   const result = await runMungilAutonomousGameFactory({
     runId: 'factory_smoke', prompt: 'Buat game platformer 2D pixel art dengan dash dan tiga level', seed: 20261211,
     maxRepairAttempts: 0,
+  }, {
+    saveCheckpoint: (checkpoint, signal) => {
+      checkpoints.push(checkpoint.stage);
+      checkpointSignals.push(signal);
+    },
   });
   assert.ok(result.build);
   assert.ok(result.validation);
@@ -21,7 +28,15 @@ test('factory integrates adaptive planning and multi-agent build without oversta
   assert.equal(result.status, result.validation.passed ? 'needs_playtest' : 'blocked');
   assert.ok(result.events.some((event) => event.stage === 'plan' && event.status === 'completed'));
   assert.ok(result.events.some((event) => event.stage === 'build' && event.status === 'completed'));
+  assert.ok(result.events.some((event) => event.stage === 'validate' && event.status === 'completed'));
   assert.ok(result.events.some((event) => event.stage === 'playtest' && event.status === 'skipped'));
+  assert.deepEqual(checkpoints, ['plan', 'build', 'validate']);
+  assert.equal(checkpointSignals.length, checkpoints.length);
+  assert.ok(checkpointSignals.every((signal) => signal instanceof AbortSignal && !signal.aborted));
+
+  const firstDetail = result.validation.checks[0].detail;
+  result.build.validation.checks[0].label = 'mutated after factory completion';
+  assert.equal(result.validation.checks[0].detail, firstDetail, 'validated gates must not share mutable check objects');
 });
 
 test('factory propagates cancellation before planning', async () => {
@@ -32,4 +47,13 @@ test('factory propagates cancellation before planning', async () => {
   }, { signal: controller.signal });
   assert.equal(result.status, 'failed');
   assert.equal(result.failureCode, 'FACTORY_ABORTED');
+});
+
+
+test('factory rejects invalid runtime options without throwing', async () => {
+  const result = await runMungilAutonomousGameFactory({
+    runId: 'factory_options', prompt: 'Create a puzzle game', seed: 1,
+  }, null as never);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failureCode, 'INVALID_FACTORY_OPTIONS');
 });
