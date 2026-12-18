@@ -311,7 +311,10 @@ export function constructMultiPassContext(input: {
     palette: paletteLock,
     surfaceTechnique: brushTechniqueLock,
   });
-  if (!input.context?.ArtStyle) styledContext.ArtStyle = ART_ID_TO_CONTEXT_STYLE[creativeDirection.styleId];
+  // Respect the existing pinStylisticParams contract: pinned/default styling must not be replaced by seeded art-style selection.
+  if (!input.context?.ArtStyle && !input.pinStylisticParams) {
+    styledContext.ArtStyle = ART_ID_TO_CONTEXT_STYLE[creativeDirection.styleId];
+  }
 
   const proceduralKernel = input.includeProceduralKernel
     ? buildMungilProceduralKernel({
