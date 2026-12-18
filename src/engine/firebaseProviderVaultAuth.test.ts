@@ -105,6 +105,19 @@ test('Firebase Provider Vault middleware rejects revoked sessions at validSince 
   assert.equal(result.state.status, 401);
 });
 
+test('Firebase Provider Vault middleware distinguishes invalid bearer tokens from JWKS outages', async () => {
+  const invalid = await runMiddleware('Bearer test-mungil-service-token', {
+    verifyError: new Error('Firebase ID token is malformed.'),
+  });
+  assert.equal(invalid.nextCalled, false);
+  assert.equal(invalid.state.status, 401);
+  const outage = await runMiddleware('Bearer header.payload.signature', {
+    verifyError: new Error('Firebase signing-key endpoint returned HTTP 503.'),
+  });
+  assert.equal(outage.nextCalled, false);
+  assert.equal(outage.state.status, 503);
+});
+
 test('Firebase Provider Vault middleware fails closed for missing config and validation outages', async () => {
   const missing = await runMiddleware('Bearer header.payload.signature', { webApiKey: '' });
   assert.equal(missing.nextCalled, false);
