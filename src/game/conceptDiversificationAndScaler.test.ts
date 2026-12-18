@@ -303,5 +303,5 @@ test('multi-pass generator integrates deterministic art direction without overri
   );
   assert.equal(blueprint.conceptDiversification !== undefined, true);
   assert.equal(blueprint.proceduralKernel !== undefined, true);
-  assert.equal(blueprint.generationContext.ArtStyle, 'watercolor_hand');
+  assert.equal(blueprint.generationContext?.ArtStyle, 'watercolor_hand');
 });
