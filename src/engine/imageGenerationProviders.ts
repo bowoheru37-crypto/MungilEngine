@@ -17,7 +17,8 @@ export type ImageProviderId =
   | 'comfyui'
   | 'cloudflare-workers-ai'
   | 'stability-ai'
-  | 'huggingface';
+  | 'huggingface'
+  | 'pollinations-ai';
 export interface ImageProviderRequestCredentials {
   provider: 'cloudflare-workers-ai' | 'stability-ai' | 'huggingface';
   apiKey: string;
@@ -71,6 +72,8 @@ export interface ImageProviderEnvironment {
   HF_TOKEN?: string;
   HUGGINGFACE_API_KEY?: string;
   HF_IMAGE_MODEL?: string;
+  MUNGIL_T2I_02_API_KEY?: string;
+  MUNGIL_T2I_02_MODEL?: string;
   STABLE_DIFFUSION_WEBUI_URL?: string;
   STABLE_DIFFUSION_WEBUI_USERNAME?: string;
   STABLE_DIFFUSION_WEBUI_PASSWORD?: string;
@@ -491,6 +494,101 @@ async function runStability(input: ReturnType<typeof buildNormalized>, env: Imag
     ['width', 'height', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', ...(input.model ? ['model'] : [])]);
 }
 
+const POLLINATIONS_DEFAULT_IMAGE_MODEL = 'black-forest-labs/flux.1-schnell';
+
+function detectPollinationsImageMime(bytes: Uint8Array): 'image/png' | 'image/jpeg' | 'image/webp' | null {
+  const asciiAt = (offset: number, value: string) =>
+    bytes.length >= offset + value.length &&
+    value.split('').every((character, index) => bytes[offset + index] === character.charCodeAt(0));
+  if (bytes.length >= 8 &&
+      bytes[0] === 0x89 && asciiAt(1, 'PNG') &&
+      bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length >= 12 && asciiAt(0, 'RIFF') && asciiAt(8, 'WEBP')) return 'image/webp';
+  return null;
+}
+
+async function runPollinations(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
+  const key = env.MUNGIL_T2I_02_API_KEY?.trim();
+  if (!key) throw new Error('POLLINATIONS_IMAGE_NOT_CONFIGURED');
+  // Pollinations App Keys (pk_) are OAuth client identifiers, not API credentials.
+  if (!/^sk_[!-~]{6,509}$/.test(key)) throw new Error('POLLINATIONS_IMAGE_KEY_INVALID');
+
+  const model = env.MUNGIL_T2I_02_MODEL?.trim() || POLLINATIONS_DEFAULT_IMAGE_MODEL;
+  if (model.length > 160 || !/^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}$/.test(model)) {
+    throw new Error('POLLINATIONS_IMAGE_MODEL_INVALID');
+  }
+  // The backend's configured model is the only model this server credential may spend on.
+  if (input.model && input.model !== model) throw new Error('POLLINATIONS_IMAGE_MODEL_OVERRIDE_DENIED');
+
+  const response = await fetchWithTimeout(fetchImpl, 'https://gen.pollinations.ai/v1/images/generations', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + key,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      prompt: input.prompt,
+      size: input.width + 'x' + input.height,
+      n: 1,
+      seed: input.seed,
+      response_format: 'b64_json',
+      output_format: 'png',
+    }),
+  }, DEFAULT_TIMEOUT_MS, input.signal);
+
+  if (!response.ok) {
+    // Drain only a small bounded error body; never forward provider content or credentials.
+    await readBoundedText(response, 2_048);
+    throw new Error('POLLINATIONS_IMAGE_HTTP_' + response.status);
+  }
+
+  let payload: { data?: Array<{ b64_json?: string }> };
+  try {
+    payload = JSON.parse(await readBoundedText(response, 18 * 1024 * 1024)) as { data?: Array<{ b64_json?: string }> };
+  } catch {
+    throw new Error('POLLINATIONS_IMAGE_RESPONSE_INVALID');
+  }
+  const encoded = payload.data?.[0]?.b64_json;
+  const maxEncodedBytes = Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 8;
+  if (typeof encoded !== 'string' || encoded.length < 32 || encoded.length > maxEncodedBytes ||
+      encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+    throw new Error('POLLINATIONS_IMAGE_RESPONSE_INVALID');
+  }
+  const bytes = Buffer.from(encoded, 'base64');
+  if (!bytes.byteLength || bytes.byteLength > MAX_IMAGE_BYTES || bytes.toString('base64') !== encoded) {
+    throw new Error('IMAGE_OUTPUT_SIZE_OR_ENCODING_INVALID');
+  }
+  const mime = detectPollinationsImageMime(bytes);
+  if (!mime) throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
+  const inspected = verifyAndInspectImageBytes(bytes, mime, input.width, input.height);
+
+  return {
+    provider: 'pollinations-ai',
+    model,
+    seed: input.seed,
+    variationSalt: input.salt,
+    width: inspected.width,
+    height: inspected.height,
+    mimeType: mime,
+    dataUrl: boundedDataUrl(bytes, mime),
+    byteLength: inspected.byteLength,
+    sha256: inspected.sha256,
+    verificationStatus: 'artifact-validated',
+    appliedParameters: {
+      model,
+      size: input.width + 'x' + input.height,
+      requestedSeed: input.seed,
+      responseFormat: 'b64_json',
+      outputFormat: 'png',
+    },
+    ignoredParameters: ['negativePrompt', 'steps', 'cfgScale', 'sampler', 'scheduler', 'denoise', 'guidanceScale', 'aspectRatio', 'stylePreset'],
+  };
+}
+
+
 const HUGGINGFACE_IMAGE_MODEL_ALLOWLIST = new Set([
   'black-forest-labs/FLUX.1-schnell',
   'stabilityai/stable-diffusion-xl-base-1.0',
@@ -593,6 +691,13 @@ export async function generateImageWithProvider(
   }
   if (requested === 'auto' || requested === 'cloudflare-workers-ai') attempts.push({ id: 'cloudflare-workers-ai', run: () => runCloudflare(input, env, fetchImpl) });
   if (requested === 'auto' || requested === 'huggingface') attempts.push({ id: 'huggingface', run: () => runHuggingFace(input, env, fetchImpl) });
+  if (requested === 'pollinations-ai') {
+    attempts.push({ id: 'pollinations-ai', run: () => runPollinations(input, env, fetchImpl) });
+  } else if (requested === 'auto' && !freeOnly && env.MUNGIL_T2I_02_API_KEY?.trim()) {
+    attempts.push({ id: 'pollinations-ai', run: () => runPollinations(input, env, fetchImpl) });
+  } else if (requested === 'auto' && freeOnly && env.MUNGIL_T2I_02_API_KEY?.trim()) {
+    skippedProviders.push({ provider: 'pollinations-ai', reason: 'excluded_by_free_only_policy' });
+  }
   if (requested === 'stability-ai') {
     attempts.push({ id: 'stability-ai', run: () => runStability(input, env, fetchImpl) });
   } else if (requested === 'auto') {
