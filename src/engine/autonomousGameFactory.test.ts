@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { runMungilAutonomousGameFactory } from './autonomousGameFactory';
+
+test('factory rejects invalid prompt before starting generation', async () => {
+  const result = await runMungilAutonomousGameFactory({ runId: 'invalid', prompt: ' ', seed: 1 });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failureCode, 'INVALID_FACTORY_PROMPT');
+  assert.equal(result.events.length, 0);
+});
+
+test('factory integrates adaptive planning and multi-agent build without overstating playability', async () => {
+  const result = await runMungilAutonomousGameFactory({
+    runId: 'factory_smoke', prompt: 'Buat game platformer 2D pixel art dengan dash dan tiga level', seed: 20261211,
+    maxRepairAttempts: 0,
+  });
+  assert.ok(result.build);
+  assert.ok(result.validation);
+  assert.ok(result.validation.checks.length > 0, 'release validation must contain at least one explicit gate');
+  assert.equal(result.playtest, null);
+  assert.equal(result.status, result.validation.passed ? 'needs_playtest' : 'blocked');
+  assert.ok(result.events.some((event) => event.stage === 'plan' && event.status === 'completed'));
+  assert.ok(result.events.some((event) => event.stage === 'build' && event.status === 'completed'));
+  assert.ok(result.events.some((event) => event.stage === 'playtest' && event.status === 'skipped'));
+});
+
+test('factory propagates cancellation before planning', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const result = await runMungilAutonomousGameFactory({
+    runId: 'factory_cancel', prompt: 'Create a puzzle game', seed: 2,
+  }, { signal: controller.signal });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failureCode, 'FACTORY_ABORTED');
+});
