@@ -920,3 +920,17 @@ Canonical main's dependency-policy audit confirms that `package.json` and `bun.l
 ### Release disposition
 
 **HOLD.** No live Cloud Run deployment, production Firestore migration, production key provisioning, Vercel secret validation, physical Itel A70 acceptance, or full Provider Vault production security acceptance is claimed.
+
+
+## Mainline reconciliation — 18 December 2026 (after PR #487)
+
+This section is the current checkpoint and supersedes older point-in-time status snapshots above where they conflict.
+
+- Canonical main: `f7593fa3b0d773a4a29fbe9411b8b51de698e2b1`.
+- PR #484 merged: media/reference-image validation and AI/provider regression-gate fixes.
+- PR #487 merged: Firebase Identity Toolkit account-status checks are wired into the existing Provider Vault Firebase token boundary; legacy Firestore migration deletes plaintext source data only after encrypted server-side read-back verification; Google Sign-In redirect fallback is limited to blocked/unsupported popup environments.
+- PR #485 closed as superseded by #487; it was not merged. PR #486 is an outdated documentation snapshot and must not be merged.
+- PR #330 remains Draft and divergent; do not bulk-merge it. Extract only narrow, roadmap-backed changes after owner and compatibility review.
+- Exact-head PR #487 checks passed: Web/TypeScript Node 22/24/26, CodeQL (JS/TS, Actions, C/C++, Python), Dependency Review, Android CI workflow and Cloud Run image build/smoke. Android workflow success does not establish physical-device/API 21 acceptance; inspect scope-skipped jobs before claiming compatibility.
+- The Provider Vault implementation is materially advanced, but release remains **HOLD** until Firebase/Redis/keyring production configuration is verified, non-production migration/read-back/rollback evidence is recorded, and production deployment is independently verified. No live production migration or deployment is claimed.
+- Issue #110 remains OPEN until the above security and operational gates pass.
