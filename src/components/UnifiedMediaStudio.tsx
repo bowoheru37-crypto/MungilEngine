@@ -469,8 +469,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   }), []);
   const [videoSourceImage, setVideoSourceImage] = useState<AttachedMediaImage | null>(null);
   const [videoEndImage, setVideoEndImage] = useState<AttachedMediaImage | null>(null);
+  const [videoReferenceImages, setVideoReferenceImages] = useState<AttachedMediaImage[]>([]);
   const videoUploadInputRef = useRef<HTMLInputElement | null>(null);
   const videoEndUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const videoReferenceUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [videoBusy, setVideoBusy] = useState(false);
   const videoAbortRef = useRef<AbortController | null>(null);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -1143,6 +1145,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setVideoError(null);
     try {
       const attached = await decodeFileToAttachedImage(file, 1024);
+      setVideoReferenceImages([]);
       setVideoSourceImage(attached);
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Unable to decode uploaded photo or portrait.');
@@ -1156,15 +1159,34 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setVideoError(null);
     try {
       const attached = await decodeFileToAttachedImage(file, 1024);
+      setVideoReferenceImages([]);
       setVideoEndImage(attached);
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Unable to decode uploaded ending frame.');
     }
   };
 
+  const handleUploadVideoReferenceImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setVideoError(null);
+    try {
+      const decoded = await Promise.all(files.map((file) => decodeFileToAttachedImage(file, 1024)));
+      const merged = [...decoded.filter((image, index) => decoded.findIndex((candidate) => candidate.base64 === image.base64) === index)];
+      setVideoReferenceImages(merged.slice(0, 3));
+      setVideoSourceImage(null);
+      setVideoEndImage(null);
+      if (merged.length > 3) setVideoError('Only the first 3 unique reference images were kept.');
+    } catch (err) {
+      setVideoError(err instanceof Error ? err.message : 'Unable to decode reference images.');
+    }
+  };
+
   const handleSendActiveImageToVideo = () => {
     setVideoSourceImage(captureStudioRasterAsAttachedImage());
     setVideoEndImage(null);
+    setVideoReferenceImages([]);
     if (!videoText.trim() || VIDEO_KINDS.some((v) => v.sample === videoText)) {
       setVideoKind('prompt');
       setVideoText(VIDEO_IMAGE_PRESETS[1]!.prompt);
@@ -1253,6 +1275,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         ...(videoEndImage
           ? { endImageBase64: videoEndImage.base64, endImageMimeType: videoEndImage.mimeType }
           : {}),
+        ...(videoReferenceImages.length > 0 ? {
+          referenceImages: videoReferenceImages.map((image) => ({ imageBase64: image.base64, mimeType: image.mimeType })),
+        } : {}),
       };
       const generated = await videoSdk.generate(request, controller.signal);
 
@@ -2439,7 +2464,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setVideoSourceImage(captureStudioRasterAsAttachedImage())}
+                      onClick={() => { setVideoSourceImage(captureStudioRasterAsAttachedImage()); setVideoEndImage(null); setVideoReferenceImages([]); }}
                       className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:border-amber-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 cursor-pointer"
                     >
                       <ImageIcon className="h-3.5 w-3.5" />
@@ -2462,6 +2487,22 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                         >
                           <Upload className="h-3.5 w-3.5" />
                           <span>Upload End Frame</span>
+                        </button>
+                        <input
+                          ref={videoReferenceUploadInputRef}
+                          type="file"
+                          accept="image/png,image/webp,image/jpeg,.png,.webp,.jpg,.jpeg"
+                          multiple
+                          onChange={(e) => void handleUploadVideoReferenceImages(e)}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => videoReferenceUploadInputRef.current?.click()}
+                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-violet-500/35 bg-violet-500/10 px-2.5 text-xs font-medium text-violet-700 hover:border-violet-500 dark:text-violet-300 cursor-pointer"
+                        >
+                          <Images className="h-3.5 w-3.5" />
+                          <span>Upload References</span>
                         </button>
                       </>
                     )}
@@ -2487,12 +2528,32 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => { setVideoSourceImage(null); setVideoEndImage(null); }}
+                      onClick={() => { setVideoSourceImage(null); setVideoEndImage(null); setVideoReferenceImages([]); }}
                       aria-label="Remove source image"
                       className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
                     >
                       <X className="h-4 w-4" />
                     </button>
+                  </div>
+                )}
+                {videoReferenceImages.length > 0 && videoEngine !== OFFLINE_VIDEO_MODEL_ID && (
+                  <div className="mt-2.5 rounded-lg border border-violet-500/30 bg-white p-2 dark:border-violet-500/25 dark:bg-[#101725]">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Reference images · {videoReferenceImages.length}/3</span>
+                      <button type="button" onClick={() => setVideoReferenceImages([])} className="text-[11px] font-semibold text-violet-700 hover:underline dark:text-violet-300">Clear references</button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {videoReferenceImages.map((image, index) => (
+                        <div key={image.base64.slice(0, 24)} className="flex items-center gap-2 rounded-lg border border-slate-200 p-1.5 dark:border-slate-700">
+                          <img src={image.dataUrl} alt={image.label} className="h-10 w-10 rounded-md object-contain bg-slate-900" />
+                          <span className="max-w-24 truncate text-[11px] text-slate-600 dark:text-slate-300">{image.label}</span>
+                          <button type="button" onClick={() => setVideoReferenceImages((current) => current.filter((_, itemIndex) => itemIndex !== index))} aria-label={`Remove reference image ${index + 1}`} className="flex min-h-8 min-w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[10px] text-slate-500 dark:text-slate-400">Reference images replace start/end keyframes in this request.</p>
                   </div>
                 )}
                 {videoEndImage && videoEngine !== OFFLINE_VIDEO_MODEL_ID && (
@@ -2519,7 +2580,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     onChange={(e) => {
                       const next = e.target.value as VideoEngineChoice;
                       setVideoEngine(next);
-                      if (next === OFFLINE_VIDEO_MODEL_ID) setVideoEndImage(null);
+                      if (next === OFFLINE_VIDEO_MODEL_ID) { setVideoEndImage(null); setVideoReferenceImages([]); }
                     }}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
