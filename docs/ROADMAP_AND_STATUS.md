@@ -16,6 +16,9 @@
 >
 > **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests, but real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
 
+> **Documentation-head CI:** latest documentation commit `aa0cb426f590f3cf4d1fc113669fa1ac88ac76d7` has Android CI and Web & TypeScript CI both pending at the latest poll. Do not claim documentation commits have passed until these exact-SHA workflows complete.
+>
+
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
 
 ---
