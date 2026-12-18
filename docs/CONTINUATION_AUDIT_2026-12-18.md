@@ -212,9 +212,9 @@ This section supersedes all earlier PR inventory and point-in-time references ab
 ### Current live open PRs
 
 - #330 — divergent integration / Zero-GC extraction workspace; remains Draft and non-mergeable. Its glTF staging review issue was fixed by merged PR #460; do not bulk-merge.
-- #462 — clean-mainline Provider Vault crypto and Firebase verifier foundation; Draft, exact-head CI running. It replaces stale-base #458.
+- #463 — latest-mainline Provider Vault crypto and Firebase verifier foundation; Draft, exact-head CI running. It replaces stale-base #458 and intermediate #462.
 
-#458 is closed as superseded by #462. #450 is closed as superseded by merged #461. #460 and #461 are merged. PRs #452/#453/#454 were closed as superseded by #458. None of these superseded PRs were merged.
+#458 and #462 are closed as superseded by #463. #450 is closed as superseded by merged #461. #460 and #461 are merged. PRs #452/#453/#454 were closed as superseded by #458. None of these superseded PRs were merged.
 
 ### Current mainline dependency policy
 
@@ -222,7 +222,7 @@ Canonical main checkpoint `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0` confirms th
 
 ### Provider Vault remaining security gates
 
-Current main still has browser Firestore reads/writes for `userProviderKeys/{uid}`, owner-based Firestore rules, and client-generated provider-secret headers consumed by `server.ts`. The Provider Vault crypto/verifier in #458 is not yet integrated into routes. Required gates remain: Firebase revocation-aware principal verification, dedicated Firebase-only vault middleware, exact non-default Firestore database selection, server-only keyring provisioning, metadata-only GET, encrypted write/delete, scoped provider resolution, route-family migration, idempotent encrypted migration/read-back/rollback, browser header retirement, and staged Firestore rules lock-down.
+Current main still has browser Firestore reads/writes for `userProviderKeys/{uid}`, owner-based Firestore rules, and client-generated provider-secret headers consumed by `server.ts`. The Provider Vault crypto/verifier in #463 is not yet integrated into routes. Required gates remain: Firebase revocation-aware principal verification, dedicated Firebase-only vault middleware, exact non-default Firestore database selection, server-only keyring provisioning, metadata-only GET, encrypted write/delete, scoped provider resolution, route-family migration, idempotent encrypted migration/read-back/rollback, browser header retirement, and staged Firestore rules lock-down.
 
 ### Release disposition
 
