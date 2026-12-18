@@ -125,6 +125,58 @@ test('video SDK starts a background job, polls its signed status URL, and return
   assert.equal(requests.some((request) => request.url === jobUri && request.method === 'GET'), true);
 });
 
+test('video SDK retries bounded transient network and server failures while polling a job', async () => {
+  const expires = String(Math.floor(Date.now() / 1000) + 3_600);
+  const signature = 'c'.repeat(64);
+  const jobUri = '/api/ai/video/jobs/job-retry?exp=' + expires + '&sig=' + signature;
+  const videoUri = '/api/ai/video/files/file-retry/download?exp=' + expires + '&sig=' + signature;
+  let pollAttempts = 0;
+  const sdk = createMungilVideoSdk({
+    pollIntervalMs: 50,
+    maxWaitMs: 5_000,
+    fetcher: async (input, init) => {
+      const url = String(input);
+      if (url === '/api/ai/video' && init?.method === 'POST') {
+        return new Response(JSON.stringify({ id: 'job-retry', jobUri, status: 'in_progress' }), { status: 202 });
+      }
+      if (url === jobUri && init?.method === 'GET') {
+        pollAttempts++;
+        if (pollAttempts === 1) return new Response('temporarily unavailable', { status: 503 });
+        if (pollAttempts === 2) throw new TypeError('temporary network failure');
+        return new Response(JSON.stringify({
+          id: 'job-retry', status: 'completed', model: MUNGIL_VIDEO_MODEL_ID,
+          mimeType: 'video/mp4', videoUri, byteLength: 4,
+        }), { status: 200 });
+      }
+      throw new Error('Unexpected video SDK request: ' + url);
+    },
+  });
+
+  const generated = await sdk.generate(validRequest);
+  assert.equal(generated.id, 'job-retry');
+  assert.equal(pollAttempts, 3);
+});
+
+test('video SDK stops after the bounded transient polling retry budget', async () => {
+  const expires = String(Math.floor(Date.now() / 1000) + 3_600);
+  const jobUri = '/api/ai/video/jobs/job-retry-limit?exp=' + expires + '&sig=' + 'd'.repeat(64);
+  let pollAttempts = 0;
+  const sdk = createMungilVideoSdk({
+    pollIntervalMs: 50,
+    maxWaitMs: 5_000,
+    fetcher: async (input, init) => {
+      if (String(input) === '/api/ai/video' && init?.method === 'POST') {
+        return new Response(JSON.stringify({ id: 'job-retry-limit', jobUri, status: 'in_progress' }), { status: 202 });
+      }
+      pollAttempts++;
+      return new Response('temporarily unavailable', { status: 503 });
+    },
+  });
+
+  await assert.rejects(() => sdk.generate(validRequest), /503/);
+  assert.equal(pollAttempts, 4);
+});
+
 test('aborting a background video job calls the signed provider cancellation endpoint', async () => {
   const requests: Array<{ url: string; method: string }> = [];
   const expires = String(Math.floor(Date.now() / 1000) + 3_600);
