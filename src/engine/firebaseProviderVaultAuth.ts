@@ -57,10 +57,21 @@ function parseBearer(req: Request): string | null {
   const match = /^Bearer ([A-Za-z0-9._~-]+)$/.exec(value);
   const token = match?.[1];
   if (!token || token.length > MAX_FIREBASE_ID_TOKEN_CHARS) return null;
-  // Firebase ID tokens are JWTs. Reject opaque service-principal/API tokens
-  // before configuration checks so they cannot be confused with Firebase users.
+
+  // Firebase ID tokens are RS256 JWTs. Validate their bounded wire shape before
+  // checking server configuration, so opaque service/API tokens are always 401.
   const segments = token.split('.');
   if (segments.length !== 3 || segments.some((segment) => !/^[A-Za-z0-9_-]+$/.test(segment))) return null;
+  try {
+    const header: unknown = JSON.parse(Buffer.from(segments[0]!, 'base64url').toString('utf8'));
+    const payload: unknown = JSON.parse(Buffer.from(segments[1]!, 'base64url').toString('utf8'));
+    const signature = Buffer.from(segments[2]!, 'base64url');
+    if (!isRecord(header) || header.alg !== 'RS256' || header.typ !== 'JWT' ||
+        typeof header.kid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(header.kid) ||
+        !isRecord(payload) || signature.length !== 256) return null;
+  } catch {
+    return null;
+  }
   return token;
 }
 
