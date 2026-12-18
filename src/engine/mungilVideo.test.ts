@@ -87,6 +87,64 @@ test('Gemini Omni video input maps start and end frames in documented order', ()
   assert.match(input[0]?.type === 'text' ? input[0].text : '', /opening frame.*ending frame/i);
 });
 
+test('Mungil video contract validates bounded reference image lists', () => {
+  const referenceA = btoa('character reference');
+  const referenceB = btoa('costume reference');
+  const valid = normalizeMungilVideoRequest({
+    ...validRequest,
+    referenceImages: [
+      { imageBase64: referenceA, mimeType: 'image/png' },
+      { imageBase64: referenceB, mimeType: 'image/webp' },
+    ],
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.value.referenceImages?.length, 2);
+    assert.equal(valid.value.referenceImages?.[1]?.mimeType, 'image/webp');
+  }
+
+  assert.equal(normalizeMungilVideoRequest({ ...validRequest, referenceImages: [] }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest,
+    referenceImages: Array.from({ length: 4 }, () => ({ imageBase64: referenceA, mimeType: 'image/png' })),
+  }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, referenceImages: [{ imageBase64: referenceA, mimeType: 'image/gif' }],
+  }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, sourceImageBase64: referenceA, sourceMimeType: 'image/png',
+    referenceImages: [{ imageBase64: referenceB, mimeType: 'image/png' }],
+  }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest,
+    referenceImages: [
+      { imageBase64: 'a'.repeat(1_700_000), mimeType: 'image/png' },
+      { imageBase64: 'b'.repeat(1_700_000), mimeType: 'image/jpeg' },
+    ],
+  }).ok, false);
+});
+
+test('Gemini Omni reference workflow sends prompt before bounded reference images', () => {
+  const referenceA = btoa('character reference');
+  const referenceB = btoa('costume reference');
+  const normalized = normalizeMungilVideoRequest({
+    ...validRequest,
+    referenceImages: [
+      { imageBase64: referenceA, mimeType: 'image/png' },
+      { imageBase64: referenceB, mimeType: 'image/webp' },
+    ],
+  });
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  const input = toGeminiOmniVideoInput(normalized.value);
+  assert.equal(Array.isArray(input), true);
+  if (!Array.isArray(input)) return;
+  assert.deepEqual(input.map((part) => part.type), ['text', 'image', 'image']);
+  assert.equal(input[1]?.type === 'image' ? input[1].data : '', referenceA);
+  assert.equal(input[2]?.type === 'image' ? input[2].data : '', referenceB);
+  assert.match(input[0]?.type === 'text' ? input[0].text : '', /visual identity and style references/i);
+});
+
 test('video prompt builder adds temporal continuity and provider-target constraints', () => {
   const normalized = normalizeMungilVideoRequest(validRequest);
   assert.equal(normalized.ok, true);
