@@ -376,3 +376,94 @@ test('Hugging Face FLUX.1-schnell inference adapter sends allowlisted model and 
     /HF_TOKEN_MISSING/,
   );
 });
+
+
+test('Pollinations uses the server-only secret, locks the configured model and validates image bytes', async () => {
+  let requestUrl = '';
+  let requestHeaders: Headers | undefined;
+  let requestBody: Record<string, unknown> | undefined;
+  const key = 'sk_test_secret_123456';
+  const fetchMock: typeof fetch = async (input, init) => {
+    requestUrl = String(input);
+    requestHeaders = new Headers(init?.headers);
+    requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return Response.json({ data: [{ b64_json: Buffer.from(png).toString('base64') }] });
+  };
+  const result = await generateImageWithProvider({
+    provider: 'pollinations-ai',
+    prompt: 'A small copper observatory above the clouds',
+    seed: 41, variationSalt: 7, width: 768, height: 512,
+  }, { MUNGIL_T2I_02_API_KEY: key }, fetchMock);
+
+  assert.equal(requestUrl, 'https://gen.pollinations.ai/v1/images/generations');
+  assert.equal(requestHeaders?.get('authorization'), 'Bearer ' + key);
+  assert.equal(requestBody?.model, 'black-forest-labs/flux.1-schnell');
+  assert.equal(requestBody?.prompt, 'A small copper observatory above the clouds');
+  assert.equal(requestBody?.size, '768x512');
+  assert.equal(requestBody?.n, 1);
+  assert.equal(requestBody?.response_format, 'b64_json');
+  assert.equal(requestBody?.output_format, 'png');
+  assert.equal(requestBody?.seed, result.seed);
+  assert.equal(result.provider, 'pollinations-ai');
+  assert.equal(result.model, 'black-forest-labs/flux.1-schnell');
+  assert.equal(result.verificationStatus, 'artifact-validated');
+  assert.match(result.dataUrl, /^data:image\/png;base64,/);
+  assert.equal(JSON.stringify(result).includes(key), false);
+});
+
+test('Pollinations rejects missing, App Keys, invalid models and caller model overrides before network access', async () => {
+  let called = false;
+  const fetchMock: typeof fetch = async () => {
+    called = true;
+    return Response.json({ data: [{ b64_json: Buffer.from(png).toString('base64') }] });
+  };
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'pollinations-ai', prompt: 'A paper kite' }, {}, fetchMock),
+    /POLLINATIONS_IMAGE_NOT_CONFIGURED/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', prompt: 'A paper kite' },
+      { MUNGIL_T2I_02_API_KEY: 'pk_application_key_12345' },
+      fetchMock,
+    ),
+    /POLLINATIONS_IMAGE_KEY_INVALID/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', prompt: 'A paper kite', model: 'google/gemini-3.1-flash-image' },
+      { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456' },
+      fetchMock,
+    ),
+    /POLLINATIONS_IMAGE_MODEL_OVERRIDE_DENIED/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', prompt: 'A paper kite' },
+      { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456', MUNGIL_T2I_02_MODEL: 'invalid model id' },
+      fetchMock,
+    ),
+    /POLLINATIONS_IMAGE_MODEL_INVALID/,
+  );
+  assert.equal(called, false);
+});
+
+test('Pollinations rejects malformed base64 and non-image provider payloads', async () => {
+  const key = 'sk_test_secret_123456';
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', prompt: 'A paper kite' },
+      { MUNGIL_T2I_02_API_KEY: key },
+      (async () => Response.json({ data: [{ b64_json: 'not-base64'.padEnd(40, '!') }] })) as typeof fetch,
+    ),
+    /POLLINATIONS_IMAGE_RESPONSE_INVALID/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'pollinations-ai', prompt: 'A paper kite' },
+      { MUNGIL_T2I_02_API_KEY: key },
+      (async () => Response.json({ data: [{ b64_json: Buffer.from('not a real image payload with enough bytes').toString('base64') }] })) as typeof fetch,
+    ),
+    /IMAGE_OUTPUT_SIGNATURE_INVALID/,
+  );
+});
