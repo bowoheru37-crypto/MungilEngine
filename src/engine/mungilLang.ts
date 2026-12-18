@@ -12,6 +12,8 @@
  *     -> MBIN2 32-bit Register Assembly lowering (`compileAssembly` -> `runRegisterVm`)
  */
 
+import { isPlainRecord } from './runtime/core.ts';
+
 import {
   ASM_MAX_PROGRAM_WORDS,
   ASM_REGISTER_COUNT,
@@ -2894,8 +2896,7 @@ export function verifyTypedIr(
   const fail = (message: string) => {
     if (errors.length < 128) errors.push(message);
   };
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value);
+  const isRecord = isPlainRecord;
   const isName = (value: unknown): value is string =>
     typeof value === "string" && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(value);
   const isI32 = (value: unknown): value is number =>
