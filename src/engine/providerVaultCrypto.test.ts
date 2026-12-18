@@ -49,10 +49,11 @@ test('Provider Vault binds ciphertext to owner and document identity', () => {
 test('Provider Vault rejects modified ciphertext and authentication tags', () => {
   const keyring = makeKeyring();
   const envelope = encryptProviderVaultSecrets('uid_1', 'uid_1', { groqApiKey: 'secret' }, keyring);
+  const changedCiphertextBytes = Buffer.from(envelope.ciphertext, 'base64');
+  changedCiphertextBytes[0] = changedCiphertextBytes[0]! ^ 1;
   const changedCiphertext: ProviderVaultEnvelopeV1 = {
     ...envelope,
-    ciphertext: Buffer.from(envelope.ciphertext, 'base64').map((value, index) =>
-      index === 0 ? value ^ 1 : value).toString('base64'),
+    ciphertext: changedCiphertextBytes.toString('base64'),
   };
   const changedTag: ProviderVaultEnvelopeV1 = {
     ...envelope,
