@@ -28,11 +28,11 @@ Not yet established by the source inspection:
 
 Therefore this is an implemented adapter with source-level/simulated test coverage, **not yet a production-accepted durable OAuth deployment**.
 
-## Required implementation boundary
+## Implementation boundary — implemented on main
 
-Introduce an asynchronous `McpOAuthStore` port and a dedicated Upstash Redis REST adapter. The adapter must be injected into `McpOAuthAuthorizationServer`; the process-local implementation may remain for unit tests and explicitly local development only.
+The asynchronous `McpOAuthStore` port and dedicated Upstash Redis REST adapter are implemented and injected into `McpOAuthAuthorizationServer`. The process-local implementation remains available for unit tests and explicitly local development only.
 
-Production mode must fail closed when the durable adapter or its required encryption configuration is absent, malformed, or unreachable. Do not silently fall back to process memory.
+Production mode fails closed when the durable adapter or required encryption configuration is absent, malformed, or unreachable. It does not silently fall back to process memory.
 
 ### Persisted records
 
@@ -68,20 +68,19 @@ All security-sensitive state transitions must be single Redis-side atomic operat
 
 Use Redis server time for expiry decisions inside scripts. Bound key sizes, payload sizes, script arguments, response bytes, timeouts and retry attempts. Use namespaced keys and validate all identifiers before constructing keys.
 
-## Application/API migration
+## Application/API migration — implemented on main
 
-The existing OAuth methods are synchronous. The durable adapter is network-backed and therefore requires an explicit async migration; do not hide network I/O behind synchronous-looking APIs.
+The OAuth storage-dependent methods have been migrated to explicit asynchronous `Promise` results. `server.ts` awaits storage operations and maps store outages to generic 503 responses without exposing Redis implementation details.
 
-- Convert storage-dependent methods to `Promise` results.
-- Update all route handlers in `server.ts` to await storage operations and map store outages to generic 503 responses without leaking Redis details.
+The remaining work is deployment-level integration and acceptance, not the initial async API migration.
 - Preserve protocol response shapes, OAuth 2.1 PKCE S256, cookie flags, CSRF Origin checks, token claims, client authentication, replay detection and scope checks.
 - Keep JWT signature/claim validation local where possible, but fetch the persisted key ring and shared revocation state through the store.
 - Cache only immutable public key material with a bounded lifetime; cache must never bypass revocation or one-time-use checks.
 - Do not use `globalThis` as a production fallback. Explicit test fixtures may use in-memory storage.
 
-## Required tests before merge
+## Required tests and acceptance status
 
-### Adapter contract tests
+### Adapter contract tests — simulated coverage exists; live-service coverage remains pending
 
 - Two independent adapter instances share state.
 - Restart/reconstruction preserves sessions, clients, signing keys and revocation.
@@ -90,7 +89,7 @@ The existing OAuth methods are synchronous. The durable adapter is network-backe
 - Oversized/corrupt records and invalid identifiers are rejected.
 - Key encryption authentication failure is rejected; plaintext private-key persistence is prohibited.
 
-### Concurrency and fault injection
+### Concurrency and fault injection — simulator coverage is not a substitute for independent real Redis processes
 
 - Run at least 20 concurrent exchanges of one authorization code: exactly one succeeds.
 - Run concurrent refreshes of one refresh token: exactly one rotation succeeds; replay revokes the family.
@@ -100,7 +99,7 @@ The existing OAuth methods are synchronous. The durable adapter is network-backe
 - Consume one Google state from two replicas: exactly one succeeds.
 - Delete a session while refreshing a linked family; no token may survive the completed revocation transaction.
 
-### End-to-end acceptance
+### End-to-end acceptance — production gate remains open
 
 - Run OAuth registration, Google OIDC callback, authorization-code exchange, refresh rotation, introspection, revocation, logout and JWKS tests against an ephemeral Redis instance.
 - Run the same contract against a real non-production Upstash database with two independent application processes.
@@ -110,7 +109,7 @@ The existing OAuth methods are synchronous. The durable adapter is network-backe
 
 ## Release gate
 
-Issue #110 stays open and production release stays **HOLD** until the adapter is implemented, integrated, tested under concurrency/failure, and verified against the actual deployment. A passing source CI or a configured Redis URL alone is insufficient.
+Issue #110 stays open and production release stays **HOLD** until real non-production Upstash and two independent application processes demonstrate restart continuity, atomic concurrency/replay behavior, cross-replica revocation and fail-closed outage handling, followed by canonical deployment verification. A passing source CI, simulator tests or a configured Redis URL alone is insufficient.
 
 ## Explicit non-goals
 
