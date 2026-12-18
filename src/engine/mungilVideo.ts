@@ -169,6 +169,9 @@ export function buildMungilVideoPrompt(request: NormalizedMungilVideoRequest): s
     constraints: [
       'Honor the selected content kind: ' + request.contentKind + '.',
       'Preserve source-image identity and composition when a reference image is supplied.',
+      ...(request.endImageBase64 ? [
+        'Treat the first attached image as the opening frame and the second as the ending frame; create a coherent transition that reaches the specified ending composition.',
+      ] : []),
       'Do not add logos, captions or text unless explicitly requested in the brief.',
     ],
   });
