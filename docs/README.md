@@ -4,8 +4,6 @@ This directory contains maintained product, architecture, implementation-contrac
 
 ## Canonical product and engineering documents
 
-- [18 December 2026 continuation audit](CONTINUATION_AUDIT_2026-12-18.md) — exact mainline SHA, changed-file scope, CI disposition, dependency finding and prioritized follow-up.
-
 | Subject | Canonical owner | Boundary |
 |---|---|---|
 | Repository entry point and quick start | [Root README](../README.md) | Product overview and getting started; detailed contracts live in their subject documents. |
@@ -25,8 +23,8 @@ This directory contains maintained product, architecture, implementation-contrac
 | Language portability and artifact size | [Language Portability and Size](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | Runtime profiles, portability and reproducible size accounting. |
 | Features and asset formats | [Features and Assets](FEATURES_AND_ASSETS.md) | Product capabilities, asset workflows and format support. |
 | Development, verification and quality | [Development and Quality](DEVELOPMENT_AND_QUALITY.md) | Toolchains, CI, test classes, security and release acceptance. |
-| Current execution status | [Roadmap and Status](ROADMAP_AND_STATUS.md) | Current baseline, active PRs/issues, blockers and acceptance order. |
-| Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, priority packages and dependency order. |
+| Current execution status (single live status owner) | [Roadmap and Status](ROADMAP_AND_STATUS.md) | The only canonical live PR/issue/CI/release status record. Dated continuation audits are historical evidence, not parallel status dashboards. |
+| Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, stable work-package definitions and dependency order; links to live status instead of duplicating it. |
 | Research and provenance | [Research and Provenance](RESEARCH_AND_PROVENANCE.md) | External references, comparisons and historical design rationale. |
 | Repository maintenance | [Repository Maintenance](REPOSITORY_MAINTENANCE.md) | Documentation migration, cleanup and branch-retirement policy. |
 | World Engine implementation plan | [World Engine Implementation Roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) | Canonical world-system inventory, implementation evidence, integration contracts and staged delivery. |
@@ -73,7 +71,7 @@ This directory contains maintained product, architecture, implementation-contrac
 
 Implementation is defined by source, tests, CI and current GitHub PR/issue state. Historical audits do not override current repository evidence.
 
-Updated 12 December 2026 (Asia/Jakarta).
+Updated 18 December 2026 (Asia/Jakarta).
 
 ### AI generation procedures
 
