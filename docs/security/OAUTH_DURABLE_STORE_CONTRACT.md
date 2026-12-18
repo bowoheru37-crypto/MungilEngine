@@ -1,14 +1,32 @@
 # Durable MCP OAuth Storage Contract
 
-**Status:** design/contract checkpoint; not a production implementation.  
+**Status:** adapter and application integration implemented on `main`; real Upstash/two-process production acceptance remains pending. Do not treat this document or simulated adapter tests as production certification.  
 **Parent issue:** [#110 — Security review](https://github.com/bowoheru37-crypto/MungilEngine/issues/110)  
 **Scope:** replace the process-local backing store in `src/engine/mcpOAuthServer.ts` without changing the public OAuth protocol or token claims.
 
 ## Why this is required
 
-The current `GlobalOAuthBackingStore` keeps pending Google states, dynamic clients, authorization codes, refresh tokens, sessions, revocation records and ES256 signing keys in process-local `Map` instances. A restart loses them; separate replicas do not share them. This breaks session continuity, revocation consistency, one-time code semantics and key/JWKS consistency.
+This contract was created to replace process-local OAuth state. The current `main` source now contains the asynchronous `McpOAuthStore` port, `UpstashMcpOAuthStore`, `FailClosedMcpOAuthStore`, and production configuration selection through `createProductionMcpOAuthStore()`. `server.ts` constructs the production store, and `src/game/mcpOAuthDurableStore.test.ts` exercises the adapter using a simulated Upstash-compatible Redis implementation.
 
-The existing Upstash quota store and production-run journal are different data domains. Neither may be reused as an OAuth store.
+The original failure mode remains the reason for this contract: OAuth state must be shared across replicas and survive process restarts. The existing Upstash quota store and production-run journal are different data domains. Neither may be reused as an OAuth store.
+
+## Current implementation checkpoint
+
+Verified in the current `main` source:
+
+- `src/engine/mcpOAuthServer.ts` implements the dedicated `mungil:oauth:v1:` Redis namespace, bounded HTTPS Redis REST requests, timeout handling, AES-256-GCM authenticated envelopes for signing-key material, and strict production configuration checks.
+- Production OAuth storage requires `MUNGIL_REDIS_REST_URL`, `MUNGIL_REDIS_REST_TOKEN`, and `MUNGIL_OAUTH_ENCRYPTION_KEY`; the encryption key is validated as exactly 32 bytes. Production does not silently fall back to process memory.
+- `server.ts` uses `createProductionMcpOAuthStore()`; storage-dependent operations are asynchronous.
+- `src/game/mcpOAuthDurableStore.test.ts` covers adapter scripts and simulated storage fault modes.
+
+Not yet established by the source inspection:
+
+- A run against a real non-production Upstash database.
+- Two independently running application processes sharing the same store.
+- Restart/reconstruction, cross-replica revocation and concurrency/replay acceptance against that real service.
+- Canonical deployment environment verification and sanitized live evidence.
+
+Therefore this is an implemented adapter with source-level/simulated test coverage, **not yet a production-accepted durable OAuth deployment**.
 
 ## Required implementation boundary
 
