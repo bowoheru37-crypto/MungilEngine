@@ -6,6 +6,7 @@ export const FIREBASE_ID_TOKEN_JWKS_URL =
 export const FIREBASE_ID_TOKEN_MAX_JWKS_BYTES = 64 * 1024;
 export const FIREBASE_ID_TOKEN_MAX_JWKS_KEYS = 32;
 export const FIREBASE_ID_TOKEN_MAX_TTL_MS = 60 * 60 * 1000;
+export const FIREBASE_ID_TOKEN_JWKS_REFRESH_COOLDOWN_MS = 15_000;
 export const FIREBASE_ID_TOKEN_CLOCK_SKEW_SEC = 60;
 
 export interface FirebaseIdentityToken {
@@ -31,6 +32,8 @@ export interface VerifyFirebaseIdTokenOptions {
 }
 
 const jwksCache = new Map<string, FirebaseJwksCacheEntry>();
+const jwksFetchInFlight = new Map<string, Promise<Array<Record<string, unknown>>>>();
+const jwksForcedRefreshAtMs = new Map<string, number>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -81,47 +84,76 @@ async function fetchFirebaseJwks(
   const cached = jwksCache.get(projectId);
   if (!forceRefresh && cached && cached.expiresAtMs > nowMs) return cached.keys;
 
-  const response = await fetchImpl(FIREBASE_ID_TOKEN_JWKS_URL, {
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout(5_000),
-  });
-  if (!response.ok) throw new Error(`Firebase signing-key endpoint returned HTTP ${response.status}.`);
-  const bodyText = await readBoundedResponseText(response, FIREBASE_ID_TOKEN_MAX_JWKS_BYTES, {
-    checkContentLength: true,
-    emptyIfNoBody: false,
-    onExceedError: () => new Error('Firebase signing-key response exceeded its size limit.'),
-  });
-  let body: unknown;
-  try {
-    body = JSON.parse(bodyText ?? '{}');
-  } catch {
-    throw new Error('Firebase signing-key response is malformed.');
-  }
-  if (!isRecord(body) || !Array.isArray(body.keys) || body.keys.length < 1 ||
-      body.keys.length > FIREBASE_ID_TOKEN_MAX_JWKS_KEYS) {
-    throw new Error('Firebase signing-key response has an invalid key set.');
-  }
-  const keys = body.keys.filter((key): key is Record<string, unknown> =>
-    isRecord(key) && key.kty === 'RSA' && key.use === 'sig' &&
-    key.alg === 'RS256' && typeof key.kid === 'string' &&
-    /^[A-Za-z0-9_-]{1,128}$/.test(key.kid),
-  );
-  if (keys.length < 1) throw new Error('Firebase signing-key response has no usable RSA signing keys.');
+  // Coalesce both normal cache misses and forced unknown-kid refreshes. Check
+  // the in-flight request before the cooldown so concurrent callers share it.
+  const inFlight = jwksFetchInFlight.get(projectId);
+  if (inFlight) return inFlight;
 
-  let ttlMs = 5 * 60 * 1000;
-  const maxAge = response.headers.get('cache-control')?.match(/(?:^|,)\s*max-age=(\d+)/i);
-  if (maxAge?.[1]) ttlMs = Math.max(30_000, Math.min(FIREBASE_ID_TOKEN_MAX_TTL_MS, Number(maxAge[1]) * 1000));
-  jwksCache.set(projectId, { keys, expiresAtMs: nowMs + ttlMs });
-  while (jwksCache.size > 8) {
-    const oldest = jwksCache.keys().next();
-    if (oldest.done) break;
-    jwksCache.delete(oldest.value);
+  if (forceRefresh) {
+    const lastForcedRefresh = jwksForcedRefreshAtMs.get(projectId);
+    if (lastForcedRefresh !== undefined &&
+        nowMs - lastForcedRefresh < FIREBASE_ID_TOKEN_JWKS_REFRESH_COOLDOWN_MS) {
+      // Reuse the last known key set during the cooldown. An unknown kid will
+      // still fail verification, but cannot force another outbound request.
+      if (cached) return cached.keys;
+      throw new Error('Firebase signing-key refresh is temporarily rate limited.');
+    }
+    // Set before starting I/O so failures are also covered by the cooldown.
+    jwksForcedRefreshAtMs.set(projectId, nowMs);
   }
-  return keys;
+
+  const fetchPromise = (async (): Promise<Array<Record<string, unknown>>> => {
+    const response = await fetchImpl(FIREBASE_ID_TOKEN_JWKS_URL, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new Error(`Firebase signing-key endpoint returned HTTP ${response.status}.`);
+    const bodyText = await readBoundedResponseText(response, FIREBASE_ID_TOKEN_MAX_JWKS_BYTES, {
+      checkContentLength: true,
+      emptyIfNoBody: false,
+      onExceedError: () => new Error('Firebase signing-key response exceeded its size limit.'),
+    });
+    let body: unknown;
+    try {
+      body = JSON.parse(bodyText ?? '{}');
+    } catch {
+      throw new Error('Firebase signing-key response is malformed.');
+    }
+    if (!isRecord(body) || !Array.isArray(body.keys) || body.keys.length < 1 ||
+        body.keys.length > FIREBASE_ID_TOKEN_MAX_JWKS_KEYS) {
+      throw new Error('Firebase signing-key response has an invalid key set.');
+    }
+    const keys = body.keys.filter((key): key is Record<string, unknown> =>
+      isRecord(key) && key.kty === 'RSA' && key.use === 'sig' &&
+      key.alg === 'RS256' && typeof key.kid === 'string' &&
+      /^[A-Za-z0-9_-]{1,128}$/.test(key.kid),
+    );
+    if (keys.length < 1) throw new Error('Firebase signing-key response has no usable RSA signing keys.');
+
+    let ttlMs = 5 * 60 * 1000;
+    const maxAge = response.headers.get('cache-control')?.match(/(?:^|,)\\s*max-age=(\\d+)/i);
+    if (maxAge?.[1]) ttlMs = Math.max(30_000, Math.min(FIREBASE_ID_TOKEN_MAX_TTL_MS, Number(maxAge[1]) * 1000));
+    jwksCache.set(projectId, { keys, expiresAtMs: nowMs + ttlMs });
+    while (jwksCache.size > 8) {
+      const oldest = jwksCache.keys().next();
+      if (oldest.done) break;
+      jwksCache.delete(oldest.value);
+    }
+    return keys;
+  })();
+
+  jwksFetchInFlight.set(projectId, fetchPromise);
+  try {
+    return await fetchPromise;
+  } finally {
+    if (jwksFetchInFlight.get(projectId) === fetchPromise) jwksFetchInFlight.delete(projectId);
+  }
 }
 
 export function clearFirebaseIdTokenJwksCacheForTests(): void {
   jwksCache.clear();
+  jwksFetchInFlight.clear();
+  jwksForcedRefreshAtMs.clear();
 }
 
 export async function verifyFirebaseIdToken(
