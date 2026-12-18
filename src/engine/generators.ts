@@ -306,7 +306,11 @@ export function constructMultiPassContext(input: {
     prompt: cleanPrompt,
     seed: creativeSeed,
     variationIndex: variationSalt,
-    styleId: input.context?.ArtStyle ? mapArtStyleToEngineId(input.context.ArtStyle) : undefined,
+    styleId: input.context?.ArtStyle
+      ? mapArtStyleToEngineId(input.context.ArtStyle)
+      : input.pinStylisticParams
+        ? mapArtStyleToEngineId(mergedBase.ArtStyle)
+        : undefined,
     camera: cameraLock,
     palette: paletteLock,
     surfaceTechnique: brushTechniqueLock,
