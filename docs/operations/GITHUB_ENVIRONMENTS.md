@@ -40,24 +40,30 @@ Create these as **Environment secrets** in each environment, using the matching 
 
 | Secret name | Purpose |
 | --- | --- |
-| `MUNGIL_API_TOKEN` | Server-to-server gateway bearer token; required for protected API/MCP calls |
-| `GEMINI_API_KEY` | Google Gemini provider |
-| `GROQ_API_KEY` | Groq provider |
-| `OPENAI_API_KEY` | OpenAI provider |
+| Secret name | Purpose / status |
+| --- | --- |
+| `MUNGIL_API_TOKEN` | Server-to-server gateway bearer token; required for protected API/MCP machine clients in production |
+| `GEMINI_API_KEY` | Gemini text and multimodal provider |
+| `GROQ_API_KEY` | Groq text provider |
+| `OPENAI_API_KEY` | OpenAI provider credential slot; enable only where its adapter is configured |
 | `OPENROUTER_API_KEY` | OpenRouter provider |
 | `META_MODEL_API_KEY` | Preferred Meta model credential |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI |
 | `STABILITY_API_KEY` | Stability AI image generation |
+| `BRAVE_SEARCH_API_KEY` | Brave web-search integration |
 | `BASE44_PERSONAL_ACCESS_TOKEN` | Base44 Qolbu Core integration |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `MUNGIL_VIDEO_PROXY_SECRET` | Optional video-proxy HMAC secret |
+| `MUNGIL_OAUTH_ENCRYPTION_KEY` | Optional OAuth durable-state encryption key |
+| `MUNGIL_PROVIDER_VAULT_KEYRING` | Provider-vault encryption keyring; configure only with the documented keyring format |
 | `MUNGIL_REDIS_REST_TOKEN` | Optional shared Redis authentication |
-| `LM_STUDIO_API_TOKEN` | Optional self-hosted LM Studio authentication |
+| `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `HF_TOKEN`, `GITHUB_MODELS_TOKEN` | Optional provider credentials; add only for an implemented and enabled adapter |
 
-Compatibility aliases, only if the corresponding application integration still uses them:
-- `META_API_KEY` (legacy alias for `META_MODEL_API_KEY`)
+Compatibility aliases, only if required by the corresponding integration:
+- `META_API_KEY` and `MODEL_API_KEY` (legacy Meta credential aliases)
+- `MUNGIL_WEB_01_API_KEY` (legacy Brave Search alias)
 
-Do not create empty secrets. Leave optional integrations unset until their real credentials and runtime adapters are ready. Do not generate a new `MUNGIL_API_TOKEN` just for GitHub: use the same securely-held value as the Vercel gateway when the value is available to the operator.
+Do not create empty GitHub secrets. This repository's [blank environment template](../../.env.example) is a name/configuration checklist, not a secret payload. Leave optional or reserved provider integrations unset until their adapters and production acceptance checks are ready. Do not generate or reuse a `MUNGIL_API_TOKEN` across hosts unless the deployment contract explicitly requires the same credential.
 
 ## 4. GitHub Actions variables
 
@@ -85,6 +91,22 @@ Create these as **Environment variables** (not secrets), with environment-specif
 For Preview and Development, use their own canonical application URLs and exact origin allowlists. Do not copy the Production origin into those scopes.
 
 `CLOUDFLARE_ACCOUNT_ID` is an account identifier, not an API key. Store it as an Environment variable if the Cloudflare adapter requires it. `BASE44_API_BASE_URL`, `BASE44_APP_ID`, and `GOOGLE_CLIENT_ID` are also non-secret configuration values.
+
+### Cloud Run deployment variables
+
+The separate `cloud-run-backup` GitHub Environment also requires these **Variables** (not secrets) before its deployment job can run:
+
+| Variable | Required | Guidance |
+| --- | --- | --- |
+| `GCP_PROJECT_ID` | Yes | Google Cloud project ID |
+| `GCP_REGION` | Yes | Deployment region, for example `asia-southeast1` |
+| `GCP_WIF_PROVIDER` | Yes | Full Workload Identity Federation provider resource name |
+| `GCP_DEPLOY_SERVICE_ACCOUNT` | Yes | GitHub Actions deployment service-account email |
+| `GCP_RUNTIME_SERVICE_ACCOUNT` | Yes | Cloud Run runtime service-account email |
+| `GCP_CLOUD_RUN_SERVICE` | No | Defaults to `mungil-engine-backup` |
+| `GCP_ARTIFACT_REGISTRY_REPOSITORY` | No | Defaults to `mungil-engine`; repository must already exist |
+
+Cloud Run runtime secrets are managed separately in Google Secret Manager, not as empty GitHub secrets. The exact mapping and one-time infrastructure setup are documented in [Cloud Run disaster recovery](../CLOUD_RUN_DISASTER_RECOVERY.md).
 
 ## 5. Reserved provider slots
 
