@@ -4,6 +4,7 @@ import {
   getAuth,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type Auth,
 } from 'firebase/auth';
@@ -151,6 +152,20 @@ function toCloudSaveRecord(data: Record<string, unknown>): CloudSaveRecord {
   });
 }
 
+export function isVerifiedProviderVaultMigration(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const payload = value as Record<string, unknown>;
+  return payload.ok === true &&
+    payload.readBackVerified === true &&
+    (payload.status === 'migrated' || payload.status === 'already-migrated' || payload.status === 'no-legacy-record');
+}
+
+export function shouldUseGoogleRedirectFallback(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  const code = String((error as { code?: unknown }).code ?? '');
+  return code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment';
+}
+
 export async function getCurrentFirebaseIdToken(forceRefresh = false): Promise<string | null> {
   const services = getFirebaseServices();
   const user = services?.auth.currentUser;
@@ -242,7 +257,7 @@ async function readLegacyFirestoreVaultOnce(uid: string): Promise<Record<string,
       ...(createdAt ? { createdAt } : {}),
     };
   } catch {
-    return null;
+    throw new Error('Unable to read the legacy Firestore Provider Vault record for migration.');
   }
 }
 
@@ -429,6 +444,25 @@ export function createFirestoreCloudTransport(): CloudSaveRemoteTransport {
   };
 }
 
+async function migrateLegacyFirestoreProviderVault(uid: string): Promise<void> {
+  const legacyVault = await readLegacyFirestoreVaultOnce(uid);
+  if (!legacyVault) return;
+
+  const response = await backendFetch('/api/user/provider-vault/migrate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ legacyVault }),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !isVerifiedProviderVaultMigration(payload)) {
+    throw new Error('Encrypted Provider Vault migration did not pass server read-back verification.');
+  }
+
+  // Delete the plaintext legacy Firestore document only after the encrypted server
+  // envelope has been read back and verified for this authenticated UID.
+  await createFirestoreUserProviderVaultTransport().clearVault(uid);
+}
+
 export function bootstrapFirebaseCloudSave(): () => void {
   if (typeof window === 'undefined' || runtimeBootstrapped) {
     return () => {};
@@ -470,7 +504,6 @@ export function bootstrapFirebaseCloudSave(): () => void {
 
       void (async () => {
         let useServerVault = false;
-        let probeSummary: ServerProviderVaultSummary | null = null;
         const idToken = await getCurrentFirebaseIdToken(false);
         if (epoch !== authFlowEpoch) return;
 
@@ -489,7 +522,6 @@ export function bootstrapFirebaseCloudSave(): () => void {
               } | null;
               if (probeJson?.ok && probeJson.vault) {
                 useServerVault = true;
-                probeSummary = probeJson.vault;
               }
             }
           } catch {
@@ -501,22 +533,13 @@ export function bootstrapFirebaseCloudSave(): () => void {
         if (useServerVault) {
           setBackendAuthTokenProvider(() => getCurrentFirebaseIdToken(false));
           userProviderKeyVault.setServerTransport(createServerProviderVaultTransport());
-          if (!probeSummary?.hasVault) {
-            const legacyVault = await readLegacyFirestoreVaultOnce(user.uid);
-            if (epoch !== authFlowEpoch) return;
-            if (legacyVault) {
-              try {
-                await backendFetch('/api/user/provider-vault/migrate', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ legacyVault }),
-                });
-              } catch {
-                // Non-fatal; legacy Firestore doc stays untouched and user can save directly to server vault.
-              }
-              if (epoch !== authFlowEpoch) return;
-            }
+          try {
+            await migrateLegacyFirestoreProviderVault(user.uid);
+          } catch {
+            // The original Firestore record is retained unless the server confirms encrypted read-back.
+            console.warn('Provider Vault migration is pending; legacy credentials were retained safely.');
           }
+          if (epoch !== authFlowEpoch) return;
           await userProviderKeyVault.setUser(vaultUser);
         } else {
           setBackendAuthTokenProvider(null);
@@ -548,12 +571,21 @@ export async function signInWithGoogleForCloudSave(): Promise<{ ok: boolean; err
   if (!services) {
     return { ok: false, error: 'Firebase configuration unavailable.' };
   }
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
   try {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
     await signInWithPopup(services.auth, provider);
     return { ok: true };
   } catch (error) {
+    if (shouldUseGoogleRedirectFallback(error)) {
+      try {
+        await signInWithRedirect(services.auth, provider);
+        return { ok: true };
+      } catch (redirectError) {
+        const message = redirectError instanceof Error ? redirectError.message : 'Google Sign-In redirect failed.';
+        return { ok: false, error: message };
+      }
+    }
     const message = error instanceof Error ? error.message : 'Google Sign-In failed.';
     return { ok: false, error: message };
   }
