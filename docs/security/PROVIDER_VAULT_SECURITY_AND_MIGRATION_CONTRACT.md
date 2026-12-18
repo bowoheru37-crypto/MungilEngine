@@ -67,7 +67,7 @@ type ProviderVaultEnvelopeV1 = {
 };
 ```
 
-The encrypted plaintext is a strict, versioned allowlisted provider-key map. It must be bounded before encryption and after decryption. Unknown fields, oversized values, malformed encodings, and unsupported schema versions are rejected. The Cloudflare account ID and non-secret routing preferences should be handled as metadata only if required; secret-like fields stay inside the authenticated ciphertext. Do not retain obsolete LM Studio fields as active provider credentials in the new allowlist; preserve only a separately reviewed compatibility reader for existing legacy documents if needed.
+The encrypted plaintext is a strict, versioned allowlisted provider-key map. It must be bounded before encryption and after decryption. Unknown fields, oversized values, malformed encodings, and unsupported schema versions are rejected. The Cloudflare account ID and non-secret routing preferences should be handled as metadata only if required; secret-like fields stay inside the authenticated ciphertext. Preserve the legacy `lmStudioApiToken` value during encrypted migration/read-back as compatibility data so existing user data is not silently discarded. This does not restore the retired LM Studio SDK, adapter, provider route, or active provider selection; the field must remain inert and must not be exposed to the browser or sent to an LM Studio endpoint. Remove the compatibility field only through a separately versioned, user-safe data-retention migration after explicit deprecation evidence.
 
 ## 3. API contract
 
