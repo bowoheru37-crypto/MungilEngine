@@ -531,6 +531,19 @@ function rasterizeSimpleSvgToRgba(svgText: string, maxDim = 256): { width: numbe
   return { width: rawW, height: rawH, rgba };
 }
 
+export const MAX_BROWSER_IMAGE_INPUT_BYTES = 12 * 1024 * 1024;
+
+export function assertBrowserImageInputSize(fileSize: number): void {
+  if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > MAX_BROWSER_IMAGE_INPUT_BYTES) {
+    throw new Error('IMAGE_INPUT_SIZE_INVALID');
+  }
+}
+
+export async function readBoundedImageFileBytes(file: Pick<Blob, 'size' | 'arrayBuffer'>): Promise<Uint8Array> {
+  assertBrowserImageInputSize(file.size);
+  return new Uint8Array(await file.arrayBuffer());
+}
+
 export interface BrowserDecodeOptions {
   fileName?: string;
   maxDimension?: number;
@@ -554,7 +567,7 @@ export async function decodeImageBytesToRgba(
   }
   const maxDim = Math.max(16, Math.min(1024, Math.floor(options.maxDimension ?? 512)));
   const inspected = inspectAssetBytes(bytes, options.fileName ?? 'image.png', {
-    maxSingleBytes: 12 * 1024 * 1024,
+    maxSingleBytes: MAX_BROWSER_IMAGE_INPUT_BYTES,
     maxImageDimension: 4096,
   });
   const isBmpMagic = bytes.length >= 54 && bytes[0] === 0x42 && bytes[1] === 0x4d;
