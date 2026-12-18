@@ -5,6 +5,7 @@
  * Base color is sRGB. Normal, roughness and metalness are linear data textures.
  */
 import * as THREE from 'three';
+import { clamp } from './runtime/core.ts';
 
 export type ProceduralSurfaceProfile = 'neutral' | 'skin' | 'cloth' | 'leather' | 'metal' | 'hair' | 'stone';
 
@@ -32,7 +33,6 @@ export interface ProceduralSurfaceMapOptions {
   profile?: ProceduralSurfaceProfile;
 }
 
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const fract = (v: number) => v - Math.floor(v);
 
 function finiteOption(name: string, value: number | undefined, fallback: number): number {
