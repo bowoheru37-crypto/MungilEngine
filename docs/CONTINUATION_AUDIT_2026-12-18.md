@@ -75,6 +75,21 @@ Priority order:
 8. **P2 quality/performance:** #106. Automated itel A70-class benchmark is source evidence only; physical-device frame pacing, memory/thermal/audio soak and regression thresholds remain pending.
 9. **P2 integration extraction:** #330. No speculative merge or branch deletion.
 
+## Development roadmap stage assessment
+
+| Workstream / stage | Current assessment | Evidence and remaining gate |
+|---|---|---|
+| Prompt Studio / prompt compilation | PARTIAL | Existing prompt profiles, GameSpec, Prompt Director and compiler remain canonical. This commit adds executor integration, but modality-wide provider execution, byte-verified artifacts and golden eval acceptance remain open (#382). |
+| AI production pipeline | PARTIAL — source increment | `productionPipelineExecutor.ts` and tests cover bounded attempts, cancellation and journal replay. Distributed durable resume, full idempotency/fault-injection, approval checkpoints and real artifact verification remain unproven (#386). |
+| Mungil Workbench / Asset Workshop | PARTIAL — source increment | Level editor, decoder integration and Studio UI changes landed. Full import lifecycle, adversarial format corpus, project migration, undo/redo integration and browser memory profiling remain. |
+| Typed functions / serialization | PARTIAL — source increment | Versioned typed bundle serialization and round-trip/tamper tests added. Cross-target TypeScript/Kotlin/C99/WASM golden-fixture parity and frozen ABI acceptance remain (#113/#114). |
+| Firebase / OAuth / Provider Vault | BLOCKED / PARTIAL | OAuth async Redis adapter is source-implemented but not production-accepted. Firebase ID verifier and AES-GCM envelope exist on Draft PRs #454/#452, not wired into server-owned vault routes. Legacy encrypted read-back and Firestore rules rollout remain (#110/#106). |
+| Cloud save / private collection / session | PARTIAL / NOT ACCEPTED | Existing Firebase/cloud-save owners remain. User-owned vault migration, authorization isolation, live multi-instance persistence and deployment validation remain. |
+| Asset migration and media decoders | PARTIAL — source increment | GIF/BMP/SVG and video-container / STL / PLY bounded parsers added. Container inspection is not full video decode; full media preview/round-trip/import/export acceptance remains (#328). |
+| Scene / Map / Level editor | PARTIAL — source increment | Tilemap editor, bounded history and runtime binding added. Validate project document compatibility, editor interaction, runtime parity and adversarial map inputs. |
+| Mobile / low-memory recovery | PARTIAL — automated benchmark | itel A70-class 30 FPS eco benchmark test added. API 21 dependency/emulator evidence and physical-device frame pacing, thermal/memory/audio soak remain (#265/#106). |
+| Release / production operations | HOLD | Source CI, failed Cloud Run backup workflow and pending documentation-head workflows are not deployment acceptance. Production security, real secrets, live smoke, backup/recovery and data migration evidence remain. |
+
 ## Immediate next actions
 
 - Regenerate `bun.lock` from the approved `package.json` with the prohibited SDK excluded; verify `bun install --frozen-lockfile` and `bun run verify:no-zod`.
