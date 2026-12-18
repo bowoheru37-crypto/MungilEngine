@@ -26,7 +26,6 @@ import {
   X,
 } from 'lucide-react';
 import { ART_STYLES } from '../engine/artStyles';
-import { MUNGIL_IMAGE_REFERENCE_MAX_COUNT, MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS, validateMungilImageReferencePayloads } from '../engine/assetIntake';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
 import { AccountAiKeysCard } from './AccountAiKeysCard';
@@ -121,6 +120,8 @@ const LENS_OPTIONS = [
 ] as const;
 const FOCAL_LENGTH_OPTIONS = [8, 14, 24, 35, 50, 85] as const;
 const APERTURE_OPTIONS = ['f/1.4', 'f/4', 'f/11'] as const;
+const IMAGE_REFERENCE_MAX_COUNT = 3;
+const IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS = 3_200_000;
 
 interface AttachedMediaImage {
   dataUrl: string;
@@ -725,15 +726,15 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       for (const image of decoded) {
         if (!merged.some((existing) => existing.base64 === image.base64)) merged.push(image);
       }
-      const bounded = merged.slice(0, MUNGIL_IMAGE_REFERENCE_MAX_COUNT);
-      const validation = validateMungilImageReferencePayloads(
-        bounded.map((image) => ({ imageBase64: image.base64, mimeType: image.mimeType })),
-      );
-      if (!validation.ok) throw new Error(validation.error);
+      const bounded = merged.slice(0, IMAGE_REFERENCE_MAX_COUNT);
+      const totalBase64Chars = bounded.reduce((total, image) => total + image.base64.length, 0);
+      if (totalBase64Chars > IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
+        throw new Error('Image references exceed the combined 2.4 MB upload budget.');
+      }
       setImageReferenceImages(bounded);
       setImageNotice({
         tone: 'ok',
-        text: merged.length > MUNGIL_IMAGE_REFERENCE_MAX_COUNT
+        text: merged.length > IMAGE_REFERENCE_MAX_COUNT
           ? 'Only the first 3 unique references were kept.'
           : `${bounded.length} reference image(s) ready.`,
       });
@@ -787,7 +788,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         : [];
       const combinedImageBase64Chars = sourceImageBase64.length +
         referenceImages.reduce((total, image) => total + image.imageBase64.length, 0);
-      if (combinedImageBase64Chars > MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
+      if (combinedImageBase64Chars > IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
         throw new Error('Source and reference images exceed the combined 2.4 MB upload budget.');
       }
       const resp = await backendFetch('/api/images/gemini', {
