@@ -2857,6 +2857,19 @@ export async function createApp(options: {
         brief: rawPromptWithBg,
         targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
         constraints: [
+          ...(typeof body.camera === 'string' && body.camera.trim()
+            ? ['Camera direction: ' + boundedString(body.camera, '', 96) + '.']
+            : []),
+          ...(typeof body.lens === 'string' && body.lens.trim()
+            ? ['Lens direction: ' + boundedString(body.lens, '', 96) + '.']
+            : []),
+          ...(typeof body.focalLengthMm === 'number' && Number.isFinite(body.focalLengthMm) &&
+              body.focalLengthMm >= 1 && body.focalLengthMm <= 1_000
+            ? [String(Math.round(body.focalLengthMm)) + 'mm focal length.']
+            : []),
+          ...(typeof body.aperture === 'string' && /^[A-Za-z0-9./_-]{1,16}$/.test(body.aperture.trim())
+            ? ['Aperture: ' + body.aperture.trim() + '.']
+            : []),
           ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
           ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
           'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
@@ -3244,13 +3257,28 @@ export async function createApp(options: {
     if (!validation.ok) { res.status(400).json({ error: validation.error, code: validation.code }); return; }
     const request = validation.value;
     const duration = request.durationSec + 's';
-    if (request.sourceImageBase64 && request.sourceMimeType) {
-      const prefix = Buffer.from(request.sourceImageBase64.slice(0, 40), 'base64');
-      const isPng = request.sourceMimeType === 'image/png' && prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      const isJpeg = request.sourceMimeType === 'image/jpeg' && prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
-      const isWebp = request.sourceMimeType === 'image/webp' && prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
-      if (!isPng && !isJpeg && !isWebp) {
-        res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+    const imageMatchesDeclaredMime = (base64: string, mimeType: string): boolean => {
+      const prefix = Buffer.from(base64.slice(0, 40), 'base64');
+      if (mimeType === 'image/png') {
+        return prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+      }
+      if (mimeType === 'image/jpeg') return prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+      if (mimeType === 'image/webp') return prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+      return false;
+    };
+    if (request.sourceImageBase64 && request.sourceMimeType &&
+        !imageMatchesDeclaredMime(request.sourceImageBase64, request.sourceMimeType)) {
+      res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
+      return;
+    }
+    if (request.endImageBase64 && request.endImageMimeType &&
+        !imageMatchesDeclaredMime(request.endImageBase64, request.endImageMimeType)) {
+      res.status(400).json({ error: 'Ending image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH' });
+      return;
+    }
+    for (const reference of request.referenceImages ?? []) {
+      if (!imageMatchesDeclaredMime(reference.imageBase64, reference.mimeType)) {
+        res.status(400).json({ error: 'Reference image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_REFERENCE_IMAGE_SIGNATURE_MISMATCH' });
         return;
       }
     }
