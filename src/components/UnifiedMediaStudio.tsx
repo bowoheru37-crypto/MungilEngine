@@ -1173,7 +1173,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setVideoError(null);
     try {
       const decoded = await Promise.all(files.map((file) => decodeFileToAttachedImage(file, 1024)));
-      const merged = [...decoded.filter((image, index) => decoded.findIndex((candidate) => candidate.base64 === image.base64) === index)];
+      const merged = [...videoReferenceImages];
+      for (const image of decoded) {
+        if (!merged.some((existing) => existing.base64 === image.base64)) merged.push(image);
+      }
       setVideoReferenceImages(merged.slice(0, 3));
       setVideoSourceImage(null);
       setVideoEndImage(null);
@@ -2501,7 +2504,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                           onClick={() => videoReferenceUploadInputRef.current?.click()}
                           className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-violet-500/35 bg-violet-500/10 px-2.5 text-xs font-medium text-violet-700 hover:border-violet-500 dark:text-violet-300 cursor-pointer"
                         >
-                          <Images className="h-3.5 w-3.5" />
+                          <ImageIcon className="h-3.5 w-3.5" />
                           <span>Upload References</span>
                         </button>
                       </>
