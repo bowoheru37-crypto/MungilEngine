@@ -176,6 +176,17 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     privacyNote: 'Image generation is processed by Stability AI; account pricing and retention terms apply.',
   },
   {
+    id: 'pollinations-ai',
+    label: 'Pollinations Image API',
+    envKeys: ['MUNGIL_T2I_02_API_KEY'],
+    capabilities: ['image-generation'],
+    implementedTasks: ['image-generation'],
+    routingPriority: 56,
+    freeTier: 'conditional',
+    quotaUnit: 'provider-defined',
+    privacyNote: 'Uses a server-side Pollinations secret key. Model access, account balance and charges depend on the key and selected model; not a guaranteed free tier.',
+  },
+  {
     id: 'stable-diffusion-webui',
     label: 'Local Stable Diffusion WebUI / Forge',
     envKeys: ['STABLE_DIFFUSION_WEBUI_URL'],
