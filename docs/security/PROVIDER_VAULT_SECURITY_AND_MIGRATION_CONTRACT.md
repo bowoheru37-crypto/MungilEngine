@@ -213,3 +213,25 @@ Required additional files in this phase:
 - `server.ts`: use a principal-aware provider resolver and preserve route/task allowlists and server-managed budget accounting.
 
 This section does not authorize changing all routes in one broad refactor. Migrate the smallest route family first, prove tests, then repeat. Do not close issue #106 until all route families that previously consumed personal-key headers have migrated and legacy headers are rejected.
+
+
+## 12. Deployment and Firebase project configuration gate
+
+Additional configuration audit of current `main`:
+- `firebase-applet-config.json` defines the Firebase project and a non-default Firestore database ID. The browser SDK initializes Firestore with that explicit database ID; a server adapter must not silently target the default database.
+- `src/engine/firebaseClient.ts` imports this applet config at build time. The server must derive/validate the same project ID and database ID from an explicit server-side configuration contract; do not import the browser config module into server code or assume a default database.
+- `.env.example` currently documents neither a Firebase server project/database selector nor Provider Vault keyring configuration.
+- `package.json` and `bun.lock` do not declare `firebase-admin` or `@google-cloud/firestore`. `google-auth-library` appears transitively through `@google/genai`, which does not authorize relying on it as a direct dependency.
+- The current deployment validation script covers generic API auth, secret-leak checks and Cloud Run smoke behavior, but does not prove server-side Firebase ID-token verification, Firestore Admin/REST access, Provider Vault keyring availability, or vault read/write round trips.
+- The repository contains Cloud Run and Vercel deployment surfaces, but the source audit does not establish that both have a least-privilege server identity with access to the selected Firestore database and a secure keyring source.
+
+Before implementing or enabling the production adapter:
+1. Confirm the canonical Firebase project ID and the exact Firestore database ID against the intended Google AI Studio/Firebase workspace and current deployed rules. The config values in the repository are configuration evidence, not proof that the deployed service account can access that database.
+2. Select and pin a supported server adapter deliberately: Firebase Admin SDK (preferred where supported) or a narrowly scoped Firestore REST adapter using Application Default Credentials. Declare direct dependencies and update `bun.lock` using Bun; never hand-edit lockfile resolution records.
+3. Define explicit server-only configuration, at minimum project ID, database ID, and a versioned Provider Vault keyring. Validate key IDs, 32-byte key material, active key selection, and rotation overlap at startup. No private key or encryption key may enter Vite/browser environment variables or committed config.
+4. Establish least-privilege service identity for each target deployment. Verify Cloud Run runtime service account access and separately determine the Vercel credential mechanism; do not assume Cloud Run ADC exists in Vercel. No long-lived service-account JSON should be committed or embedded in client bundles.
+5. Add a readiness check that reports only configuration presence/validity and adapter connectivity; never return key IDs that reveal sensitive deployment internals or any secret material.
+6. Extend `scripts/validate-cloud-run-deployment.mjs` and integration tests to verify Firebase token issuer/audience/expiry/UID, Firestore database selection, encrypted write/read round trip, wrong-project rejection, storage outage fail-closed behavior, and absence of secret values in logs and frontend assets.
+7. Do not switch the account UI off direct Firestore or start migration until the server adapter is live-tested against the exact database and a rollback copy/restore procedure is proven.
+
+Until these prerequisites are satisfied, a production vault endpoint must return a generic unavailable response (503) and must never fall back to plaintext Firestore or browser-supplied provider-secret headers.
