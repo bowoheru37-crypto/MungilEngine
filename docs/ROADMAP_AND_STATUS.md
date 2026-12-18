@@ -10,25 +10,32 @@
 
 # Live repository status — 18 December 2026 (Asia/Jakarta)
 
-> **Latest documentation checkpoint:** `114a5164ba1a4d1cb0eb23561e3dbd77a2febacc` — continuation audit after PR #455 merge. Latest source baseline remains `02d144d41af96622e49838c5d95fd62cce3f7988`; PR #455 merged the lockfile-only correction as `64c3d2714ee1c22c687a09d9cd0fa95547458f34`.
+> **Canonical main:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`. This checkpoint includes the Open Generative AI integration records and the post-merge browser image-intake hardening documentation.
 >
-> **PR #455 — MERGED.** Exact-head Web/TypeScript Node 22/24/26, Android, Dependency Review, CodeQL and Cloud Run workflow checks passed. The resulting main Android CI passed. Main Web/TypeScript run `50232032862`: Node 22/24/26, Dependency Review, CodeQL Python, C/C++ and Actions passed; CodeQL JavaScript/TypeScript remained in progress at latest poll. Do not report this workflow as fully green yet.
+> **Open PRs:** #330 only (Draft, ecosystem/zero-GC integration workspace). Do not bulk-merge it; extract and validate scoped work against current main. PRs #465–#470 are merged.
 >
-> **Dependency/security correction:** canonical `bun.lock` no longer declares/resolves `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`. Retired LM Studio adapter files are absent. This removes the affected SDK path, not a drop-in REST/SSE replacement. Issue #183 remains OPEN for a separate capability decision and tests.
+> **Open Generative AI archive reconciliation:** the uploaded archive inventory records 266 files / 340 ZIP entries. Five compatible behaviors have been merged into existing MungilEngine owners:
+> 1. Bounded video generation retry lifecycle.
+> 2. Camera, lens, focal-length and aperture prompt controls.
+> 3. Gemini Omni first/last video keyframes.
+> 4. Gemini Omni reference images (1–3, bounded 2.4 MB request).
+> 5. Nano Banana 3 image references (1–3, 768px decode, bounded 2.4 MB combined request).
 >
-> **Open PRs (6):** #457 (Draft, current-main Provider Vault crypto + Firebase verifier foundations; exact-head CI pending and not wired to routes), #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge), #450 (Draft, Provider Vault identity/migration contract), #452 (Draft, AES-GCM primitive), #453 (Draft, status docs) and #454 (Draft, Firebase verifier). #450/#452/#453/#454 are stale/diverged from current main and should not be merged; PR #456 was closed as a stale-base duplicate; PR #457 is the sole current-main extraction candidate. Keep #330 as an extraction workspace.
+> **Merged integration PRs:** #466 archive inventory/license baseline (`f82615127d18df6c2a674ce370a04ec64524b2b3`); #467 behavior adaptations (`c8bf2fd5386c6aa4895f2da134daf7f37a998c50`); #468 video references (`ed83b99ad2a7c71f556bf43bc14f522ec08df417`); #469 image references (`d9b54b19792be00260887e4d36c13fc45527447d`); #470 bounded browser image reads and sequential reference decoding (`9815cbbdcf8b9d85f6fd2d61af868593356050bf`). PR #465 Firebase Provider Vault identity/revocation boundary is merged as `d3c38c61929fde8d6d81fceb1c93e15fd16829ad`.
 >
-> **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #106 tracks Provider Vault migration/authorization; #183 tracks dependency-free LM Studio capability parity; #445 governs every Google AI Studio/main push audit.
+> **Exact-head checks for PRs #467–#470:** Web/TypeScript unit tests, type-check and production builds passed on Node 22/24/26; all CodeQL analyzers and Dependency Review passed; Cloud Run image build/smoke passed. Android scope classification passed; Android build, API 21 compatibility and instrumentation were skipped because these changes did not modify Android source. Actual Cloud Run deployment was skipped for missing deployment configuration. Do not describe skipped jobs as passes or claim production deployment.
 >
-> **Release: HOLD.** Web remains the active workstream; Android remains a separate platform tree. Preserve Android API 21, MBIN2 v2 and Mungil Host ABI v1. Automated low-end benchmark results are not physical-device certification or sustained 60 FPS evidence. Source CI is not production deployment acceptance.
+> **Selective merge boundary:** the 266-file archive was not copied as a second application. Existing MungilEngine owners remain canonical. Standalone Next/Vite/Electron shells, duplicate registries/runtimes, browser BYOK/localStorage persistence, unverified Muapi catalog/endpoints, desktop Wan2GP runtime, model-specific masks, reference-video uploads, edit/extend/motion-transfer workflows and unverified demo assets remain excluded or gated. Muapi integration requires a reviewed server-side provider adapter, supported model contract and server-owned credential path; no client secret transport is permitted.
 >
-> **Provider Vault:** browser Firestore provider-key transport, server-owned vault API, verified legacy encrypted read-back, owner-isolation tests and staged Firestore rules rollout remain outstanding. Do not tighten Firestore rules before verified migration.
+> **Open issues (13):** #445, #386, #382, #353, #328, #265, #183, #134, #121, #114, #113, #110 and #106. #110 remains the production security blocker; #328 still covers broader asset-I/O phases; #265 tracks the API 21 target mismatch.
 >
-> **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests; real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
+> **Provider Vault:** PR #465 adds Firebase-only identity/revocation authentication, not the complete vault. Server-owned encrypted Firestore CRUD, keyring provisioning, provider request credential resolution, legacy migration/read-back/rollback, browser plaintext-header retirement and staged Firestore Rules cutover remain outstanding. Do not remove legacy data or tighten rules before acceptance.
 >
-> **Next gate:** PR #457 is recreated from latest main `3c35e4fe10e77902a38f40faa0ecf71df825c862` (0 commits behind; 5 commits ahead), replacing closed stale-base PR #456. Exact-head CI has not appeared yet. Validate all checks, complete review, then implement revocation-aware Firebase principal middleware, server-owned Firestore transport, secret keyring provisioning, idempotent legacy migration/read-back, browser plaintext transport removal and staged Firestore rules rollout. Keep release HOLD.
+> **Android compatibility:** product target remains API 21+, while current Gradle configuration still requires a separate minSdk/dependency/API audit. No physical Itel A70 60 FPS certification is claimed.
+>
+> **Release: HOLD.** Passing Web CI and Cloud Run image smoke are not production deployment acceptance. Continue #110, #328 and #265 acceptance work; keep #330 as a scoped extraction workspace.
 
-This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
+This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against this checkpoint.
 
 ---
 
