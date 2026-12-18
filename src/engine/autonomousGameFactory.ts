@@ -31,7 +31,7 @@ export interface FactoryOptions {
   saveCheckpoint?: (checkpoint: {
     runId: string; stage: FactoryStage; build?: MultiAgentRunResult;
     validation?: FactoryGateResult; playtest?: FactoryGateResult | null; repairAttempts: number;
-  }) => void | Promise<void>;
+  }, signal: AbortSignal) => void | Promise<void>;
 }
 export interface FactoryResult {
   runId: string; status: FactoryStatus; build: MultiAgentRunResult | null;
@@ -54,7 +54,11 @@ function gate(value: unknown): FactoryGateResult {
     ids.add(check.id);
   }
   if (input.passed !== input.checks.every((check) => check.passed)) throw new Error('INCONSISTENT_FACTORY_GATE');
-  return { passed: input.passed, checks: input.checks };
+  const checks = input.checks.map((check) => Object.freeze({
+    id: check.id, passed: check.passed,
+    ...(check.detail === undefined ? {} : { detail: check.detail }),
+  }));
+  return Object.freeze({ passed: input.passed, checks: Object.freeze(checks) }) as FactoryGateResult;
 }
 function code(error: unknown): string {
   return error instanceof Error && /^[A-Z0-9_:-]{1,96}$/.test(error.message) ? error.message : 'FACTORY_STAGE_FAILED';
@@ -114,6 +118,10 @@ export async function runMungilAutonomousGameFactory(input: FactoryInput, option
     elapsedMs: 0, events: [], failureCode,
   });
   if (invalid) return failed(invalid);
+  if (!options || typeof options !== 'object' || Array.isArray(options)) return failed('INVALID_FACTORY_OPTIONS');
+  if (['onEvent', 'playtest', 'repair', 'saveCheckpoint'].some((key) =>
+    (options as Record<string, unknown>)[key] !== undefined &&
+    typeof (options as Record<string, unknown>)[key] !== 'function')) return failed('INVALID_FACTORY_ADAPTER');
   const stageTimeoutMs = options.stageTimeoutMs ?? 30_000;
   const totalTimeoutMs = options.totalTimeoutMs ?? 120_000;
   if (!Number.isInteger(stageTimeoutMs) || stageTimeoutMs < 1 || stageTimeoutMs > 120_000 ||
@@ -126,28 +134,43 @@ export async function runMungilAutonomousGameFactory(input: FactoryInput, option
   let build: MultiAgentRunResult | null = null, validation: FactoryGateResult | null = null, playtest: FactoryGateResult | null = null;
   const runStage = <T>(name: FactoryStage, work: (signal: AbortSignal) => Promise<T>) =>
     stage(input.runId, name, ++sequence, started, stageTimeoutMs, totalTimeoutMs, controller.signal, events, options, work);
-  const checkpoint = async (name: FactoryStage) => options.saveCheckpoint?.({
+  const checkpoint = async (name: FactoryStage, signal: AbortSignal) => options.saveCheckpoint?.({
     runId: input.runId, stage: name, build: build ?? undefined, validation: validation ?? undefined,
     playtest, repairAttempts,
-  });
+  }, signal);
   try {
-    const plan = await runStage('plan', async () => createAdaptiveGamePlan(input.prompt, input.adaptiveOptions));
-    await checkpoint('plan');
-    build = await runStage('build', async () => runMultiAgentGamePipeline({
-      seed: input.seed, prompt: input.prompt, context: input.context, adaptiveGamePlan: plan,
-      buttonSize: input.buttonSize, preferredRepoId: input.preferredRepoId, variationSalt: input.variationSalt,
-    }));
-    await checkpoint('build');
+    const plan = await runStage('plan', async (signal) => {
+      const result = createAdaptiveGamePlan(input.prompt, input.adaptiveOptions);
+      await checkpoint('plan', signal);
+      return result;
+    });
+    build = await runStage('build', async (signal) => {
+      const result = await runMultiAgentGamePipeline({
+        seed: input.seed, prompt: input.prompt, context: input.context, adaptiveGamePlan: plan,
+        buttonSize: input.buttonSize, preferredRepoId: input.preferredRepoId, variationSalt: input.variationSalt,
+      });
+      build = result;
+      await checkpoint('build', signal);
+      return result;
+    });
     const maxRepairs = input.maxRepairAttempts ?? 0;
     while (true) {
-      validation = gate({ passed: build.validation.readyForRelease, checks: build.validation.checks.map((item) => ({
-        id: item.id, passed: item.passed, detail: item.label,
-      })) });
-      await checkpoint('validate');
+      validation = await runStage('validate', async (signal) => {
+        const result = gate({ passed: build!.validation.readyForRelease, checks: build!.validation.checks.map((item) => ({
+          id: item.id, passed: item.passed, detail: item.label,
+        })) });
+        validation = result;
+        await checkpoint('validate', signal);
+        return result;
+      });
       if (!validation.passed) playtest = null;
       else if (options.playtest) {
-        playtest = gate(await runStage('playtest', (signal) => options.playtest!(build!, signal)));
-        await checkpoint('playtest');
+        playtest = await runStage('playtest', async (signal) => {
+          const result = gate(await options.playtest!(build!, signal));
+          playtest = result;
+          await checkpoint('playtest', signal);
+          return result;
+        });
       } else {
         playtest = null;
         emit({ runId: input.runId, sequence: ++sequence, stage: 'playtest', status: 'skipped',
@@ -155,10 +178,14 @@ export async function runMungilAutonomousGameFactory(input: FactoryInput, option
       }
       if ((validation.passed && (playtest === null || playtest.passed)) || !options.repair || repairAttempts >= maxRepairs) break;
       repairAttempts += 1;
-      build = await runStage('repair', (signal) => options.repair!({
-        build: build!, validation: validation!, playtest, attempt: repairAttempts,
-      }, signal));
-      await checkpoint('repair');
+      build = await runStage('repair', async (signal) => {
+        const repaired = await options.repair!({
+          build: build!, validation: validation!, playtest, attempt: repairAttempts,
+        }, signal);
+        build = repaired;
+        await checkpoint('repair', signal);
+        return repaired;
+      });
     }
     const status: FactoryStatus = !validation.passed ? 'blocked'
       : playtest === null ? 'needs_playtest' : playtest.passed ? 'completed' : 'blocked';
