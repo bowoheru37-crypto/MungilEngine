@@ -64,7 +64,6 @@ jobs:
             "modules/sample/build.gradle.kts:true"
             "src/engine/runtime.ts:false"
             "docs/ROADMAP_AND_STATUS.md:false"
-            ".github/scripts/android-google-services-ci.sh:true"
             ".github/workflows/android-ci.yml:false"
           )
           for fixture in "${fixtures[@]}"; do
@@ -119,9 +118,6 @@ jobs:
 
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Provision non-production Google Services config for CI
-        run: bash .github/scripts/android-google-services-ci.sh
 
       - name: Set up Gradle 9.9.3 (AGP 9.5.x compatible)
         uses: gradle/actions/setup-gradle@v6
@@ -208,9 +204,6 @@ jobs:
 
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Provision non-production Google Services config for CI
-        run: bash .github/scripts/android-google-services-ci.sh
 
       - name: Set up Gradle 9.9.3 (AGP 9.5.x compatible)
         uses: gradle/actions/setup-gradle@v6
