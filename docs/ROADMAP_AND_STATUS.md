@@ -4,7 +4,7 @@
 
 ## Current pull requests
 
-- **PR #498 — Draft, focused Creative Art Direction integration:** based directly on this main SHA; two files changed (`src/engine/generators.ts` and `src/game/conceptDiversificationAndScaler.test.ts`). It reuses the existing `creativeVariation.ts` owner and preserves explicit style/camera/palette/surface constraints. Exact-head CI is still running: Android and Cloud Run image/smoke workflows completed successfully; Dependency Review and CodeQL Actions/JavaScript/TypeScript/C/C++/Python jobs passed; Node 22/24/26 unit-test jobs are still in progress. Do not merge until all required Web/TypeScript jobs, type-check/build, security scan and remaining checks finish successfully.
+- **PR #498 — Draft, focused Creative Art Direction integration:** based directly on this main SHA; two files changed (`src/engine/generators.ts` and `src/game/conceptDiversificationAndScaler.test.ts`). It reuses the existing `creativeVariation.ts` owner and preserves explicit style/camera/palette/surface constraints. Latest exact-head workflow records for `8485271a7ded323014f4412478aff104b145d502` show Web/TypeScript, Android CI and Cloud Run image/smoke all completed successfully. No independent PR review is recorded yet; keep Draft until review and merge policy are satisfied.
 - **PR #497 — Draft, stale predecessor of #498:** same Creative Art Direction feature on a stale/diverged branch. Keep open only until #498 exact-head validation completes; do not merge both copies.
 - **PR #330 — Draft, divergent ecosystem/zero-GC integration workspace:** retain as an extraction workspace. It remains non-mergeable and must not be bulk-merged. Reconcile each genuinely unique delta against current main and the already merged canonical owners.
 
@@ -29,7 +29,7 @@ The tracked priority issues remain open, including #110, #106, #113, #114, #121,
 
 The Provider Vault source implementation is now integrated on `main`: Firebase ID-token verification plus Identity Toolkit account-status/revocation checks; Firebase-only endpoint authorization; AES-256-GCM owner-bound envelopes; persistent-store adapters; metadata-only reads; server-side CRUD; and legacy Firestore migration with encrypted read-back verification before source deletion. PR #487 is merged. The canonical implementation and migration contract are documented in `docs/PROVIDER_VAULT_FIREBASE_AUTH.md` and `docs/PROVIDER_VAULT_MIGRATION_GATES.md`.
 
-**Production acceptance remains OPEN / HOLD.** The canonical deployment still requires owner-provisioned server-only Redis URL/token, Firebase project/API configuration and Provider Vault keyring; OAuth durable storage also requires its separate encryption key. The current migration gates report the Redis values empty and the OAuth/keyring values absent at the last secret-safe inventory. Verify actual current deployment configuration before activation; never infer that a configured environment slot contains a value. Run non-production Firebase migration/read-back/rollback and multi-user isolation tests before changing Firestore rules or retiring legacy access.
+**Production acceptance remains OPEN / HOLD.** A fresh secret-safe inventory of canonical Vercel project `mungil-engine` confirms the `MUNGIL_REDIS_REST_URL` Production/Preview value is populated and the endpoint responded `PONG` to a direct Upstash check. The `MUNGIL_REDIS_REST_TOKEN` exists as a sensitive Production/Preview environment entry; its value is redacted by Vercel metadata, so this inventory does not prove application-level consumption. `FIREBASE_PROJECT_ID` is populated; Firebase API key and `MUNGIL_API_TOKEN` are sensitive entries whose values cannot be verified from redacted metadata. `MUNGIL_OAUTH_ENCRYPTION_KEY` and `MUNGIL_PROVIDER_VAULT_KEYRING` are absent from the current inventory. No redeploy or live application readiness test was performed in this checkpoint. Provision the two distinct encryption key materials only after confirming there is no existing encrypted production data/key-rotation dependency; then run non-production migration/read-back/rollback and multi-user isolation tests before changing Firestore rules or retiring legacy access.
 
 MCP OAuth durable storage is a separate subsystem from Firebase Provider Vault. Simulated adapter tests do not replace real Upstash, independent-process, restart, cross-replica concurrency/revocation/replay or canonical deployment-secret acceptance.
 
@@ -44,6 +44,7 @@ Android remains a separate platform tree with a product target of API 21+. The G
 **Release: HOLD.** Do not claim production readiness, complete Provider Vault migration, complete OAuth acceptance, Android API 21 compatibility or low-end-device performance without exact, current evidence. Skipped workflows, queued jobs and missing deployment configuration are not passes.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against this checkpoint.
+
 ---
 
 
