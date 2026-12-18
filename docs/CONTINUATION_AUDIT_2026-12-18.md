@@ -3,7 +3,7 @@
 ## Canonical repository checkpoint
 
 - Repository: `bowoheru37-crypto/MungilEngine`
-- Current main: `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`.
+- Source checkpoint before this documentation-only status refresh: `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`. The updates in this refresh are documentation-only.
 - Open PRs: #330 only (Draft, ecosystem/zero-GC extraction workspace; do not bulk-merge).
 - Open Generative AI integration PRs #466–#470 are merged. PR #465 Provider Vault Firebase identity/revocation boundary is also merged.
 - The 266-file Open Generative AI archive has been inventoried. Five compatible behaviors were adapted into existing MungilEngine owners; standalone app shells, duplicate registries/runtimes, browser BYOK, stale Muapi model catalog, Electron/Wan2GP and unsupported provider-specific workflows remain excluded or gated.
