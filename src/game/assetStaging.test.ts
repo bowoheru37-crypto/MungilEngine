@@ -451,7 +451,7 @@ test('stageWorkshopAssetBatch commits a self-contained glTF document for preview
   const previewDocument = JSON.parse(new TextDecoder().decode(model.bytes)) as {
     buffers: Array<{ uri: string; byteLength: number }>;
   };
-  assert.match(previewDocument.buffers[0]?.uri ?? '', /^data:application\\/gltf-buffer;base64,/);
+  assert.match(previewDocument.buffers[0]?.uri ?? '', /^data:application\/gltf-buffer;base64,/);
   assert.equal(previewDocument.buffers[0]?.byteLength, 44);
   assert.equal(model.size, model.bytes.byteLength);
   assert.equal(staged.projectedTotalBytes, staged.stagedRecords.reduce((total, record) => total + record.size, 0));
