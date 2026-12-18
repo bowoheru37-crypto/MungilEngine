@@ -160,9 +160,70 @@ For head `c910ea8a6709e7caa1f6021ddad745ae7c2da4ab`:
 PR #456 remains Draft; exact-head CodeQL is not complete and Cloud Run deployment is not evidenced. Latest live roadmap update: `553557ecb45b6aa0279e2ccaab29d885cc710f9b`.
 
 
-## PR #457 current-main refresh — 18 December 2026
+## PR #458 current-main refresh — 18 December 2026
 
-- PR #456 was closed as a stale-base duplicate (6 commits behind current main and reported non-mergeable); its focused changes were recreated without stale history.
-- Created PR #457: https://github.com/bowoheru37-crypto/MungilEngine/pull/457 from `3c35e4fe10e77902a38f40faa0ecf71df825c862`, with five files: `package.json`, `src/engine/providerVaultCrypto.ts`, `src/engine/providerVaultCrypto.test.ts`, `src/engine/firebaseIdToken.ts`, `src/engine/firebaseIdToken.test.ts`.
-- Commit `fef8f6eb2a133683620a35c671181b3f728a77c1`; compare against main: ahead 5 / behind 0. Exact-head workflows had not appeared at first poll; CI pending/unverified.
-- PR #457 remains Draft. No route integration, revocation/session validation, server Firestore transport, key provisioning, migration/read-back, browser transport removal or Firestore rules cutover.
+- PR #456 and #457 were closed as stale-base duplicates after documentation commits moved main; the five-file extraction was recreated from the latest main without stale history.
+- Created PR #458: https://github.com/bowoheru37-crypto/MungilEngine/pull/457 from `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6`, with five files: `package.json`, `src/engine/providerVaultCrypto.ts`, `src/engine/providerVaultCrypto.test.ts`, `src/engine/firebaseIdToken.ts`, `src/engine/firebaseIdToken.test.ts`.
+- Commit `c9649f95a2cb8d7a44b36f39c18f79de618fe6b3`; compare against main: ahead 5 / behind 0. Exact-head Android, Web/TypeScript and Cloud Run workflows were queued at first poll; CI pending/unverified.
+- PR #458 remains Draft. No route integration, revocation/session validation, server Firestore transport, key provisioning, migration/read-back, browser transport removal or Firestore rules cutover.
+
+
+## PR #458 queued validation snapshot
+
+- PR #458 head `c9649f95a2cb8d7a44b36f39c18f79de618fe6b3` is exactly 5 commits ahead and 0 behind current main `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6` at branch creation.
+- Android CI, Web & TypeScript CI, and Cloud Run backup workflow were queued. No test result is claimed at this snapshot.
+- PR #456 and #457 are closed as stale-base duplicates; PR #458 is the only active clean-mainline security foundation candidate.
+
+
+## Authoritative PR continuation — 18 December 2026 (latest live GitHub check)
+
+This section supersedes earlier queued/stale PR inventory and validation snapshots above.
+
+### Current open PR inventory
+
+- #458 — consolidated Provider Vault AES-256-GCM and Firebase RS256 verifier foundation; Draft, open.
+- #450 — Provider Vault identity/migration contract; Draft, open; stale base and requires reconciliation with the latest migration-gate document.
+- #330 — ecosystem integration / zero-GC extraction workspace; Draft, open; GitHub reports non-mergeable and one unresolved glTF staging review thread.
+- #452, #453 and #454 — closed as superseded by #458. They were not merged.
+
+### PR #458 exact-head evidence
+
+- Head: `1fa20a3252b6be6757096914fbadd389fa6a29d2` on `feat/provider-vault-foundations-mainline-final`.
+- Base snapshot: `b0d0a39d9720e0cfdfd29efdd92c7383a829c3c6`; current main at comparison: `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0`.
+- Comparison: 12 commits ahead, 1 behind; GitHub reports mergeable. The only intervening main commit changes `docs/MASTER_PRODUCT_ROADMAP.md` and `docs/ROADMAP_AND_STATUS.md`; reconcile it before final merge.
+- Workflow run `50249879328` — Web/TypeScript CI completed successfully for Node 22, 24 and 26; unit tests, API token tests, type-check, Firestore rules lint, production build, multi-platform failover smoke, repository security policy scan and cross-platform static analysis passed. Dependency Review passed. CodeQL JavaScript/TypeScript, C/C++, Actions and Python passed. The repository Zod-removal policy check passed.
+- Workflow run `50249879418` — Android scope classification passed; Android build, instrumentation and API 21 compatibility jobs were skipped because the changed paths did not require Android execution. Do not describe these skipped jobs as passed.
+- Workflow run `50249879305` — Cloud Run image build and HTTP health/frontend smoke passed; actual Cloud Run deployment was skipped because deployment configuration was unavailable. Do not claim a live deployment.
+- No inline review threads or submitted reviews on #458 at the time of this check.
+
+### Reconciliation action and remaining gates
+
+- PR #458 documentation was corrected in this branch to replace the stale six-PR inventory, stale PR #457 references and queued-CI claims with the current live inventory and exact-head evidence. The documentation update creates a new commit and therefore requires exact-head CI to rerun.
+- #452/#453/#454 were closed as superseded, not merged. #450 and #330 remain open and require independent completion; do not bulk-merge #330.
+- The crypto and token verifier are foundation components only. Firebase token revocation/disabled-account policy, dedicated server middleware, server-owned Firestore adapter, server-only key provisioning, vault API routes, provider request credential resolution, idempotent legacy migration/read-back/rollback, browser secret-header retirement and staged Firestore rules cutover remain unimplemented or unaccepted.
+- Preserve legacy `lmStudioApiToken` during encrypted migration. Do not restore the removed LM Studio SDK or any Zod dependency. The PR CI guard confirms the current branch still satisfies the repository no-Zod policy.
+- Release remains **HOLD**. No production deployment, live Firestore migration, physical Android API 21 acceptance, or complete production security acceptance is claimed.
+
+
+## Final PR inventory correction — 18 December 2026
+
+This section supersedes all earlier PR inventory and point-in-time references above.
+
+### Current live open PRs
+
+- #330 — divergent integration / Zero-GC extraction workspace; remains Draft and non-mergeable. Its glTF staging review issue was fixed by merged PR #460; do not bulk-merge.
+- #462 — clean-mainline Provider Vault crypto and Firebase verifier foundation; Draft, exact-head CI running. It replaces stale-base #458.
+
+#458 is closed as superseded by #462. #450 is closed as superseded by merged #461. #460 and #461 are merged. PRs #452/#453/#454 were closed as superseded by #458. None of these superseded PRs were merged.
+
+### Current mainline dependency policy
+
+Canonical main checkpoint `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0` confirms the Web dependency graph no longer contains `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, or `@lmstudio/lms-isomorphic`. The repository guard `scripts/verify-no-zod.mjs` checks the manifest, Bun lock graph, source imports and installed package manifests. Issue #183 remains open for dependency-free LM Studio capability parity and acceptance, not for an installed Zod dependency. Do not restore the SDK or introduce Zod.
+
+### Provider Vault remaining security gates
+
+Current main still has browser Firestore reads/writes for `userProviderKeys/{uid}`, owner-based Firestore rules, and client-generated provider-secret headers consumed by `server.ts`. The Provider Vault crypto/verifier in #458 is not yet integrated into routes. Required gates remain: Firebase revocation-aware principal verification, dedicated Firebase-only vault middleware, exact non-default Firestore database selection, server-only keyring provisioning, metadata-only GET, encrypted write/delete, scoped provider resolution, route-family migration, idempotent encrypted migration/read-back/rollback, browser header retirement, and staged Firestore rules lock-down.
+
+### Release disposition
+
+**HOLD.** Workflow success for code or image smoke is not a production deployment, Firestore migration, credential provisioning, Android device acceptance, or complete security acceptance.
