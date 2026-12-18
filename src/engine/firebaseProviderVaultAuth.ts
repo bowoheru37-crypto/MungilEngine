@@ -55,7 +55,13 @@ function parseBearer(req: Request): string | null {
   const value = req.get('authorization') ?? '';
   if (value.length > MAX_FIREBASE_ID_TOKEN_CHARS + 16) return null;
   const match = /^Bearer ([A-Za-z0-9._~-]+)$/.exec(value);
-  return match?.[1] && match[1].length <= MAX_FIREBASE_ID_TOKEN_CHARS ? match[1] : null;
+  const token = match?.[1];
+  if (!token || token.length > MAX_FIREBASE_ID_TOKEN_CHARS) return null;
+  // Firebase ID tokens are JWTs. Reject opaque service-principal/API tokens
+  // before configuration checks so they cannot be confused with Firebase users.
+  const segments = token.split('.');
+  if (segments.length !== 3 || segments.some((segment) => !/^[A-Za-z0-9_-]+$/.test(segment))) return null;
+  return token;
 }
 
 export async function lookupFirebaseAccountStatus(
