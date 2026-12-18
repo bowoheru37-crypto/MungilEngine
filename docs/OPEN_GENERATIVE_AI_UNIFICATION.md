@@ -101,7 +101,7 @@ Official capability reference: https://docs.cloud.google.com/gemini/platform/mod
 
 ## Fifth code adaptation — image reference inputs
 
-The upstream `packages/studio/src/imageInputContracts.js` supports model-aware image attachments. The compatible subset is being adapted into MungilEngine's existing Gemini image route:
+The upstream `packages/studio/src/imageInputContracts.js` supports model-aware image attachments. Its compatible visual-reference subset was merged into MungilEngine's existing Gemini image route by PR #469 (`d9b54b19792be00260887e4d36c13fc45527447`):
 
 - `src/components/UnifiedMediaStudio.tsx`: Nano Banana 3-only multi-image upload, deduplication, 768px decode bound, preview/removal and a combined source-plus-reference 2.4 MB budget. Reference controls are not shown for the Lite image model because Google documents that it is not optimized for multiple reference images.
 - `server.ts`: validates 1–3 reference images, strict base64, PNG/JPEG/WebP signatures, model support and combined request size before calling Gemini. References are passed as additional `inlineData` parts; the existing source image remains the primary edit image.
