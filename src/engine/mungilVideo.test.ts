@@ -4,6 +4,7 @@ import {
   buildMungilVideoPrompt,
   createMungilVideoSdk,
   normalizeMungilVideoRequest,
+  toGeminiOmniVideoInput,
   MUNGIL_VIDEO_MODEL_ID,
   type MungilVideoGeneratedAsset,
 } from './mungilVideo.ts';
@@ -33,6 +34,56 @@ test('Mungil video request contract enforces prompt, durations, resolution, aspe
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, aspectRatio: '1:1' }).ok, false);
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, sourceMimeType: 'image/png' }).ok, false);
   assert.equal(normalizeMungilVideoRequest({ ...validRequest, sourceImageBase64: 'not base64!' }).ok, false);
+});
+
+test('Mungil video contract validates bounded first and last frame inputs', () => {
+  const start = btoa('starting frame');
+  const end = btoa('ending frame');
+  const valid = normalizeMungilVideoRequest({
+    ...validRequest,
+    sourceImageBase64: start,
+    sourceMimeType: 'image/png',
+    endImageBase64: end,
+    endImageMimeType: 'image/webp',
+  });
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.value.sourceImageBase64, start);
+    assert.equal(valid.value.endImageBase64, end);
+    assert.equal(valid.value.endImageMimeType, 'image/webp');
+  }
+
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, endImageBase64: end, endImageMimeType: 'image/png',
+  }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, sourceImageBase64: start, sourceMimeType: 'image/png',
+    endImageBase64: end, endImageMimeType: 'image/gif',
+  }).ok, false);
+  assert.equal(normalizeMungilVideoRequest({
+    ...validRequest, sourceImageBase64: 'a'.repeat(1_700_000), sourceMimeType: 'image/png',
+    endImageBase64: 'b'.repeat(1_700_000), endImageMimeType: 'image/png',
+  }).ok, false);
+});
+
+test('Gemini Omni video input maps start and end frames in documented order', () => {
+  const start = btoa('starting frame');
+  const end = btoa('ending frame');
+  const normalized = normalizeMungilVideoRequest({
+    ...validRequest,
+    sourceImageBase64: start,
+    sourceMimeType: 'image/png',
+    endImageBase64: end,
+    endImageMimeType: 'image/webp',
+  });
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  const input = toGeminiOmniVideoInput(normalized.value);
+  assert.equal(Array.isArray(input), true);
+  if (!Array.isArray(input)) return;
+  assert.deepEqual(input.map((part) => part.type), ['text', 'image', 'image']);
+  assert.equal(input[1]?.type === 'image' ? input[1].data : '', start);
+  assert.equal(input[2]?.type === 'image' ? input[2].data : '', end);
 });
 
 test('video prompt builder adds temporal continuity and provider-target constraints', () => {
