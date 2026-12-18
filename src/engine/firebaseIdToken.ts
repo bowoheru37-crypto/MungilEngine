@@ -60,7 +60,7 @@ export async function lookupFirebaseAccountStatus(
   options: { webApiKey: string; fetchImpl?: typeof fetch },
 ): Promise<FirebaseAccountStatus> {
   const apiKey = options.webApiKey.trim();
-  if (!apiKey || apiKey.length > 256 || /[\\r\\n]/.test(apiKey)) {
+  if (!apiKey || apiKey.length > 256 || /[\r\n]/.test(apiKey)) {
     throw new TypeError('Firebase Web API key is not configured.');
   }
   const fetchImpl = options.fetchImpl ?? fetch;
