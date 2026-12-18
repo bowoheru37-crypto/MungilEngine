@@ -3,10 +3,11 @@
 ## Canonical repository checkpoint
 
 - Repository: `bowoheru37-crypto/MungilEngine`
-- Latest commit observed and verified in the `main` file tree: `02d144d41af96622e49838c5d95fd62cce3f7988`
-- Commit: `feat: integrate LM Studio SDK and add pixel sprite rasterizer`
+- Latest main commit at this continuation: `64c3d2714ee1c22c687a09d9cd0fa95547458f34` — PR #455 squash merge restoring canonical `bun.lock`.
+- Source baseline immediately preceding the lockfile-only fix: `02d144d41af96622e49838c5d95fd62cce3f7988`.
+- PR #455 changed only `bun.lock`; the manifest, source and runtime were not changed by that PR.
 - Release disposition: **HOLD**. This audit records source and workflow evidence; it is not production deployment acceptance.
-- Previous status snapshots in this repository are historical. This document and the live header in `ROADMAP_AND_STATUS.md` supersede earlier inventory statements where they conflict.
+- Earlier snapshots remain historical and must not override this post-merge checkpoint.
 
 ## Commit change inventory
 
@@ -26,38 +27,51 @@ The commit also adds a Google AI Studio pasted source artifact under `public/ass
 
 ## Dependency/security finding — issue #183
 
-- `package.json` does **not** declare `@lmstudio/sdk`.
-- The current `bun.lock` root workspace dependency map **does** declare `@lmstudio/sdk@^2.1.0`.
-- `scripts/verify-no-zod.mjs` explicitly prohibits `@lmstudio/sdk`, its related package and Zod dependency paths, and scans the lockfile.
-- This creates a manifest/lockfile policy inconsistency. The dependency-policy check is expected to fail until the lockfile is regenerated from the approved manifest and the prohibited SDK package records are removed.
-- Do not force a Zod 4 override. Do not restore the affected SDK as a runtime dependency. Keep issue #183 open until the lockfile and source dependency graph are clean and the dependency-free REST/SSE adapter capability matrix is tested.
-- Verify the actual import graph and package resolution with a clean frozen install; a passing source build alone is insufficient.
+- PR #455 restored the canonical `bun.lock` from the approved manifest and was merged as `64c3d2714ee1c22c687a09d9cd0fa95547458f34`.
+- On the resulting main tree, the root workspace and package graph no longer include `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`.
+- `scripts/verify-no-zod.mjs` remains the guard for manifests, lockfile package records/edges, Vite prebundle configuration and repository-owned source imports.
+- `src/engine/lmStudioAdapter.ts` and `src/engine/lmStudioSdk.ts` are absent. The vulnerable SDK path is retired; there is no claim of dependency-free LM Studio REST/SSE feature parity.
+- Do not force a Zod 4 override, restore the affected SDK or close #183 as complete provider functionality. Keep #183 OPEN for an explicit dependency-free provider replacement and tests for model discovery/lifecycle, structured output, streaming/cancellation, tool invocation, tokenization, embeddings and vision.
+- Exact-head PR #455 checks passed before merge. The workflows triggered by merge SHA `64c3d2714ee1c22c687a09d9cd0fa95547458f34` were still in progress at the time of this audit update; their final result must be recorded separately.
 
 ## Exact commit workflow evidence
 
-For `02d144d41af96622e49838c5d95fd62cce3f7988` (push event, observed 18 December 2026):
+For PR #455 head `70626806f826321e2fa269e818e030b45c683ccd`:
 
-| Workflow | State | Interpretation |
+| Workflow / job | State | Interpretation |
 |---|---|---|
-| MUNGIL Android CI | completed / success | Android CI passed for this SHA; API 21 compatibility and physical-device claims still require their own explicit evidence. |
-| Mungil Web & TypeScript CI | in progress at audit time | Not a pass yet. |
-| Cloud Run Backup Deployment | completed / failure | Failed; inspect failed job/log before retry or claiming deployment readiness. |
+| Mungil Web & TypeScript CI | completed / success | Node 22, 24 and 26 jobs passed. |
+| Dependency Review | completed / success | Passed on exact PR head. |
+| CodeQL C/C++, JavaScript/TypeScript, Actions, Python | completed / success | All listed analyzers passed on exact PR head. |
+| MUNGIL Android CI | completed / success | Passed on exact PR head; this does not certify physical API 21 device behavior. |
+| Cloud Run Backup Deployment | completed / success | Workflow passed on exact PR head; this is not proof of a live production deployment. |
 
-Do not transfer the earlier green workflow results from PR #452 or #454 to this newer main SHA. Those PR heads are not this commit and are now based on older main.
+PR #455 was changed from Draft to Ready and merged by squash after verifying that its only changed file was `bun.lock`, the base matched current main, there were no review threads, and all listed exact-head checks passed.
+
+For resulting main merge SHA `64c3d2714ee1c22c687a09d9cd0fa95547458f34`, these workflows were observed in progress:
+
+| Workflow | State at audit |
+|---|---|
+| Mungil Web & TypeScript CI | in progress |
+| MUNGIL Android CI | in progress |
+| Cloud Run Backup Deployment | in progress |
+
+Do not transfer PR-head success to the merge SHA. Poll the merge-SHA workflows and record their final conclusions independently.
 
 ## Current PR inventory
 
-All are open and Draft at the observed inventory time:
+The open PR set after merging #455 is:
 
 | PR | Scope | Current disposition |
 |---:|---|---|
-| #330 | Ecosystem integration / zero-GC workspace | Keep Draft; divergent 58-file integration workspace. Extract only independently verified, roadmap-aligned changes. |
-| #450 | Provider Vault identity/migration contract | Documentation contract only; rebase/revalidate against current main before promotion. |
-| #452 | Bounded AES-256-GCM Provider Vault envelope | Crypto primitive/tests only; base SHA predates current main. Rebase and rerun exact-head checks before integration. |
-| #453 | Provider Vault continuation status docs | Documentation-only; reconcile against this audit/current roadmap before promotion. |
-| #454 | Firebase ID-token verifier | Verifier foundation/tests only; not wired to server middleware or vault API; base SHA predates current main. Rebase and rerun exact-head checks. |
+| #330 | Ecosystem integration / zero-GC workspace | Keep Draft; divergent integration workspace. Extract only independently verified, roadmap-aligned changes. |
+| #450 | Provider Vault identity/migration contract | Draft documentation contract; reconcile/rebase against current main before promotion. |
+| #452 | Bounded AES-256-GCM Provider Vault envelope | Draft crypto primitive/tests; base predates current main. Reconcile and rerun exact-head checks. |
+| #453 | Provider Vault continuation status docs | Draft documentation-only; update to reflect #455 merge and current Provider Vault state. |
+| #454 | Firebase ID-token verifier | Draft verifier foundation/tests; not yet wired into server middleware or vault API; base predates current main. Reconcile and rerun exact-head checks. |
+| #455 | Canonical Bun lockfile / prohibited SDK dependency cleanup | **MERGED** as `64c3d2714ee1c22c687a09d9cd0fa95547458f34`; only `bun.lock` changed; exact-head CI passed. |
 
-No PR is approved for merge solely on the basis of prior green runs against older base/head SHAs.
+Do not merge #450/#452/#453/#454 solely on historical green runs against older base/head SHAs. Keep #330 open and do not bulk-merge its divergent tree.
 
 ## Open issue inventory and updated sequencing
 
@@ -92,12 +106,13 @@ Priority order:
 
 ## Immediate next actions
 
-- Regenerate `bun.lock` from the approved `package.json` with the prohibited SDK excluded; verify `bun install --frozen-lockfile` and `bun run verify:no-zod`.
-- Inspect the failed Cloud Run workflow job and logs; classify whether configuration, build or smoke failure; do not retry blindly.
-- Wait for exact Web CI completion and record all jobs as pass/fail/skipped/cancelled/not-run.
-- Run the full registered test suite and typecheck/build on the exact main SHA; specifically verify the new test files in `package.json`.
-- Audit the public AI Studio paste artifact and new UI integration for accidental exposure, duplicate ownership, accessibility, resource bounds and regressions.
-- Reconcile `ROADMAP_AND_STATUS.md`, this audit, issue #106/#110/#183/#328/#382/#386/#445 and PR #330/#450–#454.
+- Poll Web/TypeScript, Android and Cloud Run workflows for merge SHA `64c3d2714ee1c22c687a09d9cd0fa95547458f34`; record exact conclusions and failed job logs.
+- Reconcile PR #450/#452/#453/#454 against current main; update stale base assumptions, inspect conflicts and rerun exact-head checks before promotion.
+- Complete Provider Vault server transport and Firebase ID-token middleware integration before migrating browser Firestore writes or tightening rules; require legacy encrypted read-back and owner-isolation evidence.
+- Continue issue #110 production identity, tenant authorization, durable multi-instance OAuth/Redis, edge protection, spend caps and live deployment acceptance.
+- Keep #183 open for a reviewed dependency-free LM Studio REST/SSE replacement decision; do not restore the retired SDK or claim capability parity.
+- Continue the registered full test suite, TypeScript/build, adversarial asset corpus, cross-target ABI fixtures and physical Android API 21/device acceptance under their existing issues.
+- Audit Google AI Studio pushes under #445 by exact SHA, changed-file inventory, roadmap alignment and exact-head workflows.
 - Keep release HOLD until security, dependency, deployment, data migration and platform acceptance are evidenced.
 
 ## Operational logging rule
