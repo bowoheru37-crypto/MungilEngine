@@ -180,3 +180,25 @@ test('Ollama HTTPS configuration is routed only for implemented text and coding 
   assert.deepEqual(getConfiguredProvidersForTask('coding', env).map((item) => item.id), ['ollama']);
   assert.deepEqual(getConfiguredProvidersForTask('vision', env), []);
 });
+
+
+test('Pollinations is registered as a conditional server-side image adapter without exposing its secret', () => {
+  const env = { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456' };
+  const registry = getAiProviderRegistry(env);
+  const provider = registry.find((item) => item.id === 'pollinations-ai');
+  assert.equal(provider?.configured, true);
+  assert.equal(provider?.freeTier, 'conditional');
+  assert.deepEqual(
+    getConfiguredProvidersForTask('image-generation', env).map((item) => item.id),
+    ['pollinations-ai', 'local-fast-raster'],
+  );
+  assert.equal(JSON.stringify(provider).includes(env.MUNGIL_T2I_02_API_KEY), false);
+  assert.equal(
+    getAiProviderRegistry({ MUNGIL_T2I_02_API_KEY: 'pk_client_app_id' }).find((item) => item.id === 'pollinations-ai')?.configured,
+    false,
+  );
+  assert.equal(
+    getAiProviderRegistry({ MUNGIL_T2I_02_API_KEY: 'sk_valid_secret_123456', MUNGIL_T2I_02_MODEL: 'invalid model' }).find((item) => item.id === 'pollinations-ai')?.configured,
+    false,
+  );
+});

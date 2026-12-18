@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   UserProviderKeyVaultManager,
+  VALID_PREFERRED_IMAGE_PROVIDERS,
+  USER_PROVIDER_KEY_FIELDS,
   createDefaultUserProviderVaultData,
+  sanitizeUserProviderVaultData,
   sanitizeProviderKeyInput,
   type ServerProviderVaultSummary,
   type ServerProviderVaultTransport,
@@ -306,4 +309,13 @@ test('setBackendAuthTokenProvider attaches Bearer token only to protected app ro
   } finally {
     setBackendAuthTokenProvider(null);
   }
+});
+
+
+test('Pollinations preference is accepted without adding its server secret to personal vault keys', () => {
+  assert.ok(VALID_PREFERRED_IMAGE_PROVIDERS.includes('pollinations-ai'));
+  assert.equal(USER_PROVIDER_KEY_FIELDS.some((field) => field.toLowerCase().includes('pollinations')), false);
+  const defaults = createDefaultUserProviderVaultData();
+  const result = sanitizeUserProviderVaultData({ ...defaults, preferredImageProvider: 'pollinations-ai' });
+  assert.equal(result.preferredImageProvider, 'pollinations-ai');
 });

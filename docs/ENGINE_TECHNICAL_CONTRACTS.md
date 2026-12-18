@@ -217,7 +217,7 @@ Supported provider IDs are `meta-model-api`, `lm-studio`, `google-gemini`, `groq
 
 ### Image provider routing
 
-Supported image provider IDs are `auto`, `local-fast-raster`, `stable-diffusion-webui`, `comfyui`, `cloudflare-workers-ai`, and `stability-ai`.
+Supported image provider IDs are `auto`, `local-fast-raster`, `stable-diffusion-webui`, `comfyui`, `cloudflare-workers-ai`, `stability-ai`, `huggingface`, and `pollinations-ai`. Pollinations uses a server-only `sk_` secret, a single backend-configured model, and is excluded from automatic routing while `MUNGIL_AI_FREE_ONLY=true`.
 
 - The local raster adapter and hosted adapters use the same sanitized `GenerationContext`, enriched prompt and effective variation salt.
 - Cloudflare Workers AI and Stability AI accept request-scoped credentials. ComfyUI and Stable Diffusion WebUI use server-side endpoint/workflow configuration.

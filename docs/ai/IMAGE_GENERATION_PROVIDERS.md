@@ -15,9 +15,12 @@ The local Fast Forge now has explicit category-specific low-resolution drawing p
 - `comfyui`: local ComfyUI API workflow, using an exported API-format workflow and explicit node-ID mapping.
 - `cloudflare-workers-ai`: Cloudflare Workers AI image model adapter. Default model: `@cf/black-forest-labs/flux-2-dev`. Supported model overrides are FLUX.2 Dev, FLUX.2 Klein 4B, and FLUX.2 Klein 9B; the Klein variants use their fixed four-step process.
 - `stability-ai`: Stability AI Stable Image Core API.
+- `pollinations-ai`: Pollinations OpenAI-compatible `POST /v1/images/generations` adapter. It requires a server-side `sk_` secret key, uses one backend-configured model (default `black-forest-labs/flux.1-schnell`), requests bounded base64 output and validates image signature, format, dimensions and byte size before caching. Model support and seed behavior vary; successful HTTP responses do not prove that a model used every requested parameter.
 - `auto`: tries configured executable providers without silently claiming that a text-only model generated an image. On Vercel it selects one configured reachable public HTTPS inference endpoint or hosted provider within the function time budget; on self-hosted deployments it can route to private local inference endpoints. Use `local-fast-raster` explicitly for the offline fallback.
 
 The provider registry's `implementedTasks` lists only adapters actually implemented here. `capabilities` may include upstream features not yet wired into Mungil.
+
+Pollinations is account- and model-dependent, not a guaranteed free service. Explicit provider selection is an opt-in to the configured Pollinations account's terms and possible charges. In `auto` mode it is skipped while `MUNGIL_AI_FREE_ONLY=true`; it can be considered only when free-only routing is explicitly disabled and the server key is configured. The backend never accepts a Pollinations key from browser/mobile request headers. Its `sk_` secret remains in server environment/secret storage; Pollinations `pk_` App Keys are not API request credentials and require the separate OAuth/device authorization flow. The configured model is locked server-side so request bodies cannot select a different model or fan out across a comma-separated model list.
 
 ## Server-side configuration
 
@@ -26,6 +29,7 @@ Never put provider credentials in browser code, Android resources, or committed 
 | Provider | Environment |
 |---|---|
 | Stability AI | `STABILITY_API_KEY` |
+| Pollinations | `MUNGIL_T2I_02_API_KEY` (required server-only secret), optional `MUNGIL_T2I_02_MODEL` (defaults to `black-forest-labs/flux.1-schnell`) |
 | Cloudflare | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, optional `CLOUDFLARE_IMAGE_MODEL` |
 | Stable Diffusion WebUI / Forge | `STABLE_DIFFUSION_WEBUI_URL`, optional `STABLE_DIFFUSION_WEBUI_USERNAME`, `STABLE_DIFFUSION_WEBUI_PASSWORD` |
 | ComfyUI | `COMFYUI_BASE_URL`, `COMFYUI_WORKFLOW_JSON`, `COMFYUI_NODE_MAP_JSON` |
@@ -128,5 +132,7 @@ The local Fast Forge continues to cache its raw RGBA sprite buffer as an MPAK7 `
 - Cloudflare Workers AI, FLUX.2 Klein 9B fixed-step model: https://developers.cloudflare.com/changelog/product/workers-ai/2/
 - Stability AI REST API reference: https://docs.stability.ai/api-reference
 - Stability AI Stable Image Core: https://docs.stability.ai/api-reference/generate/stable-image-core
+- Pollinations image API: https://gen.pollinations.ai/docs/tag/image (OpenAI-compatible image generation, response format and current model catalog).
+- Pollinations API authentication and key types: https://gen.pollinations.ai/docs (server secret-key requirements; App Keys require OAuth/device authorization).
 - ComfyUI official server routes: https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx
 - ComfyUI official execution tests (prompt/history/view): https://github.com/Comfy-Org/ComfyUI/blob/master/tests/execution/test_execution.py

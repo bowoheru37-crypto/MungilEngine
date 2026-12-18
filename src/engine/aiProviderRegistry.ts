@@ -176,6 +176,17 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
     privacyNote: 'Image generation is processed by Stability AI; account pricing and retention terms apply.',
   },
   {
+    id: 'pollinations-ai',
+    label: 'Pollinations Image API',
+    envKeys: ['MUNGIL_T2I_02_API_KEY'],
+    capabilities: ['image-generation'],
+    implementedTasks: ['image-generation'],
+    routingPriority: 56,
+    freeTier: 'conditional',
+    quotaUnit: 'provider-defined',
+    privacyNote: 'Uses a server-side Pollinations secret key. Model access, account balance and charges depend on the key and selected model; not a guaranteed free tier.',
+  },
+  {
     id: 'stable-diffusion-webui',
     label: 'Local Stable Diffusion WebUI / Forge',
     envKeys: ['STABLE_DIFFUSION_WEBUI_URL'],
@@ -243,6 +254,14 @@ function isOllamaConfigured(env: Record<string, string | undefined>): boolean {
   }
 }
 
+function isPollinationsImageConfigured(env: Record<string, string | undefined>): boolean {
+  const key = env.MUNGIL_T2I_02_API_KEY?.trim() ?? '';
+  const model = env.MUNGIL_T2I_02_MODEL?.trim() || 'black-forest-labs/flux.1-schnell';
+  return /^sk_[!-~]{6,509}$/.test(key) &&
+    model.length <= 160 &&
+    /^[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*){0,2}$/.test(model);
+}
+
 function isHuggingFaceImageConfigured(env: Record<string, string | undefined>): boolean {
   if (!hasEnvValue(env, 'HF_TOKEN') && !hasEnvValue(env, 'HUGGINGFACE_API_KEY')) return false;
   const model = env.HF_IMAGE_MODEL?.trim();
@@ -295,6 +314,8 @@ export function getAiProviderRegistry(env: Record<string, string | undefined> = 
         ? isOllamaConfigured(env)
       : provider.id === 'cloudflare-workers-ai'
         ? hasEnvValue(env, 'CLOUDFLARE_API_TOKEN') && hasEnvValue(env, 'CLOUDFLARE_ACCOUNT_ID')
+      : provider.id === 'pollinations-ai'
+        ? isPollinationsImageConfigured(env)
       : provider.id === 'comfyui'
         ? isComfyUiConfigured(env) && (!env.VERCEL || isPublicHttpsEndpoint(env.COMFYUI_BASE_URL))
       : provider.id === 'stable-diffusion-webui'
