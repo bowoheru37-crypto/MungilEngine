@@ -16,7 +16,7 @@
 >
 > **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests; real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
 >
-> **Next gate:** PR #456 current CI: Android passed; Web Node 22/24/26 and Dependency Review passed; CodeQL Actions/Python passed; CodeQL JavaScript/TypeScript and C/C++ were still running at latest poll. Cloud Run image build/smoke passed but deployment was skipped because configuration/credentials were unavailable. Finish CodeQL, complete review, then implement revocation-aware Firebase principal middleware, server-owned Firestore transport, secret keyring provisioning, idempotent legacy migration/read-back, browser plaintext transport removal and staged Firestore rules rollout. Keep release HOLD.
+> **Next gate:** PR #456 current CI: Android passed; Web Node 22/24/26 and Dependency Review passed; CodeQL Actions/Python passed; CodeQL C/C++ passed; CodeQL JavaScript/TypeScript remained in progress at latest poll. Cloud Run image build/smoke passed but deployment was skipped because configuration/credentials were unavailable. Finish CodeQL, complete review, then implement revocation-aware Firebase principal middleware, server-owned Firestore transport, secret keyring provisioning, idempotent legacy migration/read-back, browser plaintext transport removal and staged Firestore rules rollout. Keep release HOLD.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
 
