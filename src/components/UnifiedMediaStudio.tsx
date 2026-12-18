@@ -2457,7 +2457,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                         <button
                           type="button"
                           onClick={() => videoEndUploadInputRef.current?.click()}
-                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 text-xs font-medium text-cyan-700 hover:border-cyan-500 dark:text-cyan-300 cursor-pointer"
+                          disabled={!videoSourceImage}
+                          className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 text-xs font-medium text-cyan-700 hover:border-cyan-500 disabled:opacity-40 dark:text-cyan-300 cursor-pointer"
                         >
                           <Upload className="h-3.5 w-3.5" />
                           <span>Upload End Frame</span>
@@ -2500,7 +2501,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setVideoSourceImage(null)}
+                      onClick={() => { setVideoSourceImage(null); setVideoEndImage(null); }}
                       aria-label="Remove source image"
                       className="flex min-h-9 min-w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
                     >
