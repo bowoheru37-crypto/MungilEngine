@@ -1862,7 +1862,15 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
           'X-Mungil-Gemini-Key': 'AIzaPersonalTestKeyForGemini99',
           'X-Forwarded-For': '198.51.100.31',
         },
-        body: JSON.stringify({ prompt: 'Lantern sprite', mode: 'create', aspectRatio: '1:1', camera: 'full-frame digital cinema camera', lens: 'classic anamorphic lens', focalLengthMm: 50, aperture: 'f/1.4' }),
+        body: JSON.stringify({
+          prompt: 'Lantern sprite', mode: 'create', model: 'gemini-nano-banana-3', aspectRatio: '1:1',
+          camera: 'full-frame digital cinema camera', lens: 'classic anamorphic lens',
+          focalLengthMm: 50, aperture: 'f/1.4',
+          referenceImages: [
+            { imageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', mimeType: 'image/png' },
+            { imageBase64: Buffer.from('RIFF0000WEBP', 'ascii').toString('base64'), mimeType: 'image/webp' },
+          ],
+        }),
       });
       assert.equal(gemImgRes.status, 201);
       const gemImgJson = await gemImgRes.json() as { provider?: string; dataUrl?: string };
@@ -1871,6 +1879,9 @@ test('Per-user vault headers enable AI provider registry, Gemini, and Brave rout
       assert.match(capturedGeminiRequestBody, /classic anamorphic lens/);
       assert.match(capturedGeminiRequestBody, /50mm focal length/);
       assert.equal(capturedGeminiRequestBody.includes('f/1.4'), true);
+      assert.match(capturedGeminiRequestBody, /iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB/);
+      assert.match(capturedGeminiRequestBody, /UklGRjAwMDBXRUJQ/);
+
       assert.match(gemImgJson.dataUrl ?? '', /^data:image\/png;base64,/);
 
       // 4. Passing X-Mungil-Search-Key routes Brave search with user's key when server env is empty
