@@ -6,7 +6,7 @@
 >
 > **Dependency/security correction:** canonical `bun.lock` no longer declares/resolves `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`. Retired LM Studio adapter files are absent. This removes the affected SDK path, not a drop-in REST/SSE replacement. Issue #183 remains OPEN for a separate capability decision and tests.
 >
-> **Open PRs (6):** #456 (Draft, clean-mainline Provider Vault crypto + Firebase verifier foundations; exact-head CI pending and not wired to routes), #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge), #450 (Draft, Provider Vault identity/migration contract), #452 (Draft, AES-GCM primitive), #453 (Draft, status docs) and #454 (Draft, Firebase verifier). #450/#452/#453/#454 are stale/diverged from current main and should not be merged; PR #456 is the clean mainline extraction for further validation. Keep #330 as an extraction workspace.
+> **Open PRs (6):** #457 (Draft, current-main Provider Vault crypto + Firebase verifier foundations; exact-head CI pending and not wired to routes), #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge), #450 (Draft, Provider Vault identity/migration contract), #452 (Draft, AES-GCM primitive), #453 (Draft, status docs) and #454 (Draft, Firebase verifier). #450/#452/#453/#454 are stale/diverged from current main and should not be merged; PR #456 was closed as a stale-base duplicate; PR #457 is the sole current-main extraction candidate. Keep #330 as an extraction workspace.
 >
 > **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #106 tracks Provider Vault migration/authorization; #183 tracks dependency-free LM Studio capability parity; #445 governs every Google AI Studio/main push audit.
 >
@@ -16,7 +16,7 @@
 >
 > **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests; real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
 >
-> **Next gate:** PR #456 current CI: Android passed; Web Node 22/24/26 and Dependency Review passed; CodeQL Actions/Python passed; CodeQL C/C++ passed; CodeQL JavaScript/TypeScript remained in progress at latest poll. Cloud Run image build/smoke passed but deployment was skipped because configuration/credentials were unavailable. Finish CodeQL, complete review, then implement revocation-aware Firebase principal middleware, server-owned Firestore transport, secret keyring provisioning, idempotent legacy migration/read-back, browser plaintext transport removal and staged Firestore rules rollout. Keep release HOLD.
+> **Next gate:** PR #457 is recreated from latest main `3c35e4fe10e77902a38f40faa0ecf71df825c862` (0 commits behind; 5 commits ahead), replacing closed stale-base PR #456. Exact-head CI has not appeared yet. Validate all checks, complete review, then implement revocation-aware Firebase principal middleware, server-owned Firestore transport, secret keyring provisioning, idempotent legacy migration/read-back, browser plaintext transport removal and staged Firestore rules rollout. Keep release HOLD.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
 
