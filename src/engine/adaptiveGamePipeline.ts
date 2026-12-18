@@ -2,6 +2,7 @@ import { analyzeConceptPrompt, MAX_CONCEPT_PROMPT_LENGTH, type ConceptAnalysis }
 import type { CameraPerspective } from './types.ts';
 import { searchAssetReferences, synthesizeAndApplyReferenceAsset, type AssetReferenceItem } from './assetReferences.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
+import { isPlainRecord } from './runtime/core.ts';
 
 export type GameDimension = '2D' | '2.5D' | '3D';
 export type GameplayMode =
@@ -76,7 +77,6 @@ export interface AdaptiveGamePlan {
 }
 
 const has = (s: string, re: RegExp) => re.test(s);
-const isPlainRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const unique = (items: string[]) => [...new Set(items)];
 
 function chooseMode(prompt: string, analysis: ConceptAnalysis): { mode: GameplayMode; reason: string } {
