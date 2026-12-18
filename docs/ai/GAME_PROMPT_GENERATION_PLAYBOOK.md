@@ -4,7 +4,7 @@
 
 ## Purpose
 
-This playbook defines the quality contract for Mungil Engine's game prompt generator. The staged Prompt-to-Playable operating model is documented in [GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md](./GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md), with reusable agent instructions in [the game prompt workflow skill](../../.agents/skills/mungilengine-game-prompts/SKILL.md). It is not a generic prompt-writing guide: outputs must be usable by Mungil's local deterministic blueprint pipeline, scene model, image/3D/animation/audio generators and QA systems.
+This playbook is advisory creative-design guidance: it explains how to express a playable game concept, preserve identity across generated assets and request meaningful creative variation. It does not define a second quality, security, provider or release contract. The canonical stage map is [GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md](./GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md), normative lifecycle and acceptance criteria live in [PROMPT_GENERATOR_MATURITY_STANDARD.md](./PROMPT_GENERATOR_MATURITY_STANDARD.md), and reusable agent instructions live in [the game prompt workflow skill](../../.agents/skills/mungilengine-game-prompts/SKILL.md).
 
 ## Research-derived design principles
 
@@ -95,22 +95,9 @@ The Auto mode uses server-configured credentials and the provider fallback order
 
 Image generation is a separate capability. Prompt Director output is not an image. Send the selected asset prompt to an implemented image provider (local Fast Forge, Stability, Cloudflare FLUX, Stable Diffusion WebUI/Forge or ComfyUI). Stability and Cloudflare FLUX accept optional per-session API keys in Generator Studio; the image request itself is the live provider test and must return valid bounded image bytes. Local Stable Diffusion/Forge and ComfyUI still require server endpoint/workflow configuration. Report the actual image provider/model, returned image bytes, applied parameters and cache status. Do not mark a text-only provider as an image generator.
 
-## Mungil acceptance checklist
+## Production acceptance
 
-- [ ] User prompt and explicit settings are preserved.
-- [ ] Prompt is bounded, normalized and analyzed locally.
-- [ ] Variation salt and creative direction are included in provider context.
-- [ ] Game goal, win/loss rules, core loop, mechanics, controls, difficulty and progression are present.
-- [ ] Scene beats are playable and consistent with mechanics.
-- [ ] Asset prompts include positive/negative prompts and export targets.
-- [ ] Animation/VFX prompts specify timing, readability and budget constraints.
-- [ ] Audio prompts specify loop/transition and event-trigger behavior.
-- [ ] JSON schema and semantic local validator both pass.
-- [ ] Provider and model are reported from the actual upstream response.
-- [ ] No API key appears in browser storage, logs, responses, local knowledge or committed files.
-- [ ] Generated settings require user approval before applying.
-- [ ] Local blueprint QA and gameplay acceptance checks pass independently.
-- [ ] Repeated prompt tests cover arena, harvest, platformer, puzzle, roguelike, narrative, racing, strategy and simulation concepts.
+This playbook intentionally does not repeat a separate acceptance checklist. Apply the normative maturity stages, security/privacy rules, artifact validation, regression corpus and release gates in [Production-Grade Prompt Generator Standard](PROMPT_GENERATOR_MATURITY_STANDARD.md). Use the [Prompt-to-Playable Operating Model](GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) for stage ownership and integration boundaries.
 
 ## References
 

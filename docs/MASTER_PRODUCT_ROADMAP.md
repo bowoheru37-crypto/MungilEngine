@@ -1,40 +1,11 @@
-# Live PR and roadmap status — 18 December 2026
-
-> **Canonical source checkpoint before this documentation-only status refresh:** `3655a697e5d00c9be78852d0ab66c20e97ccd6b4`.
->
-> **Open PR inventory:** #330 only (Draft, ecosystem/zero-GC extraction workspace; do not bulk-merge). PRs #465–#470 are merged.
->
-> **Open Generative AI fusion:** the uploaded 266-file archive has a measured inventory and explicit keep/adapt/exclude decisions. Five compatible behaviors are merged into existing owners: generation retry lifecycle, cinematic prompt controls, first/last video frames, Gemini video reference images, and Nano Banana 3 image reference inputs. PR #470 additionally hardens browser image intake by checking file size before allocation and decoding image/video references sequentially.
->
-> **Merged PRs:** #465 Firebase Provider Vault identity/revocation boundary (`d3c38c61929fde8d6d81fceb1c93e15fd16829ad`); #466 archive inventory/license baseline (`f82615127d18df6c2a674ce370a04ec64524b2b3`); #467 core behavior adaptations (`c8bf2fd5386c6aa4895f2da134daf7f37a998c50`); #468 video references (`ed83b99ad2a7c71f556bf43bc14f522ec08df417`); #469 image references (`d9b54b19792be00260887e4d36c13fc45527447d`); #470 bounded image intake (`9815cbbdcf8b9d85f6fd2d61af868593356050bf`).
->
-> **CI evidence for #467–#470:** Node 22/24/26 tests, type-check and production builds passed; CodeQL and Dependency Review passed; Cloud Run image build/smoke passed. Android scope passed and native Android/API21/instrumentation jobs were skipped because no Android source files changed. Actual Cloud Run deployment was skipped. No production deployment or physical-device acceptance is claimed.
->
-> **Remaining integration boundaries:** no duplicate app shell, provider registry, workflow runtime, asset registry, or browser credential store is imported. Muapi-specific catalog/endpoints require a reviewed server adapter and server-owned secret path. Electron/Wan2GP, provider-specific masks, reference-video transport, video edit/extend/motion-transfer, and unverified demo assets remain excluded or gated.
->
-> **Open issues:** #445, #386, #382, #353, #328, #265, #183, #134, #121, #114, #113, #110 and #106. #110 remains the production security blocker; #328 covers the remaining unified asset-I/O contract; #265 tracks API 21 compatibility.
->
-> **Release: HOLD.** Provider Vault CRUD/migration, API 21 compatibility, full asset-I/O acceptance and production deployment evidence remain incomplete.
-
----
-# Live product and engineering status — 17 December 2026 (Asia/Jakarta)
-
-> **Latest runtime/source checkpoint:** 9f59650f006ba788931b19183e1e3430a1483e52. PR #432 merged scope-aware Android required-check reporting; PR #431 merged Asset Registry portability and conflict-policy hardening.
->
-> **Post-merge CI:** Web/TypeScript Node 22/24/26, CodeQL, Dependency Review, Gradle submission, Cloud Run image build/smoke and Pages deployment passed on the code checkpoint. Android scope passed and explicitly skipped Android build/instrumentation/API21 jobs because the changes did not touch Android. Actual Cloud Run backup deployment was skipped because production configuration is unavailable.
->
-> **Active workstream:** complete and harden the Web Project. Android is a separate workstream. Maintain separate platform hosts and share only versioned, tested contracts.
->
-> **Open PRs:** #330 only (Draft, divergent integration workspace; do not bulk-merge). PR #426 is closed as superseded, not merged; its branch is retained. PRs #429, #431 and #432 are merged.
->
-> **Open issues:** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386. Issue #425 is closed as completed. Release remains **HOLD**.
->
-> **Critical boundaries:** #110 production identity/tenant/CSRF/Redis/edge/billing and durable OAuth storage; #183 Web SDK retirement does not equal REST feature parity; #265 API 21 product target conflicts with minSdk 24 and Firebase App Check API24 floor; #328 contains asset-I/O work beyond the merged registry slice; PR #431 IndexedDB persistence tests need browser-backed follow-up because Node skips them.
----
-
 # MungilEngine Master Product & Engineering Roadmap
 
-> **Historical snapshot — superseded by the post-merge checkpoint above.** The following dated roadmap section is retained for audit history; use the live status at the top of this document for current PR, issue and CI state. Web Studio/runtime/API/assets have been restored alongside Android by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`; current main Web CI passed on that exact main SHA. Open draft PRs are #330 (divergent integration workspace) and #426 (stale-base Web recovery duplicate); do not bulk-merge either. Open engineering issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**.
+> **Ownership:** This document owns product direction, durable engineering work packages, priorities and dependency order. It is not a live PR/issue/CI dashboard. For current main SHA, active PRs/issues, exact-head checks, blockers and release disposition, use [Roadmap and Status](ROADMAP_AND_STATUS.md). Dated continuation audits are historical evidence only.
+>
+> **Change rule:** Keep acceptance criteria and architectural sequencing here; record implementation evidence and changing completion state in the canonical live status file or the corresponding GitHub issue/PR. Do not append another dated live-status snapshot to this roadmap.
+
+
+> **Historical snapshot — retained for provenance only.** The following dated roadmap section is not current status; use [Roadmap and Status](ROADMAP_AND_STATUS.md) for current PR, issue and CI state; this paragraph is retained only as historical provenance. Web Studio/runtime/API/assets have been restored alongside Android by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`; current main Web CI passed on that exact main SHA. Open draft PRs are #330 (divergent integration workspace) and #426 (stale-base Web recovery duplicate); do not bulk-merge either. Open engineering issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**.
 >
 > **Security/dependency correction:** Current main Web `package.json` and `bun.lock` no longer contain `@lmstudio/sdk` or Zod; Web CI runs `verify:no-zod`. This is SDK retirement, not a feature-parity REST replacement. Android retains a separate Kotlin LM Studio HTTP provider. Issue #183 remains open pending Android/provider acceptance and a documented Web capability decision. Do not use historical snapshots below as current dependency evidence.
 >

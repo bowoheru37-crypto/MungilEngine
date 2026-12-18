@@ -4,8 +4,6 @@ This directory contains maintained product, architecture, implementation-contrac
 
 ## Canonical product and engineering documents
 
-- [18 December 2026 continuation audit](CONTINUATION_AUDIT_2026-12-18.md) — exact mainline SHA, changed-file scope, CI disposition, dependency finding and prioritized follow-up.
-
 | Subject | Canonical owner | Boundary |
 |---|---|---|
 | Repository entry point and quick start | [Root README](../README.md) | Product overview and getting started; detailed contracts live in their subject documents. |
@@ -25,8 +23,8 @@ This directory contains maintained product, architecture, implementation-contrac
 | Language portability and artifact size | [Language Portability and Size](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | Runtime profiles, portability and reproducible size accounting. |
 | Features and asset formats | [Features and Assets](FEATURES_AND_ASSETS.md) | Product capabilities, asset workflows and format support. |
 | Development, verification and quality | [Development and Quality](DEVELOPMENT_AND_QUALITY.md) | Toolchains, CI, test classes, security and release acceptance. |
-| Current execution status | [Roadmap and Status](ROADMAP_AND_STATUS.md) | Current baseline, active PRs/issues, blockers and acceptance order. |
-| Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, priority packages and dependency order. |
+| Current execution status (single live status owner) | [Roadmap and Status](ROADMAP_AND_STATUS.md) | The only canonical live PR/issue/CI/release status record. Dated continuation audits are historical evidence, not parallel status dashboards. |
+| Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, stable work-package definitions and dependency order; links to live status instead of duplicating it. |
 | Research and provenance | [Research and Provenance](RESEARCH_AND_PROVENANCE.md) | External references, comparisons and historical design rationale. |
 | Repository maintenance | [Repository Maintenance](REPOSITORY_MAINTENANCE.md) | Documentation migration, cleanup and branch-retirement policy. |
 | World Engine implementation plan | [World Engine Implementation Roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) | Canonical world-system inventory, implementation evidence, integration contracts and staged delivery. |
@@ -39,16 +37,25 @@ This directory contains maintained product, architecture, implementation-contrac
 
 - [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider registry, model routing, credentials, privacy, failover and validation boundaries.
 - [Procedural PBR Surface Maps](PROCEDURAL_PBR_SURFACES.md) — deterministic CPU-side base-color, normal, roughness and metalness DataTextures.
-- [Production-Grade Prompt Generator Standard](ai/PROMPT_GENERATOR_MATURITY_STANDARD.md) — normative lifecycle, artifact acceptance, evaluation gates, maturity vocabulary and OSS reference assessment.
-- [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt contracts.
-- [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) — prompt composition and production guidance.
-- [Game Prompt Workflow Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — canonical prompt-to-playable stages, validation and evidence gates.
-- [Unified Game Production Pipeline](ai/UNIFIED_GAME_PRODUCTION_PIPELINE.md) — production-stage integration.
-- [Google AI Studio integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — provider integration and credential boundaries.
-- [Constructive Drawing Reference](ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — procedural drawing and visual construction guidance.
-- [AI evaluation corpus](ai/eval/README.md) — prompt fixtures and regression evaluation.
-- [LM Studio integration](ai/LM_STUDIO_INTEGRATION.md) — local model provider integration.
-- [Meta Prompt Director](ai/META_PROMPT_DIRECTOR.md) — bounded prompt planning and provider orchestration.
+- [Production-Grade Prompt Generator Standard](ai/PROMPT_GENERATOR_MATURITY_STANDARD.md) — normative generator lifecycle, artifact quality, evaluation and release acceptance; owns maturity definitions.
+- [Game Prompt Workflow Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — canonical prompt-to-playable stages, stage ownership, validation and evidence flow.
+- [Unified Game Production Pipeline](ai/UNIFIED_GAME_PRODUCTION_PIPELINE.md) — concise cross-subsystem data-flow/integration contract; does not redefine prompt quality or stage acceptance.
+- [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) — advisory prompt composition and creative direction; not a competing runtime or acceptance specification.
+- [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt templates and request shapes.
+- [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider capability, credential, routing and resilience overview.
+- [Image Generation Providers](ai/IMAGE_GENERATION_PROVIDERS.md) — implemented image-generation route and provider-specific runtime contract.
+- [Google AI Studio integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — GitHub Sync operating guidance and Gemini credential/runtime boundaries.
+- [Constructive Drawing Reference](ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — procedural drawing and visual construction techniques.
+- [AI evaluation corpus](ai/eval/README.md) — machine-readable prompt fixtures and regression evaluation.
+- [LM Studio integration](ai/LM_STUDIO_INTEGRATION.md) — dependency-free local-model HTTP/SSE integration status; not a reason to restore retired SDK/Zod dependencies.
+- [Meta Prompt Director](ai/META_PROMPT_DIRECTOR.md) — implementation-specific bounded prompt planning/provider endpoint, subordinate to the canonical pipeline.
+
+## Security and identity contracts
+
+- [Provider Vault Security and Migration Contract](security/PROVIDER_VAULT_SECURITY_AND_MIGRATION_CONTRACT.md) — normative target design for Firebase-owned personal provider credentials, encrypted storage, route migration, key rotation and acceptance.
+- [Provider Vault Migration Gates](PROVIDER_VAULT_MIGRATION_GATES.md) — current source audit and ordered migration/rollback gates; records what is still missing, without replacing the target contract.
+- [Provider Vault Firebase Identity Boundary](PROVIDER_VAULT_FIREBASE_AUTH.md) — implemented identity endpoint, token/session checks and its narrow scope; not vault CRUD or provider-secret storage.
+- [Durable MCP OAuth Storage Contract](security/OAUTH_DURABLE_STORE_CONTRACT.md) — independent persistence/atomicity contract for MCP OAuth sessions and tokens; not the Firebase Provider Vault.
 
 ## Platform, deployment and operations
 
@@ -73,7 +80,7 @@ This directory contains maintained product, architecture, implementation-contrac
 
 Implementation is defined by source, tests, CI and current GitHub PR/issue state. Historical audits do not override current repository evidence.
 
-Updated 12 December 2026 (Asia/Jakarta).
+Updated 18 December 2026 (Asia/Jakarta).
 
 ### AI generation procedures
 

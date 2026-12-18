@@ -202,7 +202,7 @@ OpenGame's published benchmark emphasizes build health, visual usability and int
 
 - [Prompt Template System](PROMPT_TEMPLATE_SYSTEM.md) — profile catalogue and integration map.
 - [Game Prompt Workflow Operating Model](GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — stage ownership and prompt-to-playable flow.
-- [Game Prompt Generation Playbook](GAME_PROMPT_GENERATION_PLAYBOOK.md) — game-design quality principles.
+- [Game Prompt Generation Playbook](GAME_PROMPT_GENERATION_PLAYBOOK.md) — advisory creative-design principles; this standard remains the sole normative lifecycle and acceptance owner.
 - [Mungil AI Development Center](MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider capabilities, free-only policy and credential boundaries.
 - [AI evaluation corpus](eval/README.md) — versioned local fixtures.
 - [Issue #382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382) — implementation workstream and acceptance checklist.
