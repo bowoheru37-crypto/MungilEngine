@@ -76,6 +76,20 @@ The upstream `packages/studio/src/videoMediaInputs.js` distinguishes a start/end
 
 This is grounded in the official Gemini Omni 1.2 API documentation, which specifies two image inputs with a text prompt for first/last-frame video generation: https://docs.cloud.google.com/gemini/platform/models/video/generate-videos-from-first-and-last-frames. Generic multi-reference lists, other providers' model workflows and upload-by-URL behavior remain excluded until an adapter explicitly supports them.
 
+## Remaining source areas and explicit disposition
+
+- `packages/studio/src/models.js`, provider-specific model/parameter files and `models_dump.json`: no bulk import. They are a Muapi-specific catalog; a model is not enabled until a Mungil-owned provider adapter, secret resolution, capability schema and tests exist.
+- `packages/studio/src/imageInputContracts.js`: mask, garment, watermark and other auxiliary image inputs remain unported because the current Mungil Gemini image adapter exposes a single source-image edit contract, not those model-specific payloads.
+- `packages/studio/src/videoWorkflows.js`: `animate_image` already maps to the existing video generation path; `keyframes` is now implemented above. `references`, `edit_video`, `extend_uploaded_video` and `motion_transfer` are not enabled without a matching Mungil adapter and bounded media contract.
+- `packages/studio/src/muapi.js` and `src/lib/muapi.js`: protocol reference only. No Muapi provider is added in this change; server-side credential resolution and Provider Vault ownership must be designed and reviewed first.
+- `src/lib/pendingJobs.js`: excluded because browser `localStorage` is not a durable source of truth and duplicates Mungil's server-owned job lifecycle.
+- `src/lib/uploadProxyTarget.js`: security reference only; do not replace the existing Mungil upload proxy or its SSRF, DNS, signature and size protections with the archive's host allowlist.
+- `electron/**`, `build/local-ai/**`, `src/lib/localInferenceClient.js` and Wan2GP modules: excluded from the browser/Android engine. They form a desktop Python/GPU runtime and do not replace the server/VPS Ollama direction.
+- Standalone Next.js/Vite shells, Electron entry points, studio components, Tailwind/Vite/Next configs, lockfiles, submodule wiring and generated build outputs remain excluded. Their useful UX is adapted only into existing MungilEngine screens.
+- `public/assets/cinema/**` and documentation demo media remain excluded pending individual provenance and rights review; camera controls use text options instead.
+
+This disposition covers the measured 266-file archive at the time of upload. It does not claim that every upstream feature is available in MungilEngine; unsupported workflows remain visibly unsupported rather than being exposed as nonfunctional controls.
+
 ## Current state
 
 The integration baseline documentation is merged to `main`. The first behavior adaptation is now proposed on `integration/open-generative-ai-code-adaptations`; it is not yet merged. All other source areas remain under audit and are not claimed integrated. Required CI must pass before this code change can merge.
