@@ -13,7 +13,7 @@ On success it returns only the authenticated Firebase UID and the token authenti
 - `FIREBASE_PROJECT_ID`: exact Firebase project ID used by the ID-token issuer and audience checks.
 - `FIREBASE_WEB_API_KEY`: Firebase Web API key used only to call the Identity Toolkit `accounts:lookup` endpoint for live account status. This key is not a service credential; restrict it using Firebase API key restrictions where supported.
 
-Both values must be configured for the server runtime. Missing configuration fails closed with HTTP 503. Do not place private service-account keys or Provider Vault keyring material in browser/VITE variables.
+The server prefers explicit `FIREBASE_PROJECT_ID` and `FIREBASE_WEB_API_KEY` overrides, then falls back to the canonical tracked `firebase-applet-config.json` values. This reuses the same Firebase project already configured by the app while allowing deployment-specific overrides. If neither source provides valid values, authentication fails closed with HTTP 503. The Web API key is a public Firebase client identifier, not a service credential; restrict it to the required Firebase Auth API where supported. Do not place private service-account keys or Provider Vault keyring material in browser/VITE variables.
 
 ## Session and revocation policy
 
