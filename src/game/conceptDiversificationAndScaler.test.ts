@@ -9,6 +9,7 @@ import {
   DEFAULT_GENERATION_CONTEXT,
   allocateVariationSalt,
   buildDescriptivePromptFromContext,
+  constructMultiPassContext,
   generateCompleteGameBlueprint,
   proceduralSpriteEngine,
 } from '../engine/generators';
@@ -256,4 +257,47 @@ test('pixel sprite rasterizer consumes canonical camera, lighting, brush and sal
   });
   assert.deepEqual(first.rgba, repeat.rgba);
   assert.notDeepEqual(first.rgba, changed.rgba);
+});
+
+
+test('multi-pass generator integrates deterministic art direction without overriding explicit creative constraints', () => {
+  const prompt = 'A young woman in a red dress with long braided hair standing in a garden';
+  const first = constructMultiPassContext({ basePrompt: prompt, seed: 551, variationSalt: 11 });
+  const second = constructMultiPassContext({ basePrompt: prompt, seed: 551, variationSalt: 12 });
+
+  assert.notEqual(first.creativeDirection.styleId, second.creativeDirection.styleId);
+  assert.notEqual(first.creativeDirection.composition, second.creativeDirection.composition);
+  assert.ok(first.descriptivePrompt.includes('Creative Art Direction:'));
+  assert.ok(first.creativeDirection.promptConstraints.some((constraint) => constraint.includes('red')));
+  assert.equal(first.context.ArtStyle, ({
+    pixel: 'pixel_art', retro: 'retro_8bit', anime: 'anime_cel', clay: 'clay_pastel',
+    cyberpunk: 'cyberpunk_neon', dark: 'dark_gothic', flat: 'flat_vector', vector: 'flat_vector',
+    watercolor: 'watercolor_hand', isometric: 'isometric_tactical', raycast: 'retro_raycast',
+    realistis: 'semi_realistic_pbr',
+  } as const)[first.creativeDirection.styleId]);
+
+  const renderedA = proceduralSpriteEngine.generate(prompt, 551, DEFAULT_GENERATION_CONTEXT, { variationSalt: 21 });
+  const renderedB = proceduralSpriteEngine.generate(prompt, 551, DEFAULT_GENERATION_CONTEXT, { variationSalt: 22 });
+  assert.notEqual(renderedA.styleId, renderedB.styleId);
+  assert.ok(renderedA.sprite.validation.passed);
+  assert.ok(renderedB.sprite.validation.passed);
+
+  const pinned = constructMultiPassContext({
+    basePrompt: prompt,
+    seed: 551,
+    variationSalt: 11,
+    context: { ...DEFAULT_GENERATION_CONTEXT, ArtStyle: 'watercolor_hand' },
+  });
+  assert.equal(pinned.creativeDirection.styleId, 'watercolor');
+  assert.equal(pinned.context.ArtStyle, 'watercolor_hand');
+  assert.equal(pinned.creativeDirection.camera, 'orthographic');
+  assert.equal(pinned.creativeDirection.palette, 'warm-analogous');
+  assert.equal(pinned.creativeDirection.surfaceTechnique, 'cel-ramp');
+
+  const blueprint = generateCompleteGameBlueprint(
+    551, prompt, undefined, { ...DEFAULT_GENERATION_CONTEXT, ArtStyle: 'watercolor_hand' }, 11,
+  );
+  assert.equal(blueprint.conceptDiversification !== undefined, true);
+  assert.equal(blueprint.proceduralKernel !== undefined, true);
+  assert.equal(blueprint.generationContext.ArtStyle, 'watercolor_hand');
 });
