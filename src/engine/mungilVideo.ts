@@ -12,6 +12,7 @@ export const MUNGIL_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash' as const;
 export const MUNGIL_VIDEO_MAX_PROMPT_CHARS = 12_000;
 export const MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS = 3_200_000;
 export const MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS = 3_200_000;
+export const MUNGIL_VIDEO_MAX_REFERENCE_IMAGES = 3;
 const MAX_TRANSIENT_VIDEO_POLL_FAILURES = 3;
 export const MUNGIL_VIDEO_MAX_DURATION_SEC = 15;
 
@@ -19,6 +20,11 @@ export type MungilVideoAspectRatio = '16:9' | '9:16';
 export type MungilVideoResolution = '360p' | '720p' | '1080p' | '4k';
 export type MungilVideoContentKind = 'prompt' | 'blog_post' | 'script' | 'product_desc' | 'game_trailer';
 export type MungilVideoMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export interface MungilVideoReferenceImage {
+  readonly imageBase64: string;
+  readonly mimeType: MungilVideoMimeType;
+}
 
 export interface MungilVideoRequest {
   readonly prompt: string;
@@ -30,6 +36,7 @@ export interface MungilVideoRequest {
   readonly sourceMimeType?: MungilVideoMimeType;
   readonly endImageBase64?: string;
   readonly endImageMimeType?: MungilVideoMimeType;
+  readonly referenceImages?: readonly MungilVideoReferenceImage[];
 }
 
 export interface NormalizedMungilVideoRequest {
@@ -42,6 +49,7 @@ export interface NormalizedMungilVideoRequest {
   readonly sourceMimeType?: MungilVideoMimeType;
   readonly endImageBase64?: string;
   readonly endImageMimeType?: MungilVideoMimeType;
+  readonly referenceImages?: readonly MungilVideoReferenceImage[];
 }
 
 export type MungilVideoValidation =
@@ -99,6 +107,38 @@ export function normalizeMungilVideoRequest(input: unknown): MungilVideoValidati
   const sourceMimeType = input.sourceMimeType;
   const endImageBase64 = input.endImageBase64;
   const endImageMimeType = input.endImageMimeType;
+  const referenceImagesInput = input.referenceImages;
+  let referenceImages: MungilVideoReferenceImage[] | undefined;
+  if (referenceImagesInput !== undefined) {
+    if (!Array.isArray(referenceImagesInput) || referenceImagesInput.length < 1 ||
+        referenceImagesInput.length > MUNGIL_VIDEO_MAX_REFERENCE_IMAGES) {
+      return { ok: false, code: 'VIDEO_REFERENCE_IMAGES_INVALID', error: 'Provide between 1 and 3 reference images.' };
+    }
+    if (sourceImageBase64 !== undefined || sourceMimeType !== undefined ||
+        endImageBase64 !== undefined || endImageMimeType !== undefined) {
+      return { ok: false, code: 'VIDEO_REFERENCE_IMAGES_CONFLICT', error: 'Reference images cannot be combined with start/end keyframes in one request.' };
+    }
+    referenceImages = [];
+    let totalReferenceChars = 0;
+    for (const item of referenceImagesInput) {
+      if (!isPlainRecord(item) || typeof item.imageBase64 !== 'string' ||
+          item.imageBase64.length > MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS ||
+          !isValidBase64(item.imageBase64)) {
+        return { ok: false, code: 'VIDEO_REFERENCE_IMAGE_INVALID', error: 'Each reference image must be valid base64 and no larger than 2.4 MB.' };
+      }
+      if (typeof item.mimeType !== 'string' || !MIME_TYPES.has(item.mimeType as MungilVideoMimeType)) {
+        return { ok: false, code: 'VIDEO_REFERENCE_MIME_UNSUPPORTED', error: 'Reference images must be PNG, JPEG, or WebP.' };
+      }
+      totalReferenceChars += item.imageBase64.length;
+      if (totalReferenceChars > MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS) {
+        return { ok: false, code: 'VIDEO_REFERENCE_IMAGES_TOO_LARGE', error: 'Reference images exceed the combined 2.4 MB image budget.' };
+      }
+      referenceImages.push({
+        imageBase64: item.imageBase64,
+        mimeType: item.mimeType as MungilVideoMimeType,
+      });
+    }
+  }
   if (sourceImageBase64 !== undefined) {
     if (
       typeof sourceImageBase64 !== 'string' ||
@@ -147,6 +187,7 @@ export function normalizeMungilVideoRequest(input: unknown): MungilVideoValidati
         endImageBase64,
         endImageMimeType: (endImageMimeType ?? 'image/png') as MungilVideoMimeType,
       } : {}),
+      ...(referenceImages ? { referenceImages } : {}),
     },
   };
 }
@@ -172,6 +213,9 @@ export function buildMungilVideoPrompt(request: NormalizedMungilVideoRequest): s
       ...(request.endImageBase64 ? [
         'Treat the first attached image as the opening frame and the second as the ending frame; create a coherent transition that reaches the specified ending composition.',
       ] : []),
+      ...(request.referenceImages?.length ? [
+        'Use the attached reference images as visual identity and style references; preserve the referenced subject and do not treat these images as start/end keyframes.',
+      ] : []),
       'Do not add logos, captions or text unless explicitly requested in the brief.',
     ],
   });
@@ -187,6 +231,16 @@ export type GeminiOmniVideoInput =
 
 export function toGeminiOmniVideoInput(request: NormalizedMungilVideoRequest): GeminiOmniVideoInput {
   const prompt = buildMungilVideoPrompt(request);
+  if (request.referenceImages?.length) {
+    return [
+      { type: 'text', text: prompt },
+      ...request.referenceImages.map((image) => ({
+        type: 'image' as const,
+        mime_type: image.mimeType,
+        data: image.imageBase64,
+      })),
+    ];
+  }
   if (!request.sourceImageBase64 || !request.sourceMimeType) return prompt;
   if (request.endImageBase64 && request.endImageMimeType) {
     // Gemini Omni 1.2 accepts text plus first and last frame images in one input.
