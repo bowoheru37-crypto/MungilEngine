@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { handleBase44Gateway } from './src/engine/base44Gateway.ts';
 import { createFirebaseProviderVaultAuth } from './src/engine/firebaseProviderVaultAuth.ts';
+import { MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS, validateMungilImageReferencePayloads } from './src/engine/assetIntake.ts';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
@@ -1895,9 +1896,37 @@ export async function createApp(options: {
     const transparentBackground = body.transparentBackground === true || mode === 'remove_bg';
 
     const sourceImageBase64 = typeof body.sourceImageBase64 === 'string' ? body.sourceImageBase64.trim() : '';
-    const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
-      ? body.sourceMimeType
-      : 'image/png';
+    const sourceMimeType = body.sourceMimeType === undefined
+      ? 'image/png'
+      : typeof body.sourceMimeType === 'string' ? body.sourceMimeType : '';
+    const sourceValidation = sourceImageBase64
+      ? validateMungilImageReferencePayloads([{ imageBase64: sourceImageBase64, mimeType: sourceMimeType }])
+      : null;
+    if (sourceValidation && !sourceValidation.ok) {
+      const code = sourceValidation.code === 'IMAGE_REFERENCE_SIGNATURE_MISMATCH'
+        ? 'SOURCE_IMAGE_SIGNATURE_MISMATCH'
+        : sourceValidation.code === 'IMAGE_REFERENCE_MIME_UNSUPPORTED'
+          ? 'SOURCE_IMAGE_MIME_UNSUPPORTED'
+          : 'SOURCE_IMAGE_INVALID';
+      res.status(400).json({ error: sourceValidation.error, code });
+      return;
+    }
+    const referenceValidation = validateMungilImageReferencePayloads(body.referenceImages);
+    if (!referenceValidation.ok) {
+      res.status(400).json({ error: referenceValidation.error, code: referenceValidation.code });
+      return;
+    }
+    const referenceImages = referenceValidation.images;
+    if (referenceImages.length > 0 && model !== 'gemini-nano-banana-3') {
+      res.status(400).json({ error: 'Multiple reference images are supported only by the Nano Banana 3 image model.', code: 'IMAGE_REFERENCE_MODEL_UNSUPPORTED' });
+      return;
+    }
+    const combinedImageBase64Chars = sourceImageBase64.length +
+      referenceImages.reduce((total, image) => total + image.imageBase64.length, 0);
+    if (combinedImageBase64Chars > MUNGIL_IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
+      res.status(413).json({ error: 'Source and reference images exceed the combined 2.4 MB upload budget.', code: 'IMAGE_INPUT_TOTAL_SIZE_EXCEEDED' });
+      return;
+    }
     const camera = boundedString(body.camera, '', 180);
     const lens = boundedString(body.lens, '', 180);
     const focalLengthMm = typeof body.focalLengthMm === 'number' &&
@@ -1969,7 +1998,8 @@ export async function createApp(options: {
         aperture,
         targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
         constraints: [
-          ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
+          ...(sourceImageBase64 ? ['Use the first attached image as the primary source and preserve all unrequested details.'] : []),
+          ...(referenceImages.length > 0 ? ['Use additional attached images in their supplied order as visual references; preserve their subjects, identity and defining design details.'] : []),
           ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
           'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
         ],
@@ -1978,6 +2008,9 @@ export async function createApp(options: {
       const contentParts: Array<{ text: string } | { inlineData: { data: string; mimeType: string } }> = [];
       if (sourceImageBase64) {
         contentParts.push({ inlineData: { data: sourceImageBase64, mimeType: sourceMimeType } });
+      }
+      for (const reference of referenceImages) {
+        contentParts.push({ inlineData: { data: reference.imageBase64, mimeType: reference.mimeType } });
       }
       contentParts.push({ text: instructionPrompt });
 
