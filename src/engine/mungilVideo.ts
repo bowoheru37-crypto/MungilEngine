@@ -11,6 +11,7 @@ export const MUNGIL_VIDEO_CONTRACT_VERSION = '1.0.0' as const;
 export const MUNGIL_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash' as const;
 export const MUNGIL_VIDEO_MAX_PROMPT_CHARS = 12_000;
 export const MUNGIL_VIDEO_MAX_SOURCE_IMAGE_BASE64_CHARS = 3_200_000;
+const MAX_TRANSIENT_VIDEO_POLL_FAILURES = 3;
 export const MUNGIL_VIDEO_MAX_DURATION_SEC = 15;
 
 export type MungilVideoAspectRatio = '16:9' | '9:16';
@@ -197,6 +198,15 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
   } catch { return {}; }
 }
 
+function getVideoPollRetryDelay(attempt: number): number {
+  return Math.min(2_000, 250 * (2 ** Math.max(0, attempt - 1)));
+}
+
+function isRetryableVideoPollStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 ||
+    status === 500 || status === 502 || status === 503 || status === 504;
+}
+
 function createAbortError(): Error {
   const error = new Error('Video generation was cancelled.');
   error.name = 'AbortError';
@@ -276,13 +286,35 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
         signedJob = parseSignedJobUri(startPayload.jobUri);
         if (!signedJob) throw new Error('Video provider returned an invalid signed job reference.');
 
+        let transientPollFailures = 0;
         while (true) {
           await waitForPoll(pollIntervalMs, signal);
           if (Date.now() - startedAt > maxWaitMs) {
             if (signedJob) { try { await fetcher(signedJob.cancelUri, { method: 'POST' }); } catch { /* Timeout cancellation is best-effort. */ } }
             throw new Error('Gemini video generation exceeded the configured 20-minute client wait limit.');
           }
-          const pollResponse = await fetcher(startPayload.jobUri, { method: 'GET', ...(signal ? { signal } : {}) });
+
+          let pollResponse: Response;
+          try {
+            pollResponse = await fetcher(startPayload.jobUri, { method: 'GET', ...(signal ? { signal } : {}) });
+          } catch (error) {
+            if (signal?.aborted) throw createAbortError();
+            transientPollFailures++;
+            if (transientPollFailures > MAX_TRANSIENT_VIDEO_POLL_FAILURES) throw error;
+            await waitForPoll(getVideoPollRetryDelay(transientPollFailures), signal);
+            continue;
+          }
+
+          if (isRetryableVideoPollStatus(pollResponse.status)) {
+            transientPollFailures++;
+            if (transientPollFailures <= MAX_TRANSIENT_VIDEO_POLL_FAILURES) {
+              await waitForPoll(getVideoPollRetryDelay(transientPollFailures), signal);
+              continue;
+            }
+          } else {
+            transientPollFailures = 0;
+          }
+
           const pollPayload = await readJson(pollResponse);
           const state = typeof pollPayload.status === 'string' ? pollPayload.status.toLowerCase() : 'unknown';
           if (pollResponse.status === 202 || state === 'idle' || state === 'queued' || state === 'in_progress' || state === 'processing_media' || state === 'requires_action' || state === 'requires_continuation') {
