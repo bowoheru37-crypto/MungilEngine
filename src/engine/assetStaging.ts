@@ -704,6 +704,21 @@ export async function stageWorkshopAssetBatch(
       const check = resolveGltfWithCompanions(file.path, file.bytes, companionPool);
       if (!check.ok && check.missingDependencies.length > 0) {
         missingDependencies.push(...check.missingDependencies);
+      } else if (check.ok) {
+        // The registry and preview loader consume stagedRecords. Store the resolved
+        // self-contained glTF document there so preview never depends on sidecar paths.
+        if (check.bundledBytes.byteLength > maxSingleAssetBytes) {
+          unsupportedFiles.push({
+            path: file.path,
+            ext: file.ext,
+            reason: `Resolved glTF package size (${check.bundledBytes.byteLength} B) exceeds single-asset limit (${maxSingleAssetBytes} B).`,
+          });
+          file.size = 0;
+          file.bytes = new Uint8Array();
+        } else {
+          file.bytes = check.bundledBytes;
+          file.size = check.bundledBytes.byteLength;
+        }
       }
     } else if (file.ext === 'obj') {
       const objSource = new TextDecoder('utf-8', { fatal: false }).decode(file.bytes);
@@ -741,6 +756,7 @@ export async function stageWorkshopAssetBatch(
   const stagedByLower = new Map<string, StagedWorkshopFile>();
 
   for (const item of rawSupported) {
+    if (item.size < 1) continue; // rejected resolved packages are never committed
     const lowerPath = getWorkshopPortablePathKey(item.path);
     const existsInRegistry = existingByLower.has(lowerPath);
     const existsInBatch = stagedByLower.has(lowerPath);
