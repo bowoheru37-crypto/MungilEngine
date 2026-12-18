@@ -52,6 +52,7 @@ import {
   type PlayableWorldLiveController,
 } from '../engine/playableWorld';
 import {
+  readBoundedImageFileBytes,
   decodeImageBytesToRgba,
   encodeRgbaToPngBytes,
   generateAutoCharacterSpriteSheet,
@@ -721,12 +722,19 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     if (files.length === 0) return;
     setImageNotice(null);
     try {
-      const decoded = await Promise.all(files.map((file) => decodeFileToAttachedImage(file, 768)));
-      const merged = [...imageReferenceImages];
-      for (const image of decoded) {
-        if (!merged.some((existing) => existing.base64 === image.base64)) merged.push(image);
+      if (files.length > IMAGE_REFERENCE_MAX_COUNT) {
+        throw new Error('Select no more than 3 reference images at a time.');
       }
-      const bounded = merged.slice(0, IMAGE_REFERENCE_MAX_COUNT);
+      const bounded = [...imageReferenceImages];
+      let skippedAtLimit = false;
+      for (let index = 0; index < files.length; index += 1) {
+        if (bounded.length >= IMAGE_REFERENCE_MAX_COUNT) {
+          skippedAtLimit = index < files.length;
+          break;
+        }
+        const image = await decodeFileToAttachedImage(files[index]!, 768);
+        if (!bounded.some((existing) => existing.base64 === image.base64)) bounded.push(image);
+      }
       const totalBase64Chars = bounded.reduce((total, image) => total + image.base64.length, 0);
       if (totalBase64Chars > IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
         throw new Error('Image references exceed the combined 2.4 MB upload budget.');
@@ -734,8 +742,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       setImageReferenceImages(bounded);
       setImageNotice({
         tone: 'ok',
-        text: merged.length > IMAGE_REFERENCE_MAX_COUNT
-          ? 'Only the first 3 unique references were kept.'
+        text: skippedAtLimit
+          ? 'Maximum of 3 unique references reached; additional files were not decoded.'
           : `${bounded.length} reference image(s) ready.`,
       });
     } catch (err) {
@@ -850,7 +858,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setImageBusy(true);
     setImageNotice(null);
     try {
-      const buf = new Uint8Array(await file.arrayBuffer());
+      const buf = await readBoundedImageFileBytes(file);
       const decoded = await decodeImageBytesToRgba(buf, { fileName: file.name, maxDimension: 512 });
       const dataUrl = encodeRgbaToCrispDataUrl(decoded.width, decoded.height, decoded.rgba);
       setRasterAndResetDerived({
@@ -1214,12 +1222,19 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     if (files.length === 0) return;
     setVideoError(null);
     try {
-      const decoded = await Promise.all(files.map((file) => decodeFileToAttachedImage(file, 768)));
-      const merged = [...videoReferenceImages];
-      for (const image of decoded) {
-        if (!merged.some((existing) => existing.base64 === image.base64)) merged.push(image);
+      if (files.length > MUNGIL_VIDEO_MAX_REFERENCE_IMAGES) {
+        throw new Error('Select no more than 3 video reference images at a time.');
       }
-      const bounded = merged.slice(0, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES);
+      const bounded = [...videoReferenceImages];
+      let skippedAtLimit = false;
+      for (let index = 0; index < files.length; index += 1) {
+        if (bounded.length >= MUNGIL_VIDEO_MAX_REFERENCE_IMAGES) {
+          skippedAtLimit = index < files.length;
+          break;
+        }
+        const image = await decodeFileToAttachedImage(files[index]!, 768);
+        if (!bounded.some((existing) => existing.base64 === image.base64)) bounded.push(image);
+      }
       const totalBase64Chars = bounded.reduce((total, image) => total + image.base64.length, 0);
       if (totalBase64Chars > MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS) {
         setVideoError('Reference images exceed the combined 2.4 MB upload budget.');
@@ -1228,8 +1243,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       setVideoReferenceImages(bounded);
       setVideoSourceImage(null);
       setVideoEndImage(null);
-      if (merged.length > MUNGIL_VIDEO_MAX_REFERENCE_IMAGES) {
-        setVideoError('Only the first 3 unique reference images were kept.');
+      if (skippedAtLimit) {
+        setVideoError('Maximum of 3 unique video references reached; additional files were not decoded.');
       }
     } catch (err) {
       setVideoError(err instanceof Error ? err.message : 'Unable to decode reference images.');
