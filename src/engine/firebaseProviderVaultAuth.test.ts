@@ -81,7 +81,7 @@ test('Firebase Provider Vault middleware accepts only verified, active, non-revo
     kind: 'firebase-user',
     uid: identity.uid,
     email: identity.email,
-    authTime: identity.authTimeSec,
+    authTime: identity.authTimeSecSec,
     tokenExpiresAt: identity.expiresAtSec,
   });
 });
@@ -108,7 +108,7 @@ test('Firebase Provider Vault middleware rejects a different account, disabled u
 
 test('Firebase Provider Vault middleware rejects revoked sessions at validSince boundary', async () => {
   const result = await runMiddleware(`Bearer ${MOCK_FIREBASE_ID_TOKEN}`, {
-    account: { ...activeAccount, validSince: identity.authTimeSec + 1 },
+    account: { ...activeAccount, validSince: identity.authTimeSecSec + 1 },
   });
   assert.equal(result.nextCalled, false);
   assert.equal(result.state.status, 401);
