@@ -37,16 +37,25 @@ This directory contains maintained product, architecture, implementation-contrac
 
 - [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider registry, model routing, credentials, privacy, failover and validation boundaries.
 - [Procedural PBR Surface Maps](PROCEDURAL_PBR_SURFACES.md) — deterministic CPU-side base-color, normal, roughness and metalness DataTextures.
-- [Production-Grade Prompt Generator Standard](ai/PROMPT_GENERATOR_MATURITY_STANDARD.md) — normative lifecycle, artifact acceptance, evaluation gates, maturity vocabulary and OSS reference assessment.
-- [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt contracts.
-- [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) — prompt composition and production guidance.
-- [Game Prompt Workflow Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — canonical prompt-to-playable stages, validation and evidence gates.
-- [Unified Game Production Pipeline](ai/UNIFIED_GAME_PRODUCTION_PIPELINE.md) — production-stage integration.
-- [Google AI Studio integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — provider integration and credential boundaries.
-- [Constructive Drawing Reference](ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — procedural drawing and visual construction guidance.
-- [AI evaluation corpus](ai/eval/README.md) — prompt fixtures and regression evaluation.
-- [LM Studio integration](ai/LM_STUDIO_INTEGRATION.md) — local model provider integration.
-- [Meta Prompt Director](ai/META_PROMPT_DIRECTOR.md) — bounded prompt planning and provider orchestration.
+- [Production-Grade Prompt Generator Standard](ai/PROMPT_GENERATOR_MATURITY_STANDARD.md) — normative generator lifecycle, artifact quality, evaluation and release acceptance; owns maturity definitions.
+- [Game Prompt Workflow Operating Model](ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md) — canonical prompt-to-playable stages, stage ownership, validation and evidence flow.
+- [Unified Game Production Pipeline](ai/UNIFIED_GAME_PRODUCTION_PIPELINE.md) — concise cross-subsystem data-flow/integration contract; does not redefine prompt quality or stage acceptance.
+- [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) — advisory prompt composition and creative direction; not a competing runtime or acceptance specification.
+- [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt templates and request shapes.
+- [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider capability, credential, routing and resilience overview.
+- [Image Generation Providers](ai/IMAGE_GENERATION_PROVIDERS.md) — implemented image-generation route and provider-specific runtime contract.
+- [Google AI Studio integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — GitHub Sync operating guidance and Gemini credential/runtime boundaries.
+- [Constructive Drawing Reference](ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — procedural drawing and visual construction techniques.
+- [AI evaluation corpus](ai/eval/README.md) — machine-readable prompt fixtures and regression evaluation.
+- [LM Studio integration](ai/LM_STUDIO_INTEGRATION.md) — dependency-free local-model HTTP/SSE integration status; not a reason to restore retired SDK/Zod dependencies.
+- [Meta Prompt Director](ai/META_PROMPT_DIRECTOR.md) — implementation-specific bounded prompt planning/provider endpoint, subordinate to the canonical pipeline.
+
+## Security and identity contracts
+
+- [Provider Vault Security and Migration Contract](security/PROVIDER_VAULT_SECURITY_AND_MIGRATION_CONTRACT.md) — normative target design for Firebase-owned personal provider credentials, encrypted storage, route migration, key rotation and acceptance.
+- [Provider Vault Migration Gates](PROVIDER_VAULT_MIGRATION_GATES.md) — current source audit and ordered migration/rollback gates; records what is still missing, without replacing the target contract.
+- [Provider Vault Firebase Identity Boundary](PROVIDER_VAULT_FIREBASE_AUTH.md) — implemented identity endpoint, token/session checks and its narrow scope; not vault CRUD or provider-secret storage.
+- [Durable MCP OAuth Storage Contract](security/OAUTH_DURABLE_STORE_CONTRACT.md) — independent persistence/atomicity contract for MCP OAuth sessions and tokens; not the Firebase Provider Vault.
 
 ## Platform, deployment and operations
 
