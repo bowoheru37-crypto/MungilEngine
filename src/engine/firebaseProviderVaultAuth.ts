@@ -35,6 +35,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isRejectedFirebaseIdToken(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : '';
+  return [
+    'Firebase ID token is malformed.',
+    'Firebase ID token header is invalid.',
+    'Firebase ID token signing key was not found.',
+    'Firebase ID token signature is invalid.',
+    'Firebase ID token issuer does not match',
+    'Firebase ID token audience does not match',
+    'Firebase ID token subject is invalid.',
+    'Firebase ID token time claims are invalid.',
+    'Firebase ID token is expired or has invalid time bounds.',
+    'Firebase ID token signing key is invalid.',
+    'Firebase account email must be verified.',
+  ].some((prefix) => message.startsWith(prefix));
+}
+
 function parseBearer(req: Request): string | null {
   const value = req.get('authorization') ?? '';
   if (value.length > MAX_FIREBASE_ID_TOKEN_CHARS + 16) return null;
@@ -156,11 +173,11 @@ export function createFirebaseProviderVaultAuth(
       next();
     } catch (error) {
       const code = isRecord(error) ? error.code : undefined;
-      if (code === 'INVALID_ACCOUNT_TOKEN') {
+      if (code === 'INVALID_ACCOUNT_TOKEN' || isRejectedFirebaseIdToken(error)) {
         res.status(401).json({ error: 'Firebase session is invalid or expired.' });
         return;
       }
-      // Configuration, JWKS, account lookup, parsing and network failures all fail closed.
+      // JWKS/account-service, configuration, parsing and network failures fail closed.
       res.status(503).json({ error: 'Firebase session validation is temporarily unavailable.' });
     }
   };
