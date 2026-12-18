@@ -2345,6 +2345,18 @@ test('Server vault routes scope decrypted credentials per route, isolate OAuth/s
     diagnosticsLogDir: testLogsDir,
     oauthServer: vaultOAuth,
     firebaseTokenVerifier,
+    firebaseAccountStatusLookup: async (idToken: string) => {
+      const payload = JSON.parse(Buffer.from(idToken.split('.')[1] ?? '', 'base64url').toString('utf8')) as {
+        sub?: string;
+        email_verified?: boolean;
+      };
+      return {
+        uid: payload.sub ?? '',
+        disabled: false,
+        emailVerified: payload.email_verified === true,
+        validSince: 0,
+      };
+    },
     providerVaultStore: nonIamStore,
     providerVaultKeyring: vaultKeyring,
     rejectLegacyProviderHeaders: true,
@@ -2656,10 +2668,10 @@ test('Server vault routes scope decrypted credentials per route, isolate OAuth/s
 
 
 test('Provider Vault identity endpoint rejects requests without a Firebase ID token and rejects the privileged API token', async () => {
-  const anonymous = await fetch(`${baseUrl}/api/provider-vault/identity`);
+  const anonymous = await fetch(`${baseUrl}/api/user/provider-vault`);
   assert.equal(anonymous.status, 401);
 
-  const serviceToken = await fetch(`${baseUrl}/api/provider-vault/identity`, {
+  const serviceToken = await fetch(`${baseUrl}/api/user/provider-vault`, {
     headers: { Authorization: `Bearer ${process.env.MUNGIL_API_TOKEN}` },
   });
   assert.equal(serviceToken.status, 401);
