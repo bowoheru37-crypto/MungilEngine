@@ -173,7 +173,8 @@ export function createFirebaseProviderVaultAuth(
     try {
       const identity = await verifyToken(token, { projectId, fetchImpl });
       const account = await lookupAccount(token, { webApiKey, fetchImpl });
-      if (account.uid !== identity.uid || account.disabled || !account.emailVerified ||
+      const email = typeof identity.email === 'string' ? identity.email.trim() : '';
+      if (!email || account.uid !== identity.uid || account.disabled || !account.emailVerified ||
           identity.authTimeSec < account.validSince) {
         res.status(401).json({ error: 'Firebase session is invalid, revoked, or disabled.' });
         return;
@@ -181,7 +182,7 @@ export function createFirebaseProviderVaultAuth(
       res.locals.firebaseProviderVaultPrincipal = {
         kind: 'firebase-user',
         uid: identity.uid,
-        email: identity.email,
+        email,
         authTime: identity.authTimeSec,
         tokenExpiresAt: identity.expiresAtSec,
       } satisfies FirebaseProviderVaultPrincipal;
