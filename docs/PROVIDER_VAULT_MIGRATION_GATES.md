@@ -70,3 +70,15 @@ Head: `9a99c5a5fc49e53443357f62b0015107488acd10`.
 ## Release disposition
 
 **OPEN / HOLD.** Implementation is integrated on main, but production environment verification, non-production migration/read-back/rollback evidence, actual deployment confirmation, and end-to-end operational acceptance remain outstanding. Issue #110 remains open until those gates are evidenced.
+
+## Follow-up live deployment and secret inventory — 19 December 2026
+
+- Canonical Vercel production deployment `dpl_EpZn9gK2hLfv712EuEm5gV3b4CEE` is **READY** on `main`, commit `71457db7af30599ba371f1d2a8db68ec8d6fd412`; Vercel commit status is success. This confirms deployment completion only.
+- A fresh 30-minute production runtime-log query returned no warning, error or fatal records. The available external verifier could not fetch `/api/health/ready`; readiness is therefore **not verified**.
+- Secret-safe Vercel metadata confirms `MUNGIL_REDIS_REST_URL` and `MUNGIL_REDIS_REST_TOKEN` are present as environment slots for Production/Preview/Development but have no values. Shared Redis remains the first required owner input.
+- `MUNGIL_OAUTH_ENCRYPTION_KEY` and `MUNGIL_PROVIDER_VAULT_KEYRING` are absent from the current environment inventory. Do not enable server-side Google OIDC or Provider Vault key operations until their documented key material and durable storage are configured together.
+- The optional server-side `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` remain blank together. This does not disable Firebase browser Google Sign-In.
+- `FIREBASE_WEB_API_KEY` is an empty secret slot across all targets. Populate it from the canonical Firebase web app configuration if the deployed browser app needs Firebase initialization; do not paste it into source control.
+- The push workflow for this deployment commit reported Android CI queued; its Android-scope job was in progress at the latest check. No complete exact-head CI pass is claimed.
+
+**Updated disposition:** Vercel deployment **READY**; server readiness, distributed quota protection and Provider Vault/OAuth production acceptance remain **UNVERIFIED / HOLD**. Required owner-provisioned values are listed above. Never send secret values in chat; enter them directly into the canonical Vercel environment settings (and the appropriate secret manager for any Cloud Run target).
