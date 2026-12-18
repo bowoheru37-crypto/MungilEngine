@@ -20,6 +20,8 @@ test('Provider Vault AES-256-GCM round-trips allowlisted secrets', () => {
   const secrets = {
     geminiApiKey: 'gemini-secret',
     groqApiKey: 'groq-secret',
+    cloudflareApiToken: 'cf-secret',
+    cloudflareAccountId: 'account_123-abc',
     braveApiKey: 'brave-secret',
   };
   const envelope = encryptProviderVaultSecrets('firebase_uid_1', 'firebase_uid_1', secrets, keyring);
@@ -69,6 +71,7 @@ test('Provider Vault rejects unknown fields, controls, and oversized values', ()
   assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { arbitrary: 'secret' }, keyring));
   assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { geminiApiKey: 'bad\nvalue' }, keyring));
   assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { geminiApiKey: 'x'.repeat(513) }, keyring));
+  assert.throws(() => encryptProviderVaultSecrets('uid_1', 'uid_1', { cloudflareAccountId: 'invalid/account' }, keyring));
 });
 
 test('Provider Vault keyring parser rejects malformed and missing active keys', () => {
