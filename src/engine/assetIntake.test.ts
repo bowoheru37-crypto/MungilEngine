@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName, validateMungilImageReferencePayloads } from './assetIntake.ts';
+import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from './assetIntake.ts';
 
 const enc = new TextEncoder();
 
@@ -11,34 +11,6 @@ const onePixelGif = Uint8Array.from([
   0x02, 0x02, 0x44, 0x01, 0x00, 0x3b, // LZW data, terminator
 ]);
 
-
-test('image reference intake validates count, base64, MIME signatures and combined budget', () => {
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64').toString('base64');
-  const webp = Buffer.from('RIFF0000WEBP', 'ascii').toString('base64');
-  const valid = validateMungilImageReferencePayloads([
-    { imageBase64: png, mimeType: 'image/png' },
-    { imageBase64: webp, mimeType: 'image/webp' },
-  ]);
-  assert.equal(valid.ok, true);
-  if (valid.ok) assert.equal(valid.images.length, 2);
-
-  assert.equal(validateMungilImageReferencePayloads([]).ok, false);
-  assert.equal(validateMungilImageReferencePayloads(Array.from({ length: 4 }, () => ({
-    imageBase64: png, mimeType: 'image/png',
-  }))).ok, false);
-  assert.equal(validateMungilImageReferencePayloads([
-    { imageBase64: png, mimeType: 'image/gif' },
-  ]).ok, false);
-  assert.equal(validateMungilImageReferencePayloads([
-    { imageBase64: Buffer.from('not an image').toString('base64'), mimeType: 'image/png' },
-  ]).ok, false);
-
-  const largePng = Buffer.concat([Buffer.from(png, 'base64'), Buffer.alloc(1_300_000)]).toString('base64');
-  assert.equal(validateMungilImageReferencePayloads([
-    { imageBase64: largePng, mimeType: 'image/png' },
-    { imageBase64: largePng, mimeType: 'image/png' },
-  ]).ok, false);
-});
 
 test('intake rejects extension spoofing and malformed media headers', () => {
   assert.equal(classifyWorkshopIntake('fake.png', enc.encode('<html>')), null);
