@@ -80,3 +80,41 @@ The current `main` implementation is not yet a server-owned Provider Vault:
 ## Current disposition
 
 PR #463 (latest-mainline replacement for superseded PRs #458 and #462) remains Draft. Its crypto and Firebase token verifier are foundations only. Server middleware, revocation lookup, server-owned Firestore transport, key provisioning, migration/read-back, browser transport removal, and staged Firestore rules rollout remain unimplemented. Issue #110 remains a production blocker; release remains HOLD.
+
+
+## 15. Re-audit after Firebase identity boundary merge — 18 December 2026
+
+Canonical main was re-inspected at commit `5213f3a5ad410dda0c74d2b80d512244b269f63a`. PR #465 is merged and its exact PR-head Web/TypeScript, Android, and Cloud Run workflow runs reported success. This advances only the dedicated Firebase identity boundary; it does not satisfy the server-owned vault or credential transport gates below.
+
+### Verified implementation now present
+
+- `src/engine/firebaseProviderVaultAuth.ts` verifies a bounded Firebase RS256 ID token, checks project issuer/audience through the existing verifier, calls Firebase Identity Toolkit account lookup, and rejects disabled, unverified, mismatched, or revoked sessions.
+- `server.ts` mounts `GET /api/provider-vault/identity` with no-store behavior and a dedicated rate limit.
+- `src/engine/providerVaultCrypto.ts` provides AES-256-GCM envelope primitives, random 96-bit IVs, owner/document/key-ID AAD, strict allowlists, bounded keyring parsing, and retained-key decryption support.
+- PR #465 exact-head CI passed; do not treat that as evidence for later main commits or for production deployment.
+
+### Remaining blockers confirmed on the same mainline
+
+- `src/engine/firebaseClient.ts` still implements direct browser Firestore GET/SET/DELETE against `userProviderKeys/{uid}`.
+- `firestore.rules` still allows an authenticated owner to read, create, update, and delete that legacy document.
+- No server-owned Firestore adapter, encrypted vault CRUD route, keyring provisioning/readiness gate, or migration/read-back/rollback implementation was found in the current server route tree.
+- `src/engine/userProviderKeys.ts` still serializes plaintext credentials into browser request headers, including `X-Mungil-Provider-Keys`, `X-Mungil-Gemini-Key`, `X-Mungil-Search-Key`, and provider-specific overrides.
+- `server.ts` still consumes caller-supplied credential headers in `getRequestProviderEnv()`; CORS continues to allow the legacy header contract. This means encrypted persistence alone will not close the end-to-end secret exposure path.
+- The current identity endpoint is not yet connected to provider execution or the personal vault CRUD data plane.
+
+### Corrected implementation sequence
+
+1. Preserve the merged Firebase identity/revocation middleware as the dedicated identity boundary; do not broaden MCP OAuth or service-token middleware.
+2. Add a server-only Firestore adapter targeting the exact configured non-default database, with independently provisioned least-privilege deployment identity and a server-only versioned keyring.
+3. Add bounded Firebase-only metadata GET and encrypted PUT/DELETE routes; derive UID only from the verified Firebase principal. Fail closed when storage or keyring configuration is absent.
+4. Add an authenticated server-side credential resolver that loads only the verified user's encrypted record and exposes only route-allowlisted credentials to the existing provider environment.
+5. Migrate the browser account-card transport and generation request families in coordinated, tested slices. Do not return stored secrets to the browser.
+6. Reject legacy plaintext credential headers and remove their CORS allowlist entries only after every consuming route family has migrated.
+7. Run idempotent legacy migration, encrypted read-back equality checks, concurrent-write tests, rollback verification, and multi-user isolation tests.
+8. Tighten Firestore browser rules only after migration coverage and rollback acceptance. Keep legacy documents until the retention window is complete.
+
+### Test and deployment evidence correction
+
+The green PR #465 runs certify that PR's exact head only. The later mainline push runs inspected for a subsequent source checkpoint were cancelled/superseded; fresh exact-main-SHA CI is required. A Cloud Run workflow success/build is not proof of production rollout, Firestore access, or Vercel secret provisioning.
+
+**Disposition: OPEN — P0. Issue #110 remains a production blocker; release remains HOLD.**
