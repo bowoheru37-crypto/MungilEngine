@@ -203,3 +203,29 @@ This section supersedes earlier queued/stale PR inventory and validation snapsho
 - The crypto and token verifier are foundation components only. Firebase token revocation/disabled-account policy, dedicated server middleware, server-owned Firestore adapter, server-only key provisioning, vault API routes, provider request credential resolution, idempotent legacy migration/read-back/rollback, browser secret-header retirement and staged Firestore rules cutover remain unimplemented or unaccepted.
 - Preserve legacy `lmStudioApiToken` during encrypted migration. Do not restore the removed LM Studio SDK or any Zod dependency. The PR CI guard confirms the current branch still satisfies the repository no-Zod policy.
 - Release remains **HOLD**. No production deployment, live Firestore migration, physical Android API 21 acceptance, or complete production security acceptance is claimed.
+
+
+## Final PR inventory correction — 18 December 2026
+
+This section supersedes all earlier PR inventory and point-in-time references above.
+
+### Current live open PRs
+
+- #330 — divergent integration / Zero-GC extraction workspace; remains Draft and non-mergeable. Its glTF staging review issue is being addressed in clean mainline PR #460. Do not bulk-merge.
+- #458 — Provider Vault crypto and Firebase verifier foundation; remains Draft. Exact-head Web/TypeScript Node 22/24/26, Dependency Review and CodeQL passed. Cloud Run image build/smoke passed; actual deployment skipped. Android build/instrumentation/API21 jobs skipped by scope.
+- #460 — narrow glTF self-contained staging/preview fix based on current main; exact-head CI was in progress at last poll.
+- #461 — clean-mainline Provider Vault security/migration contract; documentation-only, Draft and awaiting CI/review.
+
+PR #450 is closed as superseded by #461. PRs #452/#453/#454 are closed as superseded by #458. None of these closed PRs were merged.
+
+### Current mainline dependency policy
+
+Canonical main checkpoint `ce8ed8ac9d1f50d5a345ed7b5443289596dc2be0` confirms the Web dependency graph no longer contains `zod`, `zod-to-json-schema`, `@lmstudio/sdk`, or `@lmstudio/lms-isomorphic`. The repository guard `scripts/verify-no-zod.mjs` checks the manifest, Bun lock graph, source imports and installed package manifests. Issue #183 remains open for dependency-free LM Studio capability parity and acceptance, not for an installed Zod dependency. Do not restore the SDK or introduce Zod.
+
+### Provider Vault remaining security gates
+
+Current main still has browser Firestore reads/writes for `userProviderKeys/{uid}`, owner-based Firestore rules, and client-generated provider-secret headers consumed by `server.ts`. The Provider Vault crypto/verifier in #458 is not yet integrated into routes. Required gates remain: Firebase revocation-aware principal verification, dedicated Firebase-only vault middleware, exact non-default Firestore database selection, server-only keyring provisioning, metadata-only GET, encrypted write/delete, scoped provider resolution, route-family migration, idempotent encrypted migration/read-back/rollback, browser header retirement, and staged Firestore rules lock-down.
+
+### Release disposition
+
+**HOLD.** Workflow success for code or image smoke is not a production deployment, Firestore migration, credential provisioning, Android device acceptance, or complete security acceptance.
