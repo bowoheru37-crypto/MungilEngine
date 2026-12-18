@@ -2916,6 +2916,7 @@ export async function createApp(options: {
             ? ['Aperture: ' + body.aperture.trim() + '.']
             : []),
           ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
+          ...(referenceImages.length ? ['Use every attached reference image to guide subject identity, materials, palette and style while preserving the written brief.'] : []),
           ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
           'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
         ],
@@ -2939,7 +2940,7 @@ export async function createApp(options: {
         const response = await withTimeout(
           ai.models.generateContent({
             model,
-            contents: { parts: contentParts },
+            contents: [{ role: 'user', parts: contentParts }],
             config: {
               abortSignal: geminiImgAbort.signal,
               ...(mode === 'create'
