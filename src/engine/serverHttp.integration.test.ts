@@ -1013,6 +1013,45 @@ test('Gemini fast image & video routes validate payloads, enforce origin protect
   const mismatchedEndBody = await mismatchedEndFrame.json() as { code?: string };
   assert.equal(mismatchedEndBody.code, 'VIDEO_END_IMAGE_SIGNATURE_MISMATCH');
 
+  const invalidReferenceMime = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Create a video guided by these references.',
+      referenceImages: [{ imageBase64: 'bm90IGEgcG5nIGZpbGU=', mimeType: 'image/gif' }],
+    }),
+  });
+  assert.equal(invalidReferenceMime.status, 400);
+  const invalidReferenceMimeBody = await invalidReferenceMime.json() as { code?: string };
+  assert.equal(invalidReferenceMimeBody.code, 'VIDEO_REFERENCE_MIME_UNSUPPORTED');
+
+  const mismatchedReferenceSignature = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Create a video guided by these references.',
+      referenceImages: [{ imageBase64: 'bm90IGEgcG5nIGZpbGU=', mimeType: 'image/png' }],
+    }),
+  });
+  assert.equal(mismatchedReferenceSignature.status, 400);
+  const mismatchedReferenceBody = await mismatchedReferenceSignature.json() as { code?: string };
+  assert.equal(mismatchedReferenceBody.code, 'VIDEO_REFERENCE_IMAGE_SIGNATURE_MISMATCH');
+
+  const validReferenceWithoutKey = await fetch(`${baseUrl}/api/ai/video`, {
+    method: 'POST',
+    headers: { Origin: 'https://studio.example.com', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: 'Create a video guided by these references.',
+      referenceImages: [{
+        imageBase64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        mimeType: 'image/png',
+      }],
+    }),
+  });
+  assert.equal(validReferenceWithoutKey.status, 503);
+  const validReferenceBody = await validReferenceWithoutKey.json() as { code?: string };
+  assert.equal(validReferenceBody.code, 'GEMINI_API_KEY_NOT_CONFIGURED');
+
   const forgedVideoJob = await fetch(`${baseUrl}/api/ai/video/jobs/fake-interaction?exp=1796900000&sig=short`, {
     method: 'GET',
     headers: { Origin: 'https://studio.example.com' },
