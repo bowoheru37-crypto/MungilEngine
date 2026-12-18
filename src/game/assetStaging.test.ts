@@ -420,3 +420,39 @@ test('staging normalizes Unicode path segments, rejects Windows devices, and ded
   assert.deepEqual(result.unsupportedFiles.map((item) => item.path), ['assets/CON.txt']);
 });
 
+
+
+test('stageWorkshopAssetBatch commits a self-contained glTF document for preview', async () => {
+  const gltfDocument = {
+    asset: { version: '2.0' },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] }],
+    buffers: [{ uri: 'mesh.bin', byteLength: 44 }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36 },
+      { buffer: 0, byteOffset: 36, byteLength: 6 },
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' },
+      { bufferView: 1, componentType: 5123, count: 3, type: 'SCALAR' },
+    ],
+  };
+  const meshBytes = new Uint8Array(44);
+  const staged = await stageWorkshopAssetBatch([
+    { path: 'models/crate.gltf', bytes: new TextEncoder().encode(JSON.stringify(gltfDocument)) },
+    { path: 'models/mesh.bin', bytes: meshBytes },
+  ], []);
+
+  assert.equal(staged.ok, true, staged.error);
+  const model = staged.stagedRecords.find((record) => record.path === 'models/crate.gltf');
+  assert.ok(model, 'the glTF document must remain in the staged batch');
+  const previewDocument = JSON.parse(new TextDecoder().decode(model.bytes)) as {
+    buffers: Array<{ uri: string; byteLength: number }>;
+  };
+  assert.match(previewDocument.buffers[0]?.uri ?? '', /^data:application\\/gltf-buffer;base64,/);
+  assert.equal(previewDocument.buffers[0]?.byteLength, 44);
+  assert.equal(model.size, model.bytes.byteLength);
+  assert.equal(staged.projectedTotalBytes, staged.stagedRecords.reduce((total, record) => total + record.size, 0));
+});
