@@ -1172,7 +1172,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     if (files.length === 0) return;
     setVideoError(null);
     try {
-      const decoded = await Promise.all(files.map((file) => decodeFileToAttachedImage(file, 1024)));
+      const decoded = await Promise.all(files.map((file) => decodeFileToAttachedImage(file, 768)));
       const merged = [...videoReferenceImages];
       for (const image of decoded) {
         if (!merged.some((existing) => existing.base64 === image.base64)) merged.push(image);
