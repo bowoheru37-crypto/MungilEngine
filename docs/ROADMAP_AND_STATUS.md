@@ -4,7 +4,7 @@
 >
 > **Product scope:** Web Project remains the active workstream; Android remains a separate platform tree. Preserve both and share only tested versioned contracts. Do not reset `main` or bulk-merge recovery branches.
 >
-> **Open PRs (3):** #452 (Draft, bounded AES-256-GCM Provider Vault envelope primitive; not wired into the runtime yet), #450 (Draft, Provider Vault identity/migration contract; documentation only), and #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge). Keep each open pending its own scope-specific acceptance.
+> **Open PRs (4):** #453 (Draft, this live-status reconciliation), #452 (Draft, bounded AES-256-GCM Provider Vault envelope primitive; not wired into the runtime yet), #450 (Draft, Provider Vault identity/migration contract; documentation only), and #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge). Keep each open pending its own scope-specific acceptance.
 >
 > **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains a production security blocker; #106 remains the Provider Vault migration/authorization workstream; #183 remains open for dependency-free LM Studio REST/SSE capability parity; #265 remains the Android API 21 compatibility target.
 >
