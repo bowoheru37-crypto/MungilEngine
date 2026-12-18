@@ -348,6 +348,7 @@ export async function createApp(options: {
   const guideRateStore = createRateLimitStore('guide', 60);
   const promptDirectorRateStore = createRateLimitStore('prompt-director', 12);
   const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
+  const providerVaultIdentityRateStore = createRateLimitStore('provider-vault-identity', 30);
   const webSearchRateStore = createRateLimitStore('web-search', 30);
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
   const imageRateStore = createRateLimitStore('images', 120);
@@ -566,7 +567,7 @@ export async function createApp(options: {
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       ipv6Subnet: 56,
-      store: providerRegistryRateStore,
+      store: providerVaultIdentityRateStore,
       message: { error: 'Provider Vault authentication rate limit exceeded.' },
     }),
     requireFirebaseProviderVaultAuth,
