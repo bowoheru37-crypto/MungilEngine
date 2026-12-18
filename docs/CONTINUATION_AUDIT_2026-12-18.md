@@ -140,3 +140,20 @@ Priority order:
 - Initial Actions lookup for PR #456 head `c910ea8a6709e7caa1f6021ddad745ae7c2da4ab` returned no workflow runs/status checks. CI remains **pending / unverified**, not green.
 - PR #456 is deliberately not wired into Express middleware or Provider Vault endpoints. No Firebase revocation lookup, server-side Firestore data plane, key provisioning, migration/read-back, browser transport removal or Firestore rules cutover is implemented yet. Existing browser plaintext storage remains active and is a release blocker.
 - Updated issue #106, #110 and #445 with this exact scope and remaining acceptance gates. Updated live roadmap in commit `3028d7c81fa4023579a726f4a35900a6c9fc185a`.
+
+
+## PR #456 CI update — 18 December 2026
+
+For head `c910ea8a6709e7caa1f6021ddad745ae7c2da4ab`:
+
+| Check | Latest state |
+|---|---|
+| Android CI | success |
+| Web Node 22 / 24 / 26 | success |
+| Dependency Review | success |
+| CodeQL Actions / Python | success |
+| CodeQL JavaScript/TypeScript / C-C++ | in progress |
+| Cloud Run image build + smoke test | success |
+| Cloud Run deployment | skipped — deployment configuration/credentials unavailable in workflow context |
+
+PR #456 remains Draft; exact-head CodeQL is not complete and Cloud Run deployment is not evidenced. Latest live roadmap update: `553557ecb45b6aa0279e2ccaab29d885cc710f9b`.
