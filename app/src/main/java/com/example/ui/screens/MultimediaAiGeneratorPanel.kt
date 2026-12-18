@@ -112,7 +112,8 @@ fun MultimediaAiGeneratorPanel(
                     "stable-diffusion-webui" to "SD WebUI",
                     "comfyui" to "ComfyUI",
                     "cloudflare-workers-ai" to "Cloudflare",
-                    "stability-ai" to "Stability"
+                    "stability-ai" to "Stability",
+                    "pollinations-ai" to "Pollinations"
                 ).forEach { (id, label) ->
                     FilterChip(selected = imageProvider == id, onClick = { imageProvider = id }, label = { Text(label) })
                 }
