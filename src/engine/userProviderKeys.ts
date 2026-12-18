@@ -56,6 +56,7 @@ export const VALID_PREFERRED_IMAGE_PROVIDERS = [
   'huggingface',
   'stable-diffusion-webui',
   'comfyui',
+  'pollinations-ai',
 ] as const;
 
 export type PreferredImageProvider = (typeof VALID_PREFERRED_IMAGE_PROVIDERS)[number];
