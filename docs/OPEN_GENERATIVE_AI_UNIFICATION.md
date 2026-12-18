@@ -65,6 +65,17 @@ The upstream standalone prompt maps, preset list, and duplicate prompt composer 
 
 The related upstream `src/components/CameraControls.js` interaction is adapted as compact responsive controls in the existing `src/components/UnifiedMediaStudio.tsx`; the selected values are passed through `server.ts` into the existing image prompt contract. The source's carousel-specific camera asset WebPs are not copied because their individual asset provenance and visual rights have not been separately verified. `src/engine/serverHttp.integration.test.ts` verifies that the selected optics reach the Gemini request prompt.
 
+## Third code adaptation — first/last video frames
+
+The upstream `packages/studio/src/videoMediaInputs.js` distinguishes a start/end keyframe workflow from a multi-reference image list. The compatible keyframe behavior is now integrated into the existing Mungil video path:
+
+- `src/engine/mungilVideo.ts`: optional ending-frame data and MIME contract, requiring a starting frame and enforcing a combined 2.4 MB base64 budget; `toGeminiOmniVideoInput` emits text, start frame and end frame in the documented order.
+- `server.ts`: validates the ending frame's PNG/JPEG/WebP byte signature before forwarding it to Gemini.
+- `src/components/UnifiedMediaStudio.tsx`: adds an online Gemini-only ending-frame upload, preview and remove control; the offline renderer does not advertise unsupported keyframe behavior.
+- `src/engine/mungilVideo.test.ts`: covers start/end frame normalization, invalid MIME, missing start frame, combined size bounds and provider input ordering.
+
+This is grounded in the official Gemini Omni 1.2 API documentation, which specifies two image inputs with a text prompt for first/last-frame video generation: https://docs.cloud.google.com/gemini/platform/models/video/generate-videos-from-first-and-last-frames. Generic multi-reference lists, other providers' model workflows and upload-by-URL behavior remain excluded until an adapter explicitly supports them.
+
 ## Current state
 
 The integration baseline documentation is merged to `main`. The first behavior adaptation is now proposed on `integration/open-generative-ai-code-adaptations`; it is not yet merged. All other source areas remain under audit and are not claimed integrated. Required CI must pass before this code change can merge.
