@@ -28,7 +28,6 @@ This directory contains maintained product, architecture, implementation-contrac
 | Research and provenance | [Research and Provenance](RESEARCH_AND_PROVENANCE.md) | External references, comparisons and historical design rationale. |
 | Repository maintenance | [Repository Maintenance](REPOSITORY_MAINTENANCE.md) | Documentation migration, cleanup and branch-retirement policy. |
 | World Engine implementation plan | [World Engine Implementation Roadmap](MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md) | Canonical world-system inventory, implementation evidence, integration contracts and staged delivery. |
-
 | Qolbu AI Academy | [Qolbu AI Academy](QOLBU_AI_ACADEMY.md) | Evidence-based in-app teaching, curriculum, research and source-provenance rules. |
 | Historical technology lessons | [Historical Technology Adoption Roadmap](HISTORICAL_TECHNOLOGY_ADOPTION_ROADMAP.md) | Historical design lessons mapped to current subsystem owners and staged adoption. |
 | Legacy World Engine roadmap | [World Engine Roadmap redirect](MUNGIL_WORLD_ENGINE_ROADMAP.md) | Compatibility pointer to the canonical implementation roadmap; do not extend in parallel. |
@@ -42,7 +41,6 @@ This directory contains maintained product, architecture, implementation-contrac
 - [Unified Game Production Pipeline](ai/UNIFIED_GAME_PRODUCTION_PIPELINE.md) — concise cross-subsystem data-flow/integration contract; does not redefine prompt quality or stage acceptance.
 - [Game Prompt Generation Playbook](ai/GAME_PROMPT_GENERATION_PLAYBOOK.md) — advisory prompt composition and creative direction; not a competing runtime or acceptance specification.
 - [Prompt Template System](ai/PROMPT_TEMPLATE_SYSTEM.md) — modality-specific reusable prompt templates and request shapes.
-- [Mungil AI Development Center](ai/MUNGIL_AI_DEVELOPMENT_CENTER.md) — provider capability, credential, routing and resilience overview.
 - [Image Generation Providers](ai/IMAGE_GENERATION_PROVIDERS.md) — implemented image-generation route and provider-specific runtime contract.
 - [Google AI Studio integration](ai/GOOGLE_AI_STUDIO_GAME_PROMPT_INTEGRATION.md) — GitHub Sync operating guidance and Gemini credential/runtime boundaries.
 - [Constructive Drawing Reference](ai/CONSTRUCTIVE_DRAWING_REFERENCE.md) — procedural drawing and visual construction techniques.
