@@ -254,12 +254,14 @@ function defaultOfflineTaskExecutor(
   if (task.kind === 'gameplay') {
     const source = [
       `// Mungil gameplay slice for ${sanitizeJournalToken(task.target, 'gameplay', 48)}`,
-      `let score = 0;`,
-      `let stamina = 3;`,
-      `let wave = 1;`,
-      `if (stamina > 0) { score = score + wave * 10; }`,
-      `score`,
-    ].join('\n');
+      `fn main() -> i32 {`,
+      `  let score: i32 = 0`,
+      `  let stamina: i32 = 3`,
+      `  let wave: i32 = 1`,
+      `  if stamina > 0 { return score + wave * 10 }`,
+      `  return score`,
+      `}`,
+    ].join('\\n');
     const compiled = compileMungilSource(source);
     if (!compiled.ok) {
       return { ok: false, errorCode: 'OFFLINE_MUNGIL_COMPILE_FAILED', retryable: false };
