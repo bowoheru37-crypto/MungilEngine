@@ -1865,6 +1865,13 @@ export async function createApp(options: {
     const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
       ? body.sourceMimeType
       : 'image/png';
+    const camera = boundedString(body.camera, '', 180);
+    const lens = boundedString(body.lens, '', 180);
+    const focalLengthMm = typeof body.focalLengthMm === 'number' &&
+      Number.isFinite(body.focalLengthMm) && body.focalLengthMm > 0 && body.focalLengthMm <= 2_000
+      ? Math.round(body.focalLengthMm * 10) / 10
+      : undefined;
+    const aperture = boundedString(body.aperture, '', 32);
     if (sourceImageBase64) {
       if (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64)) {
         res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
@@ -1923,6 +1930,10 @@ export async function createApp(options: {
             ? 'Apply only the requested image edit while preserving source identity.'
             : 'Create a coherent game-ready visual asset.',
         brief: rawPromptWithBg,
+        camera,
+        lens,
+        focalLengthMm,
+        aperture,
         targetFormat: aspectRatio + ' aspect ratio, ' + imageSize,
         constraints: [
           ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
