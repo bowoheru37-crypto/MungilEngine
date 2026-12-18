@@ -52,7 +52,7 @@ Create these as **Environment secrets** in each environment, using the matching 
 | `BASE44_PERSONAL_ACCESS_TOKEN` | Base44 Qolbu Core integration |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `MUNGIL_VIDEO_PROXY_SECRET` | Optional video-proxy HMAC secret |
-| `MUNGIL_OAUTH_ENCRYPTION_KEY` | Optional OAuth durable-state encryption key |
+| `MUNGIL_OAUTH_ENCRYPTION_KEY` | Required 32-byte server-only key whenever MCP Google OIDC durable storage is enabled; provision with both Redis REST variables. Leave unset while MCP Google OIDC is disabled. |
 | `MUNGIL_PROVIDER_VAULT_KEYRING` | Provider-vault encryption keyring; configure only with the documented keyring format |
 | `MUNGIL_REDIS_REST_TOKEN` | Optional shared Redis authentication |
 | `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `HF_TOKEN`, `GITHUB_MODELS_TOKEN` | Optional provider credentials; add only for an implemented and enabled adapter |
@@ -72,7 +72,7 @@ Create these as **Environment variables** (not secrets), with environment-specif
 | `APP_URL` | `https://mungil-engine.vercel.app` |
 | `BASE44_API_BASE_URL` | Leave unset until the authoritative Base44 API endpoint is verified. |
 | `BASE44_APP_ID` | Existing Base44 app ID; confirm from the authoritative Base44 project |
-| `GOOGLE_CLIENT_ID` | Google OAuth client ID (not a secret) |
+| `GOOGLE_CLIENT_ID` | Leave unset until MCP Google OIDC is intentionally enabled together with `GOOGLE_CLIENT_SECRET`, `MUNGIL_REDIS_REST_URL`, `MUNGIL_REDIS_REST_TOKEN`, and `MUNGIL_OAUTH_ENCRYPTION_KEY`. Firebase Google Sign-In uses the Firebase client configuration and does not require this server-side MCP OIDC pair. |
 | `OAUTH_ISSUER` | Canonical OAuth issuer URL if OAuth authorization server is enabled |
 | `MCP_ALLOWED_ORIGINS` | Exact trusted browser origins only; no wildcard |
 | `BACKEND_ALLOWED_ORIGINS` | Exact trusted browser origins only; no wildcard |
@@ -84,7 +84,9 @@ Create these as **Environment variables** (not secrets), with environment-specif
 | `MUNGIL_TRUST_PROXY_HOPS` | Leave unset unless the proxy topology has been verified |
 | `MUNGIL_AI_ROTATION_ENABLED` | Keep disabled (`false`) until all task-specific adapters, health checks, shared quota state and CI tests are complete |
 | `MUNGIL_AI_ROTATION_CATALOG` | Only the reviewed versioned catalog; metadata alone does not enable routing |
-| `MUNGIL_REDIS_REST_URL` | Optional Redis REST endpoint; set only with the matching token |
+| `MUNGIL_REDIS_REST_URL` | HTTPS Upstash-compatible REST endpoint; set only with its matching token. Required for production shared quotas and durable OAuth/Provider Vault storage. |
+
+Do not set only one of `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: the server deliberately rejects partial MCP Google OIDC configuration during initialization. Enable the pair only after Redis REST URL/token and a valid 32-byte `MUNGIL_OAUTH_ENCRYPTION_KEY` are ready together. This MCP OIDC server configuration is separate from Firebase's browser Google Sign-In provider.
 
 For Preview and Development, use their own canonical application URLs and exact origin allowlists. Do not copy the Production origin into those scopes.
 
