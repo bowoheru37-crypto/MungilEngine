@@ -756,6 +756,7 @@ export async function stageWorkshopAssetBatch(
   const stagedByLower = new Map<string, StagedWorkshopFile>();
 
   for (const item of rawSupported) {
+    if (item.size < 1) continue; // rejected resolved packages are never committed
     const lowerPath = getWorkshopPortablePathKey(item.path);
     const existsInRegistry = existingByLower.has(lowerPath);
     const existsInBatch = stagedByLower.has(lowerPath);
