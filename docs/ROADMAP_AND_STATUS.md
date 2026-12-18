@@ -6,7 +6,7 @@
 >
 > **Dependency/security correction:** canonical `bun.lock` no longer declares/resolves `@lmstudio/sdk`, `@lmstudio/lms-isomorphic`, `zod` or `zod-to-json-schema`. Retired LM Studio adapter files are absent. This removes the affected SDK path, not a drop-in REST/SSE replacement. Issue #183 remains OPEN for a separate capability decision and tests.
 >
-> **Open PRs (5):** #330, #450, #452, #453 and #454. All remain Draft. PR #454 exact-head workflows pass, but it is diverged from current main (5 commits ahead / 9 behind; merge-base `e086011cf3d68c195f0ab83398ed5ccb52f17000`); reconcile before integration. #450/#452/#453 also require current-base reconciliation. #330 remains a divergent integration workspace; do not bulk-merge.
+> **Open PRs (6):** #456 (Draft, clean-mainline Provider Vault crypto + Firebase verifier foundations; exact-head CI pending and not wired to routes), #330 (Draft, divergent ecosystem integration workspace; do not bulk-merge), #450 (Draft, Provider Vault identity/migration contract), #452 (Draft, AES-GCM primitive), #453 (Draft, status docs) and #454 (Draft, Firebase verifier). #450/#452/#453/#454 are stale/diverged from current main and should not be merged; PR #456 is the clean mainline extraction for further validation. Keep #330 as an extraction workspace.
 >
 > **Open issues (13):** #445, #110, #106, #183, #328, #265, #114, #353, #386, #382, #121, #113 and #134. #110 remains the production security blocker; #106 tracks Provider Vault migration/authorization; #183 tracks dependency-free LM Studio capability parity; #445 governs every Google AI Studio/main push audit.
 >
@@ -16,7 +16,7 @@
 >
 > **OAuth durability:** asynchronous `McpOAuthStore` and Upstash adapter are implemented in source with simulated-store tests; real shared Redis, multi-instance/restart/replay/revocation tests and production deployment evidence remain pending under #110.
 >
-> **Next gate:** finish main CodeQL JavaScript/TypeScript workflow; reconcile #454 and remaining Provider Vault PRs against exact current main; wire authentication and server-owned vault routes only after reviewing the integrated diff and tests. Keep release HOLD until security, data migration, deployment and platform acceptance is evidenced.
+> **Next gate:** validate PR #456 on exact head, review crypto/JWKS verifier, add revocation/session handling and integrate Firebase auth into dedicated server-owned vault routes; implement Firestore Admin transport, keyring provisioning, idempotent migration and encrypted read-back; remove browser plaintext transport only after verified rollout; reconcile stale PRs and keep release HOLD until security/data migration/deployment/platform acceptance is evidenced.
 
 This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against the latest audit.
 
