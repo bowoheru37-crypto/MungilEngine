@@ -76,11 +76,22 @@ The upstream `packages/studio/src/videoMediaInputs.js` distinguishes a start/end
 
 This is grounded in the official Gemini Omni 1.2 API documentation, which specifies two image inputs with a text prompt for first/last-frame video generation: https://docs.cloud.google.com/gemini/platform/models/video/generate-videos-from-first-and-last-frames. Generic multi-reference lists, other providers' model workflows and upload-by-URL behavior remain excluded until an adapter explicitly supports them.
 
+## Fourth code adaptation — reference image workflow
+
+The upstream video workflow supports visual reference attachments. The official Gemini Platform reference workflow confirms Gemini Omni 1.2 accepts reference images or videos; this adaptation intentionally enables images only:
+
+- `src/engine/mungilVideo.ts`: `referenceImages` accepts 1–3 PNG/JPEG/WebP images, validates each base64 payload and MIME, enforces a combined 2.4 MB budget, and rejects mixing reference mode with start/end keyframes.
+- `server.ts`: verifies each reference image's actual PNG/JPEG/WebP byte signature before forwarding.
+- `src/components/UnifiedMediaStudio.tsx`: multiple image upload, deduplication, bounded count/size, preview and removal; reference mode replaces keyframes and is only exposed for online Gemini video generation.
+- `src/engine/mungilVideo.test.ts` and `src/engine/serverHttp.integration.test.ts`: validate count, MIME, base64, size, workflow conflicts, input ordering and API-boundary signature rejection.
+
+Official capability reference: https://docs.cloud.google.com/gemini/platform/models/video/generate-videos-from-references. Reference video uploads remain disabled because the current Mungil media request is a bounded image-base64 JSON contract, not a streaming video-upload transport.
+
 ## Remaining source areas and explicit disposition
 
 - `packages/studio/src/models.js`, provider-specific model/parameter files and `models_dump.json`: no bulk import. They are a Muapi-specific catalog; a model is not enabled until a Mungil-owned provider adapter, secret resolution, capability schema and tests exist.
 - `packages/studio/src/imageInputContracts.js`: mask, garment, watermark and other auxiliary image inputs remain unported because the current Mungil Gemini image adapter exposes a single source-image edit contract, not those model-specific payloads.
-- `packages/studio/src/videoWorkflows.js`: `animate_image` already maps to the existing video generation path; `keyframes` is now implemented above. `references`, `edit_video`, `extend_uploaded_video` and `motion_transfer` are not enabled without a matching Mungil adapter and bounded media contract.
+- `packages/studio/src/videoWorkflows.js`: `animate_image` already maps to the existing video generation path; `keyframes` is now implemented above. `references` is now implemented for up to three reference images on Gemini Omni 1.2; reference video, `edit_video`, `extend_uploaded_video` and `motion_transfer` remain disabled without a matching Mungil adapter and bounded media transport.
 - `packages/studio/src/muapi.js` and `src/lib/muapi.js`: protocol reference only. No Muapi provider is added in this change; server-side credential resolution and Provider Vault ownership must be designed and reviewed first.
 - `src/lib/pendingJobs.js`: excluded because browser `localStorage` is not a durable source of truth and duplicates Mungil's server-owned job lifecycle.
 - `src/lib/uploadProxyTarget.js`: security reference only; do not replace the existing Mungil upload proxy or its SSRF, DNS, signature and size protections with the archive's host allowlist.
