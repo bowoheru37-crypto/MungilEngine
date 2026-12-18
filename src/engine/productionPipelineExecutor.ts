@@ -261,7 +261,7 @@ function defaultOfflineTaskExecutor(
       `  if stamina > 0 { return score + wave * 10 }`,
       `  return score`,
       `}`,
-    ].join('\\n');
+    ].join('\n');
     const compiled = compileMungilSource(source);
     if (!compiled.ok) {
       return { ok: false, errorCode: 'OFFLINE_MUNGIL_COMPILE_FAILED', retryable: false };
