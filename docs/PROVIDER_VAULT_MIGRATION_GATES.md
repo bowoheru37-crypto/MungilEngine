@@ -79,7 +79,7 @@ The current `main` implementation is not yet a server-owned Provider Vault:
 
 ## Current disposition
 
-PR #463 (latest-mainline replacement for superseded PRs #458 and #462) remains Draft. Its crypto and Firebase token verifier are foundations only. Server middleware, revocation lookup, server-owned Firestore transport, key provisioning, migration/read-back, browser transport removal, and staged Firestore rules rollout remain unimplemented. Issue #110 remains a production blocker; release remains HOLD.
+PR #463 (crypto envelope and Firebase ID-token verifier foundation) and PR #465 (dedicated Firebase identity/revocation boundary) are merged. Their foundations are now on main, but neither implements the server-owned Firestore vault data plane or end-to-end provider credential migration. Server-owned Firestore transport, key provisioning, encrypted vault CRUD, provider credential resolution, migration/read-back/rollback, browser transport retirement, and staged Firestore rules rollout remain unimplemented. Issue #110 remains a production blocker; release remains HOLD.
 
 
 ## 15. Re-audit after Firebase identity boundary merge — 18 December 2026
