@@ -338,6 +338,16 @@ function getGeminiClient(
   });
 }
 
+function imageMatchesDeclaredMime(base64: string, mimeType: string): boolean {
+  const prefix = Buffer.from(base64.slice(0, 40), 'base64');
+  if (mimeType === 'image/png') {
+    return prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  }
+  if (mimeType === 'image/jpeg') return prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
+  if (mimeType === 'image/webp') return prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+  return false;
+}
+
 export async function createApp(options: {
   serveFrontend?: boolean;
   diagnosticsLogDir?: string;
@@ -2799,15 +2809,6 @@ export async function createApp(options: {
     const sourceMimeType = body.sourceMimeType === 'image/jpeg' || body.sourceMimeType === 'image/webp'
       ? body.sourceMimeType
       : 'image/png';
-    const imageMatchesDeclaredMime = (base64: string, mimeType: string): boolean => {
-      const prefix = Buffer.from(base64.slice(0, 40), 'base64');
-      if (mimeType === 'image/png') {
-        return prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      }
-      if (mimeType === 'image/jpeg') return prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
-      if (mimeType === 'image/webp') return prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
-      return false;
-    };
     if (sourceImageBase64) {
       if (sourceImageBase64.length > 3_200_000 || !/^[A-Za-z0-9+/=]+$/.test(sourceImageBase64)) {
         res.status(400).json({ error: 'Source image payload must be valid base64 under 3 MB.', code: 'SOURCE_IMAGE_INVALID' });
@@ -3306,15 +3307,6 @@ export async function createApp(options: {
     if (!validation.ok) { res.status(400).json({ error: validation.error, code: validation.code }); return; }
     const request = validation.value;
     const duration = request.durationSec + 's';
-    const imageMatchesDeclaredMime = (base64: string, mimeType: string): boolean => {
-      const prefix = Buffer.from(base64.slice(0, 40), 'base64');
-      if (mimeType === 'image/png') {
-        return prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-      }
-      if (mimeType === 'image/jpeg') return prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
-      if (mimeType === 'image/webp') return prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
-      return false;
-    };
     if (request.sourceImageBase64 && request.sourceMimeType &&
         !imageMatchesDeclaredMime(request.sourceImageBase64, request.sourceMimeType)) {
       res.status(400).json({ error: 'Source image bytes do not match the declared PNG, JPEG, or WebP MIME type.', code: 'VIDEO_SOURCE_IMAGE_SIGNATURE_MISMATCH' });
