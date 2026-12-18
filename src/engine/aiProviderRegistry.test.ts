@@ -167,14 +167,16 @@ test('free/open-tier providers (Ollama, Cerebras, Mistral, Hugging Face, GitHub 
     VERCEL: '1',
     OLLAMA_BASE_URL: 'https://ollama.example.test',
   });
-  assert.deepEqual(vercelHttpsOllama, []);
+  assert.equal(vercelHttpsOllama.length, 1);
+  assert.equal(vercelHttpsOllama[0]?.id, 'ollama');
+  assert.deepEqual(vercelHttpsOllama[0]?.implementedTasks, ['text', 'coding']);
 });
-test('Ollama configuration is discoverable but not routed until a Web request adapter exists', () => {
+test('Ollama HTTPS configuration is routed only for implemented text and coding tasks', () => {
   const env = { OLLAMA_BASE_URL: 'https://ollama.example.test' };
   const ollama = getAiProviderRegistry(env).find((item) => item.id === 'ollama');
   assert.equal(ollama?.configured, true);
-  assert.deepEqual(ollama?.implementedTasks, []);
-  assert.deepEqual(getConfiguredProvidersForTask('text', env), []);
-  assert.deepEqual(getConfiguredProvidersForTask('coding', env), []);
+  assert.deepEqual(ollama?.implementedTasks, ['text', 'coding']);
+  assert.deepEqual(getConfiguredProvidersForTask('text', env).map((item) => item.id), ['ollama']);
+  assert.deepEqual(getConfiguredProvidersForTask('coding', env).map((item) => item.id), ['ollama']);
   assert.deepEqual(getConfiguredProvidersForTask('vision', env), []);
 });
