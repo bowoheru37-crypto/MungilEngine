@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  classifyFirestoreConnectionProbeError,
+  isValidFirebaseClientConfig,
   isVerifiedProviderVaultMigration,
   shouldUseGoogleRedirectFallback,
 } from './firebaseClient.ts';
@@ -35,4 +37,70 @@ test('Google Sign-In falls back to redirect only when popup capability is unavai
   assert.equal(shouldUseGoogleRedirectFallback(Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' })), false);
   assert.equal(shouldUseGoogleRedirectFallback(new Error('unknown')), false);
   assert.equal(shouldUseGoogleRedirectFallback(null), false);
+});
+
+test('isValidFirebaseClientConfig requires projectId, apiKey, authDomain, and firestoreDatabaseId', () => {
+  assert.equal(isValidFirebaseClientConfig({
+    projectId: 'example-project',
+    apiKey: 'dummy-test-key',
+    authDomain: 'example-project.firebaseapp.com',
+    firestoreDatabaseId: 'example-db',
+  }), true);
+
+  assert.equal(isValidFirebaseClientConfig({
+    projectId: 'remixed-project-id',
+    apiKey: 'dummy-test-key',
+    authDomain: 'example-project.firebaseapp.com',
+    firestoreDatabaseId: 'example-db',
+  }), false);
+
+  assert.equal(isValidFirebaseClientConfig({
+    projectId: 'example-project',
+    apiKey: '',
+    authDomain: 'example-project.firebaseapp.com',
+    firestoreDatabaseId: 'example-db',
+  }), false);
+
+  assert.equal(isValidFirebaseClientConfig({
+    projectId: 'example-project',
+    apiKey: 'dummy-test-key',
+    authDomain: '',
+    firestoreDatabaseId: 'example-db',
+  }), false);
+
+  assert.equal(isValidFirebaseClientConfig({
+    projectId: 'example-project',
+    apiKey: 'dummy-test-key',
+    authDomain: 'example-project.firebaseapp.com',
+    firestoreDatabaseId: '',
+  }), false);
+
+  assert.equal(isValidFirebaseClientConfig(null), false);
+});
+
+test('classifyFirestoreConnectionProbeError separates reachable rules denial, offline timeouts, and config errors', () => {
+  assert.equal(
+    classifyFirestoreConnectionProbeError(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })),
+    'reachable'
+  );
+  assert.equal(
+    classifyFirestoreConnectionProbeError(new Error('Failed to get document because the client is offline.')),
+    'offline_transient'
+  );
+  assert.equal(
+    classifyFirestoreConnectionProbeError(Object.assign(new Error('Could not reach Cloud Firestore backend.'), { code: 'unavailable' })),
+    'offline_transient'
+  );
+  assert.equal(
+    classifyFirestoreConnectionProbeError(Object.assign(new Error('Database (default) does not exist'), { code: 'not-found' })),
+    'config_error'
+  );
+  assert.equal(
+    classifyFirestoreConnectionProbeError(new Error('API key not valid. Please pass a valid API key.')),
+    'config_error'
+  );
+  assert.equal(
+    classifyFirestoreConnectionProbeError(new Error('Unexpected parse error')),
+    'unknown_error'
+  );
 });

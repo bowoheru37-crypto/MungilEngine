@@ -237,6 +237,29 @@ test('router defaults google-gemini to gemini-4-hydrogen and permits approved AI
   assert.match(calledUrls[1]!, /models\/gemini-4-neon:generateContent/);
 });
 
+test('router allows GEMINI_TEXT_MODEL=gemini-3.8-flash when MUNGIL_AI_FREE_ONLY is true', async () => {
+  const calledUrls: string[] = [];
+  const fetchMock: typeof fetch = async (input) => {
+    calledUrls.push(String(input));
+    return new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: '{"gemini38":true}' }] } }],
+    }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Build a compact island exploration game' },
+    (text) => text.includes('"gemini38":true'),
+    {
+      GEMINI_API_KEY: 'gem-test-key',
+      GEMINI_TEXT_MODEL: 'gemini-3.8-flash',
+      MUNGIL_AI_FREE_ONLY: 'true',
+    },
+    fetchMock,
+  );
+  assert.equal(result?.provider, 'google-gemini');
+  assert.equal(result?.model, 'gemini-3.8-flash');
+  assert.match(calledUrls[0]!, /models\/gemini-3\.8-flash:generateContent/);
+});
+
 test('google-gemini omits sampling knobs for Gemini 4 compliance and router performs bounded 1-turn schema repair', async () => {
   const requestBodies: Array<Record<string, unknown>> = [];
   let callCount = 0;

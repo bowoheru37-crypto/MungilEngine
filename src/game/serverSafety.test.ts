@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
+  auditRuntimeEnvironmentContract,
   boundedString,
   BoundedUpstreamAiBudget,
   consumeServerManagedAiBudget,
@@ -8,6 +12,7 @@ import {
   hasHeaderControlChars,
   isProductionApiTokenConfigured,
   isValidAccountIdentifier,
+  isValidServerGeminiApiKey,
   parseUpstreamHourlyCap,
   resolveTrustedProxyHops,
   sanitizeSafeErrorMessage,
@@ -464,4 +469,126 @@ test('AbortSignal lifecycle, bounded transient retry, and strict MCP Host canoni
   assert.equal(isAllowedMcpHost('localhost:3001', 'localhost:3000'), false);
   assert.equal(isAllowedMcpHost('evil.test', undefined), false);
 });
+
+test('auditRuntimeEnvironmentContract validates canonical .env.example and blocks conflicts or secret leaks', () => {
+  const envExamplePath = path.resolve(process.cwd(), '.env.example');
+  const raw = fs.readFileSync(envExamplePath, 'utf8');
+  assert.equal(/AIza[0-9A-Za-z_-]{20,}/.test(raw), false);
+  assert.equal(raw.includes('mungil-engine-nf8k'), false);
+
+  const parsed: Record<string, string> = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq > 0) parsed[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
+  }
+  const exampleAudit = auditRuntimeEnvironmentContract(parsed);
+  assert.equal(exampleAudit.ok, true);
+  assert.equal(exampleAudit.errors.length, 0);
+  assert.equal(parsed.FIREBASE_PROJECT_ID, 'ace-catcher-n9brs');
+  assert.equal(parsed.FIREBASE_FIRESTORE_DATABASE_ID, 'ai-studio-mungilenginev7bo-ce23576e-b682-4716-a40f-ccb3c29e8bc7');
+  assert.equal(parsed.MUNGIL_AI_FREE_ONLY, 'true');
+  assert.equal(parsed.MUNGIL_AI_ROTATION_ENABLED, 'false');
+  assert.equal(parsed.MUNGIL_UPSTREAM_AI_HOURLY_CAP, '120');
+  assert.equal(parsed.GEMINI_TEXT_MODEL, 'gemini-3.8-flash');
+  assert.equal(parsed.GROQ_TEXT_MODEL, 'openai/gpt-oss-120b');
+  assert.equal(parsed.OPENROUTER_FREE_MODEL, 'openrouter/free');
+  assert.equal(parsed.CLOUDFLARE_TEXT_MODEL, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+  assert.equal(parsed.MUNGIL_T2I_02_MODEL, 'black-forest-labs/flux.1-schnell');
+  assert.equal(parsed.GOOGLE_CLIENT_ID, '');
+  assert.equal(parsed.GOOGLE_CLIENT_SECRET, '');
+  assert.equal(parsed.FIREBASE_WEB_API_KEY, '');
+  assert.equal(parsed.MUNGIL_REDIS_REST_URL, '');
+  assert.equal(parsed.MUNGIL_REDIS_REST_TOKEN, '');
+  assert.equal(parsed.MUNGIL_OAUTH_ENCRYPTION_KEY, '');
+  assert.equal(parsed.MUNGIL_PROVIDER_VAULT_KEYRING, '');
+
+  // Reject duplicate Vercel project, VITE_* secrets, partial OAuth/Redis, and key reuse
+  const sharedBytes = randomBytes(32);
+  const distinctBytes = randomBytes(32);
+  const sharedHex = sharedBytes.toString('hex');
+  const sharedB64 = sharedBytes.toString('base64');
+  const distinctB64 = distinctBytes.toString('base64');
+  const fakeViteSecret = 'super-secret-value-never-leak';
+
+  const badAudit = auditRuntimeEnvironmentContract({
+    NODE_ENV: 'production',
+    APP_URL: 'https://mungil-engine-nf8k.vercel.app',
+    VITE_GEMINI_API_KEY: fakeViteSecret,
+    UPSTASH_REDIS_REST_URL: 'https://legacy.upstash.io',
+    MUNGIL_REDIS_REST_URL: 'https://canonical.upstash.io',
+    MUNGIL_REDIS_REST_TOKEN: 'canonical-token-123456',
+    GOOGLE_CLIENT_ID: 'only-id-set',
+    FIREBASE_API_KEY: 'legacy-fb-key',
+    GOOGLE_API_KEY: 'legacy-google-key',
+    MUNGIL_OAUTH_ENCRYPTION_KEY: sharedHex,
+    MUNGIL_PROVIDER_VAULT_KEYRING: JSON.stringify({ activeKeyId: 'k1', keys: { k1: sharedB64 } }),
+    MUNGIL_AI_ROTATION_ENABLED: 'true',
+    MUNGIL_UPSTREAM_AI_HOURLY_CAP: '999999',
+  });
+  assert.equal(badAudit.ok, false);
+  const errorCodes = new Set(badAudit.errors.map((e) => e.code));
+  assert.ok(errorCodes.has('DUPLICATE_VERCEL_PROJECT'));
+  assert.ok(errorCodes.has('SECRET_IN_VITE_ENV'));
+  assert.ok(errorCodes.has('PARTIAL_GOOGLE_OAUTH_CONFIG'));
+  assert.ok(errorCodes.has('OAUTH_VAULT_KEY_REUSE'));
+
+  const warningCodes = new Set(badAudit.warnings.map((w) => w.code));
+  assert.ok(warningCodes.has('LEGACY_ENV_ALIAS_CONFLICT'));
+  assert.ok(warningCodes.has('LEGACY_ENV_ALIAS_PRESENT'));
+  assert.ok(warningCodes.has('AI_ROTATION_ENABLED_BEFORE_GATE'));
+  assert.ok(warningCodes.has('INVALID_UPSTREAM_AI_HOURLY_CAP'));
+
+  // Zero secret values leaked in audit output
+  const serializedAudit = JSON.stringify(badAudit);
+  assert.equal(serializedAudit.includes(fakeViteSecret), false);
+  assert.equal(serializedAudit.includes(sharedHex), false);
+  assert.equal(serializedAudit.includes(sharedB64), false);
+
+  // Distinct OAuth key + Vault keyring with Redis + valid Gemini key passes cleanly
+  const validPairAudit = auditRuntimeEnvironmentContract({
+    NODE_ENV: 'production',
+    APP_URL: 'https://mungil-engine.vercel.app',
+    GEMINI_API_KEY: 'synthetic-gemini-key-for-test-only',
+    MUNGIL_REDIS_REST_URL: 'https://canonical.upstash.io',
+    MUNGIL_REDIS_REST_TOKEN: 'canonical-token-123456',
+    GOOGLE_CLIENT_ID: 'client-id',
+    GOOGLE_CLIENT_SECRET: 'client-secret',
+    MUNGIL_OAUTH_ENCRYPTION_KEY: sharedHex,
+    MUNGIL_PROVIDER_VAULT_KEYRING: JSON.stringify({ activeKeyId: 'k1', keys: { k1: distinctB64 } }),
+    MUNGIL_AI_FREE_ONLY: 'true',
+    MUNGIL_AI_ROTATION_ENABLED: 'false',
+    MUNGIL_UPSTREAM_AI_HOURLY_CAP: '120',
+  });
+  assert.equal(validPairAudit.ok, true);
+  assert.equal(validPairAudit.errors.length, 0);
+  assert.equal(validPairAudit.warnings.length, 0);
+
+  // GEMINI_API_KEY & Redis REST strict format validation without leaking values
+  assert.equal(isValidServerGeminiApiKey('short'), false);
+  assert.equal(isValidServerGeminiApiKey('has whitespace inside key'), false);
+  assert.equal(isValidServerGeminiApiKey('synthetic-gemini-key-for-test-only'), true);
+
+  const reusedWebKey = 'synthetic-firebase-web-key-012345';
+  const badGeminiRedisAudit = auditRuntimeEnvironmentContract({
+    NODE_ENV: 'production',
+    GEMINI_API_KEY: reusedWebKey,
+    FIREBASE_WEB_API_KEY: reusedWebKey,
+    MUNGIL_REDIS_REST_URL: 'http://insecure.upstash.io?token=leak',
+    MUNGIL_REDIS_REST_TOKEN: 'bad token',
+  });
+  assert.equal(badGeminiRedisAudit.ok, false);
+  const badGRCodes = new Set(badGeminiRedisAudit.errors.map((e) => e.code));
+  assert.ok(badGRCodes.has('GEMINI_KEY_EQUALS_FIREBASE_WEB_KEY'));
+  assert.ok(badGRCodes.has('INVALID_REDIS_REST_URL'));
+  assert.ok(badGRCodes.has('INVALID_REDIS_REST_TOKEN'));
+  assert.equal(JSON.stringify(badGeminiRedisAudit).includes(reusedWebKey), false);
+
+  const missingProdAudit = auditRuntimeEnvironmentContract({ NODE_ENV: 'production' });
+  const missingProdWarnCodes = new Set(missingProdAudit.warnings.map((w) => w.code));
+  assert.ok(missingProdWarnCodes.has('GEMINI_API_KEY_MISSING'));
+  assert.ok(missingProdWarnCodes.has('SHARED_REDIS_UNCONFIGURED'));
+});
+
 

@@ -133,6 +133,7 @@ import { ServerDiagnosticLogStore } from './src/engine/diagnostics/serverLogStor
 import type { DiagnosticCategory, DiagnosticSeverity } from './src/engine/diagnostics/mungilDiagnostics.ts';
 import {
   AI_REQUEST_TIMEOUT_MS,
+  auditRuntimeEnvironmentContract,
   BoundedConcurrencyGuard,
   BoundedUpstreamAiBudget,
   boundedString,
@@ -142,6 +143,7 @@ import {
   hasHeaderControlChars,
   isProductionApiTokenConfigured,
   isValidAccountIdentifier,
+  isValidServerGeminiApiKey,
   clampFiniteNumber,
   isPlainJsonObject,
   MAX_AI_CONCURRENCY,
@@ -328,7 +330,7 @@ function getGeminiClient(
   env: Record<string, string | undefined> = process.env,
 ): GoogleGenAI | null {
   const apiKey = env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
+  if (!isValidServerGeminiApiKey(apiKey)) return null;
   return new GoogleGenAI({
     apiKey,
     ...(apiVersion ? { apiVersion } : {}),
@@ -385,6 +387,31 @@ export async function createApp(options: {
     }
     next();
   });
+
+  // Validate canonical environment-variable relationships without logging any secret values.
+  const envContract = auditRuntimeEnvironmentContract(process.env);
+  const fatalEnvCodes = new Set([
+    'DUPLICATE_VERCEL_PROJECT',
+    'SECRET_IN_VITE_ENV',
+    'INVALID_GEMINI_API_KEY_FORMAT',
+    'GEMINI_KEY_EQUALS_FIREBASE_WEB_KEY',
+    'INVALID_REDIS_REST_URL',
+    'INVALID_REDIS_REST_TOKEN',
+    'OAUTH_VAULT_KEY_REUSE',
+    'VAULT_KEYRING_WITHOUT_REDIS',
+  ]);
+  const fatalEnvIssue = envContract.errors.find((issue) => fatalEnvCodes.has(issue.code));
+  if (fatalEnvIssue) {
+    throw new Error(`[${fatalEnvIssue.code}] ${fatalEnvIssue.message}`);
+  }
+  for (const warn of envContract.warnings) {
+    serverLogStore.append({
+      severity: 'warning',
+      category: 'security',
+      code: `ENV.${warn.code}`,
+      message: warn.message,
+    }, 'server');
+  }
 
   // Use atomic shared quotas across serverless replicas when Upstash is configured.
   // Production server-managed provider spend fails closed when shared storage is absent

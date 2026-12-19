@@ -120,15 +120,29 @@ The following non-secret values have been populated across Production, Preview a
 | `PUBLIC_APP_ORIGIN` | `https://mungil-engine.vercel.app` |
 | `BACKEND_ALLOWED_ORIGINS` | `https://mungil-engine.vercel.app` |
 | `MCP_ALLOWED_ORIGINS` | `https://mungil-engine.vercel.app` |
-| `GOOGLE_CLIENT_ID` | Existing OAuth client ID from `firebase-applet-config.json` |
+| `GOOGLE_CLIENT_ID` | Leave unset together with `GOOGLE_CLIENT_SECRET` until server-side MCP Google OIDC is enabled with Redis and `MUNGIL_OAUTH_ENCRYPTION_KEY`. Firebase browser Google Sign-In reads `firebase-applet-config.json`. |
 | `FIREBASE_PROJECT_ID` | `ace-catcher-n9brs` |
+| `FIREBASE_FIRESTORE_DATABASE_ID` | `ai-studio-mungilenginev7bo-ce23576e-b682-4716-a40f-ccb3c29e8bc7` |
+| `GEMINI_TEXT_MODEL` | `gemini-3.8-flash` |
+| `GROQ_TEXT_MODEL` | `openai/gpt-oss-120b` |
+| `OPENROUTER_FREE_MODEL` | `openrouter/free` |
+| `CLOUDFLARE_TEXT_MODEL` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |
+| `MUNGIL_T2I_02_MODEL` | `black-forest-labs/flux.1-schnell` |
+| `MUNGIL_UPSTREAM_AI_HOURLY_CAP` | `120` |
 | `MUNGIL_AI_FREE_ONLY` | `true` |
+| `MUNGIL_AI_ROTATION_ENABLED` | `false` |
+
+Encryption keys must remain strictly separate and server-only:
+- `MUNGIL_OAUTH_ENCRYPTION_KEY`: 32 random bytes encoded as 64 hex characters or 32-byte base64url (durable MCP OAuth).
+- `MUNGIL_PROVIDER_VAULT_KEYRING`: JSON `{"activeKeyId":"k1","keys":{"k1":"<32-byte-base64>"}}` (Personal Provider Vault).
+
+Do not introduce legacy/conflicting variable names (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `REDIS_URL`, `FIREBASE_API_KEY`, `GOOGLE_API_KEY`). Use canonical `MUNGIL_REDIS_REST_URL` + `MUNGIL_REDIS_REST_TOKEN` (read/write HTTPS REST credentials), `FIREBASE_WEB_API_KEY` (server-side Identity Toolkit account-status lookup, distinct from `GEMINI_API_KEY`), `GEMINI_API_KEY`, and `META_MODEL_API_KEY`.
 
 A 384-bit server-to-server `MUNGIL_API_TOKEN` has been generated and stored as a sensitive Vercel environment value. Its value is intentionally not written to Git or documentation. Before enabling the Cloud Run backup, store the matching value in Google Secret Manager as `mungil-api-token`.
 
-The following credentials remain intentionally blank for the owner to supply: Firebase Web API key, Google OAuth client secret, and provider API keys (Gemini, Groq, OpenRouter, Meta, Cloudflare, Stability and any other provider actually selected). Do not fill reserved provider slots unless their task adapter is implemented and tested.
+The following credentials remain intentionally blank for the owner to supply in Google AI Studio / Vercel (`mungil-engine`) / GitHub Environments: `FIREBASE_WEB_API_KEY`, `GOOGLE_CLIENT_SECRET` (only when enabling MCP Google OIDC), `MUNGIL_REDIS_REST_URL` / `MUNGIL_REDIS_REST_TOKEN`, `MUNGIL_OAUTH_ENCRYPTION_KEY`, `MUNGIL_PROVIDER_VAULT_KEYRING`, and provider API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `META_MODEL_API_KEY`, `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`, `STABILITY_API_KEY`, `BRAVE_SEARCH_API_KEY`). Do not fill reserved provider slots unless their task adapter is implemented and tested.
 
-`MUNGIL_TRUST_PROXY_HOPS` is intentionally unset: the server detects Vercel's proxy topology automatically. Redis URL/token and encryption-key settings remain unset because no verified Redis instance/endpoint has been provided. Do not invent these values.
+`MUNGIL_TRUST_PROXY_HOPS` is intentionally unset: the server detects Vercel's proxy topology automatically. Do not invent Redis URL/token or encryption-key values.
 
 ## 5. Reserved provider slots
 

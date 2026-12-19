@@ -24,6 +24,7 @@ import {
   compileImageToMungilAsset,
   MUNGIL_IMAGE_ROLES,
 } from '../src/engine/mungilImageCompiler.ts';
+import { auditRuntimeEnvironmentContract } from '../src/engine/serverSafety.ts';
 
 function parseArgs(argv) {
   let targetUrl = process.env.CLOUD_RUN_URL?.trim() || '';
@@ -326,6 +327,22 @@ async function runSuiteAgainstBaseUrl(baseUrl, originUrl, apiToken, modeLabel, r
   assert.equal(contracts.ok, true);
   const envExample = fs.readFileSync(path.resolve(process.cwd(), '.env.example'), 'utf8');
   assert.equal(/AIza[0-9A-Za-z_-]{20,}/.test(envExample), false);
+  assert.equal(envExample.includes('mungil-engine-nf8k'), false);
+  const parsedEnvExample = {};
+  for (const line of envExample.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eqIdx = trimmed.indexOf('=');
+    if (eqIdx <= 0) continue;
+    parsedEnvExample[trimmed.slice(0, eqIdx).trim()] = trimmed.slice(eqIdx + 1).trim();
+  }
+  const envAudit = auditRuntimeEnvironmentContract(parsedEnvExample);
+  assert.equal(envAudit.ok, true, `Canonical .env.example contract failed: ${envAudit.errors.map((e) => e.code).join(', ')}`);
+  assert.equal(parsedEnvExample.FIREBASE_PROJECT_ID, 'ace-catcher-n9brs');
+  assert.equal(parsedEnvExample.FIREBASE_FIRESTORE_DATABASE_ID, 'ai-studio-mungilenginev7bo-ce23576e-b682-4716-a40f-ccb3c29e8bc7');
+  assert.equal(parsedEnvExample.MUNGIL_AI_FREE_ONLY, 'true');
+  assert.equal(parsedEnvExample.MUNGIL_AI_ROTATION_ENABLED, 'false');
+  assert.equal(parsedEnvExample.MUNGIL_UPSTREAM_AI_HOURLY_CAP, '120');
   report.gates.configRegression = { passed: true, contractVersion: contracts.budgets.contractVersion };
 
   return report;

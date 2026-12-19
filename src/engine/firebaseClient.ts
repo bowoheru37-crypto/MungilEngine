@@ -17,6 +17,7 @@ import {
   getDocFromServer,
   getDocs,
   getFirestore,
+  initializeFirestore,
   limit,
   onSnapshot,
   query,
@@ -72,27 +73,56 @@ let appInstance: FirebaseApp | null = null;
 let dbInstance: Firestore | null = null;
 let authInstance: Auth | null = null;
 let runtimeBootstrapped = false;
+let connectionTestAttempted = false;
 let authFlowEpoch = 0;
 
 const createdAtCache = new Map<string, Timestamp>();
 const vaultCreatedAtCache = new Map<string, Timestamp>();
 
-function hasValidConfig(): boolean {
+export function isValidFirebaseClientConfig(config: unknown): boolean {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return false;
+  const c = config as Record<string, unknown>;
   return Boolean(
-    firebaseConfig &&
-      typeof firebaseConfig.projectId === 'string' &&
-      firebaseConfig.projectId.length > 0 &&
-      firebaseConfig.projectId !== 'remixed-project-id' &&
-      typeof firebaseConfig.firestoreDatabaseId === 'string' &&
-      firebaseConfig.firestoreDatabaseId.length > 0
+    typeof c.projectId === 'string' &&
+      c.projectId.trim().length > 0 &&
+      c.projectId !== 'remixed-project-id' &&
+      typeof c.apiKey === 'string' &&
+      c.apiKey.trim().length > 0 &&
+      typeof c.authDomain === 'string' &&
+      c.authDomain.trim().length > 0 &&
+      typeof c.firestoreDatabaseId === 'string' &&
+      c.firestoreDatabaseId.trim().length > 0
   );
+}
+
+function hasValidConfig(): boolean {
+  return isValidFirebaseClientConfig(firebaseConfig);
+}
+
+function createFirestoreInstance(app: FirebaseApp, databaseId: string): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        // Avoid WebChannel streaming hangs behind embedded preview iframes and buffering proxies.
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 20,
+        },
+        ignoreUndefinedProperties: true,
+      },
+      databaseId
+    );
+  } catch {
+    return getFirestore(app, databaseId);
+  }
 }
 
 function getFirebaseServices(): { app: FirebaseApp; db: Firestore; auth: Auth } | null {
   if (typeof window === 'undefined' || !hasValidConfig()) return null;
   if (!appInstance) {
     appInstance = initializeApp(firebaseConfig);
-    dbInstance = getFirestore(appInstance, firebaseConfig.firestoreDatabaseId);
+    dbInstance = createFirestoreInstance(appInstance, firebaseConfig.firestoreDatabaseId);
     authInstance = getAuth(appInstance);
   }
   return appInstance && dbInstance && authInstance
@@ -127,14 +157,59 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export type FirestoreConnectionProbeResult =
+  | 'reachable'
+  | 'offline_transient'
+  | 'config_error'
+  | 'unknown_error';
+
+export function classifyFirestoreConnectionProbeError(error: unknown): FirestoreConnectionProbeResult {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const message =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : String(error ?? '').toLowerCase();
+
+  // Default-deny security rules respond with permission-denied from the live backend.
+  if (code === 'permission-denied' || message.includes('missing or insufficient permissions')) {
+    return 'reachable';
+  }
+  if (
+    code === 'not-found' ||
+    code === 'invalid-argument' ||
+    (message.includes('database') && message.includes('does not exist')) ||
+    (message.includes('project') && message.includes('not found')) ||
+    message.includes('api key not valid')
+  ) {
+    return 'config_error';
+  }
+  if (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    message.includes('the client is offline') ||
+    message.includes('could not reach cloud firestore backend') ||
+    message.includes('network')
+  ) {
+    return 'offline_transient';
+  }
+  return 'unknown_error';
+}
+
 async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   const services = getFirebaseServices();
   if (!services) return;
   try {
     await getDocFromServer(doc(services.db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    const result = classifyFirestoreConnectionProbeError(error);
+    if (result === 'config_error') {
       console.error('Please check your Firebase configuration.');
+    } else if (result === 'offline_transient') {
+      console.warn('Cloud Firestore is currently unreachable; operating in offline mode until connectivity returns.');
     }
   }
 }
@@ -469,7 +544,13 @@ export function bootstrapFirebaseCloudSave(): () => void {
   }
   runtimeBootstrapped = true;
 
-  const onOnline = () => cloudSaveManager.setOnlineState(true);
+  const onOnline = () => {
+    cloudSaveManager.setOnlineState(true);
+    if (!connectionTestAttempted) {
+      connectionTestAttempted = true;
+      void testConnection();
+    }
+  };
   const onOffline = () => cloudSaveManager.setOnlineState(false);
   window.addEventListener('online', onOnline);
   window.addEventListener('offline', onOffline);
@@ -485,7 +566,12 @@ export function bootstrapFirebaseCloudSave(): () => void {
 
   cloudSaveManager.setTransport(createFirestoreCloudTransport());
   userProviderKeyVault.setTransport(createFirestoreUserProviderVaultTransport());
-  void testConnection();
+  if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+    if (!connectionTestAttempted) {
+      connectionTestAttempted = true;
+      void testConnection();
+    }
+  }
 
   const unsubAuth = onAuthStateChanged(services.auth, (user) => {
     const epoch = ++authFlowEpoch;

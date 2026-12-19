@@ -144,3 +144,41 @@ test('rejects impossible quota counters and reset windows from Redis', async () 
     globalThis.fetch = originalFetch;
   }
 });
+
+test('supports bounded shared JSON caching with hashed keys and safe fallback on errors', async () => {
+  const sentCommands: unknown[][] = [];
+  globalThis.fetch = (async (_input: URL | RequestInfo, init?: RequestInit) => {
+    const cmd = JSON.parse(String(init?.body ?? '[]')) as unknown[];
+    sentCommands.push(cmd);
+    if (cmd[0] === 'SET') {
+      return new Response(JSON.stringify({ result: 'OK' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ result: JSON.stringify({ cached: true }) }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const store = new UpstashQuotaStore({
+      url: 'https://redis.example.com',
+      token: '0123456789abcdef',
+      windowMs: 60_000,
+      maxRequests: 10,
+    });
+    assert.equal(await store.setCachedJson('providers', 'catalog', { cached: true }, 999_999), true);
+    assert.equal(sentCommands[0]?.[0], 'SET');
+    assert.match(String(sentCommands[0]?.[1]), /^mungil:cache:providers:[a-f0-9]{64}$/);
+    assert.equal(sentCommands[0]?.[4], '86400');
+
+    const hit = await store.getCachedJson<{ cached: boolean }>('providers', 'catalog');
+    assert.deepEqual(hit, { cached: true });
+
+    // Oversized cache values are rejected without hitting Redis
+    const before = sentCommands.length;
+    assert.equal(await store.setCachedJson('providers', 'huge', { data: 'x'.repeat(70_000) }, 60), false);
+    assert.equal(sentCommands.length, before);
+
+    // Redis outage returns null safely for cache reads
+    globalThis.fetch = (async () => new Response('down', { status: 503 })) as typeof fetch;
+    assert.equal(await store.getCachedJson('providers', 'catalog'), null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

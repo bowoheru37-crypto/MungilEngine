@@ -649,3 +649,341 @@ export async function withTransientRetry<T>(
   throw lastError;
 }
 
+export const CANONICAL_VERCEL_ORIGIN = 'https://mungil-engine.vercel.app';
+export const FORBIDDEN_VERCEL_PROJECT_SLUGS = ['mungil-engine-nf8k'] as const;
+
+export interface EnvContractIssue {
+  code: string;
+  severity: 'error' | 'warning';
+  variable: string;
+  message: string;
+}
+
+export interface EnvContractAuditResult {
+  ok: boolean;
+  errors: EnvContractIssue[];
+  warnings: EnvContractIssue[];
+}
+
+function decodeRawOAuthKeyForComparison(raw: string): Buffer | null {
+  const value = raw.trim();
+  if (/^[a-f0-9]{64}$/i.test(value)) {
+    return Buffer.from(value, 'hex');
+  }
+  if (/^[A-Za-z0-9_-]{43}=?$/.test(value)) {
+    const buf = Buffer.from(value, 'base64url');
+    if (buf.byteLength === 32) return buf;
+  }
+  if (/^[A-Za-z0-9+/]{42,44}={0,2}$/.test(value)) {
+    const buf = Buffer.from(value, 'base64');
+    if (buf.byteLength === 32) return buf;
+  }
+  return null;
+}
+
+function extractVaultKeyBuffersForComparison(raw: string): Buffer[] {
+  const trimmed = raw.trim();
+  if (!trimmed || Buffer.byteLength(trimmed, 'utf8') > 16 * 1024) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return [];
+  }
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.keys)) return [];
+  const result: Buffer[] = [];
+  for (const encoded of Object.values(parsed.keys)) {
+    if (typeof encoded !== 'string') continue;
+    const norm = encoded.trim();
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(norm) || norm.length % 4 !== 0) continue;
+    const buf = Buffer.from(norm, 'base64');
+    if (buf.byteLength === 32 && buf.toString('base64') === norm) {
+      result.push(buf);
+    }
+  }
+  return result;
+}
+
+export function isValidServerGeminiApiKey(raw: string | undefined): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  return trimmed.length >= 16 && trimmed.length <= 512 && /^[!-~]+$/.test(trimmed);
+}
+
+function fixedWidthSecretEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.byteLength === 0 || bufB.byteLength === 0 || bufA.byteLength > 512 || bufB.byteLength > 512) {
+    return false;
+  }
+  const fixedA = Buffer.alloc(512);
+  const fixedB = Buffer.alloc(512);
+  bufA.copy(fixedA);
+  bufB.copy(fixedB);
+  const equalBytes = timingSafeEqual(fixedA, fixedB);
+  return bufA.byteLength === bufB.byteLength && equalBytes;
+}
+
+function isValidUpstashRestUrlFormat(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return (
+      parsed.protocol === 'https:' &&
+      Boolean(parsed.hostname) &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.search &&
+      !parsed.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isValidUpstashRestTokenFormat(raw: string): boolean {
+  return raw.length >= 16 && raw.length <= 512 && /^[!-~]+$/.test(raw);
+}
+
+/**
+ * Audit runtime environment variable names and relationships without ever
+ * returning or logging secret values.
+ */
+export function auditRuntimeEnvironmentContract(
+  env: Record<string, string | undefined>,
+): EnvContractAuditResult {
+  const errors: EnvContractIssue[] = [];
+  const warnings: EnvContractIssue[] = [];
+  const get = (name: string): string => (typeof env[name] === 'string' ? env[name]!.trim() : '');
+  const isProd =
+    get('NODE_ENV') === 'production' ||
+    get('VERCEL') === '1' ||
+    Boolean(get('K_SERVICE'));
+
+  // 1. Disallow forbidden duplicate Vercel project URLs in origin/URL settings.
+  const urlVars = [
+    'APP_URL',
+    'PUBLIC_APP_ORIGIN',
+    'BACKEND_ALLOWED_ORIGINS',
+    'MCP_ALLOWED_ORIGINS',
+    'OAUTH_ISSUER',
+    'VITE_BACKEND_URL',
+    'VITE_FAILOVER_BACKEND_URL',
+  ];
+  for (const name of urlVars) {
+    const val = get(name).toLowerCase();
+    if (!val) continue;
+    if (FORBIDDEN_VERCEL_PROJECT_SLUGS.some((slug) => val.includes(slug))) {
+      errors.push({
+        code: 'DUPLICATE_VERCEL_PROJECT',
+        severity: 'error',
+        variable: name,
+        message: `${name} references a deprecated duplicate Vercel project. Use ${CANONICAL_VERCEL_ORIGIN}.`,
+      });
+    }
+  }
+
+  // 2. Block secret-like VITE_* variables so server credentials never enter the browser bundle.
+  for (const [name, rawValue] of Object.entries(env)) {
+    if (!name.startsWith('VITE_')) continue;
+    const val = typeof rawValue === 'string' ? rawValue.trim() : '';
+    if (!val) continue;
+    if (/(?:KEY|TOKEN|SECRET|PASSWORD|KEYRING|CREDENTIAL)$/i.test(name)) {
+      errors.push({
+        code: 'SECRET_IN_VITE_ENV',
+        severity: 'error',
+        variable: name,
+        message: `${name} must not carry credential material in a VITE_* browser variable.`,
+      });
+    }
+  }
+
+  // 3. Warn on deprecated/conflicting legacy environment aliases.
+  const legacyAliases: ReadonlyArray<{ alias: string; canonical: string; conflict: boolean }> = [
+    { alias: 'UPSTASH_REDIS_REST_URL', canonical: 'MUNGIL_REDIS_REST_URL', conflict: true },
+    { alias: 'UPSTASH_REDIS_REST_TOKEN', canonical: 'MUNGIL_REDIS_REST_TOKEN', conflict: true },
+    { alias: 'REDIS_URL', canonical: 'MUNGIL_REDIS_REST_URL', conflict: true },
+    { alias: 'FIREBASE_API_KEY', canonical: 'FIREBASE_WEB_API_KEY', conflict: true },
+    { alias: 'GOOGLE_API_KEY', canonical: 'GEMINI_API_KEY', conflict: true },
+    { alias: 'META_API_KEY', canonical: 'META_MODEL_API_KEY', conflict: false },
+    { alias: 'MODEL_API_KEY', canonical: 'META_MODEL_API_KEY', conflict: false },
+    { alias: 'MUNGIL_WEB_01_API_KEY', canonical: 'BRAVE_SEARCH_API_KEY', conflict: false },
+  ];
+  for (const entry of legacyAliases) {
+    const aliasVal = get(entry.alias);
+    if (!aliasVal) continue;
+    const canonicalVal = get(entry.canonical);
+    if (entry.conflict && canonicalVal && aliasVal !== canonicalVal) {
+      warnings.push({
+        code: 'LEGACY_ENV_ALIAS_CONFLICT',
+        severity: 'warning',
+        variable: entry.alias,
+        message: `${entry.alias} conflicts with canonical ${entry.canonical}; remove the legacy alias.`,
+      });
+    } else {
+      warnings.push({
+        code: 'LEGACY_ENV_ALIAS_PRESENT',
+        severity: 'warning',
+        variable: entry.alias,
+        message: `${entry.alias} is a deprecated alias; use canonical ${entry.canonical} instead.`,
+      });
+    }
+  }
+
+  // 4. Validate GEMINI_API_KEY presence, format, and separation from FIREBASE_WEB_API_KEY.
+  const geminiKey = get('GEMINI_API_KEY');
+  const firebaseWebKey = get('FIREBASE_WEB_API_KEY');
+  if (!geminiKey) {
+    warnings.push({
+      code: 'GEMINI_API_KEY_MISSING',
+      severity: 'warning',
+      variable: 'GEMINI_API_KEY',
+      message: 'GEMINI_API_KEY is not configured. Set GEMINI_API_KEY from Google AI Studio in your server environment (never use GOOGLE_API_KEY or FIREBASE_WEB_API_KEY).',
+    });
+  } else {
+    if (!isValidServerGeminiApiKey(geminiKey)) {
+      errors.push({
+        code: 'INVALID_GEMINI_API_KEY_FORMAT',
+        severity: 'error',
+        variable: 'GEMINI_API_KEY',
+        message: 'GEMINI_API_KEY must be 16-512 printable non-whitespace ASCII characters from Google AI Studio.',
+      });
+    }
+    if (firebaseWebKey && fixedWidthSecretEquals(geminiKey, firebaseWebKey)) {
+      errors.push({
+        code: 'GEMINI_KEY_EQUALS_FIREBASE_WEB_KEY',
+        severity: 'error',
+        variable: 'GEMINI_API_KEY',
+        message: 'GEMINI_API_KEY must not reuse FIREBASE_WEB_API_KEY; supply a dedicated Gemini key from Google AI Studio.',
+      });
+    }
+  }
+
+  // 5. Redis, Google OAuth, and encryption-key pairing + format checks.
+  const redisUrl = get('MUNGIL_REDIS_REST_URL');
+  const redisToken = get('MUNGIL_REDIS_REST_TOKEN');
+  const hasRedis = Boolean(redisUrl && redisToken);
+  if (Boolean(redisUrl) !== Boolean(redisToken)) {
+    errors.push({
+      code: 'PARTIAL_REDIS_CONFIG',
+      severity: 'error',
+      variable: redisUrl ? 'MUNGIL_REDIS_REST_TOKEN' : 'MUNGIL_REDIS_REST_URL',
+      message: 'Both MUNGIL_REDIS_REST_URL and MUNGIL_REDIS_REST_TOKEN must be configured together.',
+    });
+  } else if (!hasRedis && isProd) {
+    warnings.push({
+      code: 'SHARED_REDIS_UNCONFIGURED',
+      severity: 'warning',
+      variable: 'MUNGIL_REDIS_REST_URL',
+      message: 'MUNGIL_REDIS_REST_URL and MUNGIL_REDIS_REST_TOKEN are unset; configure both to enable shared quota, caching, and durable auth across replicas.',
+    });
+  }
+  if (redisUrl && !isValidUpstashRestUrlFormat(redisUrl)) {
+    errors.push({
+      code: 'INVALID_REDIS_REST_URL',
+      severity: 'error',
+      variable: 'MUNGIL_REDIS_REST_URL',
+      message: 'MUNGIL_REDIS_REST_URL must be an HTTPS URL without embedded credentials, query string, or fragment.',
+    });
+  }
+  if (redisToken && !isValidUpstashRestTokenFormat(redisToken)) {
+    errors.push({
+      code: 'INVALID_REDIS_REST_TOKEN',
+      severity: 'error',
+      variable: 'MUNGIL_REDIS_REST_TOKEN',
+      message: 'MUNGIL_REDIS_REST_TOKEN must be 16-512 printable non-whitespace ASCII characters.',
+    });
+  }
+
+  const googleId = get('GOOGLE_CLIENT_ID');
+  const googleSecret = get('GOOGLE_CLIENT_SECRET');
+  if (Boolean(googleId) !== Boolean(googleSecret)) {
+    errors.push({
+      code: 'PARTIAL_GOOGLE_OAUTH_CONFIG',
+      severity: 'error',
+      variable: googleId ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID',
+      message: 'Both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured together.',
+    });
+  }
+
+  const oauthKeyRaw = get('MUNGIL_OAUTH_ENCRYPTION_KEY');
+  const vaultKeyringRaw = get('MUNGIL_PROVIDER_VAULT_KEYRING');
+  if (oauthKeyRaw && !hasRedis) {
+    errors.push({
+      code: 'OAUTH_KEY_WITHOUT_REDIS',
+      severity: 'error',
+      variable: 'MUNGIL_OAUTH_ENCRYPTION_KEY',
+      message: 'MUNGIL_OAUTH_ENCRYPTION_KEY requires MUNGIL_REDIS_REST_URL and MUNGIL_REDIS_REST_TOKEN.',
+    });
+  }
+  if (vaultKeyringRaw && !hasRedis) {
+    errors.push({
+      code: 'VAULT_KEYRING_WITHOUT_REDIS',
+      severity: 'error',
+      variable: 'MUNGIL_PROVIDER_VAULT_KEYRING',
+      message: 'MUNGIL_PROVIDER_VAULT_KEYRING requires MUNGIL_REDIS_REST_URL and MUNGIL_REDIS_REST_TOKEN.',
+    });
+  }
+  if (googleId && googleSecret && (!hasRedis || !oauthKeyRaw)) {
+    const issue: EnvContractIssue = {
+      code: 'GOOGLE_OIDC_WITHOUT_DURABLE_STORE',
+      severity: isProd ? 'error' : 'warning',
+      variable: 'GOOGLE_CLIENT_ID',
+      message: 'Google OIDC requires MUNGIL_REDIS_REST_URL, MUNGIL_REDIS_REST_TOKEN, and MUNGIL_OAUTH_ENCRYPTION_KEY.',
+    };
+    if (isProd) errors.push(issue);
+    else warnings.push(issue);
+  }
+
+  // 6. Enforce strict separation between OAuth encryption key and Provider Vault keyring keys.
+  if (oauthKeyRaw && vaultKeyringRaw) {
+    const oauthKeyBuf = decodeRawOAuthKeyForComparison(oauthKeyRaw);
+    const vaultKeyBufs = extractVaultKeyBuffersForComparison(vaultKeyringRaw);
+    if (oauthKeyBuf && vaultKeyBufs.some((k) => k.byteLength === oauthKeyBuf.byteLength && timingSafeEqual(k, oauthKeyBuf))) {
+      errors.push({
+        code: 'OAUTH_VAULT_KEY_REUSE',
+        severity: 'error',
+        variable: 'MUNGIL_PROVIDER_VAULT_KEYRING',
+        message: 'MUNGIL_OAUTH_ENCRYPTION_KEY and MUNGIL_PROVIDER_VAULT_KEYRING must use distinct encryption keys.',
+      });
+    }
+  }
+
+  // 7. Validate AI safety flags & hourly cap bounds.
+  const freeOnly = get('MUNGIL_AI_FREE_ONLY').toLowerCase();
+  if (freeOnly && freeOnly !== 'true' && freeOnly !== 'false') {
+    warnings.push({
+      code: 'INVALID_AI_FREE_ONLY_FLAG',
+      severity: 'warning',
+      variable: 'MUNGIL_AI_FREE_ONLY',
+      message: 'MUNGIL_AI_FREE_ONLY should be "true" or "false".',
+    });
+  }
+  if (get('MUNGIL_AI_ROTATION_ENABLED').toLowerCase() === 'true') {
+    warnings.push({
+      code: 'AI_ROTATION_ENABLED_BEFORE_GATE',
+      severity: 'warning',
+      variable: 'MUNGIL_AI_ROTATION_ENABLED',
+      message: 'MUNGIL_AI_ROTATION_ENABLED should remain "false" until all task adapters and shared quota gates are verified.',
+    });
+  }
+  const hourlyCapRaw = get('MUNGIL_UPSTREAM_AI_HOURLY_CAP');
+  if (hourlyCapRaw) {
+    const parsedCap = Number(hourlyCapRaw);
+    if (!Number.isSafeInteger(parsedCap) || parsedCap < 1 || parsedCap > MAX_UPSTREAM_AI_HOURLY_CAP) {
+      warnings.push({
+        code: 'INVALID_UPSTREAM_AI_HOURLY_CAP',
+        severity: 'warning',
+        variable: 'MUNGIL_UPSTREAM_AI_HOURLY_CAP',
+        message: `MUNGIL_UPSTREAM_AI_HOURLY_CAP must be an integer between 1 and ${MAX_UPSTREAM_AI_HOURLY_CAP}.`,
+      });
+    }
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    warnings,
+  };
+}
+
+

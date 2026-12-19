@@ -185,6 +185,41 @@ export class UpstashQuotaStore implements Store {
     await this.command<number>(['DEL', hashKey(this.prefix, key.slice(0, 256))]);
   }
 
+  async getCachedJson<T>(namespace: string, key: string): Promise<T | null> {
+    const safeNs = namespace.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'default';
+    const cacheKey = hashKey(`mungil:cache:${safeNs}`, key.slice(0, 256));
+    try {
+      const raw = await this.command<string | null>(['GET', cacheKey]);
+      if (typeof raw !== 'string' || raw.length === 0 || Buffer.byteLength(raw, 'utf8') > 64 * 1024) {
+        return null;
+      }
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  async setCachedJson(namespace: string, key: string, value: unknown, ttlSec = 300): Promise<boolean> {
+    const safeTtl = Math.max(1, Math.min(86_400, Math.floor(ttlSec)));
+    const safeNs = namespace.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32) || 'default';
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(value);
+    } catch {
+      return false;
+    }
+    if (!serialized || Buffer.byteLength(serialized, 'utf8') > 64 * 1024) {
+      return false;
+    }
+    const cacheKey = hashKey(`mungil:cache:${safeNs}`, key.slice(0, 256));
+    try {
+      const reply = await this.command<string>(['SET', cacheKey, serialized, 'EX', String(safeTtl)]);
+      return String(reply).toUpperCase() === 'OK';
+    } catch {
+      return false;
+    }
+  }
+
   async resetAll(): Promise<void> {
     // A broad key scan is intentionally not exposed to application request paths.
   }
