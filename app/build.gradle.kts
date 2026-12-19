@@ -87,7 +87,7 @@ dependencies {
     // provider set on the last API-21-compatible line while other Firebase
     // products continue to follow the BoM.
     implementation(libs.firebase.appcheck.core)
-    implementation(libs.firebase.appcheck.recaptcha)
+    implementation(libs.firebase.appcheck.playintegrity)
     implementation(libs.firebase.appcheck.debug)
 
     testImplementation(libs.junit)
