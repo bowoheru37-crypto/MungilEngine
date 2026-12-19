@@ -1,45 +1,48 @@
 # Live repository status — 19 December 2026 (Asia/Jakarta)
 
-> **Main baseline inspected for this update:** `16adae19e4012807d55bf4d5919260891237fa1f`. This is the base SHA used by the current focused PR #498. This dated snapshot records the verified repository state; it is not a dynamically updated dashboard.
+> **Current main HEAD:** `76aa39a50a734f1d3a0531a78c91246082bf7737`. This checkpoint follows the merge of PR #503 (Bun lockfile reconciliation) and PR #502 (authenticated route-boundary documentation). The current mainline CI run was still in progress/partly cancelled at the time of this update; no blanket post-merge green claim is made.
 
 ## Current pull requests
 
-- **PR #498 — Draft, focused Creative Art Direction integration:** based directly on this main SHA; two files changed (`src/engine/generators.ts` and `src/game/conceptDiversificationAndScaler.test.ts`). It reuses the existing `creativeVariation.ts` owner and preserves explicit style/camera/palette/surface constraints. Latest exact-head workflow records for `8485271a7ded323014f4412478aff104b145d502` show Web/TypeScript, Android CI and Cloud Run image/smoke all completed successfully. No independent PR review is recorded yet; keep Draft until review and merge policy are satisfied.
-- **PR #497 — Draft, stale predecessor of #498:** same Creative Art Direction feature on a stale/diverged branch. Keep open only until #498 exact-head validation completes; do not merge both copies.
-- **PR #330 — Draft, divergent ecosystem/zero-GC integration workspace:** retain as an extraction workspace. It remains non-mergeable and must not be bulk-merged. Reconcile each genuinely unique delta against current main and the already merged canonical owners.
+- **PR #330 — Draft, divergent ecosystem/zero-GC integration workspace:** the only open PR in the latest repository inventory. Keep it as an extraction workspace; it is non-mergeable and must not be bulk-merged. Reconcile every unique delta against current main and existing canonical owners. Do not close it merely to reduce the open-PR count.
+- **PR #503 — merged** at `aeb606a7ed30e16b12f4a98d849d4efb474882e6`: removed the stale `@lmstudio/sdk` root workspace and 16 unreachable lock records (including Zod/LM Studio SDK-only records) from `bun.lock`. Exact-head Web Node 22/24/26, CodeQL JS/TS/Actions/C/C++/Python, Dependency Review, Android scope and Cloud Run image/smoke checks passed. Android build/instrumentation/API 21 and actual Cloud Run deployment were skipped; do not count skipped jobs as passes. Local frozen-lockfile, no-Zod policy, env-contract, lint and production build checks passed; full local test suite did not complete within the isolated execution window.
+- **PR #502 — merged** at `76aa39a50a734f1d3a0531a78c91246082bf7737`: corrected the technical security contract to describe OAuth session, service bearer, Firebase ID-token and Provider Vault route boundaries; Origin is documented as a CSRF control, not identity. Exact-head Web Node 22/24/26, CodeQL language scans, Dependency Review and Android scope passed. Android build/instrumentation/API 21 were skipped. The documentation keeps production acceptance gates open under #110.
+- **PRs #497 and #498 — closed without merge:** both Creative Art Direction extraction attempts were superseded/closed. Do not list either as active work or assume their proposed changes are on main without checking the canonical implementation.
 
 ## Recently merged source work
 
-- **Merged #487** — Firebase-only Provider Vault identity/account-status integration, verified legacy migration/read-back deletion boundary, and narrow Google Sign-In redirect fallback. Exact-head validation recorded in `docs/PROVIDER_VAULT_MIGRATION_GATES.md`.
-- **Merged #484** — production media/AI pipeline regression fixes and Firebase account-status lookup integration.
-- **Merged #481, #480, #475, #474 and #473** — shared runtime guard consolidation, documentation ownership cleanup, Provider Vault crypto guard reuse and adaptive-plan validation reuse.
+- **#487** — Firebase-only Provider Vault identity/account-status integration, verified legacy migration/read-back deletion boundary and narrow Google Sign-In redirect fallback.
+- **#484** — production media/AI pipeline regression fixes and Firebase account-status lookup integration.
+- **#481, #480, #475, #474 and #473** — shared runtime guard consolidation, documentation ownership cleanup, Provider Vault crypto guard reuse and adaptive-plan validation reuse.
+- **#503** — Bun lockfile reconciled with package manifest; retired LM Studio SDK and unreachable Zod dependency records removed.
+- **#502** — authenticated route-boundary documentation corrected to match canonical source and regression tests.
 - Earlier selective Open Generative AI adaptations #466–#470 and Firebase identity boundary #465 remain merged; see historical integration records for exact scope and licensing decisions.
 
 ## Open issues and release blockers
 
 The tracked priority issues remain open, including #110, #106, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #445.
 
-- **#110 remains the P0 production security blocker.** Route-level identity and ownership controls, shared storage adapters and passing component CI are not equivalent to live deployment acceptance. Live Redis, multi-instance behavior, user/tenant/project authorization, edge protection, provider billing limits, CSRF and authenticated production smoke tests remain to be evidenced.
+- **#110 remains the P0 production security blocker.** Route-level identity and ownership controls, shared storage adapters and passing component CI are not equivalent to live deployment acceptance. Live Redis consumption, multi-instance behavior, user/tenant/project authorization, edge protection, provider billing limits, CSRF and authenticated production smoke tests remain to be evidenced.
 - **#106** tracks quality governance and Provider Vault migration/authorization gates.
 - **#328** tracks cross-platform asset I/O completion.
 - **#265** tracks Android API 21 compatibility and platform target verification.
-- **#183** tracks dependency-free LM Studio REST/SSE capability parity; do not restore the retired SDK or Zod dependency path.
+- **#183** tracks dependency-free LM Studio REST/SSE capability parity. The vulnerable SDK/Zod dependency path is now removed from main through #503; this does not prove replacement capability parity and does not close the issue.
 
 ## Provider Vault and OAuth boundaries
 
-The Provider Vault source implementation is now integrated on `main`: Firebase ID-token verification plus Identity Toolkit account-status/revocation checks; Firebase-only endpoint authorization; AES-256-GCM owner-bound envelopes; persistent-store adapters; metadata-only reads; server-side CRUD; and legacy Firestore migration with encrypted read-back verification before source deletion. PR #487 is merged. The canonical implementation and migration contract are documented in `docs/PROVIDER_VAULT_FIREBASE_AUTH.md` and `docs/PROVIDER_VAULT_MIGRATION_GATES.md`.
+The Provider Vault source implementation is integrated on `main`: Firebase ID-token verification plus Identity Toolkit account-status/revocation checks; Firebase-only endpoint authorization; AES-256-GCM owner-bound envelopes; persistent-store adapters; metadata-only reads; server-side CRUD; and legacy Firestore migration with encrypted read-back verification before source deletion. PR #487 is merged. Canonical implementation and migration contract are documented in `docs/PROVIDER_VAULT_FIREBASE_AUTH.md` and `docs/PROVIDER_VAULT_MIGRATION_GATES.md`.
 
-**Production acceptance remains OPEN / HOLD.** A fresh secret-safe inventory of canonical Vercel project `mungil-engine` confirms the `MUNGIL_REDIS_REST_URL` Production/Preview value is populated and the endpoint responded `PONG` to a direct Upstash check. The `MUNGIL_REDIS_REST_TOKEN` exists as a sensitive Production/Preview environment entry; its value is redacted by Vercel metadata, so this inventory does not prove application-level consumption. `FIREBASE_PROJECT_ID` is populated; Firebase API key and `MUNGIL_API_TOKEN` are sensitive entries whose values cannot be verified from redacted metadata. `MUNGIL_OAUTH_ENCRYPTION_KEY` and `MUNGIL_PROVIDER_VAULT_KEYRING` are absent from the current inventory. No redeploy or live application readiness test was performed in this checkpoint. Provision the two distinct encryption key materials only after confirming there is no existing encrypted production data/key-rotation dependency; then run non-production migration/read-back/rollback and multi-user isolation tests before changing Firestore rules or retiring legacy access.
+**Production acceptance remains OPEN / HOLD.** The latest documented secret-safe inventory of canonical Vercel project `mungil-engine` reports `MUNGIL_REDIS_REST_URL` populated and the endpoint responding `PONG`; `MUNGIL_REDIS_REST_TOKEN` exists as a sensitive environment entry but its actual value/application consumption was not verified. `FIREBASE_PROJECT_ID` is populated; Firebase API key and `MUNGIL_API_TOKEN` values are redacted and cannot be validated from metadata. `MUNGIL_OAUTH_ENCRYPTION_KEY` and `MUNGIL_PROVIDER_VAULT_KEYRING` were absent from that inventory. No redeploy or live application readiness test was performed in that checkpoint. Recheck the canonical Vercel project before making changes; provision distinct encryption key material only after confirming no existing encrypted production data/key-rotation dependency, then run non-production migration/read-back/rollback and multi-user isolation tests before changing Firestore rules or retiring legacy access.
 
-MCP OAuth durable storage is a separate subsystem from Firebase Provider Vault. Simulated adapter tests do not replace real Upstash, independent-process, restart, cross-replica concurrency/revocation/replay or canonical deployment-secret acceptance.
+MCP OAuth durable storage is separate from Firebase Provider Vault. Simulated adapter tests do not replace real Upstash, independent-process, restart, cross-replica concurrency/revocation/replay or canonical deployment-secret acceptance.
 
 ## Dependency policy
 
-The Zod/LM Studio SDK dependency path is retired from canonical manifests and the Bun lock graph. `scripts/verify-no-zod.mjs` remains wired into Web CI. This does not close #183: dependency-free REST/SSE capability parity remains a separate implementation and acceptance task.
+The Zod/LM Studio SDK dependency path is retired from canonical manifests and the Bun lock graph. PR #503 removed stale lock-only records that caused frozen-lockfile CI failures after the manifest removal. `scripts/verify-no-zod.mjs` remains enforced by Web CI. This does not close #183: dependency-free REST/SSE capability parity remains a separate implementation and acceptance task.
 
 ## Android and release disposition
 
-Android remains a separate platform tree with a product target of API 21+. The Gradle minSdk/dependency/API compatibility audit remains open under #265. No physical Itel A70 sustained 60 FPS certification is claimed.
+Android remains a separate platform tree with a product target of API 21+. The Gradle minSdk/dependency/API compatibility audit remains open under #265. Passing Android scope checks or skipped Android build/instrumentation/API 21 jobs do not establish full platform compatibility. No physical Itel A70 sustained 60 FPS certification is claimed.
 
 **Release: HOLD.** Do not claim production readiness, complete Provider Vault migration, complete OAuth acceptance, Android API 21 compatibility or low-end-device performance without exact, current evidence. Skipped workflows, queued jobs and missing deployment configuration are not passes.
 
