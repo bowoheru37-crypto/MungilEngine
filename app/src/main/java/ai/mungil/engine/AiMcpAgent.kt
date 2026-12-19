@@ -40,6 +40,24 @@ data class AgentChatMessage(
 
 object AiMcpAgent {
     private val localAiCore = LocalAiCore()
+    val LOCAL_MCP_TOOLS: List<McpToolSpec> = listOf(
+        McpToolSpec("list_tools", "list_tools", "Tampilkan 16 tool MCP lokal beserta status READY dan PLANNED.", "{}"),
+        McpToolSpec("explain_engine", "explain_engine", "Jelaskan 12-Layer Core, FD Lite v2, Zero-GC, atau 15Hz AI.", "{ topic: \"gc\" }"),
+        McpToolSpec("guide_player", "guide_player", "Beri panduan langkah tutorial & hint HP/stuck.", "{ step: 1 }"),
+        McpToolSpec("create_game", "create_game", "Buat game baru dari Wizard dan simpan ke Koleksi.", "{ genre: \"Arena\" }"),
+        McpToolSpec("spawn_entity", "spawn_entity", "Tambah entitas baru ke Scene Hierarchy.", "{ type: \"Enemy\", preset: \"BOUNCY\" }"),
+        McpToolSpec("set_physics_preset", "set_physics_preset", "Terapkan Physics Preset ke entitas terpilih.", "{ preset: \"SLIPPERY\" }"),
+        McpToolSpec("group_entities", "group_entities", "Gabungkan 2+ entitas menjadi CONTAINER grup.", "{ name: \"Squad Alpha\" }"),
+        McpToolSpec("edit_collision_shape", "edit_collision_shape", "Ubah bentuk collider ke Box/Circle/Polygon.", "{ type: \"Circle\", r: 24 }"),
+        McpToolSpec("generate_asset", "generate_asset", "Sintesis karakter 15-bone 3D-Stack baru untuk Bowo.", "{ archetype: \"Knight\" }"),
+        McpToolSpec("generate_level", "generate_level", "Bangkitkan terrain & platform baru secara prosedural.", "{ biome: \"storm\" }"),
+        McpToolSpec("generate_dialog", "generate_dialog", "Buat dialog pembuka chapter dari tema saat ini.", "{ chapter: 2 }"),
+        McpToolSpec("validate_game", "validate_game", "Jalankan audit Qolbu v13.0 + 10,000-event security fuzz.", "{}"),
+        McpToolSpec("export_game", "export_game", "Buka tab Export untuk download HTML/JSON/PAK.", "{ target: \"apk_pack\" }"),
+        McpToolSpec("play_ai", "play_ai", "Jalankan Qolbu Arena dalam mode Solo AI (Coach).", "{ mode: \"solo\" }"),
+        McpToolSpec("co_play_ai", "co_play_ai", "Main Co-Op bersama Companion Qolbu AI.", "{ mode: \"coplay\" }"),
+        McpToolSpec("vs_ai", "vs_ai", "Tantang Boss Kala Adaptif di Arena VS AI.", "{ mode: \"vs\" }")
+    )
 
     /** All 16 local MCP tools have concrete local handlers in MainViewModel. */
     val IMPLEMENTED_MCP_TOOL_IDS: Set<String> = LOCAL_MCP_TOOLS.map { it.id }.toSet()
@@ -91,24 +109,6 @@ object AiMcpAgent {
         QolbuEngineTopic("audio", "AudioPool16 Synth + TTS Guard", "16-voice slot pool zero-churn + lifecycle TTS shutdown anti-leak.", "Otomatis suspend saat aplikasi background dan meredupkan BGM saat efek aktif.", StudioTab.GENERATORS)
     )
 
-    val LOCAL_MCP_TOOLS: List<McpToolSpec> = listOf(
-        McpToolSpec("list_tools", "list_tools", "Tampilkan 16 tool MCP lokal beserta status READY dan PLANNED.", "{}"),
-        McpToolSpec("explain_engine", "explain_engine", "Jelaskan 12-Layer Core, FD Lite v2, Zero-GC, atau 15Hz AI.", "{ topic: \"gc\" }"),
-        McpToolSpec("guide_player", "guide_player", "Beri panduan langkah tutorial & hint HP/stuck.", "{ step: 1 }"),
-        McpToolSpec("create_game", "create_game", "Buat game baru dari Wizard dan simpan ke Koleksi.", "{ genre: \"Arena\" }"),
-        McpToolSpec("spawn_entity", "spawn_entity", "Tambah entitas baru ke Scene Hierarchy.", "{ type: \"Enemy\", preset: \"BOUNCY\" }"),
-        McpToolSpec("set_physics_preset", "set_physics_preset", "Terapkan Physics Preset ke entitas terpilih.", "{ preset: \"SLIPPERY\" }"),
-        McpToolSpec("group_entities", "group_entities", "Gabungkan 2+ entitas menjadi CONTAINER grup.", "{ name: \"Squad Alpha\" }"),
-        McpToolSpec("edit_collision_shape", "edit_collision_shape", "Ubah bentuk collider ke Box/Circle/Polygon.", "{ type: \"Circle\", r: 24 }"),
-        McpToolSpec("generate_asset", "generate_asset", "Sintesis karakter 15-bone 3D-Stack baru untuk Bowo.", "{ archetype: \"Knight\" }"),
-        McpToolSpec("generate_level", "generate_level", "Bangkitkan terrain & platform baru secara prosedural.", "{ biome: \"storm\" }"),
-        McpToolSpec("generate_dialog", "generate_dialog", "Buat dialog pembuka chapter dari tema saat ini.", "{ chapter: 2 }"),
-        McpToolSpec("validate_game", "validate_game", "Jalankan audit Qolbu v13.0 + 10,000-event security fuzz.", "{}"),
-        McpToolSpec("export_game", "export_game", "Buka tab Export untuk download HTML/JSON/PAK.", "{ target: \"apk_pack\" }"),
-        McpToolSpec("play_ai", "play_ai", "Jalankan Qolbu Arena dalam mode Solo AI (Coach).", "{ mode: \"solo\" }"),
-        McpToolSpec("co_play_ai", "co_play_ai", "Main Co-Op bersama Companion Qolbu AI.", "{ mode: \"coplay\" }"),
-        McpToolSpec("vs_ai", "vs_ai", "Tantang Boss Kala Adaptif di Arena VS AI.", "{ mode: \"vs\" }")
-    )
 
     val STARTER_WIZARD_GAMES: List<WizardGameSpec> = listOf(
         WizardGameSpec("starter_lentera_runner", "Lentera Runner", "Runner", "Bowo Api", "Bowo Kilat", "SLIPPERY", "Jembatan Cahaya", 3, 4, "Sendiri", "Normal", 60, "2026-01-01T00:00:00Z"),
