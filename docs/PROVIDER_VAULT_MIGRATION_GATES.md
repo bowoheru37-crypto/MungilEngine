@@ -82,3 +82,34 @@ Head: `9a99c5a5fc49e53443357f62b0015107488acd10`.
 - The push workflow for this deployment commit reported Android CI queued; its Android-scope job was in progress at the latest check. No complete exact-head CI pass is claimed.
 
 **Updated disposition:** Vercel deployment **READY**; server readiness, distributed quota protection and Provider Vault/OAuth production acceptance remain **UNVERIFIED / HOLD**. Required owner-provisioned values are listed above. Never send secret values in chat; enter them directly into the canonical Vercel environment settings (and the appropriate secret manager for any Cloud Run target).
+
+
+## Live environment security recheck — 19 December 2026 (latest deployment)
+
+Checkpoint: canonical `main` at `6f9c5edc04a677012110b92e7f74b8ef43c75be8`; production deployment `dpl_GVhSAb17KnZuFeQMk51RENUZRMiv` is READY. This deployment result does not certify application readiness.
+
+### Redis service verification
+
+- The canonical Upstash database `Mungil` is active on the Free plan, global endpoint, primary region `asia-northeast1`, with eviction enabled.
+- A direct service-side `PING` returned `PONG`; `DBSIZE` returned `0` at the time of this check. This proves the Upstash service endpoint is reachable from the connected service integration, not that the deployed application consumes its credentials or that persistence works across Vercel instances.
+- Vercel metadata shows `MUNGIL_REDIS_REST_URL` has a Production/Preview value, while `MUNGIL_REDIS_REST_TOKEN` is an empty sensitive slot. The Development slots for both canonical variables are empty.
+- Legacy aliases `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` and `REDIS_URL` also exist. The legacy token/connection-string entries are marked `readable-secret` in Vercel metadata. The current and next QStash signing keys and QStash token are likewise stored as readable/plain integration variables.
+- Vercel rejected changing the type of those integration-managed variables to Sensitive through the project environment API. Do not assume changing the canonical Redis token slot fixed the legacy entries.
+
+### Required containment and recovery
+
+1. Treat the readable legacy Redis and QStash credentials as exposed. Rotate the Upstash Redis credentials and QStash token/signing keys using their respective provider workflows. Coordinate the rollout so all consumers are updated before old credentials are revoked; avoid a blind Redis reset that would interrupt live consumers.
+2. Recreate or replace the Vercel integration-managed legacy entries as Sensitive variables where the provider supports it. Remove obsolete aliases only after source search proves no production consumer reads them and the new canonical variables have passed smoke tests.
+3. Populate the canonical `MUNGIL_REDIS_REST_TOKEN` in Production and Preview, and Development only if local hosted previews need it. Keep the URL non-secret and all tokens server-only.
+4. Provision the distinct `MUNGIL_OAUTH_ENCRYPTION_KEY` and versioned `MUNGIL_PROVIDER_VAULT_KEYRING` only after checking for existing encrypted data and documenting key IDs/rotation/rollback.
+5. Verify the deployed readiness endpoint, Redis-backed quota behavior across at least two independent instances, restart/revocation behavior, Provider Vault CRUD/read-back, OAuth durable storage and tenant isolation. Record exact deployment IDs and sanitized results.
+6. Evaluate the Free-plan Redis durability/availability and eviction characteristics against production session/quota requirements before relying on it as the sole durable backing store. Do not enable a paid plan or add-ons without owner approval.
+
+**Disposition:** Upstash `PING` is verified; application-level Redis configuration and multi-instance behavior are not. Production remains **HOLD**. No credentials were rotated or exposed in this documentation update. Owner approval is required before disruptive token/key rotation.
+
+
+
+### Readiness endpoint probe — 19 December 2026
+
+A direct external request to `https://mungil-engine.vercel.app/api/health/ready` returned HTTP `429` with Vercel's Security Checkpoint challenge (`x-vercel-mitigated: challenge`). The endpoint's application response was not reached, so readiness is **inconclusive**, not a healthy or unhealthy application result. Use an authenticated/allowlisted owner-side smoke test or a deployment-native test path that exercises the application handler without bypassing production security controls. Do not disable the firewall merely to make this probe pass.
+
