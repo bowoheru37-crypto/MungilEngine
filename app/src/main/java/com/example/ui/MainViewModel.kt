@@ -561,7 +561,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     durationSec = 90,
                     existingIds = _state.value.myWizardGames.map { it.id }
                 )
-                saveWizardGame(spec)
+                updateSettings { current ->
+                    current.copy(myWizardGames = ProjectDataBounds.normalizeWizardGames(current.myWizardGames + spec))
+                }
                 "[MCP] Created wizard game '${spec.name}' (${spec.genre}) & saved to library."
             }
             "validate_game" -> {
@@ -659,7 +661,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> "dawn"
                 }
                 val terrain = Generators.generateTerrainSpec(4200 + _state.value.activeLevel, "2.5D", biome)
-                "[MCP] Generated terrain '${terrain.title}' (${terrain.heights.size} elevation points, ${terrain.platforms.size} platforms)."
+                "[MCP] Generated terrain '${terrain.name}' (${terrain.heights.size} elevation points, ${terrain.platforms.size} platforms)."
             }
             "generate_dialog" -> {
                 val lvl = _state.value.activeLevel
@@ -669,7 +671,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> "Menara Kala bergetar! Baca telegraph Boss Kala sebelum menyerang!"
                 }
                 val dub = Generators.generateDubbingSubtitleSpec(lvl * 71, "Kael", line, _state.value.lang.code)
-                SoundEngine.speakDialog(dub.line)
+                SoundEngine.speakDialog(dub.line, _state.value.lang.code)
                 "[MCP] Chapter $lvl Dialog (${dub.speaker}): \"${dub.line}\""
             }
             "play_ai" -> {
