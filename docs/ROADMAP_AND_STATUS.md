@@ -987,3 +987,40 @@ This is the latest live GitHub inventory snapshot and supersedes earlier PR-coun
 Source CI, local test suites and a READY Vercel build do not establish live production acceptance. The latest recorded production probe was intercepted by the Vercel Security Checkpoint (HTTP 429) before the application handler; runtime readiness is inconclusive. Multi-instance Redis/OAuth/Provider Vault behavior, end-user tenant/project authorization, CSRF, edge WAF/DDoS protection, provider billing caps, missing production credentials and authenticated production smoke remain release gates under #110. Android API 21 and physical Itel A70 performance acceptance must not be inferred from Web-only or scope-skipped Android workflows.
 
 Preserve Android API 21 as the product target, MBIN2 v2 and the existing Mungil Host ABI. Do not add duplicate parser/runtime/pipeline/registry/orchestrator owners, and do not delete historical branches merely to reduce branch count.
+
+
+## PR #330 source-level reconciliation — 19 December 2026
+
+A follow-up audit compared the exact PR #330 head (`e4c67b0e2b5265fa0c7c48fffd33bd4507cdae91`) with current canonical main source, not only filenames.
+
+### Candidate work already integrated through focused PRs
+
+- #460 merged glTF package staging. Main `src/engine/assetStaging.ts` owns `resolveGltfWithCompanions()` and stores the returned `bundledBytes` in staged records with corrected size/quota accounting. This fixes the previously reviewed discarded-resolver-result defect. The separate `src/engine/gltfPackageResolver.ts` from #330 is absent on main and must not be copied over the canonical implementation.
+- #490 merged bounded zero-GC ECS and prepared MBIN2 VM. Current main owns `src/engine/runtime/zeroGc.ts`; the #330 version is an older variant.
+- #491 merged bounded Autonomous Game Factory. Current main owns `src/engine/autonomousGameFactory.ts`; the issue #386 durable journal/replay/resume work remains open.
+- #492 merged secured Pollinations image provider adapter. Current main `aiProviderRegistry.ts` and `imageGenerationProviders.ts` already include the provider.
+- #500 merged seeded creative art direction into the existing `generators.ts` owner; issue #382 remains open for full end-to-end generation acceptance.
+- #503/#504 removed the retired LM Studio SDK from the manifest and lockfile. Issue #183 is now only a dependency-free capability-parity/product decision, not an active Zod-removal blocker.
+
+### Current-head validation evidence (merge SHA, not older PR-head runs)
+
+- #490 merge SHA `a47eab1cc08d5f7186552c6fb0dc2c1ce07a4861`: Web/TypeScript, Android and Cloud Run workflows succeeded.
+- #491 merge SHA `ab79c89a4f93b86737b8d9b54ee60adbfa5f9476`: Web/TypeScript, Android and Cloud Run workflows succeeded.
+- #492 merge SHA `a3f2c4acc8b4b782efd17efb62fdd9b073fbb746`: Android and Cloud Run succeeded; Web/TypeScript was cancelled.
+- #460 merge SHA `618153bfc81dad0cdb54e047e642659c7b382200`: Cloud Run succeeded; Web/TypeScript and Android were cancelled.
+- #391 path-collision PR is closed without merge. Do not count it as landed; verify the newer mainline path/intake implementation directly.
+
+### Corrected open-issue dispositions
+
+- #183: prohibited LM Studio/Zod dependency removal is complete through #503/#504; keep open only for dependency-free capability parity.
+- #265: Android API 21 remains a product target but is **not currently supported**. Main declares `minSdk = 24`; Firebase AI Logic 18.x requires API 24. PR #489 only enables manual API 21 workflow dispatch; #495 corrected the documentation. Keep blocked until architecture/dependency migration and actual API 21 acceptance.
+- #328: #460 closes the self-contained glTF staging defect; remote resumable transfer, offline conflict handling, atomic project round-trips, bounded animated GIF, FBX/KTX2 decisions, native adapters and physical low-end testing remain open.
+- #353: old #339/#340 dependency proposals are closed without merge. Current toolchain is AGP 9.1.1, Kotlin 2.2.21, Compose BOM 2025.05.00, Navigation Compose 2.9.0 and compileSdk 36. API 21 limitation remains tracked by #265.
+- #382: seeded creative art direction is merged through #500; full end-to-end workflow acceptance remains open.
+- #386: bounded factory orchestration is merged through #491; durable journal/replay/resume, idempotency and partial-result recovery remain open.
+
+Comments recording these corrections were added to #330, #183, #265, #328, #353, #382 and #386. No open issue was closed based on a partial implementation.
+
+### PR #330 final disposition
+
+Current main has newer implementations than #330 in `assetStaging.ts`, `assetIntake.ts`, `runtime/zeroGc.ts`, `autonomousGameFactory.ts`, `aiProviderRegistry.ts`, `imageGenerationProviders.ts` and `mungilLang.ts`. The branch contains stale snapshots and a separate glTF resolver that conflicts with the current owner. Retain #330 as Draft/reference only; extract no code from it unless a newly demonstrated gap remains after a focused source/test/owner review.
