@@ -1,6 +1,6 @@
 # Live repository status — 19 December 2026 (Asia/Jakarta)
 
-> **Current main HEAD:** `1e5937d45eb888f80b577dd73f47c99457fe3643`. This checkpoint includes PR #503 (Bun lockfile reconciliation), PR #502 (authenticated route-boundary documentation) and this roadmap reconciliation commit. At the time of this update, the current mainline build was in progress and Gradle dependency submission was queued; no blanket post-merge green claim is made.
+> **Source baseline audited:** `1e5937d45eb888f80b577dd73f47c99457fe3643`. This documentation checkpoint was subsequently recorded in commit `0a5a49c4f49116dbfa8c786a64a2f33b88031f95` and includes PR #503 (Bun lockfile reconciliation) and PR #502 (authenticated route-boundary documentation). At the time of this update, the current mainline build was in progress and Gradle dependency submission was queued; no blanket post-merge green claim is made.
 
 ## Current pull requests
 
