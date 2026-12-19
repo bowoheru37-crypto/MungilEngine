@@ -651,6 +651,61 @@ export async function withTransientRetry<T>(
 
 export const CANONICAL_VERCEL_ORIGIN = 'https://mungil-engine.vercel.app';
 export const FORBIDDEN_VERCEL_PROJECT_SLUGS = ['mungil-engine-nf8k'] as const;
+export const CANONICAL_FIREBASE_PROJECT_ID = 'ace-catcher-n9brs';
+export const CANONICAL_FIREBASE_DATABASE_ID = 'ai-studio-mungilenginev7bo-ce23576e-b682-4716-a40f-ccb3c29e8bc7';
+export const FIREBASE_BROWSER_OAUTH_CLIENT_ID = '485503046000-1oa5muej7f6k1eelghl3boebfq6f25ps.apps.googleusercontent.com';
+
+export const DEFAULT_GEMINI_TEXT_MODEL = 'gemini-4-hydrogen';
+export const APPROVED_GEMINI_TEXT_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-4-neon',
+  'gemini-helium',
+] as const;
+const APPROVED_GEMINI_TEXT_MODEL_SET = new Set<string>(APPROVED_GEMINI_TEXT_MODELS);
+
+const DEPRECATED_GEMINI_MODEL_PATTERN = /^(?:gemini-1\.5-|gemini-2\.0-|gemini-pro(?:$|-)|lyria-realtime-exp$)/i;
+const AI_STUDIO_ORIGIN_PATTERN = /^https:\/\/ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9.-]+\.run\.app$/i;
+
+export type RuntimeEnvironmentPlatform = 'vercel' | 'aistudio-dev' | 'aistudio-preview' | 'cloud-run' | 'node';
+
+export function isAiStudioOrigin(raw: string | undefined): boolean {
+  if (typeof raw !== 'string') return false;
+  return AI_STUDIO_ORIGIN_PATTERN.test(raw.trim());
+}
+
+export function isDeprecatedGeminiModel(raw: string | undefined): boolean {
+  if (typeof raw !== 'string') return false;
+  return DEPRECATED_GEMINI_MODEL_PATTERN.test(raw.trim());
+}
+
+/**
+ * Resolve the effective Gemini text model from env without allowing deprecated
+ * or unapproved model identifiers to break server routes.
+ */
+export function resolveGeminiTextModel(env: Record<string, string | undefined>): string {
+  const configured = (typeof env.GEMINI_TEXT_MODEL === 'string' ? env.GEMINI_TEXT_MODEL : '').trim();
+  if (!configured) return DEFAULT_GEMINI_TEXT_MODEL;
+  if (isDeprecatedGeminiModel(configured)) return DEFAULT_GEMINI_TEXT_MODEL;
+  if (APPROVED_GEMINI_TEXT_MODEL_SET.has(configured)) return configured;
+  return DEFAULT_GEMINI_TEXT_MODEL;
+}
+
+/**
+ * Classify the active runtime environment so Google AI Studio previews,
+ * Vercel production, and Cloud Run backup can share code without conflicts.
+ */
+export function detectRuntimePlatform(env: Record<string, string | undefined>): RuntimeEnvironmentPlatform {
+  const get = (k: string) => (typeof env[k] === 'string' ? env[k]!.trim() : '');
+  if (get('VERCEL') === '1') return 'vercel';
+  const kService = get('K_SERVICE');
+  const appUrl = get('APP_URL');
+  if (/^ais-dev-/i.test(kService) || /^https:\/\/ais-dev-/i.test(appUrl)) return 'aistudio-dev';
+  if (/^ais-pre-/i.test(kService) || /^https:\/\/ais-pre-/i.test(appUrl)) return 'aistudio-preview';
+  if (kService) return 'cloud-run';
+  return 'node';
+}
 
 export interface EnvContractIssue {
   code: string;
@@ -948,7 +1003,62 @@ export function auditRuntimeEnvironmentContract(
     }
   }
 
-  // 7. Validate AI safety flags & hourly cap bounds.
+  // 7. Validate Google AI Studio vs Vercel non-conflict boundaries.
+  const geminiTextModel = get('GEMINI_TEXT_MODEL');
+  if (geminiTextModel && isDeprecatedGeminiModel(geminiTextModel)) {
+    errors.push({
+      code: 'DEPRECATED_GEMINI_MODEL',
+      severity: 'error',
+      variable: 'GEMINI_TEXT_MODEL',
+      message: `GEMINI_TEXT_MODEL "${geminiTextModel}" is deprecated or retiring. Use one of: ${APPROVED_GEMINI_TEXT_MODELS.join(', ')}.`,
+    });
+  }
+
+  const fbProjectId = get('FIREBASE_PROJECT_ID');
+  if (fbProjectId && fbProjectId !== CANONICAL_FIREBASE_PROJECT_ID) {
+    warnings.push({
+      code: 'FIREBASE_PROJECT_MISMATCH',
+      severity: 'warning',
+      variable: 'FIREBASE_PROJECT_ID',
+      message: `FIREBASE_PROJECT_ID differs from canonical "${CANONICAL_FIREBASE_PROJECT_ID}" used by AI Studio and Vercel.`,
+    });
+  }
+
+  const fbDatabaseId = get('FIREBASE_FIRESTORE_DATABASE_ID');
+  if (fbDatabaseId && fbDatabaseId !== CANONICAL_FIREBASE_DATABASE_ID) {
+    warnings.push({
+      code: 'FIREBASE_DB_MISMATCH',
+      severity: 'warning',
+      variable: 'FIREBASE_FIRESTORE_DATABASE_ID',
+      message: 'FIREBASE_FIRESTORE_DATABASE_ID differs from the canonical AI Studio/Vercel Firestore database.',
+    });
+  }
+
+  if (googleId && googleId === FIREBASE_BROWSER_OAUTH_CLIENT_ID) {
+    warnings.push({
+      code: 'GOOGLE_OAUTH_BROWSER_CLIENT_MISUSED',
+      severity: 'warning',
+      variable: 'GOOGLE_CLIENT_ID',
+      message: 'GOOGLE_CLIENT_ID matches the browser Firebase Google Sign-In oAuthClientId. Use a dedicated server-side OAuth client for MCP Google OIDC.',
+    });
+  }
+
+  if (get('VERCEL') === '1') {
+    for (const varName of ['PUBLIC_APP_ORIGIN', 'BACKEND_ALLOWED_ORIGINS', 'MCP_ALLOWED_ORIGINS']) {
+      const val = get(varName);
+      if (!val) continue;
+      if (val.split(',').some((entry) => isAiStudioOrigin(entry))) {
+        errors.push({
+          code: 'AISTUDIO_PREVIEW_IN_VERCEL_PROD',
+          severity: 'error',
+          variable: varName,
+          message: `${varName} on Vercel must not include ephemeral AI Studio preview origins (ais-dev-* / ais-pre-*). Keep ${CANONICAL_VERCEL_ORIGIN} on Vercel.`,
+        });
+      }
+    }
+  }
+
+  // 8. Validate AI safety flags & hourly cap bounds.
   const freeOnly = get('MUNGIL_AI_FREE_ONLY').toLowerCase();
   if (freeOnly && freeOnly !== 'true' && freeOnly !== 'false') {
     warnings.push({

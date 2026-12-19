@@ -163,8 +163,18 @@ jobs:
             fi
           done <<'EOF'
           GEMINI_API_KEY=gemini-api-key
+          FIREBASE_WEB_API_KEY=firebase-web-api-key
+          MUNGIL_REDIS_REST_URL=mungil-redis-rest-url
+          MUNGIL_REDIS_REST_TOKEN=mungil-redis-rest-token
+          MUNGIL_OAUTH_ENCRYPTION_KEY=mungil-oauth-encryption-key
+          MUNGIL_PROVIDER_VAULT_KEYRING=mungil-provider-vault-keyring
           GROQ_API_KEY=groq-api-key
           OPENROUTER_API_KEY=openrouter-api-key
+          CEREBRAS_API_KEY=cerebras-api-key
+          MISTRAL_API_KEY=mistral-api-key
+          HF_TOKEN=hf-token
+          GITHUB_MODELS_TOKEN=github-models-token
+          BRAVE_SEARCH_API_KEY=brave-search-api-key
           NVIDIA_API_KEY=nvidia-api-key
           COHERE_API_KEY=cohere-api-key
           META_MODEL_API_KEY=meta-model-api-key
@@ -187,11 +197,11 @@ jobs:
             --max 5 \
             --timeout 300 \
             --service-account "$RUNTIME_SERVICE_ACCOUNT" \
-            --set-env-vars "NODE_ENV=production,HOST=0.0.0.0,PORT=8080,MUNGIL_TRUST_PROXY_HOPS=0" \
+            --set-env-vars "NODE_ENV=production,HOST=0.0.0.0,PORT=8080,FIREBASE_PROJECT_ID=ace-catcher-n9brs,FIREBASE_FIRESTORE_DATABASE_ID=ai-studio-mungilenginev7bo-ce23576e-b682-4716-a40f-ccb3c29e8bc7,GEMINI_TEXT_MODEL=gemini-3.8-flash,MUNGIL_AI_FREE_ONLY=true,MUNGIL_AI_ROTATION_ENABLED=false,MUNGIL_UPSTREAM_AI_HOURLY_CAP=120" \
             --set-secrets "$secrets" \
             --quiet
 
-      - name: Bind exact Cloud Run origin and verify deployment
+      - name: Bind exact Cloud Run and canonical Vercel origins and verify deployment
         shell: bash
         run: |
           set -euo pipefail
@@ -202,7 +212,7 @@ jobs:
           gcloud run services update "$SERVICE" \
             --project "$PROJECT_ID" \
             --region "$REGION" \
-            --update-env-vars "BACKEND_ALLOWED_ORIGINS=$service_url,MCP_ALLOWED_ORIGINS=$service_url,PUBLIC_APP_ORIGIN=$service_url" \
+            --update-env-vars "^|^BACKEND_ALLOWED_ORIGINS=$service_url,https://mungil-engine.vercel.app|MCP_ALLOWED_ORIGINS=$service_url,https://mungil-engine.vercel.app|PUBLIC_APP_ORIGIN=$service_url" \
             --quiet
 
           ready=0

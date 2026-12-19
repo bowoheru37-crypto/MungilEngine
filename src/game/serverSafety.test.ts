@@ -7,13 +7,19 @@ import {
   auditRuntimeEnvironmentContract,
   boundedString,
   BoundedUpstreamAiBudget,
+  CANONICAL_FIREBASE_DATABASE_ID,
+  CANONICAL_FIREBASE_PROJECT_ID,
+  CANONICAL_VERCEL_ORIGIN,
   consumeServerManagedAiBudget,
   createInFlightGate,
+  detectRuntimePlatform,
+  FIREBASE_BROWSER_OAUTH_CLIENT_ID,
   hasHeaderControlChars,
   isProductionApiTokenConfigured,
   isValidAccountIdentifier,
   isValidServerGeminiApiKey,
   parseUpstreamHourlyCap,
+  resolveGeminiTextModel,
   resolveTrustedProxyHops,
   sanitizeSafeErrorMessage,
   verifyApiBearerToken,
@@ -591,4 +597,55 @@ test('auditRuntimeEnvironmentContract validates canonical .env.example and block
   assert.ok(missingProdWarnCodes.has('SHARED_REDIS_UNCONFIGURED'));
 });
 
+test('Google AI Studio and Vercel coexistence rules catch real conflicts without breaking valid previews', () => {
+  assert.equal(resolveGeminiTextModel({}), 'gemini-4-hydrogen');
+  assert.equal(resolveGeminiTextModel({ GEMINI_TEXT_MODEL: 'gemini-3.8-flash' }), 'gemini-3.8-flash');
+  assert.equal(resolveGeminiTextModel({ GEMINI_TEXT_MODEL: 'gemini-helium' }), 'gemini-helium');
+  assert.equal(resolveGeminiTextModel({ GEMINI_TEXT_MODEL: 'gemini-2.0-flash' }), 'gemini-4-hydrogen');
+  assert.equal(resolveGeminiTextModel({ GEMINI_TEXT_MODEL: 'unknown-model-id' }), 'gemini-4-hydrogen');
 
+  assert.equal(detectRuntimePlatform({ VERCEL: '1' }), 'vercel');
+  assert.equal(detectRuntimePlatform({ APP_URL: 'https://ais-dev-demo-123.asia-east1.run.app' }), 'aistudio-dev');
+  assert.equal(detectRuntimePlatform({ APP_URL: 'https://ais-pre-demo-123.asia-east1.run.app' }), 'aistudio-preview');
+  assert.equal(detectRuntimePlatform({ K_SERVICE: 'mungil-engine-backup' }), 'cloud-run');
+  assert.equal(detectRuntimePlatform({}), 'node');
+
+  // Valid AI Studio preview coexisting with canonical Vercel origin and shared Firebase project
+  const coexistAudit = auditRuntimeEnvironmentContract({
+    NODE_ENV: 'development',
+    APP_URL: 'https://ais-dev-example-123.asia-east1.run.app',
+    BACKEND_ALLOWED_ORIGINS: CANONICAL_VERCEL_ORIGIN,
+    MCP_ALLOWED_ORIGINS: CANONICAL_VERCEL_ORIGIN,
+    FIREBASE_PROJECT_ID: CANONICAL_FIREBASE_PROJECT_ID,
+    FIREBASE_FIRESTORE_DATABASE_ID: CANONICAL_FIREBASE_DATABASE_ID,
+    GEMINI_API_KEY: 'synthetic-gemini-key-for-test-only',
+    GEMINI_TEXT_MODEL: 'gemini-3.8-flash',
+  });
+  assert.equal(coexistAudit.ok, true);
+  assert.equal(coexistAudit.errors.length, 0);
+  assert.equal(coexistAudit.warnings.length, 0);
+
+  // Conflicts must be caught explicitly
+  const conflictAudit = auditRuntimeEnvironmentContract({
+    VERCEL: '1',
+    NODE_ENV: 'production',
+    BACKEND_ALLOWED_ORIGINS: `${CANONICAL_VERCEL_ORIGIN},https://ais-dev-temp-999.asia-east1.run.app`,
+    GEMINI_API_KEY: 'synthetic-gemini-key-for-test-only',
+    GEMINI_TEXT_MODEL: 'gemini-1.5-flash',
+    FIREBASE_PROJECT_ID: 'wrong-firebase-project',
+    FIREBASE_FIRESTORE_DATABASE_ID: 'wrong-db-id',
+    GOOGLE_CLIENT_ID: FIREBASE_BROWSER_OAUTH_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: 'separate-test-secret-placeholder',
+    MUNGIL_REDIS_REST_URL: 'https://canonical.upstash.io',
+    MUNGIL_REDIS_REST_TOKEN: 'canonical-token-123456',
+    MUNGIL_OAUTH_ENCRYPTION_KEY: 'a'.repeat(64),
+  });
+  assert.equal(conflictAudit.ok, false);
+  const conflictErrors = new Set(conflictAudit.errors.map((e) => e.code));
+  const conflictWarnings = new Set(conflictAudit.warnings.map((w) => w.code));
+  assert.ok(conflictErrors.has('DEPRECATED_GEMINI_MODEL'));
+  assert.ok(conflictErrors.has('AISTUDIO_PREVIEW_IN_VERCEL_PROD'));
+  assert.ok(conflictWarnings.has('FIREBASE_PROJECT_MISMATCH'));
+  assert.ok(conflictWarnings.has('FIREBASE_DB_MISMATCH'));
+  assert.ok(conflictWarnings.has('GOOGLE_OAUTH_BROWSER_CLIENT_MISUSED'));
+});

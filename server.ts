@@ -138,7 +138,10 @@ import {
   BoundedUpstreamAiBudget,
   boundedString,
   buildApiSecurityHeaders,
+  CANONICAL_FIREBASE_PROJECT_ID,
+  CANONICAL_VERCEL_ORIGIN,
   createInFlightGate,
+  detectRuntimePlatform,
   extractBearerToken,
   hasHeaderControlChars,
   isProductionApiTokenConfigured,
@@ -160,6 +163,7 @@ import {
   MAX_MCP_IN_FLIGHT,
   normalizeFiniteSeed,
   parseUpstreamHourlyCap,
+  resolveGeminiTextModel,
   resolveTrustedProxyHops,
   sanitizeHexColor,
   sanitizeSafeErrorMessage,
@@ -399,6 +403,8 @@ export async function createApp(options: {
     'INVALID_REDIS_REST_TOKEN',
     'OAUTH_VAULT_KEY_REUSE',
     'VAULT_KEYRING_WITHOUT_REDIS',
+    'DEPRECATED_GEMINI_MODEL',
+    'AISTUDIO_PREVIEW_IN_VERCEL_PROD',
   ]);
   const fatalEnvIssue = envContract.errors.find((issue) => fatalEnvCodes.has(issue.code));
   if (fatalEnvIssue) {
@@ -1914,8 +1920,19 @@ export async function createApp(options: {
       aiStudio: {
         geminiConfigured: Boolean(requestEnv.GEMINI_API_KEY?.trim()),
         userAgent: 'aistudio-build',
+        runtime: {
+          environment: detectRuntimePlatform(process.env),
+          firebaseProjectConfigured: Boolean(configuredFirebaseProjectId),
+          firebaseProjectCanonical: configuredFirebaseProjectId === CANONICAL_FIREBASE_PROJECT_ID,
+          firebaseAccountLookupConfigured: Boolean(firebaseWebApiKey),
+          googleOidcConfigured: mcpOAuth.isGoogleOidcConfigured(),
+          sharedRedisConfigured: sharedQuotaConfigured,
+          providerVaultConfigured: Boolean(providerVaultStore),
+          allowedOriginCount: backendAllowedOrigins.size,
+          coexistsWithCanonicalVercel: backendAllowedOrigins.has(CANONICAL_VERCEL_ORIGIN),
+        },
         models: {
-          text: process.env.GEMINI_TEXT_MODEL?.trim() || 'gemini-4-hydrogen',
+          text: resolveGeminiTextModel(requestEnv),
           imageDefault: 'gemini-3.1-flash-lite-image',
           imagePro: 'gemini-nano-banana-3',
           decisions: DECISION_MODEL_ID,
@@ -2034,9 +2051,10 @@ export async function createApp(options: {
         return;
       }
       try {
+        const geminiModel = resolveGeminiTextModel(providerCtx.env);
         const response = await withTimeout(
           ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
+            model: geminiModel,
             contents: buildMungilProductionPrompt('game-summary', {
               title: 'Compact game design and asset summary',
               purpose: 'Refine the brief into exactly three concise, practical game-design bullets.',
@@ -2052,7 +2070,7 @@ export async function createApp(options: {
         );
         aiNotes = (response.text || '').trim();
         provider = 'google-genai';
-        model = 'gemini-4-hydrogen';
+        model = geminiModel;
       } catch {
         aiNotes = `Fallback local synthesis [${variantSignature}]: ${creativeAngle}`;
       } finally {
@@ -2224,9 +2242,10 @@ export async function createApp(options: {
         return;
       }
       try {
+        const geminiGuideModel = resolveGeminiTextModel(guideProviderCtx.env);
         const response = await withTimeout(
           ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
+            model: geminiGuideModel,
             contents: [
               'You are Qolbu AI Guide, a technical mentor for MungilEngine. Answer in the language used by the user and teach in a structured way: concept, actual implementation, trade-offs or limitations, and a practical next step. Distinguish implemented behavior, tested behavior, design targets, and missing work. Never present a target as a benchmark result. Prefer supplied repository evidence; if evidence is missing, say so.',
               `Curated repository evidence:\n${evidenceContext}`,
@@ -2240,7 +2259,7 @@ export async function createApp(options: {
         if (text) {
           res.json({
             provider: 'google-genai',
-            model: 'gemini-4-hydrogen',
+            model: geminiGuideModel,
             answer: text,
             evidence,
           });

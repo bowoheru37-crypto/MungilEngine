@@ -113,7 +113,7 @@ const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
 };
 
 const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> = {
-  'google-gemini': ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
+  'google-gemini': ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-neon', 'gemini-helium'],
   groq: ['openai/gpt-oss-120b'],
   cerebras: ['llama3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'],
   'nvidia-nim': ['openai/gpt-oss-20b'],
@@ -128,7 +128,7 @@ const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> 
 
 const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
   'meta-model-api': ['muse-wonder-1.0'],
-  'google-gemini': ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-neon'],
+  'google-gemini': ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-neon', 'gemini-helium'],
   groq: ['openai/gpt-oss-120b'],
   cerebras: ['llama3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'],
   'nvidia-nim': ['openai/gpt-oss-20b'],

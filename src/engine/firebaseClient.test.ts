@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   classifyFirestoreConnectionProbeError,
+  formatGoogleSignInError,
   isValidFirebaseClientConfig,
   isVerifiedProviderVaultMigration,
   shouldUseGoogleRedirectFallback,
@@ -104,3 +105,23 @@ test('classifyFirestoreConnectionProbeError separates reachable rules denial, of
     'unknown_error'
   );
 });
+
+test('formatGoogleSignInError gives actionable domain registration steps for auth/unauthorized-domain', () => {
+  const msg = formatGoogleSignInError(
+    Object.assign(new Error('Firebase: Error (auth/unauthorized-domain).'), { code: 'auth/unauthorized-domain' }),
+    'ais-dev-example-123.asia-east1.run.app',
+  );
+  assert.match(msg, /ais-dev-example-123\.asia-east1\.run\.app/);
+  assert.match(msg, /Authorized domains/);
+  assert.match(msg, /mungil-engine\.vercel\.app/);
+  assert.match(
+    formatGoogleSignInError(Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' })),
+    /ditutup/,
+  );
+  assert.match(
+    formatGoogleSignInError(Object.assign(new Error('net'), { code: 'auth/network-request-failed' })),
+    /Koneksi/,
+  );
+  assert.equal(formatGoogleSignInError(new Error('Other failure')), 'Other failure');
+});
+

@@ -652,6 +652,31 @@ export function bootstrapFirebaseCloudSave(): () => void {
   };
 }
 
+export function formatGoogleSignInError(error: unknown, hostname?: string): string {
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code?: unknown }).code ?? '')
+      : '';
+  const safeHost = (
+    hostname ??
+    (typeof window !== 'undefined' ? window.location.hostname : '')
+  ).trim().replace(/[^a-zA-Z0-9.:-]/g, '');
+  if (code === 'auth/unauthorized-domain') {
+    const targetHost = safeHost || 'domain aplikasi ini';
+    return `Domain "${targetHost}" belum terdaftar di Firebase Console (${firebaseConfig.projectId}) → Authentication → Settings → Authorized domains. Tambahkan bersama "mungil-engine.vercel.app" agar login Google aktif di keduanya.`;
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Jendela login Google ditutup sebelum selesai.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Permintaan login sebelumnya dibatalkan. Silakan tekan Login Google kembali.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Koneksi ke layanan login Google gagal. Periksa jaringan lalu coba lagi.';
+  }
+  return error instanceof Error ? error.message : 'Google Sign-In failed.';
+}
+
 export async function signInWithGoogleForCloudSave(): Promise<{ ok: boolean; error?: string }> {
   const services = getFirebaseServices();
   if (!services) {
@@ -668,12 +693,10 @@ export async function signInWithGoogleForCloudSave(): Promise<{ ok: boolean; err
         await signInWithRedirect(services.auth, provider);
         return { ok: true };
       } catch (redirectError) {
-        const message = redirectError instanceof Error ? redirectError.message : 'Google Sign-In redirect failed.';
-        return { ok: false, error: message };
+        return { ok: false, error: formatGoogleSignInError(redirectError) };
       }
     }
-    const message = error instanceof Error ? error.message : 'Google Sign-In failed.';
-    return { ok: false, error: message };
+    return { ok: false, error: formatGoogleSignInError(error) };
   }
 }
 
