@@ -33,9 +33,9 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
-firebase-appcheck-core = { group = "com.google.firebase", name = "firebase-appcheck", version = { strictly = "18.0.0" } }
-firebase-appcheck-recaptcha = { group = "com.google.firebase", name = "firebase-appcheck-recaptcha", version = { strictly = "18.0.0" } }
-firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appcheck-debug", version = { strictly = "18.0.0" } }
+firebase-appcheck-core = { group = "com.google.firebase", name = "firebase-appcheck", version = { strictly = "19.2.0" } }
+firebase-appcheck-recaptcha = { group = "com.google.firebase", name = "firebase-appcheck-recaptcha", version = { strictly = "19.0.0" } }
+firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appcheck-debug", version = { strictly = "19.2.0" } }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
