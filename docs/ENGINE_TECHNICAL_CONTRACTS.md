@@ -230,7 +230,16 @@ The base seed and variation salt are separate inputs. A fresh salt is allocated 
 
 ### Security boundary and unresolved work
 
-The browser-facing AI and image routes still use the existing Origin/Referer allow-list path in `requireBrowserOrApiToken`. Origin and Referer are not authentication; non-browser clients can forge them. This remains tracked by issue #110 and is not solved by request-scoped provider keys or per-process rate limits. Never place server provider keys or `MUNGIL_API_TOKEN` in browser code. Production deployment still requires real user/session authentication or an explicitly designed public-abuse-control model, distributed quotas and spend ceilings.
+The current mainline no longer treats Origin, Referer or Fetch Metadata as authentication. Route families use distinct server-verified principals:
+
+- The shared browser/API middleware resolves the opaque MCP OAuth session cookie through the durable OAuth store, or falls back to the server-only `MUNGIL_API_TOKEN` bearer service principal. A missing/invalid session does not become authenticated merely because the request carries an allowed Origin or Referer.
+- AI/media routes accept a verified Firebase ID-token bearer as a distinct `firebase-user` principal, a valid server API bearer as a service principal, or the shared OAuth session/service-token path where that route contract allows it. Invalid bearer tokens fail closed rather than falling back to cookie or development-open behavior.
+- Provider Vault routes use the dedicated Firebase-only identity boundary; OAuth cookies and machine service tokens are not substitutes for the authenticated Firebase owner.
+- Origin is checked as a CSRF boundary for cookie-authenticated state-changing requests. Referer and Fetch Metadata are not identity signals.
+
+Regression coverage in `src/engine/serverHttp.integration.test.ts` asserts that Referer and Fetch Metadata alone cannot authorize protected reads, originless mutations are rejected, allowed Origin alone cannot authorize MCP, and authenticated OAuth subjects are isolated for image edit sessions. These source-level controls resolve the previously documented Origin/Referer-as-authentication flaw; they do not by themselves prove production deployment configuration or end-to-end user acceptance.
+
+Remaining production gates tracked by issue #110 include a populated and reachable canonical shared Redis token, distributed multi-instance quota behavior, authenticated production smoke tests, provider spend ceilings and monitoring, and verified deployment readiness. Never place server provider keys or `MUNGIL_API_TOKEN` in browser code. Process-local budgets remain non-distributed and cannot be represented as DDoS protection.
 
 ## MBIN2 deterministic conformance tests
 
