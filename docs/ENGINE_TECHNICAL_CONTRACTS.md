@@ -232,7 +232,7 @@ The base seed and variation salt are separate inputs. A fresh salt is allocated 
 
 The current mainline no longer treats Origin, Referer or Fetch Metadata as authentication. Route families use distinct server-verified principals:
 
-- The shared browser/API middleware resolves the opaque MCP OAuth session cookie through the durable OAuth store, or falls back to the server-only `MUNGIL_API_TOKEN` bearer service principal. A missing/invalid session does not become authenticated merely because the request carries an allowed Origin or Referer.
+- The shared browser/API middleware resolves the opaque MCP OAuth session cookie through the durable OAuth store, or falls back to the server-only `MUNGIL_API_TOKEN` bearer service principal. A missing/invalid session does not become authenticated merely because the request carries an allowed Origin or Referer. The API-token verifier has an explicit zero-config bypass only in `NODE_ENV=development` or `test`; production requires a strong configured server token.
 - AI/media routes accept a verified Firebase ID-token bearer as a distinct `firebase-user` principal, a valid server API bearer as a service principal, or the shared OAuth session/service-token path where that route contract allows it. Invalid bearer tokens fail closed rather than falling back to cookie or development-open behavior.
 - Provider Vault routes use the dedicated Firebase-only identity boundary; OAuth cookies and machine service tokens are not substitutes for the authenticated Firebase owner.
 - Origin is checked as a CSRF boundary for cookie-authenticated state-changing requests. Referer and Fetch Metadata are not identity signals.
