@@ -2,6 +2,17 @@
 
 > **Source baseline audited:** `1e5937d45eb888f80b577dd73f47c99457fe3643`. This documentation checkpoint was subsequently recorded in commit `0a5a49c4f49116dbfa8c786a64a2f33b88031f95` and includes PR #503 (Bun lockfile reconciliation) and PR #502 (authenticated route-boundary documentation). At the time of this update, the current mainline build was in progress and Gradle dependency submission was queued; no blanket post-merge green claim is made.
 
+## Verification refresh — 19 December 2026, main `b9417be5c9a5a3060bc07e38506f408f6e820f79`
+
+- Exact-head Web & TypeScript CI: Node 22, 24 and 26 passed; CodeQL JavaScript/TypeScript, Actions, Python and C/C++ passed; Dependency Review passed.
+- Exact-head Android workflow: workflow conclusion success, but only `android-scope` executed and passed. Android build, instrumentation and API 21 compatibility jobs were skipped. This is not Android platform acceptance.
+- Automatic Gradle dependency submission and GitHub Pages deployment completed successfully.
+- Local clean-main validation: Bun frozen-lockfile installation passed; `scripts/verify-no-zod.mjs` passed after inspecting 668 package manifests; `scripts/verify-env-contract.mjs --env-file .env.example` passed with the expected missing-Gemini-secret warning; TypeScript lint passed; Vite production build passed. Existing non-blocking Vite warning: `wabt` imports Node `fs`, which is externalized for browser compatibility.
+- Local test execution was split into bounded batches to avoid the isolated command execution limit. Across the four completed batches, **891 tests passed and 6 were explicitly skipped; zero failures**. The OAuth concurrency/restart, Zero-GC VM/ECS, HTTP authorization, Firebase token, Provider Vault, asset pipeline, MungilLang/C99/WASM and mobile stress suites were included. The standalone `imageGenerationProviders.test.ts` batch exceeded the execution window and did not yield a completed result; do not count it as passed. The monolithic `npm test` invocation likewise did not complete within the workspace execution window.
+- No application source changes or deployment secrets were made during this verification refresh. The workspace-generated `node_modules/` and `dist/` are local-only and are not committed.
+
+**Current release disposition remains HOLD:** live production Redis credentials, secret rotation, multi-instance deployed OAuth/Provider Vault behavior, readiness endpoint verification, user/tenant authorization, edge protections and owner-approved production smoke tests remain unresolved. See Issue #110 and the Provider Vault migration gates.
+
 ## Current pull requests
 
 - **PR #330 — Draft, divergent ecosystem/zero-GC integration workspace:** the only open PR in the latest repository inventory. The current comparison reports 230 commits ahead, 175 behind and 58 changed files. Keep it as an extraction workspace; it is non-mergeable and must not be bulk-merged. Reconcile every unique delta against current main and existing canonical owners. Do not close it merely to reduce the open-PR count.
