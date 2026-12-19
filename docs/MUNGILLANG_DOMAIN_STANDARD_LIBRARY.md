@@ -106,9 +106,9 @@ A package manifest should carry language version, stdlib ABI, target features, r
 ## 7. Android API 21+ low-entry compatibility profile
 
 **Product target:** Android 5.0/API 21+, ARMv7 where supported and ARM64.  
-**Current implementation status (main audit, 19 December 2026):** the application declares `minSdk = 24` in `app/build.gradle.kts`. The version catalog pins Android Gradle Plugin 9.1.1, Kotlin 2.2.21 and Firebase BoM 35.3.0. The app depends on Firebase AI Logic and Firebase App Check. Firebase AI Logic 18.0.0 raised its `minSdkVersion` to API 24; the current Firebase Android setup table lists AI Logic 18.3.0 and the 35.3.0 BoM. Firebase's general Android setup baseline is API 24 / Android 7.0, while individual products can impose stricter requirements. See [Firebase Android release notes](https://firebase.google.com/support/release-notes/android) and [Firebase Android setup](https://firebase.google.com/docs/android/setup).
+**Current source configuration (main, 19 December 2026):** `app/build.gradle.kts` declares `minSdk = 21`, `compileSdk = 36` and `targetSdk = 36`. The app includes Firebase AI Logic and Firebase App Check. The version catalog pins Firebase App Check core/reCAPTCHA/debug to 18.0.0 (the Gradle comment states App Check 19+ raises minSdk above API 21) and uses Firebase BoM 35.3.0 for Firebase AI Logic. **This confirms the configured manifest floor only; it does not establish that the resolved dependency graph or every feature is API-21 compatible.**
 
-Therefore **API 21 is currently not an accepted app target on main**. The fact that the repository retains an API 21 emulator workflow/job does not override the manifest or resolved AAR minimums. A debug or release APK with manifest `minSdk 24` cannot install on an API 21 device. Do not lower `minSdk` to 21 until every direct/transitive dependency and runtime path has been proven compatible.
+The Android workflow for the documentation-only API-21 correction PR completed its path-classification job successfully, but both `android-instrumentation` and `android-api21-compatibility` jobs were skipped by path-scope classification. This is not API-21 build, install, launch or instrumentation evidence. A separate local dependency-resolution attempt was unavailable because the verification environment had no Java runtime. Keep API-21 acceptance **OPEN / NOT YET VERIFIED** until the checks below are completed.
 
 ### Current Gradle baseline to audit
 
@@ -116,27 +116,28 @@ Therefore **API 21 is currently not an accepted app target on main**. The fact t
 |---|---:|---|
 | Android Gradle Plugin | 9.1.1 | Build-time only; no runtime compatibility guarantee |
 | Kotlin | 2.2.21 | Build-time only; no runtime compatibility guarantee |
-| AndroidX Core KTX | 1.16.0 | Inspect exact resolved AAR/transitive manifests |
-| Lifecycle | 2.9.0 | Inspect exact resolved AAR/transitive manifests |
-| Activity Compose | 1.10.1 | Inspect exact resolved AAR/transitive manifests |
-| Compose BOM | 2025.05.00 | Inspect every resolved Compose artifact |
-| Navigation Compose | 2.9.0 | Inspect exact resolved AAR/transitive manifests |
-| Firebase Android BoM | 35.3.0 | Current app baseline is API 24 |
-| Firebase AI Logic | BoM-managed 18.x (18.3.0 in current Firebase setup matrix) | API 24 minimum from 18.0.0 |
-| Firebase App Check debug / reCAPTCHA | BoM-managed | Inspect exact AAR manifests; current Firebase setup baseline is API 24 |
-| AndroidX Test Core / Runner / JUnit | 1.7.0 / 1.7.0 / 1.3.0 | Test graph must be checked independently |
+| AndroidX Core KTX | 1.16.0 | Exact resolved AAR/transitive manifests still need inspection |
+| Lifecycle | 2.9.0 | Exact resolved AAR/transitive manifests still need inspection |
+| Activity Compose | 1.10.1 | Exact resolved AAR/transitive manifests still need inspection |
+| Compose BOM | 2025.05.00 | Inspect every resolved Compose artifact and its minimum SDK |
+| Navigation Compose | 2.9.0 | Exact resolved AAR/transitive manifests still need inspection |
+| Firebase Android BoM | 35.3.0 | BoM does not establish one minimum SDK for every product |
+| Firebase AI Logic | BoM-managed | Exact resolved artifact version and AAR minimum SDK must be verified |
+| Firebase App Check core / reCAPTCHA / debug | Strictly pinned 18.0.0 | Selected to retain the API-21-compatible App Check line; verify all resolved transitive artifacts |
+| AndroidX Test Core / Runner / JUnit | 1.7.0 / 1.7.0 / 1.3.0 | Test dependency graph must be checked independently |
 
-### Required compatibility migration and gates
+### Required compatibility gates
 
-1. Produce reproducible Gradle dependency reports for every runtime and test configuration. Inspect every direct and transitive AAR/JAR manifest, `minCompileSdk`, bytecode level, native ABI, resource qualifier and manifest-merger result. Record the exact component that raises the minimum.
-2. Decide explicitly whether the product keeps Firebase AI Logic 18.x and minSdk 24, or migrates API21 clients away from the Firebase AI Logic Android SDK. A viable API21 architecture may place generation behind the authenticated Mungil backend/provider router, but this requires proper user identity, authorization, rate/quota enforcement, cancellation and secret isolation. Do not replace a client SDK with an unauthenticated public proxy.
-3. If API21 is retained as a product requirement, remove or isolate every API24-only library from the API21-installable artifact. A runtime `SDK_INT` guard cannot fix an AAR manifest minimum. Prove any optional adapter can be excluded from the base APK and cannot be class-loaded on API21.
-4. Run API-level lint and source audits for framework APIs introduced after 21. Guard newer calls with `SDK_INT` checks and real fallbacks; confirm verifier-safe class loading.
-5. Keep API21 install/launch smoke for both debug and minified-release APKs as a required gate. Add feature tests for lifecycle, input, permissions, storage, serialization, cancellation, networking and rendering only after the test dependency graph itself supports API21.
-6. Verify a graphics fallback that does not require GLES3. Exercise Canvas/GLES2, context loss, texture/buffer limits, audio, TTS, haptics and background/foreground transitions.
-7. Verify ARMv7 and ARM64 packaging, ABI splits, JNI loading and 32-bit assumptions. Emulator success alone is not physical device acceptance.
-8. Measure cold start, APK/AAB size, peak PSS, allocations/frame, frame pacing, CPU, thermal behavior, audio underruns and long-session stability on representative low-end hardware.
-9. Until the migration and exact API21 checks pass, keep `minSdk 24` honest in build configuration and UI/store metadata, mark API21 as **NOT SUPPORTED / BLOCKED**, and keep issue #265 open. Do not claim API21 compatibility from a skipped job, a workflow file, or documentation.
+1. Produce reproducible Gradle dependency reports for every runtime and test configuration. Inspect every direct and transitive AAR/JAR manifest, `minCompileSdk`, bytecode level, native ABI, resource qualifier and manifest-merger result. Record the exact component that raises the minimum, if any.
+2. Resolve the exact Firebase AI Logic artifact selected by BoM 35.3.0 and inspect its published AAR manifest and runtime requirements. Do not infer its minimum SDK from the BoM version or from a different Firebase product.
+3. Audit all AndroidX/Compose and test dependencies in the same way. A configured `minSdk = 21` is not sufficient if any mandatory AAR requires a higher API.
+4. If an API-24-only AI client is present, keep AI generation behind the authenticated Mungil backend/provider router for the API-21 profile, or isolate the optional client so it is absent from the API-21-installable artifact and cannot be class-loaded there. The server route must enforce user identity, project authorization, rate/quota limits, cancellation and secret isolation; never replace a client SDK with an unauthenticated public proxy.
+5. Run API-level lint and source audits for framework APIs introduced after 21. Guard newer calls with `SDK_INT` checks and real fallbacks; confirm verifier-safe class loading.
+6. Make API-21 install/launch smoke tests for both debug and minified-release APKs required gates. Add feature tests for lifecycle, input, permissions, storage, serialization, cancellation, networking and rendering only after the test dependency graph itself supports API 21.
+7. Verify a graphics fallback that does not require GLES3. Exercise Canvas/GLES2, context loss, texture/buffer limits, audio, TTS, haptics and background/foreground transitions.
+8. Verify ARMv7 and ARM64 packaging, ABI splits, JNI loading and 32-bit assumptions. Emulator success alone is not physical-device acceptance.
+9. Measure cold start, APK/AAB size, peak PSS, allocations/frame, frame pacing, CPU, thermal behavior, audio underruns and long-session stability on representative low-end hardware, including the intended Itel A70 device where available.
+10. Until these gates pass, report the build setting accurately as `minSdk = 21` but label API-21 product compatibility **NOT YET VERIFIED**. Keep issue #265 open; do not claim compatibility from a manifest value, a skipped workflow job or documentation alone. If a mandatory dependency cannot support API 21, record the exact blocker and implement a compatible isolation/migration rather than silently raising the minimum or disabling unrelated features.
 
 Low-memory profile requirements:
 
