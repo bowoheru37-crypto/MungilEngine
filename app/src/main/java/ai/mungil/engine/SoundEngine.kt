@@ -125,6 +125,9 @@ object SoundEngine {
         }
     }
 
+    /** Compatibility entry point for generated dialogue; delegates to the existing TTS owner. */
+    fun speakDialog(text: String, langCode: String = "id") = speakText(text, langCode)
+
     fun speakText(text: String, langCode: String = "id", pitch: Float = 1f, rate: Float = 1f) {
         if (muted || !ttsReady || text.isBlank()) return
         val engine = tts ?: return
