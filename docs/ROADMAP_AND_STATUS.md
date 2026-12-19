@@ -969,3 +969,21 @@ This checkpoint supersedes older status snapshots above where they conflict.
 - External `/api/health` and `/api/health/ready` probes received HTTP 429 from Vercel Security Checkpoint (`x-vercel-mitigated: challenge`) before the application handler. Runtime readiness is INCONCLUSIVE; do not disable or bypass the firewall to make a probe pass.
 
 **Release disposition: HOLD.** `GEMINI_API_KEY` remains missing although the strict production environment contract requires it; Google OAuth client secret is not configured; live authenticated readiness, multi-instance Redis behavior, durable OAuth, CSRF, per-user/tenant/project authorization, edge WAF/DDoS controls and provider billing caps remain unverified. Issue #110 stays OPEN. PR #330 remains Draft and must be reconciled selectively; no speculative bulk merge or branch deletion is authorized by this checkpoint.
+
+## Live inventory reconciliation — 19 December 2026 (after PR #505)
+
+This is the latest live GitHub inventory snapshot and supersedes earlier PR-count, divergence-count and main-SHA statements above where they differ.
+
+- Canonical `main`: `db87392dec9e02bc9ca8a2369f65743308b7be80` (`docs: record 19 December production audit and release gates`), parent `069d7399c053ac89d451e5d014c819b67166a864`.
+- **Open pull requests: 1.** PR #330 only. It remains OPEN + DRAFT, based on `main`, head branch `integration/unified-engine-ecosystem-2026-12`, head SHA `e4c67b0e2b5265fa0c7c48fffd33bd4507cdae91`.
+- **Open issues: 13.** #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #445. None was closed or reopened during this audit; each retains its own acceptance scope.
+- Fresh GitHub compare for PR #330 against current `main`: **230 commits ahead / 184 behind**, merge base `f583e78d68c3aab04dec0979d3743962a7e8a7e6`, 58 changed files, 5,157 additions and 223 deletions. GitHub reports `mergeable=false`. Earlier 175/177-behind values are historical and no longer current.
+- PR #330 head validation evidence is incomplete: the current head exposes one completed `submit-gradle` check with success; the commit status endpoint reports `pending` with zero legacy status contexts. No complete exact-head Web, Android, CodeQL, Dependency Review and Cloud Run matrix is currently evidenced. Older PR review/check results refer to older head SHAs and must not be reused as current validation.
+- No merge, close, rebase, force-push or branch deletion was performed. PR #330 remains an extraction/reference workspace, not a bulk integration candidate. Compare each remaining candidate with the latest canonical owner on `main`; promote only a proven, roadmap-backed gap through a narrow latest-main PR with exact-head tests.
+- Audit comments recording this inventory were added to PR #330, Issue #445 and Issue #106. Issue #110 remains OPEN and release remains **HOLD** under its documented production security gates.
+
+### Current release and quality disposition
+
+Source CI, local test suites and a READY Vercel build do not establish live production acceptance. The latest recorded production probe was intercepted by the Vercel Security Checkpoint (HTTP 429) before the application handler; runtime readiness is inconclusive. Multi-instance Redis/OAuth/Provider Vault behavior, end-user tenant/project authorization, CSRF, edge WAF/DDoS protection, provider billing caps, missing production credentials and authenticated production smoke remain release gates under #110. Android API 21 and physical Itel A70 performance acceptance must not be inferred from Web-only or scope-skipped Android workflows.
+
+Preserve Android API 21 as the product target, MBIN2 v2 and the existing Mungil Host ABI. Do not add duplicate parser/runtime/pipeline/registry/orchestrator owners, and do not delete historical branches merely to reduce branch count.
