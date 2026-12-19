@@ -196,3 +196,16 @@ Current open PR inventory after PR #307 merge: #314, #287, #285, #284, #283. Bra
 - Upstash Redis REST API: https://upstash.com/docs/redis/features/restapi
 - Brave Search API authentication: https://api.search.brave.com/app/documentation
 - MCP protocol changelog and versioned specification: https://modelcontextprotocol.io/specification/draft/changelog
+
+
+## Production deployment verification — 19 December 2026 (PR #504)
+
+- Canonical project: `mungil-engine`; production deployment for main SHA `069d7399c053ac89d451e5d014c819b67166a864`: `dpl_EsMbfEAHSqF4hexiriFzgFGCizoQ`, state READY.
+- Vercel build log: Bun 1.4.4 recognized the Bun 1.4.x lockfile; frozen install checked 659 installs across 759 packages with no changes; `bun run build` completed and Vite reported success.
+- Production domain `mungil-engine.vercel.app` is attached and verified.
+- Environment settings provisioned/updated in Vercel: `MUNGIL_API_TOKEN`, `MUNGIL_OAUTH_ENCRYPTION_KEY`, `MUNGIL_PROVIDER_VAULT_KEYRING`, `MUNGIL_REDIS_REST_TOKEN`, `FIREBASE_WEB_API_KEY`, and bounded `MUNGIL_UPSTREAM_AI_HOURLY_CAP=120`. Existing `MUNGIL_REDIS_REST_URL` points to the active Upstash Mungil database. Values remain server-side and are intentionally not copied into docs.
+- External probes to `/api/health` and `/api/health/ready` returned HTTP 429 with `x-vercel-mitigated: challenge`; the application handler was not reached. Mark live readiness INCONCLUSIVE, not pass/fail. No firewall bypass or protection weakening was performed.
+- No Vercel runtime errors were returned in the inspected window; this is not a substitute for a successful readiness request because the edge challenge prevented the probe.
+- Cloud Run image build/smoke passed in GitHub Actions, but the actual Cloud Run deploy step was skipped because required deployment configuration is unavailable.
+
+**Acceptance remains blocked** until an authenticated/owner-side smoke path reaches the application handler and confirms readiness, shared Redis behavior, API authentication, identity/tenant authorization, and provider limits. Do not turn off Vercel Security Checkpoint as a workaround. `GEMINI_API_KEY` and Google OAuth client secret still require real provider-issued credentials.
