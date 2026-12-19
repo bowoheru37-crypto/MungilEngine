@@ -32,7 +32,8 @@ androidx-navigation-compose = { group = "androidx.navigation", name = "navigatio
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
-firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
+# Firebase AI Logic 17.0+ raises minSdk to API 23; keep 16.0.0 for the API-21 app target.
+firebase-ai = { group = "com.google.firebase", name = "firebase-ai", version = { strictly = "16.0.0" } }
 firebase-appcheck-core = { group = "com.google.firebase", name = "firebase-appcheck", version = { strictly = "18.0.0" } }
 firebase-appcheck-playintegrity = { group = "com.google.firebase", name = "firebase-appcheck-playintegrity", version = { strictly = "18.0.0" } }
 firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appcheck-debug", version = { strictly = "18.0.0" } }
