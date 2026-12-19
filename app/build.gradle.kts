@@ -83,6 +83,10 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.ai)
+    // App Check 19+ raises minSdk above API 21; keep the complete App Check
+    // provider set on the last API-21-compatible line while other Firebase
+    // products continue to follow the BoM.
+    implementation(libs.firebase.appcheck.core)
     implementation(libs.firebase.appcheck.recaptcha)
     implementation(libs.firebase.appcheck.debug)
 
