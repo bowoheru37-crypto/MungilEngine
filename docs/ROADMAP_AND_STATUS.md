@@ -13,6 +13,16 @@
 
 **Current release disposition remains HOLD:** live production Redis credentials, secret rotation, multi-instance deployed OAuth/Provider Vault behavior, readiness endpoint verification, user/tenant authorization, edge protections and owner-approved production smoke tests remain unresolved. See Issue #110 and the Provider Vault migration gates.
 
+## PR #330 extraction review — 19 December 2026
+
+A deepened Git comparison using the actual common ancestor supersedes earlier shallow-clone tree comparisons:
+
+- Branch is 230 commits ahead and 177 behind current main; merge-base diff spans 58 files (5,157 insertions / 223 deletions).
+- This is a divergent extraction workspace, not a merge-ready branch. Direct tree comparison shows a stale server snapshot and broad stale manifest/test changes; do not replace current main owners with that snapshot.
+- Existing main owners already implement and test the principal corresponding workstreams: strict asset intake and staging, glTF companion embedding/path validation, procedural kernel, zero-GC ECS/VM, creative variation, autonomous factory, PBR surface materials, Brave Search and provider registry.
+- The PR-only `gltfPackageResolver.ts` is not a separate main file, but the current canonical `resolveGltfWithCompanions` in `src/engine/assetStaging.ts` already handles package-relative companion resolution and is covered by current asset staging tests. A separate resolver would duplicate ownership absent a proven gap.
+- No code was merged or cherry-picked from #330 in this review. The PR conversation records the evidence and the extraction criteria.
+
 ## Current pull requests
 
 - **PR #330 — Draft, divergent ecosystem/zero-GC integration workspace:** the only open PR in the latest repository inventory. The current comparison reports 230 commits ahead, 175 behind and 58 changed files. Keep it as an extraction workspace; it is non-mergeable and must not be bulk-merged. Reconcile every unique delta against current main and existing canonical owners. Do not close it merely to reduce the open-PR count.
