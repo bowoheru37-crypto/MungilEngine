@@ -955,3 +955,17 @@ This section is the current checkpoint and supersedes older point-in-time status
 - Exact-head PR #487 checks passed: Web/TypeScript Node 22/24/26, CodeQL (JS/TS, Actions, C/C++, Python), Dependency Review, Android CI workflow and Cloud Run image build/smoke. Android workflow success does not establish physical-device/API 21 acceptance; inspect scope-skipped jobs before claiming compatibility.
 - The Provider Vault implementation is materially advanced, but release remains **HOLD** until Firebase/Redis/keyring production configuration is verified, non-production migration/read-back/rollback evidence is recorded, and production deployment is independently verified. No live production migration or deployment is claimed.
 - Issue #110 remains OPEN until the above security and operational gates pass.
+
+
+## Mainline reconciliation — 19 December 2026 (after PR #504)
+
+This checkpoint supersedes older status snapshots above where they conflict.
+
+- Canonical `main`: `069d7399c053ac89d451e5d014c819b67166a864`; PR #504 merged a one-file `bun.lock` correction after removal of the LM Studio SDK from `package.json`. The stale 17 lock entries were removed; no dependency upgrade or SDK restoration was introduced.
+- Local validation with Bun 1.4.5: `bun ci` passed (659 installs across 759 packages, no lockfile changes); `verify:no-zod`, TypeScript/lint and Vite production build passed; full suite reported 919 tests, 913 passed, 0 failed, 6 skipped.
+- Exact-head PR #504 checks passed Web Node 22/24/26, CodeQL C/C++, Python, Actions and JavaScript/TypeScript, Dependency Review, and Cloud Run image build/smoke. Post-merge main Node 22/24/26, C/C++, Python, Actions and Dependency Review passed; JavaScript/TypeScript CodeQL was still running at this checkpoint. Android scope check passed; platform compile/instrumentation jobs were skipped because the change was lockfile-only. Cloud Run image build/smoke passed; actual deployment was skipped because deployment configuration is absent.
+- Canonical Vercel project `mungil-engine` production deployment `dpl_EsMbfEAHSqF4hexiriFzgFGCizoQ` reached READY. Build logs confirm Bun 1.4.4 frozen install checked 659 installs across 759 packages without changes and Vite build completed. `mungil-engine.vercel.app` is verified as the production domain.
+- Vercel production/preview settings were provisioned or updated for `MUNGIL_API_TOKEN`, `MUNGIL_OAUTH_ENCRYPTION_KEY`, `MUNGIL_PROVIDER_VAULT_KEYRING`, `MUNGIL_REDIS_REST_TOKEN`, `FIREBASE_WEB_API_KEY` and `MUNGIL_UPSTREAM_AI_HOURLY_CAP=120`; `MUNGIL_REDIS_REST_URL` was already set. Secret values are not recorded in repository files or logs.
+- External `/api/health` and `/api/health/ready` probes received HTTP 429 from Vercel Security Checkpoint (`x-vercel-mitigated: challenge`) before the application handler. Runtime readiness is INCONCLUSIVE; do not disable or bypass the firewall to make a probe pass.
+
+**Release disposition: HOLD.** `GEMINI_API_KEY` remains missing although the strict production environment contract requires it; Google OAuth client secret is not configured; live authenticated readiness, multi-instance Redis behavior, durable OAuth, CSRF, per-user/tenant/project authorization, edge WAF/DDoS controls and provider billing caps remain unverified. Issue #110 stays OPEN. PR #330 remains Draft and must be reconciled selectively; no speculative bulk merge or branch deletion is authorized by this checkpoint.
