@@ -554,3 +554,21 @@ The authoritative operational test and release gate is now documented in [Vercel
 - Bundle split and performance work; current build still reports a >500 kB chunk warning.
 
 **Release decision: HOLD.** A Vercel deployment marked `READY` is not sufficient evidence of production backend readiness. See the operational runbook for the full acceptance matrix and official references.
+
+
+## Execution checkpoint — 19 December 2026
+
+### Completed
+- PR #504 merged to canonical `main` as `069d7399c053ac89d451e5d014c819b67166a864`; stale Bun lock entries were removed after LM Studio SDK retirement.
+- Local verification: 919 tests (913 passed, 0 failed, 6 skipped), frozen install, no-Zod check, TypeScript/lint and Vite production build passed.
+- Exact PR checks passed Web Node 22/24/26, CodeQL analyzers, Dependency Review and Cloud Run image build/smoke. Post-merge Android workflow passed its scope check; Android compilation/instrumentation were correctly skipped for this lockfile-only diff.
+- Canonical Vercel production deployment reached READY and the production domain is verified. Server-only OAuth, Provider Vault, Upstash and Firebase settings were provisioned/updated without committing secret values.
+
+### Blocked / needs live evidence
+- Production readiness endpoint is not yet verified: external requests receive Vercel Security Checkpoint HTTP 429 before the application handler.
+- `GEMINI_API_KEY` and Google OAuth client secret remain absent and must come from their official provider consoles.
+- Multi-instance Redis atomicity/fail-closed behavior, durable OAuth continuity, CSRF, per-user/tenant/project authorization, edge WAF/DDoS controls, vendor spend caps and authenticated production smoke tests remain open under Issue #110.
+- Cloud Run image build/smoke is green, but actual Cloud Run deployment remains skipped due missing deployment configuration.
+- PR #330 remains Draft and divergent. Extract only independently verified roadmap-backed changes; do not bulk-merge or delete branches without reachability/ownership review.
+
+**Release decision: HOLD.** Do not interpret source CI or a Vercel deployment marked READY as proof of production backend readiness. Preserve the existing roadmap and architecture owners; no new feature scope is added by this checkpoint.
