@@ -99,6 +99,7 @@ export class UpstashQuotaStore implements Store {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(command),
+      redirect: 'error',
       signal: AbortSignal.timeout(this.timeoutMs),
       cache: 'no-store',
     });

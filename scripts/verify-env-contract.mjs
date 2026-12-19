@@ -61,7 +61,7 @@ if (fs.existsSync(resolvedEnvFile)) {
   process.exit(1);
 }
 
-const mergedEnv = { ...fileEnv, ...process.env };
+const mergedEnv = envFile ? { ...fileEnv } : { ...fileEnv, ...process.env };
 if (strictProduction) {
   mergedEnv.NODE_ENV = 'production';
 }
