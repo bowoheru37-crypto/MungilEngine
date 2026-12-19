@@ -1024,3 +1024,34 @@ Comments recording these corrections were added to #330, #183, #265, #328, #353,
 ### PR #330 final disposition
 
 Current main has newer implementations than #330 in `assetStaging.ts`, `assetIntake.ts`, `runtime/zeroGc.ts`, `autonomousGameFactory.ts`, `aiProviderRegistry.ts`, `imageGenerationProviders.ts` and `mungilLang.ts`. The branch contains stale snapshots and a separate glTF resolver that conflicts with the current owner. Retain #330 as Draft/reference only; extract no code from it unless a newly demonstrated gap remains after a focused source/test/owner review.
+
+
+## Live GitHub and Vercel recheck — 19 December 2026
+
+This checkpoint re-reads the canonical GitHub repository and canonical Vercel project after the previous status notes. It supersedes older inventory snapshots where they conflict; it does not waive runtime acceptance.
+
+### Canonical source and CI
+
+- Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`; audited head `da1c19500fa265d71da7f4c72e4bf65b886d3d27`.
+- The latest exact-head Web & TypeScript workflow passed Node 22/24/26, CodeQL JavaScript/TypeScript, C/C++, Actions and Python, Dependency Review, and the production web build/deploy job.
+- The Android workflow concluded successfully but only its `android-scope` job ran. Android JVM build/tests, emulator instrumentation and API 21 compatibility were skipped because this commit's diff was documentation-only. Do not count this as Android platform acceptance.
+- Live inventory: one open PR (#330, Draft) and 13 open issues (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386, #445). #330 remains a divergent extraction/reference workspace; no bulk merge or speculative branch deletion is approved.
+
+### Canonical Vercel deployment and environment metadata
+
+- Canonical Vercel project: `mungil-engine` (`prj_PEcAIJYV9Mc8jWNVZY68CPyxgHy6`, team `saung4`). Do not use the duplicate project `mungil-engine-nf8k`.
+- Production deployment `dpl_12oiB9qRf2bcuLwUZVDfDmrkJR3Z` reached `READY` from the exact audited `main` commit above. Build logs show Vite completed and Vercel reported “Deployment completed”.
+- The project inventory contains 101 environment-variable entries across 82 distinct keys. The count includes multiple target-scoped entries; it is not a count of 101 independent credentials.
+- Non-secret values were read and match the canonical runtime contract: `APP_URL`, `PUBLIC_APP_ORIGIN`, `BACKEND_ALLOWED_ORIGINS`, `MCP_ALLOWED_ORIGINS` all point to `https://mungil-engine.vercel.app`; `FIREBASE_PROJECT_ID=ace-catcher-n9brs`; `FIREBASE_FIRESTORE_DATABASE_ID=ai-studio-mungilenginev7bo-ce23576e-b682-4716-a40f-ccb3c29e8bc7`; `MUNGIL_UPSTREAM_AI_HOURLY_CAP=120`. Production and preview `MUNGIL_REDIS_REST_URL` entries match `https://first-guinea-37437.upstash.io`. The development Redis URL entry is blank and remains optional for local development.
+- Metadata entries exist for the production/preview Firebase Web API key, Redis token, Mungil gateway token, OAuth encryption key, Provider Vault keyring, Gemini API key, Google OAuth secret and video proxy HMAC secret. The Vercel connector returned these sensitive values with `decrypted=false` and no readable value; their presence, correctness, freshness and runtime consumption therefore remain UNVERIFIED. Never infer “valid” or “empty” from a masked/unavailable secret response.
+- `GOOGLE_CLIENT_ID` is a plain variable and its value is empty in all configured targets. Server-side MCP Google OIDC remains disabled by its documented guard. This is separate from Firebase browser Google Sign-In, which uses the Firebase client configuration.
+- `QSTASH_TOKEN` and `UPSTASH_REDIS_REST_URL` appear as Vercel-only entries compared with `.env.example`. Repository search found no `QSTASH_TOKEN` consumer; do not rotate or remove a token that may be shared with external workflows until its consumers are inventoried. The legacy Upstash URL alias duplicates the canonical Redis endpoint. `BASE44_API_BASE_URL` and `BASE44_APP_ID` comments describe non-secret identifiers although their Vercel type is marked sensitive; this is metadata hygiene, not a production runtime blocker.
+- The latest 45-minute runtime-log query for this deployment returned no warning/error records. No successful authenticated application readiness/health smoke test was established in this checkpoint; a READY static build is not proof of live backend readiness.
+
+### Release disposition and next acceptance gates
+
+- **Release remains HOLD under #110.** Source CI and presence of environment entries do not establish successful secret injection or application use.
+- Next evidence must include a controlled secret-safe production verifier, successful `/api/health/ready` response reaching the application handler, shared Redis atomicity/quota/fail-closed behavior across at least two independent instances, OAuth and Provider Vault persistence/restart/revocation, private-resource owner/tenant negative tests, CSRF and edge WAF/bot protections, provider-side billing caps, and owner-approved authenticated production smoke.
+- Do not disclose decrypted values in logs, commits, comments or client bundles. Do not fabricate Firebase, OAuth, provider or Redis credentials to fill an empty entry.
+- Android app `minSdk` is currently 24 while product issue #265 still tracks the desired API 21 target. The current mainline CI above did not run Android build/instrumentation or API 21 tests; physical-device performance and thermal/GC measurements remain open.
+- Continue to preserve the existing asset registry, scene/runtime contracts, MBIN2 v2 and host ABI. Extend canonical owners only; do not duplicate runtime/parser/registry/orchestrator modules.
