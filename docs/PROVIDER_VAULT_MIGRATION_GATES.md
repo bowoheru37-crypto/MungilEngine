@@ -107,3 +107,9 @@ Checkpoint: canonical `main` at `6f9c5edc04a677012110b92e7f74b8ef43c75be8`; prod
 
 **Disposition:** Upstash `PING` is verified; application-level Redis configuration and multi-instance behavior are not. Production remains **HOLD**. No credentials were rotated or exposed in this documentation update. Owner approval is required before disruptive token/key rotation.
 
+
+
+### Readiness endpoint probe — 19 December 2026
+
+A direct external request to `https://mungil-engine.vercel.app/api/health/ready` returned HTTP `429` with Vercel's Security Checkpoint challenge (`x-vercel-mitigated: challenge`). The endpoint's application response was not reached, so readiness is **inconclusive**, not a healthy or unhealthy application result. Use an authenticated/allowlisted owner-side smoke test or a deployment-native test path that exercises the application handler without bypassing production security controls. Do not disable the firewall merely to make this probe pass.
+
