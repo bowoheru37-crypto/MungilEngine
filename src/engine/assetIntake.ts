@@ -274,8 +274,7 @@ function isBoundedGif(bytes: Uint8Array): boolean {
 
   let cursor = 13;
   const screenPacked = bytes[10]!;
-  // Bits 3-4 are reserved in the logical screen descriptor.
-  if ((screenPacked & 0x18) !== 0) return false;
+  // Color-resolution and sort bits in the logical screen descriptor are valid metadata.
   if ((screenPacked & 0x80) !== 0) {
     cursor += 3 * (1 << ((screenPacked & 0x07) + 1));
     if (cursor > bytes.length) return false;
