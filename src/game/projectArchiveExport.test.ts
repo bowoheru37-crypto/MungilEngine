@@ -685,6 +685,8 @@ test('default project ZIP export is byte-deterministic across asset and skipped-
   ]);
 
   const entries = await parseZipArchive(first.archiveBytes);
-  const manifest = JSON.parse(new TextDecoder().decode(entries[0]!.bytes)) as ProjectArchiveManifest;
+  const manifestEntry = entries.find((entry) => entry.path === 'manifest.json');
+  assert.ok(manifestEntry);
+  const manifest = JSON.parse(new TextDecoder().decode(manifestEntry.bytes)) as ProjectArchiveManifest;
   assert.equal(manifest.exportedAt, doc.updatedAt);
 });
