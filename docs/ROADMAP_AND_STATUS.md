@@ -16,7 +16,7 @@
 - **#511 — Ready for review:** Ollama endpoint SSRF and redirect hardening. Source CI passed, but deployment-level DNS/egress controls are still required to prevent DNS rebinding to private addresses.
 - **#512 — Draft:** MBIN2 terminal-HALT and bounded verifier hardening; Android Kotlin tests remain blocked until the Firebase dependency baseline is integrated and exact-head checks rerun.
 - **#522 — Draft:** current-main Firebase App Check/API 21 dependency correction. Android build and API 21 pass on the refreshed run; GLES3 instrumentation is still running. Live Play Integrity/Firebase configuration and model-thinking behavior remain review items.
-- **#526 — Ready for review:** offline metadata-queue persistence failure reporting. Fresh exact-head Web, Android-scope and Cloud Run checks are running after main advanced. Android app jobs are path-skipped because no Android source changed.
+- **#526 — Draft:** offline metadata-queue persistence failure reporting. Exact-head Web Node 22/24 and Cloud Run smoke passed; Android app jobs were path-skipped because no Android source changed. Dependency Review failed on existing high-severity Bouncy Castle 1.79 advisories (GHSA-qp49-qgx5-5m26, GHSA-p93r-85wp-75v3). Keep Draft until #353 resolves the toolchain dependency path; do not suppress the advisories.
 - **#330 — Draft:** divergent ecosystem/zero-GC integration workspace. Do not bulk-merge; reconcile issue-backed deltas against existing canonical owners.
 
 ## Asset I/O issue #328 — updated remaining scope
