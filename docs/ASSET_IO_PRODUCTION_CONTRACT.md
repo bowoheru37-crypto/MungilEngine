@@ -160,7 +160,7 @@ Do not mark this system production-ready until the relevant gates pass:
 Current implementation must be described accurately in the feature inventory. This contract is a roadmap and test oracle, not evidence that unfinished adapters or services exist.
 
 
-## 11. Current implementation evidence — 19 December 2026
+## 11. Current implementation evidence — 20 December 2026
 
 The current `main` implementation has a bounded web Asset Workshop foundation. The following are implemented and have focused regression coverage; they do not imply completion of every format adapter or production file-service workflow.
 
@@ -168,13 +168,14 @@ The current `main` implementation has a bounded web Asset Workshop foundation. T
 
 - **Portable intake:** `assetIntake.ts` validates path segments and filenames with Unicode NFC normalization, case-insensitive portable keys, Windows reserved-name/metacharacter rejection, and bounded filename/path lengths. Duplicate identities are detected before staging.
 - **Media validation:** recognized formats are checked against content signatures rather than extension alone. GIF intake parses the container structure before the browser decoder is used and caps canvas dimensions, total frame pixels and frame count (maximum 120 frames).
+- **BMP structural preflight:** the existing intake classifier verifies the declared file size, DIB bounds, pixel offset, planes, supported bit depths/compression, palette and bitfield-mask space, aligned row storage and complete pixel-array bounds before accepting BMP. Unsupported RLE/JPEG/PNG BMP compression remains rejected. PR #538 added malformed/truncated BMP regression cases; its exact-head Node 22/24/26, CodeQL language jobs, Dependency Review and Cloud Run image smoke passed. Android API 21/build/instrumentation jobs were skipped by workflow scope, so this change does not establish Android device acceptance.
 - **Batch safety:** `stageWorkshopAssetBatch` performs quota/expansion prechecks, deduplicates identical content, detects normalized path collisions, validates archive entries and preserves the prior registry on rejected or failed atomic commits. User-facing imports use reject-on-collision behavior; replacement must remain an explicit caller choice.
 - **glTF 2.0 companion resolution:** the existing `resolveGltfWithCompanions` owner resolves external buffers and raster image files relative to the package path only. It rejects remote/data/scheme URLs where not already embedded, root escapes, encoded separators, query/fragment/control characters, missing companions, incorrect declared buffer lengths, unsupported image signatures and declared MIME/signature mismatches. Validated resources are embedded into the staged glTF as data URIs so preview does not fetch arbitrary external URLs.
 - **OBJ/MTL intake:** companion references are checked against package-relative paths; missing MTL files or referenced textures are reported rather than silently guessed from basenames or fetched over the network.
 - **Preview boundary:** the staged self-contained glTF document is the input for the existing preview loader. File recognition by itself is not proof of geometry/material fidelity or support for an extension-specific transcoder.
 - **Offline fallback boundary:** the Asset Workshop can retain staged bytes in memory for the current session when IndexedDB persistence fails. Its local retry queue stores metadata only; queue writes are now verified and report quota/unavailable/overflow failures instead of silently claiming persistence. This is not a resumable remote-transfer queue and does not preserve asset bytes across session termination.
 
-Focused tests currently cover malformed/truncated and over-budget assets, MP4/WebM container signatures, Unicode NFC/case-fold aliases, Windows reserved names, multi-entry path collisions, archive expansion budgets, rollback, strict package-relative glTF/OBJ/MTL resolution, exact buffer-length preservation, image MIME/signature agreement and KTX2-not-by-extension behavior.
+Focused tests currently cover malformed/truncated and over-budget assets, BMP structural and pixel-array bounds, MP4/WebM container signatures, Unicode NFC/case-fold aliases, Windows reserved names, multi-entry path collisions, archive expansion budgets, rollback, strict package-relative glTF/OBJ/MTL resolution, exact buffer-length preservation, image MIME/signature agreement and KTX2-not-by-extension behavior.
 
 ### Explicitly not claimed
 

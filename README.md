@@ -58,15 +58,12 @@ Older milestones and detailed evidence are retained in [Roadmap and Live Reposit
 6. **AI providers — issue #183:** decide and implement a dependency-free LM Studio REST/SSE capability subset with truthful capability flags and versioned integration tests; do not restore the retired SDK/Zod path.
 7. **Quality and release governance — #106 and #110:** reconcile migration/security acceptance, live shared Redis/OAuth/Provider Vault durability, tenant/project authorization, CSRF/edge protections, provider billing limits and authenticated production smoke. GitHub issue #110 is currently closed, but its latest recorded execution notes still list runtime gates; release readiness must be re-audited rather than inferred from the closed state.
 
-### Open pull requests at this checkpoint
+### Open pull requests at this checkpoint — 20 December 2026
 
-- **#537 — Draft:** this documentation refresh; one-file README inventory correction, pending exact-head documentation CI.
-- **#536 — Draft:** polyglot interoperability contract and native C ABI v1; Python `ctypes` binding is experimental and gated on exact-head CI. Lua/Go/Rust/C++/C#/Java/Swift SDKs are planned, not complete. The C ABI currently exposes world/entity operations, not verified Mungil module invocation.
-- **#535 — Draft:** deterministic seeded RNG intrinsic across Typed IR, WAT/WASM, C99 and Kotlin; MBIN2 v2 lowering remains explicitly unsupported for this intrinsic because the current ISA lacks the required operations.
-- **#534 — Draft:** Android MIME-aware export picker and release of pending export buffers; requires exact-head Android JVM/build/instrumentation/API 21 evidence.
-- **#533 — Draft:** terminal MBIN2 HALT and bounded verifier hardening; requires exact-head Web, Android/API 21, CodeQL and Dependency Review checks.
-- **#511 — Ready for review:** Ollama endpoint SSRF/redirect hardening; source CI passes, but DNS rebinding/egress restrictions still need deployment-level verification and security review.
 - **#330 — Draft:** divergent ecosystem/zero-GC integration workspace; reference/extraction workspace only, not a bulk-merge candidate. Reconcile issue-backed deltas against canonical owners.
+- **#538 — Merged:** complete BMP structural preflight in the existing Asset Intake owner, with malformed/truncated BMP regression coverage. Exact-head Web Node 22/24/26, CodeQL language jobs, Dependency Review and Cloud Run image smoke passed. Android API 21/build/instrumentation jobs were skipped by workflow scope and are not counted as device validation.
+
+The following previously listed pull requests are merged and are no longer open: #533 (MBIN2 HALT/verifier hardening), #534 (Android MIME-aware export and buffer lifecycle), #535 (seeded RNG intrinsic), #536 (polyglot interoperability contract), #537 (documentation refresh), and #511 (Ollama SSRF/redirect hardening). Deployment-level security acceptance for provider egress and the wider #110 release gates remains separate from source CI.
 
 ### Open issue priorities
 
