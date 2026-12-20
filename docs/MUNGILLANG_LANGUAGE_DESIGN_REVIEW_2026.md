@@ -168,3 +168,17 @@ The documentation/reporting PR [#434](https://github.com/bowoheru37-crypto/Mungi
 5. Preserve MBIN2 v2 and legacy fixtures. MGC1 remains experimental until independent decoder and cross-target conformance evidence exists.
 
 These are follow-up engineering gates, not completed capabilities. Keep #434 scoped to reproducible reporting and documentation; implementation benchmarks should be separately scoped and tested.
+
+## 10. Lexical identifier and Unicode policy
+
+The current .mg lexer implements an intentionally ASCII-only identifier grammar. This is a compatibility and security rule, not an implicit Unicode normalization policy.
+
+- Identifier start: ASCII A-Z, a-z, or underscore.
+- Identifier continuation: ASCII letters, ASCII digits 0-9, or underscore.
+- Non-ASCII code points in code tokens are rejected with diagnostic MGL007. The diagnostic reports the code point as U+XXXX and does not echo the raw character, preventing bidi/control characters from being copied into diagnostic output.
+- The lexer does not normalize identifiers to NFC/NFKC, fold confusables, or treat visually similar Unicode characters as equivalent. Accented letters, combining marks and supplementary-plane letters are rejected in code tokens.
+- Unicode text is permitted inside # and // line comments and /* ... */ block comments. Comments are not identifiers or executable tokens.
+- The existing lexer regression suite covers accented characters, combining marks, supplementary-plane code points, bidi controls, adjacent Unicode code points, and Unicode comments.
+- The TypeScript lexer currently measures source offsets and columns in UTF-16 code units, matching JavaScript string indexing. Any future frontend or editor adapter must preserve that source-map contract or provide an explicit, tested conversion; it must not silently reinterpret offsets as UTF-8 bytes or Unicode scalar counts.
+
+Changing this policy requires an explicit language-version proposal, lexer/parser/diagnostic updates, collision and confusable analysis, cross-platform source-span fixtures, and a migration plan. Do not broaden identifiers to arbitrary Unicode by simply replacing the ASCII predicates with Unicode character classes.
