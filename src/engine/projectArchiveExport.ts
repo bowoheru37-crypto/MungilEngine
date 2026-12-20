@@ -314,7 +314,6 @@ export function buildProjectZipBundle(input: {
       : jsonBundle.doc.updatedAt || jsonBundle.doc.createdAt || '1970-01-01T00:00:00.000Z';
 
   const skippedAssets: ProjectArchiveSkippedAsset[] = (input.skippedAssets ?? [])
-    .slice(0, 64)
     .map((item) => ({
       path: String(item.path ?? '').slice(0, 220),
       reason: String(item.reason ?? 'SKIPPED').slice(0, 120),
@@ -326,7 +325,8 @@ export function buildProjectZipBundle(input: {
       const leftSize = left.size ?? -1;
       const rightSize = right.size ?? -1;
       return leftSize - rightSize;
-    });
+    })
+    .slice(0, 64);
 
   const manifest: ProjectArchiveManifest = {
     format: MUNGIL_PROJECT_ARCHIVE_FORMAT,
