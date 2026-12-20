@@ -17,6 +17,8 @@
 
 import {
   hasUnsafePlainKeys,
+  MUNGIL_ARCHIVE_MAX_ASSETS,
+  MUNGIL_ARCHIVE_MAX_ASSET_BYTES,
   MUNGIL_PROJECT_ARCHIVE_FORMAT,
   normalizeArchiveAssetPath,
   type ProjectArchiveAssetManifestEntry,
@@ -185,24 +187,7 @@ const IMPORTED_ARCHIVE_CATEGORIES = new Set<AssetRegistryCategory>([
   'Other',
 ]);
 const IMPORTED_ARCHIVE_MIME_PATTERN =
-  /^[a-z0-9][a-z0-9!#export interface ImportedArchiveAsset {
-  path: string;
-  mime: string;
-  category: string;
-  bytes: Uint8Array;
-  crc32: string;
-}
-
-^_.+-]*\\/[a-z0-9][a-z0-9!#export interface ImportedArchiveAsset {
-  path: string;
-  mime: string;
-  category: string;
-  bytes: Uint8Array;
-  crc32: string;
-}
-
-^_.+-]*$/i;
-
+  /^[a-z0-9][a-z0-9.+_-]*\/[a-z0-9][a-z0-9.+_-]*$/i;
 export interface ProjectImportDocumentCommitResult {
   ok: boolean;
   reason?: string;
