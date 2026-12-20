@@ -1,6 +1,22 @@
-# Live repository status — 20 December 2026 (Asia/Jakarta)
+# Live repository status — 21 December 2026 (Asia/Jakarta)
 
-**Verified main checkpoint:** `2fb8c2155ad8da7a55a54dd3eaf9ff3cc3f2930c` (PR #559 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
+**Historical checkpoint:** `2fb8c2155ad8da7a55a54dd3eaf9ff3cc3f2930c` (PR #559 merge). Superseded by the current verified checkpoint above.
+
+# Live repository status — 21 December 2026 (Asia/Jakarta)
+
+## Current verified checkpoint
+
+**Canonical `main`:** `0eb23d3dee3d8852586854b43e46ab48791d45dc` (PR #561 merge).
+
+This checkpoint supersedes older point-in-time status statements below where they conflict. Older entries are retained as historical audit evidence and must not be read as the current branch, PR inventory, or Android configuration.
+
+- **PR #561 — merged:** the existing BMP preview decoder supports bounded 16-bit/32-bit `BI_BITFIELDS`, validates contiguous/non-overlapping channel masks, scales channels correctly, supports explicit V3/V4/V5 alpha masks, and treats the fourth byte of 32-bit `BI_RGB` as reserved unless alpha is explicitly declared. Malformed layouts fail closed.
+- **PR #561 exact-head validation:** Web Node 22/24/26, Dependency Review, configured CodeQL analyzers, repository security checks, production build, multi-platform failover smoke, and Cloud Run container build/start/health/frontend smoke passed. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped because this was a web-only change. No physical-device acceptance is claimed.
+- **PR #562 — OPEN / DRAFT:** documentation reconciliation for the BMP decoder and Issue #328. Its current exact head has Web Node 22/24/26, Dependency Review and configured CodeQL checks passing; Android scope passed while Android build/instrumentation/API 21 jobs were skipped by path scope. These checks belong to the PR #562 head, not to later commits unless rerun.
+- **PR #563 — OPEN / DRAFT:** README product-positioning rewrite. Its latest head is `5ec5d3061da0018bafa943817b3a618b0aeed30a`; no workflow run is yet recorded for that latest head. Do not treat the earlier Android scope-only run on its previous head as validation of the latest commit.
+- **Android configuration:** `app/build.gradle.kts` currently declares `minSdk = 21`. The repository records API 21 emulator install/launch smoke acceptance for debug and minified release APKs from PR #307. Physical low-end-device performance, ARMv7/ARM64 coverage, lifecycle, memory, thermal and battery profiling remain unverified.
+- **Issue #328 — OPEN / PARTIAL:** secure resumable remote transfer, durable cross-session offline bytes, complete scene/project round trips and fidelity reports, FBX strategy, native Android/desktop adapters and physical-device acceptance remain open.
+- **Issue #110 — OPEN / PARTIAL:** production security and authenticated runtime acceptance remain release blockers. **Release disposition: HOLD.**
 
 ## Latest verified mainline changes
 
