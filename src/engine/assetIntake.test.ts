@@ -154,7 +154,7 @@ test('GIF intake validates extension-specific fixed headers and reserved bits', 
   assert.equal(classifyWorkshopIntake('bad-size.gif', malformedSize), null);
 
   const missingTerminator = valid.slice();
-  missingTerminator[18] = 1;
+  missingTerminator[20] = 1;
   assert.equal(classifyWorkshopIntake('bad-terminator.gif', missingTerminator), null);
 
   const reservedControlBits = valid.slice();
