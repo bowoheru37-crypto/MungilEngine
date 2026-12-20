@@ -225,7 +225,7 @@ test('decodes BMP bitfields with channel scaling and ignores reserved BI_RGB alp
   assert.equal(rgba.ok, true);
   assert.deepEqual(Array.from(rgba.rgba), [17, 34, 51, 128]);
 
-  const rgb = makeBmp(32, 40, [0x00ff0000, 0x0000ff00, 0x000000ff], 0x00112233, 3);
+  const rgb = makeBmp(32, 40, [0x00ff0000, 0x0000ff00, 0x000000ff], 0x00112233, 0);
   const decodedRgb = decodeBmpToRgba(rgb);
   assert.equal(decodedRgb.ok, true);
   assert.deepEqual(Array.from(decodedRgb.rgba), [17, 34, 51, 255]);
