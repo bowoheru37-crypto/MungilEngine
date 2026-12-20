@@ -17,8 +17,9 @@ static MungilStatus normalize_axis(int64_t cell, double offset, int64_t *out_cel
         shift_value < -2.0 * (double)MUNGIL_WORLD_MAX_SAFE_CELL ||
         shift_value > 2.0 * (double)MUNGIL_WORLD_MAX_SAFE_CELL) return MUNGIL_ERR_RANGE;
     shift = (int64_t)shift_value;
-    if ((shift > 0 && cell > MUNGIL_WORLD_MAX_SAFE_CELL - shift) ||
-        (shift < 0 && cell < -MUNGIL_WORLD_MAX_SAFE_CELL - shift)) return MUNGIL_ERR_RANGE;
+    /* cell is bounded by +/-2^53 and shift by +/-2*2^53 above,
+       so this addition is safely inside int64_t. Validate the normalized
+       result instead of rejecting a large shift that cancels the input cell. */
     final_cell = cell + shift;
     local = offset - (double)shift * MUNGIL_WORLD_CELL_METERS;
     if (local >= MUNGIL_WORLD_CELL_METERS) {

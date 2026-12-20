@@ -213,8 +213,9 @@ Ownership rules:
 
 ## 7. Numeric, binary and algorithm rules
 
-- World cell size is 1,000 metres. Keep canonical cell coordinates in safe integer range for JS interop; use double precision for offsets and relative transforms.
-- Normalize offsets into `[0, 1000)` with explicit boundary and negative-coordinate tests.
+- World cell size is 1,000 metres. Keep canonical cell coordinates in safe integer range for JS interop; use double precision for local offsets and camera-relative transforms.
+- Normalize offsets into `[0, 1000)` with explicit boundary and negative-coordinate tests. Do not encode enormous absolute meter positions in a single `double`: beyond the local precision envelope, its ULP can exceed one cell and erase sub-cell information before normalization. Producers must preserve the canonical integer cell plus bounded local offset representation, and convert to camera-relative values only near the render/simulation consumer.
+- Large-shift cancellation tests must use representable inputs and assert the documented input precision, rather than assuming a mathematically exact remainder from a huge rounded floating-point product.
 - Do not cast world-space doubles to float until camera-relative GPU submission.
 - Fixed-point is appropriate for deterministic domains with defined scale/range; do not replace all world coordinates with fixed-point.
 - Every parser and binary format has magic, version, length, bounds, checksum where applicable, strict unknown-field policy and atomic failure.
