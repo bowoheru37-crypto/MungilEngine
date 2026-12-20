@@ -3,6 +3,24 @@ import ctypes as ct
 from dataclasses import dataclass
 from typing import Optional
 
+_I32_MIN = -(2 ** 31)
+_I32_MAX = (2 ** 31) - 1
+_U32_MAX = (2 ** 32) - 1
+
+def _checked_i32(value, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an integer")
+    if value < _I32_MIN or value > _I32_MAX:
+        raise ValueError(f"{name} is outside the signed 32-bit range")
+    return value
+
+def _checked_handle(value) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("entity handle must be an integer")
+    if value <= 0 or value > _U32_MAX:
+        raise ValueError("entity handle is outside the unsigned 32-bit range")
+    return value
+
 from . import _native
 from .errors import check_status
 
@@ -49,17 +67,24 @@ class World:
             pass
 
     def spawn(self, x=0, y=0) -> int:
+        x = _checked_i32(x, "x")
+        y = _checked_i32(y, "y")
         handle = ct.c_uint32(0)
         check_status("entity spawn", _native.LIB.mungil_abi_entity_spawn(self._require_open(), x, y, ct.byref(handle)))
         return handle.value
 
     def destroy_entity(self, handle: int):
+        handle = _checked_handle(handle)
         check_status("entity destroy", _native.LIB.mungil_abi_entity_destroy(self._require_open(), handle))
 
     def set_velocity(self, handle: int, vx: int, vy: int):
+        handle = _checked_handle(handle)
+        vx = _checked_i32(vx, "vx")
+        vy = _checked_i32(vy, "vy")
         check_status("entity set velocity", _native.LIB.mungil_abi_entity_set_velocity(self._require_open(), handle, vx, vy))
 
     def read(self, handle: int) -> Entity:
+        handle = _checked_handle(handle)
         native = _native.NativeEntity()
         check_status("entity read", _native.LIB.mungil_abi_entity_read(self._require_open(), handle, ct.byref(native)))
         return Entity(native.x, native.y, native.vx, native.vy)
