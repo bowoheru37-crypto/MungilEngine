@@ -212,7 +212,7 @@ function isBlockedOllamaIpv4(host: string): boolean {
 }
 
 function isBlockedOllamaHostname(host: string): boolean {
-  const normalized = host.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  const normalized = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (
     normalized === 'localhost' || normalized.endsWith('.localhost') ||
     normalized.endsWith('.local') || normalized.endsWith('.internal') ||
@@ -238,7 +238,7 @@ export function resolveSafeOllamaBaseUrl(rawUrl: string | undefined, vercelFlag?
       parsed.username || parsed.password || parsed.search || parsed.hash ||
       (parsed.pathname !== '/' && parsed.pathname !== '')
     ) return null;
-    const host = parsed.hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     const isVercel = ['1', 'true'].includes(vercelFlag?.trim().toLowerCase() ?? '');
     const isLocalHttpHost = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '10.0.2.2';
     if (isVercel) {
