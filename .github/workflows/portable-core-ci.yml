@@ -2,7 +2,7 @@ name: Portable Core CI
 on:
   push:
     branches: ["**"]
-    paths: ["portable-core/**", ".github/workflows/portable-core-ci.yml"]
+    paths: ["portable-core/**", "bindings/python/**", ".github/workflows/portable-core-ci.yml"]
   pull_request:
     paths: ["portable-core/**", ".github/workflows/portable-core-ci.yml"]
   workflow_dispatch:
@@ -18,6 +18,22 @@ jobs:
           python3 -m json.tool portable-core/tests/conformance_v1.json > /dev/null
           python3 -m json.tool portable-core/tests/number_theory_conformance_v1.json > /dev/null
           python3 -m json.tool portable-core/tests/numerics_conformance_v1.json > /dev/null
+  python-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure native ABI library
+        run: cmake -S portable-core -B build-python-sdk -DMUNGIL_BUILD_SHARED_ABI=ON -DMUNGIL_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build native ABI
+        run: cmake --build build-python-sdk --parallel 2
+      - name: Run native ABI regression tests
+        run: ctest --test-dir build-python-sdk --output-on-failure
+      - name: Run Python SDK conformance and lifecycle tests
+        env:
+          MUNGIL_CORE_LIBRARY: ${{ github.workspace }}/build-python-sdk/libmungil_abi.so
+          PYTHONPATH: bindings/python/src
+        run: python3 -m unittest discover -s bindings/python/tests -v
+
   portable-core:
     runs-on: ubuntu-latest
     strategy:
