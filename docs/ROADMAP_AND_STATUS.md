@@ -1157,3 +1157,11 @@ This checkpoint re-reads the canonical GitHub repository and canonical Vercel pr
 - Do not disclose decrypted values in logs, commits, comments or client bundles. Do not fabricate Firebase, OAuth, provider or Redis credentials to fill an empty entry.
 - Android app `minSdk` is currently 24 while product issue #265 still tracks the desired API 21 target. The current mainline CI above did not run Android build/instrumentation or API 21 tests; physical-device performance and thermal/GC measurements remain open.
 - Continue to preserve the existing asset registry, scene/runtime contracts, MBIN2 v2 and host ABI. Extend canonical owners only; do not duplicate runtime/parser/registry/orchestrator modules.
+
+## Asset I/O decoder reconciliation — 21 December 2026
+
+- PR [#561](https://github.com/bowoheru37-crypto/MungilEngine/pull/561) merged to canonical `main` as `0eb23d3dee3d8852586854b43e46ab48791d45dc` (squash). It extends the existing BMP preview decoder for 16-bit and 32-bit `BI_BITFIELDS`, validates contiguous/non-overlapping channel masks, scales channel values correctly, supports explicit V3/V4/V5 alpha masks, and treats 32-bit `BI_RGB`'s fourth byte as reserved unless alpha is explicitly declared. Malformed masks fail closed.
+- Regression tests cover RGB565, explicit 32-bit alpha, reserved `BI_RGB` alpha and overlapping masks.
+- Exact PR-head Web Node 22/24/26, Dependency Review, CodeQL (JavaScript/TypeScript, C/C++, Python and Actions), repository security checks, production build, failover smoke and Cloud Run container build/start/health/frontend smoke passed.
+- Android scope classification passed; Android build, instrumentation and API 21 compatibility jobs were skipped for this web-only change. No physical Android/Itel A70 acceptance is claimed.
+- Issue #328 remains OPEN/PARTIAL. Authenticated resumable Storage transfer, durable cross-session bytes, complete scene/project round-trip and fidelity reports, FBX adapter conformance, native Android/desktop adapters and physical low-end-device validation remain separate acceptance gates.
