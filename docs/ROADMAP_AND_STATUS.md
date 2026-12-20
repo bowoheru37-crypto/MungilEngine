@@ -1,17 +1,17 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #524)
 
-> **Current checkpoint:** PR #523 and PR #524 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
+ > **Current checkpoint:** PR #523, PR #524 and PR #525 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
 
 ## Latest mainline changes
 
 - **PR #523 — merged** as 561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79. Adds complete selection-count and aggregate input/expanded-byte preflight across direct files and ZIPs, conservative Android WebView intake limits, and preserves existing ZIP parser, Asset Registry, sidecar bundling and atomic staging. Exact-head Web Node 22/24/26, CodeQL language scans, Dependency Review and Cloud Run image/smoke passed. Android build/instrumentation/API 21 jobs were skipped by path filters; no physical-device certification is claimed.
 - **PR #524 — merged 20 December 2026.** Hardens the existing PNG intake classifier by validating the complete bounded chunk stream: IHDR constraints, chunk bounds and CRC-32, IDAT presence/contiguity, PLTE rules, IEND and trailing-byte rejection, critical chunk/reserved-bit rules and bounded chunk count. Reuses the existing ZIP CRC implementation; no new registry, decoder, bytecode or runtime. The PR body records corrected head e957357f9ccdbfd7d8f46e42f57435b3932ec7ff and merge at 04:01 UTC. The first exact-head run exposed an IHDR allow-list defect; the corrected PR was subsequently merged. Do not infer unrelated Android/device or production acceptance from this asset-only change.
 - **PR #521 — merged** as the preceding documentation checkpoint after #520. Its post-#520 status is retained below as historical context.
+- **PR #525 — merged** as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`. Adds a least-privilege, main-only/weekly/manual Gradle dependency graph submission workflow using JDK 17 and Gradle 9.9.3, plus corrected wrapper documentation. Its first main push run is queued; the dependency graph snapshot is not yet verified.
 
 ## Open pull requests observed in this refresh
 
 - **#522 — Draft:** Firebase App Check/API 21 dependency correction. Exact-head revalidation and live Firebase/App Check/provider checks are required; previous PR #510 evidence does not automatically certify this rebased head.
-- **#525 — Draft:** Gradle dependency graph submission. The graph becomes verifiable only after the workflow runs successfully on main; it does not remediate or suppress the separate toolchain advisory path under #353.
 - **#526 — Draft:** Asset Workshop offline metadata-queue persistence failure reporting. This distinguishes queue metadata from durable asset bytes and a resumable transfer queue. Keep Draft until exact-head Web, Android and Cloud Run gates pass.
 - **#330 — Draft:** divergent ecosystem/zero-GC integration workspace. Do not bulk-merge; reconcile issue-backed deltas against existing canonical owners.
 
