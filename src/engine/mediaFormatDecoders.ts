@@ -15,7 +15,7 @@ import { clampByte, readU32BE } from './runtime/core.ts';
 export const MAX_MEDIA_DECODE_BYTES = 16 * 1024 * 1024;
 export const MAX_DECODE_DIMENSION = 4096;
 export const MAX_DECODE_PIXELS = 4_194_304; // 2048x2048 mobile-safe cap
-export const MAX_GIF_FRAMES = 240;
+export const MAX_GIF_FRAMES = 120;
 export const MAX_SVG_BYTES = 4 * 1024 * 1024;
 export const MAX_MESH_TRIANGLES = 200_000;
 export const MAX_MESH_VERTICES = 200_000;
@@ -217,6 +217,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
 
   const rgba = new Uint8ClampedArray(width * height * 4);
   let frameCount = 0;
+  let totalFramePixels = 0;
   let totalDurationMs = 0;
   let loopCount: number | null = null;
   let hasTransparency = false;
@@ -311,9 +312,17 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       ) {
         return fail('GIF_INVALID_FRAME_DIMENSIONS');
       }
-      if (imgW * imgH > MAX_DECODE_PIXELS) {
+      const framePixels = imgW * imgH;
+      if (framePixels > MAX_DECODE_PIXELS) {
         return fail('GIF_FRAME_EXCEEDS_MAX_PIXELS');
       }
+      if (left + imgW > width || top + imgH > height) {
+        return fail('GIF_FRAME_OUT_OF_BOUNDS');
+      }
+      if (totalFramePixels > MAX_DECODE_PIXELS - framePixels) {
+        return fail('GIF_EXCEEDS_MAX_TOTAL_FRAME_PIXELS');
+      }
+      totalFramePixels += framePixels;
 
       const hasLct = (imgPacked & 0x80) !== 0;
       const interlaced = (imgPacked & 0x40) !== 0;
