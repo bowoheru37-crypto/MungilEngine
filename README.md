@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026; main checkpoint `3a4142e7da3522dd5917f0914b7220c5c09a5364`.** The latest verified mainline includes PRs #523–#525 and the bounded PNG/asset-intake improvements described below. Current open work is tracked in Issues #110, #114, #328, #353, #265, #445, #106, #134, #386, #382, #183, #113 and #121. The open PR set at this checkpoint is #537, #536, #535, #534, #533, #511 and #330. #511 has exact-head source CI evidence and awaits security review of deployment egress controls; the other six remain Draft. Do not infer production readiness from source CI: live identity, authorization, durable multi-instance storage, deployment controls and physical-platform acceptance remain separate gates.
+> **Repository status — 20 December 2026; verified main checkpoint `648be448abc3ea0e5f05143fa78706dc7cf5e3e8`.** The latest mainline includes the GIF intake/decoder hardening from PRs #538, #540 and #541. Open work remains tracked in Issues #110, #114, #328, #353, #265, #445, #106, #134, #386, #382, #183, #113 and #121. PR #330 is closed without merge; its branch was retained as historical evidence. Do not infer production readiness from source CI: live identity, authorization, durable multi-instance storage, deployment controls and physical-platform acceptance remain separate gates.
 
 ## Current feature overview
 
@@ -23,6 +23,7 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 - ZIP intake with path/collision checks, bounded file and aggregate import budgets, and atomic staging behavior.
 - Browser-side GLB/glTF and OBJ/MTL preview paths, project-local persistence and download/export foundations.
 - PNG intake now validates the complete chunk stream, CRCs, ordering, palette constraints, IDAT and IEND rather than trusting a signature/header prefix.
+- GIF intake validates bounded container structure; the current decoder validates and decodes the first frame only. Full animated frame compositing/disposal and lifecycle-safe playback remain outstanding.
 - Offline queue behavior is explicitly limited: queued metadata is not durable asset-byte storage or a resumable transfer system.
 
 ### Language and portable execution
@@ -45,25 +46,25 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #523 | Merged, 561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79 | Aggregate browser/ZIP intake budgets and conservative Android WebView limits; atomic staging retained. |
 | PR #524 | Merged 20 Dec 2026 | Complete bounded PNG chunk-stream validation, CRC/order/palette/IDAT/IEND checks and regression tests. |
 | PR #525 | Merged, aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2 | Main-only Gradle dependency graph submission workflow and corrected wrapper/toolchain documentation. First post-merge dependency graph submission succeeded (run 50579334400). |
+| PR #538 | Merged | Bounded BMP structural/pixel-array validation in the existing intake owner, with malformed/truncated regression coverage. |
+| PR #540 | Merged | GIF extension-structure validation and malformed/truncated extension rejection in the existing intake owner. |
+| PR #541 | Merged, 648be448abc3ea0e5f05143fa78706dc7cf5e3e8 | GIF trailer/sub-block/LZW EOI/pixel-count/frame-cap hardening. Decoder remains first-frame-only; not full animation playback. |
 
 Older milestones and detailed evidence are retained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-16.md).
 
 ## Active work and remaining roadmap
 
 1. **Asset I/O — issue #328:** resumable authenticated remote upload/download, checksums/idempotency/quota/cancellation/progress, atomic project/scene round trips, explicit fidelity/loss reports, offline conflict resolution, native desktop adapters, FBX parser/preview decision, and low-memory/device acceptance. Recognition is not format support.
-2. **Android toolchain — issue #353:** select and validate a compatible AGP/Gradle/Kotlin/compileSdk/CodeQL combination; do not bypass AAR metadata or weaken CodeQL. PR #522 is still Draft and needs fresh exact-head acceptance.
+2. **Android toolchain — issue #353:** select and validate a compatible AGP/Gradle/Kotlin/compileSdk/CodeQL combination; do not bypass AAR metadata or weaken CodeQL.
 3. **Android API 21 — issue #265:** retain API 21 as the product minimum. CI skips and dependency-resolution failures are not device certification; test on API 21 and target low-end hardware before making performance claims.
 4. **Canonical contracts and typed language — issues #113/#114:** finish shared TypeScript/Kotlin/C99/WASM golden fixtures, deterministic error semantics, serialization and replay parity while preserving MBIN2 v2 and Host ABI v1.
 5. **MCP — issue #121:** complete transport-level conformance, streaming/resumption/cancellation, durable legacy session behavior, security review and independent interoperability tests.
 6. **AI providers — issue #183:** decide and implement a dependency-free LM Studio REST/SSE capability subset with truthful capability flags and versioned integration tests; do not restore the retired SDK/Zod path.
-7. **Quality and release governance — #106 and #110:** reconcile migration/security acceptance, live shared Redis/OAuth/Provider Vault durability, tenant/project authorization, CSRF/edge protections, provider billing limits and authenticated production smoke. GitHub issue #110 is currently closed, but its latest recorded execution notes still list runtime gates; release readiness must be re-audited rather than inferred from the closed state.
+7. **Quality and release governance — #106 and #110:** reconcile migration/security acceptance, live shared Redis/OAuth/Provider Vault durability, tenant/project authorization, CSRF/edge protections, provider billing limits and authenticated production smoke. GitHub issue #110 remains open and partially implemented; release readiness is blocked pending runtime evidence.
 
-### Open pull requests at this checkpoint — 20 December 2026
+### PR disposition at this checkpoint — 20 December 2026
 
-- **#330 — Draft:** divergent ecosystem/zero-GC integration workspace; reference/extraction workspace only, not a bulk-merge candidate. Reconcile issue-backed deltas against canonical owners.
-- **#538 — Merged:** complete BMP structural preflight in the existing Asset Intake owner, with malformed/truncated BMP regression coverage. Exact-head Web Node 22/24/26, CodeQL language jobs, Dependency Review and Cloud Run image smoke passed. Android API 21/build/instrumentation jobs were skipped by workflow scope and are not counted as device validation.
-
-The following previously listed pull requests are merged and are no longer open: #533 (MBIN2 HALT/verifier hardening), #534 (Android MIME-aware export and buffer lifecycle), #535 (seeded RNG intrinsic), #536 (polyglot interoperability contract), #537 (documentation refresh), and #511 (Ollama SSRF/redirect hardening). Deployment-level security acceptance for provider egress and the wider #110 release gates remains separate from source CI.
+PR #330 is closed without merge because its branch diverged from canonical `main`; useful deltas were extracted into focused changes or superseded by newer mainline owners. PRs #538, #540 and #541 are merged as listed above. The latest issue inventory still has #110 open and partially implemented; security/release acceptance remains blocked until live runtime evidence is attached.
 
 ### Open issue priorities
 
