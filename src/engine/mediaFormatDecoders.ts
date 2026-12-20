@@ -3,7 +3,7 @@
  *
  * Complements `assetIntake.ts` and `browserMediaDecoder.ts` with deterministic, headless-safe,
  * memory-bounded parsers/decoders for:
- *  1) GIF87a / GIF89a (metadata + multi-frame duration + LZW first-frame RGBA decode)
+ *  1) GIF87a / GIF89a (bounded metadata parsing + lazy multi-frame RGBA compositor)
  *  2) BMP (24-bit & 32-bit uncompressed DIB RGBA decode, bottom-up & top-down)
  *  3) SVG Sanitizer & Inspector (strips active content, event handlers, unsafe URIs)
  *  4) Video Container Inspector (MP4 ISO BMFF `ftyp`/`moov`/`mvhd` & WebM EBML)
@@ -356,12 +356,13 @@ function parseGifStructure(bytes: Uint8Array): GifStructureResult {
         if (cursor + appLen > bytes.length) return fail('GIF_TRUNCATED_APP_ID');
         const appId = readAscii(bytes, cursor, appLen);
         cursor += appLen;
-        let firstDataBlock: Uint8Array | null = null;
-        if (!walkSubBlocks((block) => { firstDataBlock = block; })) {
+        const firstDataBlocks: Uint8Array[] = [];
+        if (!walkSubBlocks((block) => { firstDataBlocks.push(block); })) {
           return fail('GIF_TRUNCATED_APP_SUBBLOCK');
         }
+        const firstDataBlock = firstDataBlocks[0];
         if ((appId === 'NETSCAPE2.0' || appId === 'ANIMEXTS1.0') &&
-            firstDataBlock && firstDataBlock.length >= 3 && firstDataBlock[0] === 1) {
+            firstDataBlock !== undefined && firstDataBlock.length >= 3 && firstDataBlock[0] === 1) {
           loopCount = readU16LE(firstDataBlock, 1);
         }
       } else if (label === 0xfe) {
@@ -553,11 +554,17 @@ export function createGifFrameDecoder(bytes: Uint8Array): GifFrameDecoderCreateR
   });
 
   const rgba = new Uint8ClampedArray(parsed.width * parsed.height * 4);
-  let frames = parsed.frames.slice();
+  const frames = parsed.frames as GifFrameData[];
   let frameIndex = 0;
   let previousFrame: GifFrameData | null = null;
   let previousRestore: Uint8ClampedArray | null = null;
   let disposed = false;
+  const close = (): void => {
+    disposed = true;
+    frames.length = 0;
+    previousFrame = null;
+    previousRestore = null;
+  };
 
   const copyFrameRect = (frame: GifFrameData): Uint8ClampedArray => {
     const snapshot = new Uint8ClampedArray(frame.width * frame.height * 4);
@@ -622,8 +629,7 @@ export function createGifFrameDecoder(bytes: Uint8Array): GifFrameDecoderCreateR
     const restore = frame.disposalMethod === 3 ? copyFrameRect(frame) : null;
     const indices = decodeGifFrameIndices(frame);
     if (!indices) {
-      disposed = true;
-      frames = [];
+      close();
       return { ok: false, reason: 'GIF_LZW_DECODE_FAILED' };
     }
 
@@ -636,8 +642,7 @@ export function createGifFrameDecoder(bytes: Uint8Array): GifFrameDecoderCreateR
         if (colorIndex === frame.transparentIndex) continue;
         const colorOffset = colorIndex * 3;
         if (colorOffset + 2 >= frame.palette.length) {
-          disposed = true;
-          frames = [];
+          close();
           return { ok: false, reason: 'GIF_PALETTE_INDEX_OUT_OF_RANGE' };
         }
         const destinationOffset = (destinationY * parsed.width + frame.left + column) * 4;
@@ -671,12 +676,7 @@ export function createGifFrameDecoder(bytes: Uint8Array): GifFrameDecoderCreateR
       previousRestore = null;
       return true;
     },
-    dispose: () => {
-      disposed = true;
-      frames = [];
-      previousFrame = null;
-      previousRestore = null;
-    },
+    dispose: close,
   };
 
   return { ok: true, decoder };
