@@ -1037,7 +1037,7 @@ export async function createApp(options: {
     next();
   });
   app.use('/api/meta/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
-    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
+    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOriginsConfig)) {
       res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
       return;
     }
