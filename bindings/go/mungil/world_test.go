@@ -21,7 +21,7 @@ func TestRejectsIncompatibleABIMetadata(t *testing.T) {
 	}{
 		{name: "version mismatch", version: ABIVersion + 1, maxSerializedBytes: uint32(MaxSerializedSize)},
 		{name: "zero serialization limit", version: ABIVersion, maxSerializedBytes: 0},
-		{name: "serialization limit mismatch", version: ABIVersion, maxSerializedBytes: uint32(MaxSerializedSize) + 1},
+		{name: "serialization limit exceeds SDK ceiling", version: ABIVersion, maxSerializedBytes: uint32(MaxSerializedSize) + 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
