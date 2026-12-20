@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #524)
 
- > **Current checkpoint:** PR #523, PR #524 and PR #525 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
+**Current checkpoint:** PR #523, PR #524 and PR #525 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
 
 ## Latest mainline changes
 
@@ -11,8 +11,12 @@
 
 ## Open pull requests observed in this refresh
 
-- **#522 — Draft:** Firebase App Check/API 21 dependency correction. Exact-head revalidation and live Firebase/App Check/provider checks are required; previous PR #510 evidence does not automatically certify this rebased head.
-- **#526 — Draft:** Asset Workshop offline metadata-queue persistence failure reporting. This distinguishes queue metadata from durable asset bytes and a resumable transfer queue. Keep Draft until exact-head Web, Android and Cloud Run gates pass.
+- **#509 — Draft:** MIME-aware Android document export and buffer cleanup; must be rebased onto the accepted Firebase dependency baseline and pass exact-head Android instrumentation/API 21.
+- **#510 — Draft:** earlier Firebase/App Check dependency correction; current-main successor #522 is the active candidate. Keep this open until #522 is accepted.
+- **#511 — Ready for review:** Ollama endpoint SSRF and redirect hardening. Source CI passed, but deployment-level DNS/egress controls are still required to prevent DNS rebinding to private addresses.
+- **#512 — Draft:** MBIN2 terminal-HALT and bounded verifier hardening; Android Kotlin tests remain blocked until the Firebase dependency baseline is integrated and exact-head checks rerun.
+- **#522 — Draft:** current-main Firebase App Check/API 21 dependency correction. Android build and API 21 pass on the refreshed run; GLES3 instrumentation is still running. Live Play Integrity/Firebase configuration and model-thinking behavior remain review items.
+- **#526 — Ready for review:** offline metadata-queue persistence failure reporting. Fresh exact-head Web, Android-scope and Cloud Run checks are running after main advanced. Android app jobs are path-skipped because no Android source changed.
 - **#330 — Draft:** divergent ecosystem/zero-GC integration workspace. Do not bulk-merge; reconcile issue-backed deltas against existing canonical owners.
 
 ## Asset I/O issue #328 — updated remaining scope
