@@ -77,6 +77,8 @@ function emitIntrinsic(ins: Extract<IrInstr, { op: 'intrinsic' }>): string[] {
   const a1 = ins.args.length > 1 ? 'r[' + ins.args[1] + ']' : '0';
   const a2 = ins.args.length > 2 ? 'r[' + ins.args[2] + ']' : '0';
   const a3 = ins.args.length > 3 ? 'r[' + ins.args[3] + ']' : '0';
+  const a4 = ins.args.length > 4 ? 'r[' + ins.args[4] + ']' : '0';
+  const a5 = ins.args.length > 5 ? 'r[' + ins.args[5] + ']' : '0';
   const assign = (expr: string): string[] => dst === null ? ['(void)(' + expr + ');'] : [dst + ' = ' + expr + ';'];
   switch (ins.name) {
     case 'sinq':
@@ -91,6 +93,10 @@ function emitIntrinsic(ins: Extract<IrInstr, { op: 'intrinsic' }>): string[] {
       return assign('mungil_i32_add(mungil_asr32(mungil_i32_mul(' + a0 + ', ' + a2 + '), 8u), mungil_asr32(mungil_i32_mul(' + a1 + ', ' + a3 + '), 8u))');
     case 'dist2sq_q':
       return assign('mungil_i32_add(mungil_asr32(mungil_i32_mul(' + a0 + ', ' + a0 + '), 8u), mungil_asr32(mungil_i32_mul(' + a1 + ', ' + a1 + '), 8u))');
+    case 'dot3q':
+      return assign('mungil_i32_add(mungil_i32_add(mungil_asr32(mungil_i32_mul(' + a0 + ', ' + a3 + '), 8u), mungil_asr32(mungil_i32_mul(' + a1 + ', ' + a4 + '), 8u)), mungil_asr32(mungil_i32_mul(' + a2 + ', ' + a5 + '), 8u))');
+    case 'dist3sq_q':
+      return assign('mungil_i32_add(mungil_i32_add(mungil_asr32(mungil_i32_mul(' + a0 + ', ' + a0 + '), 8u), mungil_asr32(mungil_i32_mul(' + a1 + ', ' + a1 + '), 8u)), mungil_asr32(mungil_i32_mul(' + a2 + ', ' + a2 + '), 8u))');
     case 'abs':
       return assign('(' + a0 + ' < 0 ? mungil_i32_from_u32(0u - (uint32_t)' + a0 + ') : ' + a0 + ')');
     case 'sign':

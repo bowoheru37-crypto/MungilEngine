@@ -879,7 +879,7 @@ export function readMcpResource(
       types: ['i32', 'q8', 'bool', 'void'],
       keywords: ['module', 'import', 'capability', 'enum', 'const', 'fn', 'let', 'return', 'if', 'else', 'while', 'for', 'in', 'loop', 'break', 'continue', 'true', 'false'],
       capabilities: [...ALL_MUNGIL_CAPABILITIES],
-      intrinsics: ['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8', 'roty', 'mem_load', 'mem_store', 'emit', 'spawn3d'],
+      intrinsics: ['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'dot3q', 'dist3sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8', 'roty', 'mem_load', 'mem_store', 'emit', 'spawn3d'],
       targets: Object.keys(MUNGIL_TARGET_CAPABILITY_MANIFESTS),
       sandboxLimits: {
         maxSourceChars: MAX_MUNGIL_SOURCE_CHARS,
