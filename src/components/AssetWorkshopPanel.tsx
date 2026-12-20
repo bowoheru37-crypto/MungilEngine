@@ -234,6 +234,12 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
       if (decoderRef.current === decoder) decoderRef.current = null;
       contextRef.current = null;
       imageDataRef.current = null;
+      loopCountRef.current = null;
+      const currentCanvas = canvasRef.current;
+      if (currentCanvas) {
+        currentCanvas.width = 0;
+        currentCanvas.height = 0;
+      }
     };
   }, [active, bytes]);
 
@@ -379,6 +385,7 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
         <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
           <input
             type="checkbox"
+            aria-label="Reduce motion"
             checked={reducedMotion}
             onChange={(event) => setReducedMotion(event.currentTarget.checked)}
           />
