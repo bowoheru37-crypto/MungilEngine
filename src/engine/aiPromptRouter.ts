@@ -318,9 +318,8 @@ async function fetchOllamaPinned(rawUrl: string, init: RequestInit): Promise<Res
 }
 
 /**
- * Validates an Ollama origin before it is used by the server-side router.
- * HTTPS DNS names are allowed for remote deployments; deployment egress
- * policy must additionally prevent DNS rebinding/private-address resolution.
+ * Validates the configured Ollama origin. Every HTTPS request is separately
+ * resolved, checked and pinned to a public IPv4 address by fetchOllamaPinned.
  */
 export function resolveSafeOllamaBaseUrl(rawUrl: string | undefined, vercelFlag?: string | undefined): string | null {
   const raw = rawUrl?.trim();
