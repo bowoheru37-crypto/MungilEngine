@@ -104,7 +104,7 @@ function isBoundedPng(bytes: Uint8Array): boolean {
       if (sawImageData && !isEnd) endedImageData = true;
       const isPalette = ascii(bytes, chunkStart, 'PLTE');
       const isAncillary = (bytes[chunkStart]! & 0x20) !== 0;
-      if (!isEnd && !isPalette && !isAncillary) return false;
+      if (!isHeader && !isEnd && !isPalette && !isAncillary) return false;
       if (isPalette && sawImageData) return false;
     }
 
