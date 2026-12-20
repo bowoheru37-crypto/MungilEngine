@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-> **Canonical source baseline:** `main` at `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99` (PR #515 merged). This refresh records GitHub state and exact-head workflow evidence observed on 20 December 2026; in-progress jobs and skipped jobs are not passes. PR #514 is this documentation refresh and remains separate from main until its own CI and merge.
+> **Canonical source baseline:** `main` at `71e050097ff38bc6ad84b79a0e88a65fdfba756b` (PRs #515 and #516 merged). This refresh records GitHub state and exact-head workflow evidence observed on 20 December 2026; in-progress jobs and skipped jobs are not passes. PR #514 is this documentation refresh and remains separate from main until its own CI and merge.
 
 ## Current pull requests
 
@@ -11,7 +11,7 @@
 - **#513 — Draft, aggregate Asset Workshop memory limits.** Exact head `02504e7c927a51ce5df86459de6ab81109ce7ccf` includes Android WebView preflight, aggregate ZIP expansion accounting and the asset I/O contract update. Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke all passed. Android build, instrumentation and API 21 compatibility were skipped by path filters; no physical WebView or API 21 device acceptance is claimed.
 - **#512 — Draft, MBIN2 terminal-HALT and bounded verifier hardening.** Exact head `b6944694196b0ad5344c95f0be3b0cb1b220eb49`: Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke passed. Android JVM unit-test and instrumentation jobs both failed before Kotlin/app assertions because Gradle could not resolve `com.google.firebase:firebase-appcheck-recaptcha:18.0.0`; the emulator initially reported offline but booted before Gradle hit the same dependency failure. API 21 compatibility was skipped. Keep Draft; Android parity is not yet verified.
 - **#515 — Merged to main** as `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99`. Exact PR-head Web, Android and Cloud Run workflows passed. The image-provider response lifecycle now clears the original AbortController timeout and external abort listener when the response body is consumed; focused tests pass 21/21.
-- **#516 — Open, WABT browser filesystem boundary.** Exact head `a21ad0223a8d668c291426d49ad59c8953e48ecd`; local TypeScript lint and production build passed, the WABT `fs` externalization warning is absent, and focused WAT/WASM, Mungil Language, MBIN2, C99 and procedural-kernel tests pass 51/51. Exact-head GitHub workflow results were not yet returned at this checkpoint. No bytecode or WASM ABI change.
+- **#516 — Merged to main** as `71e050097ff38bc6ad84b79a0e88a65fdfba756b`. Exact PR-head Web, Android and Cloud Run workflows passed. Vite no longer externalizes WABT's Node-only `fs` branch into the browser worker; the browser shim fails closed if reached. Local lint/build passed, focused WAT/WASM, Mungil Language, MBIN2, C99 and procedural-kernel tests passed 51/51, and a Chromium Worker smoke test compiled WAT into a 51-byte WASM module with the expected `answer` export. No bytecode or WASM ABI changed.
 
 ## Open issues and current blockers
 
