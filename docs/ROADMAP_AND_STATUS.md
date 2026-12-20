@@ -46,7 +46,7 @@
 
 ### Verification limits
 
-- Post-merge main CodeQL recheck for `2fb8c21` is in progress at this documentation checkpoint; PR #559 exact-head SARIF is zero. Do not claim post-merge SARIF clean until the main run completes.
+- Post-merge main push run `50663432191` completed successfully; JavaScript/TypeScript SARIF reported 0 results (0 critical/high/medium/low/unknown), confirming the CORS findings are resolved on main.
 - No authenticated production health, live two-instance OAuth/Redis, cross-tenant negative tests, physical Itel A70 profiling, ARMv7/ARM64 APK/AAB measurement or actual Cloud Run production deployment is claimed.
 - Branch protection and repository rules were not changed.
 
