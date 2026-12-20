@@ -305,10 +305,13 @@ export function buildProjectZipBundle(input: {
 
   preparedAssets.sort((a, b) => (a.zipPath < b.zipPath ? -1 : a.zipPath > b.zipPath ? 1 : 0));
 
+  // Use the stable project revision timestamp when the caller does not supply
+  // an explicit export timestamp. Wall-clock defaults made otherwise identical
+  // project archives produce different manifest bytes on every export.
   const exportedAt =
     typeof input.exportedAt === 'string' && input.exportedAt.trim().length > 0
       ? input.exportedAt.trim()
-      : new Date().toISOString();
+      : jsonBundle.doc.updatedAt || jsonBundle.doc.createdAt || '1970-01-01T00:00:00.000Z';
 
   const skippedAssets: ProjectArchiveSkippedAsset[] = (input.skippedAssets ?? [])
     .slice(0, 64)
@@ -316,7 +319,14 @@ export function buildProjectZipBundle(input: {
       path: String(item.path ?? '').slice(0, 220),
       reason: String(item.reason ?? 'SKIPPED').slice(0, 120),
       ...(typeof item.size === 'number' && Number.isFinite(item.size) ? { size: item.size } : {}),
-    }));
+    }))
+    .sort((left, right) => {
+      if (left.path !== right.path) return left.path < right.path ? -1 : 1;
+      if (left.reason !== right.reason) return left.reason < right.reason ? -1 : 1;
+      const leftSize = left.size ?? -1;
+      const rightSize = right.size ?? -1;
+      return leftSize - rightSize;
+    });
 
   const manifest: ProjectArchiveManifest = {
     format: MUNGIL_PROJECT_ARCHIVE_FORMAT,
