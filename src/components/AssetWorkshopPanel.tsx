@@ -31,8 +31,11 @@ import { createZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from '../en
 import { formatBytes, triggerBlobDownload } from '../engine/runtime/domUtils';
 import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMetadata, saveRegisteredAssets, type AssetRegistryMetadata } from '../engine/runtime/assetRegistry';
 import {
+  createGifFrameDecoder,
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
+  type GifFrameDecoder,
+  type GifCompositedFrame,
   inspectVideoContainerBytes,
   parsePlyBytesToMeshData,
   parseStlBytesToMeshData,
@@ -110,6 +113,272 @@ function getDeviceZipLimits(): ZipImportLimits {
   return {};
 }
 
+
+interface GifTimelinePreviewProps {
+  readonly bytes: Uint8Array;
+  readonly alt: string;
+  readonly active: boolean;
+}
+
+function paintGifFrame(
+  context: CanvasRenderingContext2D,
+  imageData: ImageData,
+  frame: GifCompositedFrame
+): void {
+  imageData.data.set(frame.rgba);
+  context.putImageData(imageData, 0, 0);
+}
+
+function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const decoderRef = useRef<GifFrameDecoder | null>(null);
+  const contextRef = useRef<CanvasRenderingContext2D | null>(null);
+  const imageDataRef = useRef<ImageData | null>(null);
+  const loopCountRef = useRef<number | null>(null);
+  const completedLoopsRef = useRef(0);
+  const currentDelayRef = useRef(100);
+  const [frameCount, setFrameCount] = useState(0);
+  const [frameIndex, setFrameIndex] = useState(0);
+  const [frameDelayMs, setFrameDelayMs] = useState(100);
+  const [loopCount, setLoopCount] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [ended, setEnded] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncPreference = (event?: MediaQueryListEvent) => {
+      setReducedMotion(event?.matches ?? preference.matches);
+    };
+    syncPreference();
+    preference.addEventListener?.('change', syncPreference);
+    return () => preference.removeEventListener?.('change', syncPreference);
+  }, []);
+
+  useEffect(() => {
+    setPlaying(false);
+    setEnded(false);
+    setError('');
+    setFrameCount(0);
+    setFrameIndex(0);
+    setFrameDelayMs(100);
+    setLoopCount(null);
+    completedLoopsRef.current = 0;
+    currentDelayRef.current = 100;
+
+    if (!active) return;
+
+    const created = createGifFrameDecoder(bytes);
+    if (!created.ok) {
+      setError(created.reason);
+      return;
+    }
+
+    const decoder = created.decoder;
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d', { alpha: true });
+    if (!canvas || !context) {
+      decoder.dispose();
+      setError('GIF_CANVAS_UNAVAILABLE');
+      return;
+    }
+
+    const info = decoder.info;
+    canvas.width = info.width;
+    canvas.height = info.height;
+    context.imageSmoothingEnabled = false;
+    const imageData = context.createImageData(info.width, info.height);
+
+    decoderRef.current = decoder;
+    contextRef.current = context;
+    imageDataRef.current = imageData;
+    loopCountRef.current = info.loopCount;
+    setFrameCount(info.frameCount);
+    setLoopCount(info.loopCount);
+
+    const first = decoder.nextFrame();
+    if (!first || !first.ok) {
+      decoder.dispose();
+      decoderRef.current = null;
+      contextRef.current = null;
+      imageDataRef.current = null;
+      setError(first?.reason ?? 'GIF_NO_IMAGE_FRAMES');
+      return;
+    }
+
+    paintGifFrame(context, imageData, first.frame);
+    currentDelayRef.current = first.frame.delayMs;
+    setFrameDelayMs(first.frame.delayMs);
+    setFrameIndex(first.frame.index);
+
+    return () => {
+      decoder.dispose();
+      if (decoderRef.current === decoder) decoderRef.current = null;
+      contextRef.current = null;
+      imageDataRef.current = null;
+    };
+  }, [active, bytes]);
+
+  useEffect(() => {
+    if (reducedMotion) setPlaying(false);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    if (!active || !playing || reducedMotion) return;
+    const timer = window.setTimeout(() => {
+      const decoder = decoderRef.current;
+      const context = contextRef.current;
+      const imageData = imageDataRef.current;
+      if (!decoder || !context || !imageData) {
+        setPlaying(false);
+        return;
+      }
+
+      let next = decoder.nextFrame();
+      if (next === null) {
+        const canRepeat = loopCountRef.current === 0 ||
+          (loopCountRef.current !== null && completedLoopsRef.current < loopCountRef.current);
+        if (!canRepeat) {
+          setPlaying(false);
+          setEnded(true);
+          return;
+        }
+        completedLoopsRef.current += 1;
+        if (!decoder.reset()) {
+          setPlaying(false);
+          setError('GIF_DECODER_CLOSED');
+          return;
+        }
+        next = decoder.nextFrame();
+      }
+
+      if (!next || !next.ok) {
+        setPlaying(false);
+        setError(next?.reason ?? 'GIF_FRAME_DECODE_FAILED');
+        return;
+      }
+
+      paintGifFrame(context, imageData, next.frame);
+      currentDelayRef.current = next.frame.delayMs;
+      setFrameDelayMs(next.frame.delayMs);
+      setFrameIndex(next.frame.index);
+    }, Math.max(20, currentDelayRef.current));
+
+    return () => window.clearTimeout(timer);
+  }, [active, playing, reducedMotion, frameDelayMs]);
+
+  const drawNextFrame = () => {
+    const decoder = decoderRef.current;
+    const context = contextRef.current;
+    const imageData = imageDataRef.current;
+    if (!decoder || !context || !imageData) return;
+
+    let next = decoder.nextFrame();
+    if (next === null) {
+      completedLoopsRef.current = 0;
+      if (!decoder.reset()) return;
+      next = decoder.nextFrame();
+    }
+    if (!next || !next.ok) {
+      setError(next?.reason ?? 'GIF_FRAME_DECODE_FAILED');
+      setPlaying(false);
+      return;
+    }
+    setEnded(false);
+    paintGifFrame(context, imageData, next.frame);
+    currentDelayRef.current = next.frame.delayMs;
+    setFrameDelayMs(next.frame.delayMs);
+    setFrameIndex(next.frame.index);
+  };
+
+  const restart = () => {
+    setPlaying(false);
+    const decoder = decoderRef.current;
+    const context = contextRef.current;
+    const imageData = imageDataRef.current;
+    if (!decoder || !context || !imageData || !decoder.reset()) return;
+    completedLoopsRef.current = 0;
+    const first = decoder.nextFrame();
+    if (!first || !first.ok) {
+      setError(first?.reason ?? 'GIF_NO_IMAGE_FRAMES');
+      return;
+    }
+    setEnded(false);
+    setError('');
+    paintGifFrame(context, imageData, first.frame);
+    currentDelayRef.current = first.frame.delayMs;
+    setFrameDelayMs(first.frame.delayMs);
+    setFrameIndex(first.frame.index);
+  };
+
+  const play = () => {
+    if (reducedMotion || frameCount < 2) return;
+    if (ended) restart();
+    setPlaying(true);
+  };
+
+  return (
+    <div className="flex w-full flex-col items-center gap-3">
+      {error ? (
+        <div role="status" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+          GIF preview unavailable: {error}
+        </div>
+      ) : (
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={alt}
+          className="pixel-crisp max-h-[320px] max-w-full object-contain"
+          style={{ imageRendering: 'pixelated' }}
+        />
+      )}
+      <div className="flex w-full flex-wrap items-center justify-center gap-2">
+        <button
+          type="button"
+          onClick={playing ? () => setPlaying(false) : play}
+          disabled={frameCount < 2 || reducedMotion || Boolean(error)}
+          aria-pressed={playing}
+          className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+        >
+          {playing ? 'Pause' : 'Play'}
+        </button>
+        <button
+          type="button"
+          onClick={() => { setPlaying(false); drawNextFrame(); }}
+          disabled={frameCount < 2 || playing || Boolean(error)}
+          className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+        >
+          Step
+        </button>
+        <button
+          type="button"
+          onClick={restart}
+          disabled={frameCount === 0 || Boolean(error)}
+          className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+        >
+          Restart
+        </button>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+          <input
+            type="checkbox"
+            checked={reducedMotion}
+            onChange={(event) => setReducedMotion(event.currentTarget.checked)}
+          />
+          Reduce motion
+        </label>
+      </div>
+      {frameCount > 0 && (
+        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400" aria-live="polite">
+          Frame {frameIndex + 1} / {frameCount} · {frameDelayMs} ms
+          {loopCount !== null && (loopCount === 0 ? ' · infinite loop' : ' · ' + String(loopCount) + ' repeats')}
+          {ended ? ' · Ended' : ''}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanelProps) {
   const [assets, setAssets] = useState<WorkshopAsset[]>([]);
   const [ephemeralAssets, setEphemeralAssets] = useState<Map<string, Uint8Array>>(() => new Map());
@@ -170,6 +439,9 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
   const selectedMedia = selectedAsset && (selectedAsset.category === 'Image' || selectedAsset.category === 'Audio' || selectedAsset.category === 'Video')
     ? selectedAsset
     : null;
+  const selectedIsGif = Boolean(selectedMedia && (
+    selectedMedia.mime === 'image/gif' || getWorkshopExtension(selectedMedia.path) === 'gif'
+  ));
   const selectedAssetBytes = selectedAsset && selectedAssetPayload && selectedAssetPayload.path === selectedAsset.path && selectedAssetPayload.updatedAt === selectedAsset.updatedAt
     ? selectedAssetPayload.bytes
     : null;
@@ -1052,6 +1324,15 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
               </>
             ) : selectedMedia && assetBytesLoading ? (
               <div className="flex min-h-[320px] items-center justify-center p-6 text-xs text-slate-500">Loading…</div>
+            ) : selectedMedia && selectedIsGif && selectedAssetBytes ? (
+              <div className="flex min-h-[300px] w-full items-center justify-center bg-[repeating-conic-gradient(#cbd5e1_0%_25%,#e2e8f0_0%_50%)] bg-[length:20px_20px] p-4 dark:bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)]">
+                <GifTimelinePreview
+                  key={selectedMedia.path + selectedMedia.updatedAt}
+                  bytes={selectedAssetBytes}
+                  alt={selectedMedia.path}
+                  active={active}
+                />
+              </div>
             ) : selectedMedia && objectUrl ? (
               <>
                 <div className="flex min-h-[300px] items-center justify-center bg-[repeating-conic-gradient(#cbd5e1_0%_25%,#e2e8f0_0%_50%)] bg-[length:20px_20px] p-4 dark:bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)]">
