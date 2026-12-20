@@ -1,6 +1,6 @@
 # Mungil Polyglot Interoperability v1
 
-**Status:** architecture contract and implementation roadmap. Native portable-core C ABI v1 is implemented for world/entity operations. It is not yet a Mungil module invocation ABI. Python, Lua, Go, Rust, C++, C#, Java and Swift SDKs are not yet shipped.
+**Status:** architecture contract and implementation roadmap. Native portable-core C ABI v1 is implemented for world/entity operations. The initial Python ctypes adapter and native-backed tests are present in PR #536; its CI is pending, so it is not yet a released/supported SDK. This ABI is not a Mungil module invocation ABI. Lua, Go, Rust, C++, C#, Java and Swift SDKs are not yet shipped.
 
 ## 1. Goal
 
@@ -44,7 +44,7 @@ Mungil is the portable deterministic logic layer. A host language remains respon
 
 | Host language | Preferred binding | Intended use | Status |
 |---|---|---|---|
-| Python | `ctypes`/CFFI over C ABI; WASM runtime for untrusted modules | QA, scientific tools, batch processing, application embedding | Planned |
+| Python | `ctypes` over C ABI; WASM runtime for untrusted modules | QA, scientific tools, batch processing, application embedding | Initial implementation in PR #536; CI pending |
 | Lua | Lua C module or LuaJIT FFI over C ABI; WASM for untrusted scripts | Embedded game/application scripting | Planned |
 | Go | cgo over C ABI; WASM runtime for isolation | Server, build workers, tools and services | Planned |
 | Rust | generated C declarations or direct WASM host integration | Native systems integration and safe wrappers | Planned |
@@ -176,7 +176,7 @@ A language becomes `implemented` only after its package, examples, API docs, CI 
 1. Freeze shared semantics and the existing WASM Host ABI/MBIN2 v2/C99 scalar boundaries.
 2. Extend the implemented portable-core C ABI with native sanitizer/fuzz evidence and cross-platform ABI checks.
 3. Specify a separate verified-module invocation ABI only when typed call/value semantics are frozen.
-4. Build one reference Python binding over the shipped portable-core C ABI and run the shared core corpus.
+4. Complete review and CI for the Python ctypes reference binding in PR #536, then run and maintain the shared core corpus.
 5. Build Lua module and LuaJIT optional fast path over the same C ABI.
 6. Build Go cgo wrapper and benchmark against WASM hosting.
 7. Build Rust safe wrapper, then C++ RAII wrapper.
@@ -229,3 +229,18 @@ The polyglot ecosystem must preserve Mungil's original design: one compact, dete
 A target is supported only when its build and tests pass on the declared toolchain/architecture. A claim of behavioral compatibility requires the shared conformance corpus. A claim of stability requires lifecycle, malformed-input, sanitizer and relevant fuzz evidence. A claim of performance or small footprint requires reproducible measurements against a recorded baseline. A claim of ergonomic usability requires working examples and API documentation for the supported host language.
 
 These gates apply to the core and every SDK. No adapter may weaken security, determinism, correctness, portability or the minimal dependency profile to gain convenience.
+
+## 13. Python ctypes SDK implementation status
+
+The initial reference adapter lives under bindings/python/ and wraps only the exported functions in portable-core/include/mungil/abi.h. Its runtime dependency is Python's standard-library ctypes; package build tooling is a development/install-time dependency only.
+
+Implemented in the current PR branch:
+
+- Explicit native-library discovery with MUNGIL_CORE_LIBRARY override and fail-closed behavior for an invalid explicit path.
+- ABI v1 version check and fixed-width ctypes declarations matching the public C header.
+- Typed status/error mapping, opaque World ownership, context-manager cleanup and idempotent close.
+- Entity spawn/destroy/read/velocity, one-step advancement, tick/count and bounded snapshot serialization.
+- Shared world-operation fixture plus conformance, lifecycle, stale-handle, checksum and input-bound tests.
+- A Portable Core CI job that builds the shared ABI, runs native C regression tests, then runs the Python tests against that exact library.
+
+The package remains experimental until the exact PR head passes this job and review. It is not yet evidence of support for every operating system or Python ABI. No module compiler, .mg loader, Typed IR API or MBIN2 VM interface is exposed by this SDK. Lua and Go work remains gated on Python acceptance.
