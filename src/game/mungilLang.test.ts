@@ -589,6 +589,9 @@ test('compileMungilToWat + WABT + WebAssembly runtime achieves bit-for-bit parit
   assert.equal(infWasmRes.halted, false);
   assert.equal(infWasmRes.trap, 'GAS_LIMIT');
   assert.equal(infWasmRes.steps, 64);
+  assert.equal(infIrRes.halted, false);
+  assert.equal(infIrRes.trap, 'GAS_LIMIT');
+  assert.equal(infIrRes.steps, 64);
   assert.equal(infWasmRes.steps, infIrRes.steps);
   assert.deepEqual(infWasmRes.memoryNonZero, infIrRes.memoryNonZero);
 
