@@ -4,7 +4,7 @@ on:
     branches: ["**"]
     paths: ["portable-core/**", "bindings/python/**", ".github/workflows/portable-core-ci.yml"]
   pull_request:
-    paths: ["portable-core/**", ".github/workflows/portable-core-ci.yml"]
+    paths: ["portable-core/**", "bindings/python/**", ".github/workflows/portable-core-ci.yml"]
   workflow_dispatch:
 permissions:
   contents: read
