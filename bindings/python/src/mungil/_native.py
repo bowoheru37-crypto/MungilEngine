@@ -21,7 +21,14 @@ def _candidate_names():
 
 def _load_library():
     explicit = os.environ.get("MUNGIL_CORE_LIBRARY")
-    candidates = [Path(explicit).expanduser()] if explicit else []
+    if explicit:
+        candidate = Path(explicit).expanduser()
+        try:
+            return ct.CDLL(str(candidate))
+        except OSError as exc:
+            raise NativeLibraryError(f"Unable to load explicitly configured MUNGIL_CORE_LIBRARY={candidate}: {exc}") from exc
+
+    candidates = []
     for name in _candidate_names():
         candidates.extend([Path(name), Path("build") / name, Path("build") / "portable-core" / name, Path("portable-core") / "build" / name])
     errors = []
