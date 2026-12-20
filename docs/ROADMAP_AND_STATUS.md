@@ -1,9 +1,5 @@
 # Live repository status — 21 December 2026 (Asia/Jakarta)
 
-**Historical checkpoint:** `2fb8c2155ad8da7a55a54dd3eaf9ff3cc3f2930c` (PR #559 merge). Superseded by the current verified checkpoint above.
-
-# Live repository status — 21 December 2026 (Asia/Jakarta)
-
 ## Current verified checkpoint
 
 **Canonical `main`:** `0eb23d3dee3d8852586854b43e46ab48791d45dc` (PR #561 merge).
@@ -1171,7 +1167,7 @@ This checkpoint re-reads the canonical GitHub repository and canonical Vercel pr
 - **Release remains HOLD under #110.** Source CI and presence of environment entries do not establish successful secret injection or application use.
 - Next evidence must include a controlled secret-safe production verifier, successful `/api/health/ready` response reaching the application handler, shared Redis atomicity/quota/fail-closed behavior across at least two independent instances, OAuth and Provider Vault persistence/restart/revocation, private-resource owner/tenant negative tests, CSRF and edge WAF/bot protections, provider-side billing caps, and owner-approved authenticated production smoke.
 - Do not disclose decrypted values in logs, commits, comments or client bundles. Do not fabricate Firebase, OAuth, provider or Redis credentials to fill an empty entry.
-- Android app `minSdk` is currently 24 while product issue #265 still tracks the desired API 21 target. The current mainline CI above did not run Android build/instrumentation or API 21 tests; physical-device performance and thermal/GC measurements remain open.
+- Historical note from the older checkpoint: Android app `minSdk` was then recorded as 24. This statement is superseded by the current verified configuration above (`minSdk = 21`); it must not be read as the present setting. Physical-device performance and thermal/GC measurements remain open.
 - Continue to preserve the existing asset registry, scene/runtime contracts, MBIN2 v2 and host ABI. Extend canonical owners only; do not duplicate runtime/parser/registry/orchestrator modules.
 
 ## Asset I/O decoder reconciliation — 21 December 2026
