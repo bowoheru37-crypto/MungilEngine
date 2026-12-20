@@ -140,7 +140,7 @@ interface InspectorSavePanelProps {
     payload: Record<string, unknown>;
   };
   onLoadSnapshot: (payload: Record<string, unknown>) => void;
-  onImportEngineProject?: (result: Extract<EngineImportResult, { ok: true }>, switchToPlay?: boolean) => void;
+  onImportEngineProject?: (result: Extract<EngineImportResult, { ok: true }>, switchToPlay?: boolean) => void | Promise<void>;
   playerSettings?: CloudSaveSettings;
   onUpdatePlayerSettings?: (partial: Partial<CloudSaveSettings>) => void;
   levelTilemap?: Tilemap2D;
@@ -515,6 +515,24 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     setStatusMsg(`Decoded "${res.item.title}" -> ${slotLabel}`);
   };
 
+  const applyImportedProjectResult = async (
+    result: Extract<EngineImportResult, { ok: true }>,
+  ): Promise<boolean> => {
+    if (!onImportEngineProject) {
+      setStatusMsg('Project import handler is unavailable; project was not applied.');
+      return false;
+    }
+    try {
+      await onImportEngineProject(result, false);
+      setLastImportedProject(result);
+      setStatusMsg(result.summary);
+      return true;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message.slice(0, 140) : 'PROJECT_IMPORT_COMMIT_FAILED';
+      setStatusMsg('Project import was not applied: ' + reason);
+      return false;
+    }
+  };
   const handleImportExternalProject = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -524,12 +542,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
       setStatusMsg(`Import rejected: ${res.error}`);
       return;
     }
-    setLastImportedProject(res);
-    onImportEngineProject?.(res, false);
-    setStatusMsg(res.summary);
+    await applyImportedProjectResult(res);
   };
 
-  const handleImportSampleProject = (sampleId: string) => {
+  const handleImportSampleProject = async (sampleId: string) => {
     const tpl = SAMPLE_ENGINE_PROJECT_TEMPLATES.find((t) => t.id === sampleId);
     if (!tpl) return;
     const bytes = new TextEncoder().encode(tpl.content);
@@ -538,9 +554,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
       setStatusMsg(`Sample import failed: ${res.error}`);
       return;
     }
-    setLastImportedProject(res);
-    onImportEngineProject?.(res, false);
-    setStatusMsg(res.summary);
+    await applyImportedProjectResult(res);
   };
 
   const handleImportFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -556,18 +570,14 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
         setStatusMsg(`Import rejected: ${bundleRes.error}`);
         return;
       }
-      setLastImportedProject(bundleRes);
-      onImportEngineProject?.(bundleRes, false);
-      setStatusMsg(bundleRes.summary);
+      await applyImportedProjectResult(bundleRes);
       return;
     }
 
     if (/\.(tscn|godot|unity|prefab|asset|uproject|t3d|tmj|tmx|c3proj|rpy|lua|mpak7|zip)$/.test(lower)) {
       const projRes = await importExternalEngineProjectFile(file);
       if (projRes.ok) {
-        setLastImportedProject(projRes);
-        onImportEngineProject?.(projRes, false);
-        setStatusMsg(projRes.summary);
+        await applyImportedProjectResult(projRes);
         return;
       }
     }
@@ -575,9 +585,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     if (lower.endsWith('.json')) {
       const extRes = await importExternalEngineProjectFile(file);
       if (extRes.ok) {
-        setLastImportedProject(extRes);
-        onImportEngineProject?.(extRes, false);
-        setStatusMsg(extRes.summary);
+        await applyImportedProjectResult(extRes);
         return;
       }
       const inspected = await inspectAssetFile(file);
