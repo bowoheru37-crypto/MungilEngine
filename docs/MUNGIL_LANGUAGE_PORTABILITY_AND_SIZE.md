@@ -190,6 +190,8 @@ No native LLVM, ARM64/x86 machine-code or JIT support is implied by the current 
 
 **Current disposition:** this document is a design and acceptance contract. Existing scalar compiler, MBIN2, WASM and C99 capabilities remain limited to their verified subsets. No size target, universal compatibility claim or benchmark result is asserted until measurements are committed.
 
+**Lexical compatibility contract:** the current .mg lexer accepts ASCII-only identifiers, rejects non-ASCII code points in code tokens with MGL007, and permits Unicode in comments. The exact identifier and source-span rules are documented in docs/MUNGILLANG_LANGUAGE_DESIGN_REVIEW_2026.md section 10 and covered by src/game/mungilLang.test.ts.
+
 ## 10. Repository reconstruction and ownership map
 
 This section maps the existing main tree to the one-language migration goal. It is an inventory and sequencing contract, not a claim that every file has already been converted.
