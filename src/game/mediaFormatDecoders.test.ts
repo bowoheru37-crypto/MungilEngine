@@ -142,6 +142,17 @@ function buildMinimalMp4Bytes(): Uint8Array {
 
 test('decodes animated GIF89a LZW pixels, transparency, frame count, loop count, and hooks into browserMediaDecoder', async () => {
   const gifBytes = buildMinimalAnimatedGif2x1();
+  const missingLzwEndCode = gifBytes.slice();
+  const firstImageData = missingLzwEndCode.findIndex((value, index) =>
+    value === 0x02 && missingLzwEndCode[index + 1] === 0x02 &&
+    missingLzwEndCode[index + 2] === 0x44 && missingLzwEndCode[index + 3] === 0x0a
+  );
+  assert.ok(firstImageData >= 0);
+  missingLzwEndCode[firstImageData + 3] = 0x00; // Replace the EOI code with an extra pixel code.
+  const missingLzwEndCodeResult = inspectAndDecodeGifBytes(missingLzwEndCode);
+  assert.equal(missingLzwEndCodeResult.ok, false);
+  assert.equal(missingLzwEndCodeResult.reason, 'GIF_LZW_DECODE_FAILED');
+
   const res = inspectAndDecodeGifBytes(gifBytes);
   assert.equal(res.ok, true);
   assert.equal(res.version, 'GIF89a');
