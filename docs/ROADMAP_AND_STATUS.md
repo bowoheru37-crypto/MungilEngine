@@ -1,76 +1,136 @@
-# Live repository status — 19 December 2026 (Asia/Jakarta)
+# Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #524)
 
-> **Source baseline audited:** `1e5937d45eb888f80b577dd73f47c99457fe3643`. This documentation checkpoint was subsequently recorded in commit `0a5a49c4f49116dbfa8c786a64a2f33b88031f95` and includes PR #503 (Bun lockfile reconciliation) and PR #502 (authenticated route-boundary documentation). At the time of this update, the current mainline build was in progress and Gradle dependency submission was queued; no blanket post-merge green claim is made.
+**Current checkpoint:** PR #523, PR #524 and PR #525 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
 
-## Verification refresh — 19 December 2026, main `b9417be5c9a5a3060bc07e38506f408f6e820f79`
+## Latest mainline changes
 
-- Exact-head Web & TypeScript CI: Node 22, 24 and 26 passed; CodeQL JavaScript/TypeScript, Actions, Python and C/C++ passed; Dependency Review passed.
-- Exact-head Android workflow: workflow conclusion success, but only `android-scope` executed and passed. Android build, instrumentation and API 21 compatibility jobs were skipped. This is not Android platform acceptance.
-- Automatic Gradle dependency submission and GitHub Pages deployment completed successfully.
-- Local clean-main validation: Bun frozen-lockfile installation passed; `scripts/verify-no-zod.mjs` passed after inspecting 668 package manifests; `scripts/verify-env-contract.mjs --env-file .env.example` passed with the expected missing-Gemini-secret warning; TypeScript lint passed; Vite production build passed. Existing non-blocking Vite warning: `wabt` imports Node `fs`, which is externalized for browser compatibility.
-- Local test execution was split into bounded batches to avoid the isolated command execution limit. Across the four completed batches, **891 tests passed and 6 were explicitly skipped; zero failures**. The OAuth concurrency/restart, Zero-GC VM/ECS, HTTP authorization, Firebase token, Provider Vault, asset pipeline, MungilLang/C99/WASM and mobile stress suites were included. The standalone `imageGenerationProviders.test.ts` batch exceeded the execution window and did not yield a completed result; do not count it as passed. The monolithic `npm test` invocation likewise did not complete within the workspace execution window.
-- No application source changes or deployment secrets were made during this verification refresh. The workspace-generated `node_modules/` and `dist/` are local-only and are not committed.
+- **PR #523 — merged** as 561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79. Adds complete selection-count and aggregate input/expanded-byte preflight across direct files and ZIPs, conservative Android WebView intake limits, and preserves existing ZIP parser, Asset Registry, sidecar bundling and atomic staging. Exact-head Web Node 22/24/26, CodeQL language scans, Dependency Review and Cloud Run image/smoke passed. Android build/instrumentation/API 21 jobs were skipped by path filters; no physical-device certification is claimed.
+- **PR #524 — merged 20 December 2026.** Hardens the existing PNG intake classifier by validating the complete bounded chunk stream: IHDR constraints, chunk bounds and CRC-32, IDAT presence/contiguity, PLTE rules, IEND and trailing-byte rejection, critical chunk/reserved-bit rules and bounded chunk count. Reuses the existing ZIP CRC implementation; no new registry, decoder, bytecode or runtime. The PR body records corrected head e957357f9ccdbfd7d8f46e42f57435b3932ec7ff and merge at 04:01 UTC. The first exact-head run exposed an IHDR allow-list defect; the corrected PR was subsequently merged. Do not infer unrelated Android/device or production acceptance from this asset-only change.
+- **PR #521 — merged** as the preceding documentation checkpoint after #520. Its post-#520 status is retained below as historical context.
+- **PR #525 — merged** as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`. Adds a least-privilege, main-only/weekly/manual Gradle dependency graph submission workflow using JDK 17 and Gradle 9.9.3, plus corrected wrapper documentation. Its first main-push run 50579334400 completed successfully, confirming the dependency graph submission workflow is operational.
 
-**Current release disposition remains HOLD:** live production Redis credentials, secret rotation, multi-instance deployed OAuth/Provider Vault behavior, readiness endpoint verification, user/tenant authorization, edge protections and owner-approved production smoke tests remain unresolved. See Issue #110 and the Provider Vault migration gates.
+## Open pull requests observed in this refresh
 
-## PR #330 extraction review — 19 December 2026
+- **#509 — Draft:** MIME-aware Android document export and buffer cleanup; must be rebased onto the accepted Firebase dependency baseline and pass exact-head Android instrumentation/API 21.
+- **#510 — Draft:** earlier Firebase/App Check dependency correction; current-main successor #522 is the active candidate. Keep this open until #522 is accepted.
+- **#511 — Ready for review:** Ollama endpoint SSRF and redirect hardening. Source CI passed, but deployment-level DNS/egress controls are still required to prevent DNS rebinding to private addresses.
+- **#512 — Draft:** MBIN2 terminal-HALT and bounded verifier hardening; Android Kotlin tests remain blocked until the Firebase dependency baseline is integrated and exact-head checks rerun.
+- **#522 — Draft:** current-main Firebase App Check/API 21 dependency correction. Android build and API 21 pass on the refreshed run; GLES3 instrumentation is still running. Live Play Integrity/Firebase configuration and model-thinking behavior remain review items.
+- **#526 — Draft:** offline metadata-queue persistence failure reporting. Exact-head Web Node 22/24 and Cloud Run smoke passed; Android app jobs were path-skipped because no Android source changed. Dependency Review failed on existing high-severity Bouncy Castle 1.79 advisories (GHSA-qp49-qgx5-5m26, GHSA-p93r-85wp-75v3). Keep Draft until #353 resolves the toolchain dependency path; do not suppress the advisories.
+- **#330 — Draft:** divergent ecosystem/zero-GC integration workspace. Do not bulk-merge; reconcile issue-backed deltas against existing canonical owners.
 
-A deepened Git comparison using the actual common ancestor supersedes earlier shallow-clone tree comparisons:
+## Asset I/O issue #328 — updated remaining scope
 
-- Branch is 230 commits ahead and 177 behind current main; merge-base diff spans 58 files (5,157 insertions / 223 deletions).
-- This is a divergent extraction workspace, not a merge-ready branch. Direct tree comparison shows a stale server snapshot and broad stale manifest/test changes; do not replace current main owners with that snapshot.
-- Existing main owners already implement and test the principal corresponding workstreams: strict asset intake and staging, glTF companion embedding/path validation, procedural kernel, zero-GC ECS/VM, creative variation, autonomous factory, PBR surface materials, Brave Search and provider registry.
-- The PR-only `gltfPackageResolver.ts` is not a separate main file, but the current canonical `resolveGltfWithCompanions` in `src/engine/assetStaging.ts` already handles package-relative companion resolution and is covered by current asset staging tests. A separate resolver would duplicate ownership absent a proven gap.
-- No code was merged or cherry-picked from #330 in this review. The PR conversation records the evidence and the extraction criteria.
+PRs #523 and #524 advance intake hardening, but issue #328 remains **OPEN / PARTIAL**. The following are not yet accepted as complete:
 
-## Current pull requests
+1. Authenticated, backend-authorized resumable upload/download with checksum, idempotency, quotas, cancellation, progress and safe retry.
+2. Atomic project/scene import-export round trips with deterministic manifests and explicit unsupported-data/fidelity-loss reports.
+3. Durable offline transfer and conflict resolution. The current queue is metadata-only; PR #526 improves failure reporting but is still Draft.
+4. Complete preview/import contracts for animated GIF, GLB/glTF dependency graphs, OBJ/MTL sidecars and a safe FBX parser/loader decision. Signature recognition is not decoder or preview support.
+5. Native desktop file adapters and verified Windows/macOS/Linux behavior.
+6. Android API 21 / low-memory physical-device tests, WebView memory/thermal/soak checks and end-to-end security/lifecycle CI.
+7. KTX2 and other formats only where a concrete existing roadmap contract and safe decoder path justify implementation; do not add a parallel asset pipeline.
 
-- **PR #330 — Draft, divergent ecosystem/zero-GC integration workspace:** the only open PR in the latest repository inventory. The current comparison reports 230 commits ahead, 175 behind and 58 changed files. Keep it as an extraction workspace; it is non-mergeable and must not be bulk-merged. Reconcile every unique delta against current main and existing canonical owners. Do not close it merely to reduce the open-PR count.
-- **PR #503 — merged** at `aeb606a7ed30e16b12f4a98d849d4efb474882e6`: removed the stale `@lmstudio/sdk` root workspace and 16 unreachable lock records (including Zod/LM Studio SDK-only records) from `bun.lock`. Exact-head Web Node 22/24/26, CodeQL JS/TS/Actions/C/C++/Python, Dependency Review, Android scope and Cloud Run image/smoke checks passed. Android build/instrumentation/API 21 and actual Cloud Run deployment were skipped; do not count skipped jobs as passes. Local frozen-lockfile, no-Zod policy, env-contract, lint and production build checks passed; full local test suite did not complete within the isolated execution window.
-- **PR #502 — merged** at `76aa39a50a734f1d3a0531a78c91246082bf7737`: corrected the technical security contract to describe OAuth session, service bearer, Firebase ID-token and Provider Vault route boundaries; Origin is documented as a CSRF control, not identity. Exact-head Web Node 22/24/26, CodeQL language scans, Dependency Review and Android scope passed. Android build/instrumentation/API 21 were skipped. The documentation keeps production acceptance gates open under #110.
-- **PRs #497 and #498 — closed without merge:** both Creative Art Direction extraction attempts were superseded/closed. Do not list either as active work or assume their proposed changes are on main without checking the canonical implementation.
+## Ordered next work
 
-## Recently merged source work
+1. Resolve #353's compatible Android Gradle/AGP/Kotlin/compileSdk/CodeQL baseline without suppressing AAR metadata or weakening security analysis. Then rerun the same full Android, API 21, Web and CodeQL matrix on one commit.
+2. Revalidate PR #522 against current main; accept only after exact-head checks and Firebase App Check behavior are verified on a supported distribution and target device.
+3. Continue #328 with remote transfer protocol and atomic project round-trip acceptance; rebase/revalidate #526 after its exact-head checks.
+4. Finish #113/#114 golden fixtures and deterministic serialization/error parity across TypeScript, Kotlin, C99 and WASM while preserving MBIN2 v2 and Host ABI v1.
+5. Complete #121's Streamable HTTP, legacy session durability, cancellation, authorization and independent MCP interoperability acceptance.
+6. Complete #183's dependency-free LM Studio capability decision and only implement/test the approved REST/SSE subset.
+7. Re-audit #106/#110 production identity, Provider Vault migration, Redis/OAuth multi-instance persistence, tenant/project authorization, CSRF/edge protection, provider billing caps and authenticated smoke tests. GitHub issue #110 is **OPEN — PARTIAL implementation; production acceptance BLOCKED**. Its current acceptance checklist still requires live shared Redis validation across multiple application instances, a signed browser identity/session contract, tenant/project authorization, edge WAF/bot/DDoS protection, provider billing controls, hosting/TLS/secret-injection verification, Android cleartext-policy review, and authenticated/anonymous/CSRF/cross-tenant production smoke tests. Do not close the issue or infer release readiness until evidence is attached.
+8. Run low-end Android/API 21 profiling and sustained-load/thermal tests before making 60 FPS or zero-GC claims.
 
-- **#487** — Firebase-only Provider Vault identity/account-status integration, verified legacy migration/read-back deletion boundary and narrow Google Sign-In redirect fallback.
-- **#484** — production media/AI pipeline regression fixes and Firebase account-status lookup integration.
-- **#481, #480, #475, #474 and #473** — shared runtime guard consolidation, documentation ownership cleanup, Provider Vault crypto guard reuse and adaptive-plan validation reuse.
-- **#503** — Bun lockfile reconciled with package manifest; retired LM Studio SDK and unreachable Zod dependency records removed.
-- **#502** — authenticated route-boundary documentation corrected to match canonical source and regression tests.
-- Earlier selective Open Generative AI adaptations #466–#470 and Firebase identity boundary #465 remain merged; see historical integration records for exact scope and licensing decisions.
+## Release and evidence status
 
-## Open issues and release blockers
+**Production readiness is not established by this documentation update.** The latest #110 execution notes report that some production secrets were provisioned and a Vercel deployment reached READY, but readiness probes were intercepted by a Vercel Security Checkpoint and returned HTTP 429; live application readiness was therefore inconclusive. The same notes still list missing Gemini/OAuth configuration and unverified multi-instance, authorization, CSRF, edge and billing acceptance. Cloud Run image build/smoke is not an actual Cloud Run deployment. Treat production release as **HOLD pending a fresh secret-safe, authenticated runtime audit**.
 
-The tracked priority issues remain open, including #110, #106, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #445.
+## Guardrails
 
-- **#110 remains the P0 production security blocker.** Route-level identity and ownership controls, shared storage adapters and passing component CI are not equivalent to live deployment acceptance. Live Redis consumption, multi-instance behavior, user/tenant/project authorization, edge protection, provider billing limits, CSRF and authenticated production smoke tests remain to be evidenced.
-- **#106** tracks quality governance and Provider Vault migration/authorization gates.
-- **#328** tracks cross-platform asset I/O completion.
-- **#265** tracks Android API 21 compatibility and platform target verification.
-- **#183** tracks dependency-free LM Studio REST/SSE capability parity. The vulnerable SDK/Zod dependency path is now removed from main through #503; this does not prove replacement capability parity and does not close the issue.
-
-## Provider Vault and OAuth boundaries
-
-The Provider Vault source implementation is integrated on `main`: Firebase ID-token verification plus Identity Toolkit account-status/revocation checks; Firebase-only endpoint authorization; AES-256-GCM owner-bound envelopes; persistent-store adapters; metadata-only reads; server-side CRUD; and legacy Firestore migration with encrypted read-back verification before source deletion. PR #487 is merged. Canonical implementation and migration contract are documented in `docs/PROVIDER_VAULT_FIREBASE_AUTH.md` and `docs/PROVIDER_VAULT_MIGRATION_GATES.md`.
-
-**Production acceptance remains OPEN / HOLD.** The latest documented secret-safe inventory of canonical Vercel project `mungil-engine` reports `MUNGIL_REDIS_REST_URL` populated and the endpoint responding `PONG`; `MUNGIL_REDIS_REST_TOKEN` exists as a sensitive environment entry but its actual value/application consumption was not verified. `FIREBASE_PROJECT_ID` is populated; Firebase API key and `MUNGIL_API_TOKEN` values are redacted and cannot be validated from metadata. `MUNGIL_OAUTH_ENCRYPTION_KEY` and `MUNGIL_PROVIDER_VAULT_KEYRING` were absent from that inventory. No redeploy or live application readiness test was performed in that checkpoint. Recheck the canonical Vercel project before making changes; provision distinct encryption key material only after confirming no existing encrypted production data/key-rotation dependency, then run non-production migration/read-back/rollback and multi-user isolation tests before changing Firestore rules or retiring legacy access.
-
-MCP OAuth durable storage is separate from Firebase Provider Vault. Simulated adapter tests do not replace real Upstash, independent-process, restart, cross-replica concurrency/revocation/replay or canonical deployment-secret acceptance.
-
-## Dependency policy
-
-The Zod/LM Studio SDK dependency path is retired from canonical manifests and the Bun lock graph. PR #503 removed stale lock-only records that caused frozen-lockfile CI failures after the manifest removal. `scripts/verify-no-zod.mjs` remains enforced by Web CI. This does not close #183: dependency-free REST/SSE capability parity remains a separate implementation and acceptance task.
-
-## Android and release disposition
-
-Android remains a separate platform tree with a product target of API 21+. The Gradle minSdk/dependency/API compatibility audit remains open under #265. Passing Android scope checks or skipped Android build/instrumentation/API 21 jobs do not establish full platform compatibility. No physical Itel A70 sustained 60 FPS certification is claimed.
-
-**Release: HOLD.** Do not claim production readiness, complete Provider Vault migration, complete OAuth acceptance, Android API 21 compatibility or low-end-device performance without exact, current evidence. Skipped workflows, queued jobs and missing deployment configuration are not passes.
-
-This live header supersedes older status inventories below. Historical sections remain for provenance and must not be read as current status without reconciling against this checkpoint.
+- Android product minimum remains API 21; skipped CI and unresolved dependency jobs are not certification.
+- Preserve MBIN2 v2, Mungil Typed IR semantics and WASM Host ABI v1.
+- Extend existing canonical owners only; do not create parallel compiler, VM, parser, registry, runtime, asset resolver or orchestrator.
+- No claims of full asset interchange, four-target contract parity, sustained 60 FPS, process-wide zero-GC or production readiness without direct acceptance evidence.
+- Do not record credentials, tokens, private keys or secret values in README, issues or roadmap files.
 
 ---
 
+# Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #520)
+
+> **Canonical source baseline:** `main` at `b8f775a5e27ddbff11d79b83873a05678b3e3136`. This checkpoint supersedes earlier live-status text below it. Historical entries are retained for provenance and must not override this checkpoint.
+
+## Newly verified mainline change
+
+- **PR #520 — merged** as `b8f775a5e27ddbff11d79b83873a05678b3e3136`. Added deterministic Q8.8 `dot3q` and `dist3sq_q` Mungil Language intrinsics through the existing type checker, Typed IR, evaluator, constant folder, MBIN2 lowering, WAT/WASM backend, C99 backend and MCP capability resource. No new opcode, bytecode version, ABI, dependency or parallel math runtime was introduced.
+- Exact-head Web Node 22/24/26, CodeQL JS/TS, Python, C/C++ and Actions, Dependency Review, Android CI scope and Cloud Run image/smoke workflows passed. Android JVM/instrumentation/API 21 jobs were skipped by path filters because no Android/Gradle files changed. Conditional production deployment was skipped; no production deployment or physical-device certification is claimed.
+- The change is an incremental 3D fixed-point geometry slice, not completion of general vector/matrix types or full cross-target canonical fixture parity. Continue issue #114 and #113 acceptance work.
+
+## Current open PR focus
+
+- **PR #519 — Draft, aggregate Asset Workshop import budgets**, head `675d0a6dd9154a6b1f5712e3ef618bb1157af61f`, based on main before #520. Its four-file change extends the existing Asset Workshop and staging owners with selection preflight, Android WebView conservative limits, and one aggregate expanded-byte budget across direct files and ZIPs. It preserves atomic staging and existing registry/parser ownership.
+- Exact-head Web, Android CI scope and Cloud Run image/smoke checks passed; the Web Dependency Review job failed because the action had no base dependency snapshot (0 base / 1 head) and enumerated the existing Android Gradle plugin dependency graph. The reported path is already present on main: AGP 9.1.1 → builder → `org.bouncycastle:bcprov-jdk18on:1.79`, with two Critical and two High advisories. This is a baseline/toolchain issue, not a dependency introduced by #519.
+- **Do not merge #519 or bypass Dependency Review** until the existing Android toolchain dependency baseline is reconciled under #353. Rebase onto the post-#520 main and rerun exact-head checks after that work; preserve the current passing asset tests as evidence, not as a substitute for CI acceptance.
+
+## Next ordered work
+
+1. Resolve the Android Gradle/CodeQL/dependency-review toolchain baseline under #353 without suppressing advisories or weakening CodeQL.
+2. Rebase and revalidate #519; merge only after all required exact-head gates pass.
+3. Continue #328 from the existing asset owners: resumable authenticated transfer, atomic project round trips, explicit fidelity/loss reports, offline conflict handling, platform adapters, and verified FBX preview/parser strategy. Format recognition is not format support.
+4. Continue #113/#114 with seeded golden fixtures and identical success/error semantics across TypeScript, Kotlin, C99 and WASM while preserving MBIN2 v2 and WASM Host ABI v1.
+5. Keep production release **HOLD** under #110 until live shared Redis, multi-instance OAuth/Provider Vault durability, tenant/project authorization negatives, CSRF/edge protections, provider billing limits and authenticated production readiness are evidenced.
+
+## Guardrails
+
+- Keep Android API 21 as the product compatibility target; CI skips and dependency-resolution failures are not device certification.
+- Do not claim sustained 60 FPS, universal zero-GC, full asset interchange, full four-target parity or production security without direct measurements and acceptance evidence.
+- Extend existing canonical owners only. Do not add parallel compiler, VM, parser, registry, asset resolver, runtime or AI orchestrator.
+- No production secrets, deployment changes, PR merges or branch cleanup are authorized by this status update.
+
+---
+
+# Live repository status — 20 December 2026 (Asia/Jakarta)
+
+> **Canonical source baseline:** `main` at `65cc214d03b8960c688debf9fdd0da14c26a1e0e` (PRs #515–#517 merged). This refresh records GitHub state and exact-head workflow evidence observed on 20 December 2026; queued, in-progress and skipped jobs are not passes. Post-merge main CI for #517 was still queued/in progress at this checkpoint.
+
+## Current pull requests
+
+- **#330 — Draft, divergent ecosystem/zero-GC integration workspace.** Keep as an extraction/reference workspace. It is not a safe bulk-merge candidate; reconcile unique deltas against current canonical owners and preserve it until the remaining delta is resolved.
+- **#509 — Draft, Android MIME-aware export and pending-buffer cleanup.** Exact head `59fd61aaa61a41a2ef2e5b2d806e5cd75fb8c212`: Web CI passed. Android JVM/build and instrumentation both failed before the feature assertions because Gradle could not resolve `com.google.firebase:firebase-appcheck-recaptcha:18.0.0`; API 21 compatibility was skipped. The failure is dependency resolution, not a demonstrated MIME contract regression. Revalidate after #510 is integrated or this branch is rebased.
+- **#510 — Draft, Android API 21 Firebase dependency correction.** Exact head `a6decbd7f8a35b488659301a523abedb8d098e64`: Web CI passed; Android scope, JVM/build, instrumentation and API 21 compatibility jobs all passed. This establishes CI evidence for this PR head, not physical-device certification or live Firebase App Check / Gemini provider behavior. Keep Draft until those runtime/provider checks and review are complete.
+- **#511 — Ready for review, Ollama SSRF and redirect hardening.** Exact head `7aa291c92f3a8a83f93337fce1e0f6c11988e271`: Web/TypeScript, Android and Cloud Run backup workflows passed. Merge remains gated on security review and deployment-level DNS/egress protections against DNS rebinding and private-address resolution.
+- **#513 — Draft, aggregate Asset Workshop memory limits.** Exact head `02504e7c927a51ce5df86459de6ab81109ce7ccf` includes Android WebView preflight, aggregate ZIP expansion accounting and the asset I/O contract update. Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke all passed. Android build, instrumentation and API 21 compatibility were skipped by path filters; no physical WebView or API 21 device acceptance is claimed.
+- **#512 — Draft, MBIN2 terminal-HALT and bounded verifier hardening.** Exact head `b6944694196b0ad5344c95f0be3b0cb1b220eb49`: Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke passed. Android JVM unit-test and instrumentation jobs both failed before Kotlin/app assertions because Gradle could not resolve `com.google.firebase:firebase-appcheck-recaptcha:18.0.0`; the emulator initially reported offline but booted before Gradle hit the same dependency failure. API 21 compatibility was skipped. Keep Draft; Android parity is not yet verified.
+- **#515 — Merged to main** as `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99`. Exact PR-head Web, Android and Cloud Run workflows passed. The image-provider response lifecycle now clears the original AbortController timeout and external abort listener when the response body is consumed; focused tests pass 21/21.
+- **#516 — Merged to main** as `71e050097ff38bc6ad84b79a0e88a65fdfba756b`. Exact PR-head Web, Android and Cloud Run workflows passed. Vite no longer externalizes WABT's Node-only `fs` branch into the browser worker; the browser shim fails closed if reached. Local lint/build passed, focused WAT/WASM, Mungil Language, MBIN2, C99 and procedural-kernel tests passed 51/51, and a Chromium Worker smoke test compiled WAT into a 51-byte WASM module with the expected `answer` export. No bytecode or WASM ABI changed.
+- **#517 — Merged to main** as `65cc214d03b8960c688debf9fdd0da14c26a1e0e`. Exact PR-head Web Node 22/24/26, CodeQL JS/TS, C/C++, Python and Actions, Dependency Review, Android CI and Cloud Run image/smoke checks passed. The fix moves the Workbox build path to `glob@14.0.9` via a temporary root override, resolving four moderate development-tooling advisories in the old `workbox-build -> glob -> minimatch` path. Bun 1.4.5 frozen install and full/prod audits passed locally; PWA build and service-worker generation passed; full 112-file Web test inventory: 920 total, 914 passed, 6 skipped, 0 failed. Conditional Cloud Run deployment was skipped because deployment configuration is not present; this PR does not claim production deployment or zero organization-wide vulnerabilities. Web CI now executes `bun audit` after `bun ci`.
+
+## Open issues and current blockers
+
+The priority issues remain open: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #445.
+
+- **#110 — P0 production security / release HOLD.** Live shared Redis use, independent-instance OAuth and Provider Vault persistence/revocation, complete user/tenant/project ownership checks, edge protection, provider billing limits, CSRF and authenticated production smoke tests remain to be evidenced.
+- **#106 — quality governance and Provider Vault migration/authorization.** Keep open until migration, read-back, authorization and rollout acceptance are evidenced.
+- **#113 — canonical contracts.** TypeScript v1/v1.1 schemas and relational checks exist. Full Kotlin/C99/WASM fixture parity, identical invalid-input/error outcomes, atomic round trips and deterministic replay remain incomplete. C99 MNG1 v2 fixtures are not a substitute for the full canonical domain-envelope corpus.
+- **#114 — typed Mungil language/compiler.** Preserve MBIN2 v2 and WASM Host ABI v1. PR #512 is a narrow verifier hardening slice, not completion of the typed language or cross-target ABI parity.
+- **#183 — dependency-free LM Studio REST/SSE capability parity.** The LM Studio SDK/Zod dependency path was removed from main; this does not complete REST/SSE replacement parity.
+- **#265 — Android API 21 and low-end platform acceptance.** Main declares `minSdk = 21`. PR #509's current Android build and instrumentation failures are confirmed as dependency-resolution failures for the unavailable reCAPTCHA artifact. PR #510's exact head passes Android JVM/build, instrumentation and API 21 compatibility CI, but it is not yet merged and live Firebase App Check / Gemini provider behavior is not certified. Physical Itel A70 performance, thermal and long-session measurements remain unverified.
+- **#328 — cross-platform asset I/O.** Browser-side intake/preview/export increments exist; remote resumable transfer, atomic project round trips, full format conformance, offline conflict handling, native adapters and low-memory device acceptance remain open.
+
+## Security and deployment disposition
+
+**Release remains HOLD.** Passing source CI, a dependency audit or an image smoke build does not prove production readiness. The local Bun audit is clean for the locked repository graph after #517; GitHub Code Scanning, Secret Scanning, Dependabot and Vercel team vulnerability dashboards remain a separate organization-level audit and must not be inferred as empty from this result. Do not change production secrets, deploy, or claim OAuth/Provider Vault acceptance without owner-approved secret-safe verification, live application readiness, multi-instance tests and authorization-negative tests. For Ollama HTTPS hostnames, URL validation alone cannot prevent DNS rebinding; deployment egress policy must reject private, loopback, link-local and metadata destinations after DNS resolution.
+
+## Compatibility guardrails
+
+- Preserve Android API 21 as the declared minimum; verify the resolved dependency graph and actual emulator/device behavior before claiming support.
+- Preserve MBIN2 v2, Mungil Typed IR semantics and WASM Host ABI v1 unless a separately versioned migration is approved.
+- Extend existing canonical owners only; do not add parallel compiler, VM, parser, registry, runtime, asset resolver or orchestrator implementations.
+- Do not claim sustained 60 FPS, process-wide zero-GC, complete four-target contract parity or full asset interchange without direct measurements and matching acceptance evidence.
+
+This live status block supersedes older inventories below. Historical sections remain for provenance only and must not be read as current status without reconciling against this checkpoint.
+
+---
 
 ## Historical snapshot — 18 December 2026 (pre-PR #473 and #474)
 

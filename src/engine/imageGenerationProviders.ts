@@ -83,7 +83,7 @@ export interface ImageProviderEnvironment {
 }
 
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
-const responseTimeouts = new WeakMap<Response, ReturnType<typeof setTimeout>>();
+const responseTimeouts = new WeakMap<Response, () => void>();
 const DEFAULT_TIMEOUT_MS = process.env.VERCEL ? 25_000 : 90_000;
 
 function normalizeSeed(value: unknown): number {
@@ -110,7 +110,7 @@ function safeBaseUrl(value: string | undefined, label: string): URL {
   return url;
 }
 async function readBoundedBytes(response: Response, limit: number): Promise<Uint8Array> {
-  const timeout = responseTimeouts.get(response);
+  const cleanup = responseTimeouts.get(response);
   responseTimeouts.delete(response);
   try {
     const bytes = await readBoundedResponseBytes(response, limit, {
@@ -120,7 +120,7 @@ async function readBoundedBytes(response: Response, limit: number): Promise<Uint
     if (!bytes) throw new Error('IMAGE_OUTPUT_SIZE_INVALID');
     return bytes;
   } finally {
-    if (timeout) clearTimeout(timeout);
+    cleanup?.();
   }
 }
 async function readBoundedText(response: Response, limit: number): Promise<string> {
@@ -229,9 +229,9 @@ async function fetchWithTimeout(
         response = await fetchImpl(input, { ...init, redirect: 'error', signal: attempt.controller.signal });
       }
     }
-    const timer = setTimeout(() => attempt.cleanup(), 0);
-    clearTimeout(timer);
-    responseTimeouts.set(response, setTimeout(() => attempt.cleanup(), timeoutMs));
+    // Retain the controller cleanup itself; clearing only a wrapper timeout
+    // left the original abort timer alive after the response body was consumed.
+    responseTimeouts.set(response, attempt.cleanup);
     return response;
   } catch (error) {
     attempt.cleanup();

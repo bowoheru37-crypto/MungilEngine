@@ -539,6 +539,8 @@ export interface StageBatchOptions {
   signal?: AbortSignal;
   maxBatchEntries?: number;
   maxSingleAssetBytes?: number;
+  /** Maximum total expanded bytes across every input and ZIP in this batch. */
+  maxExpandedBatchBytes?: number;
   maxRegistryBytes?: number;
   maxRegistryCount?: number;
   zipLimits?: ZipImportLimits;
@@ -561,6 +563,13 @@ export async function stageWorkshopAssetBatch(
   const maxSingleAssetBytes = options.maxSingleAssetBytes ?? DEFAULT_MAX_SINGLE_ASSET_BYTES;
   const maxRegistryBytes = options.maxRegistryBytes ?? DEFAULT_MAX_REGISTRY_BYTES;
   const maxRegistryCount = options.maxRegistryCount ?? DEFAULT_MAX_REGISTRY_COUNT;
+  const requestedExpandedBudget =
+    options.maxExpandedBatchBytes ?? options.zipLimits?.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
+  const maxExpandedBatchBytes =
+    Number.isSafeInteger(requestedExpandedBudget) && requestedExpandedBudget > 0 &&
+    requestedExpandedBudget <= ZIP_IMPORT_LIMITS.maxTotalBytes
+      ? requestedExpandedBudget
+      : 0;
 
   const emptyFailure = (error: string): StagedAssetBatch => ({
     ok: false,
@@ -578,8 +587,15 @@ export async function stageWorkshopAssetBatch(
   if (options.signal?.aborted) {
     return emptyFailure('IMPORT_ABORTED');
   }
+  if (maxExpandedBatchBytes === 0) {
+    return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT_CONFIG_INVALID');
+  }
+  if (!Number.isSafeInteger(maxBatchEntries) || maxBatchEntries < 1 || inputs.length > maxBatchEntries) {
+    return emptyFailure('ASSET_REGISTRY_BATCH_LIMIT');
+  }
 
   const expanded: Array<{ path: string; bytes: Uint8Array }> = [];
+  let expandedBytes = 0;
   const blockedFiles: string[] = [];
   const unsupportedFiles: UnsupportedAssetDiagnostic[] = [];
   const skippedConflicts: string[] = [];
@@ -590,14 +606,49 @@ export async function stageWorkshopAssetBatch(
     const lower = input.path.toLowerCase();
     if (input.isZip || lower.endsWith('.zip')) {
       try {
-        const archiveFiles = await parseZipArchive(input.bytes, options.zipLimits ?? {});
+        const remainingExpandedBytes = maxExpandedBatchBytes - expandedBytes;
+        if (remainingExpandedBytes < 1) return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+        const configuredZipLimits = options.zipLimits ?? {};
+        const configuredArchiveTotal = configuredZipLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
+        // Let ZIP central-directory preflight reject over-budget archives before inflate allocates payloads.
+        const archiveLimits: ZipImportLimits = {
+          ...configuredZipLimits,
+          maxTotalBytes: Math.min(configuredArchiveTotal, remainingExpandedBytes),
+        };
+        const archiveFiles = await parseZipArchive(input.bytes, archiveLimits);
+        let archiveExpandedBytes = 0;
+        for (const entry of archiveFiles) {
+          const entryBytes = entry.bytes.byteLength;
+          if (!Number.isSafeInteger(entryBytes) || entryBytes < 0 ||
+              archiveExpandedBytes > maxExpandedBatchBytes - entryBytes) {
+            return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+          }
+          archiveExpandedBytes += entryBytes;
+        }
+        if (expanded.length + archiveFiles.length > maxBatchEntries) {
+          return emptyFailure('ASSET_REGISTRY_BATCH_LIMIT');
+        }
+        if (expandedBytes > maxExpandedBatchBytes - archiveExpandedBytes) {
+          return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+        }
+        expandedBytes += archiveExpandedBytes;
         for (const entry of archiveFiles) {
           expanded.push({ path: entry.path, bytes: entry.bytes });
         }
       } catch (err) {
-        return emptyFailure(err instanceof Error ? err.message : 'ZIP_ARCHIVE_INVALID');
+        const reason = err instanceof Error ? err.message : 'ZIP_ARCHIVE_INVALID';
+        return emptyFailure(
+          reason === 'ZIP_TOTAL_UNCOMPRESSED_LIMIT' || reason === 'ARCHIVE_TOTAL_SIZE_EXCEEDED'
+            ? 'ASSET_IMPORT_EXPANSION_LIMIT'
+            : reason
+        );
       }
     } else {
+      const entryBytes = input.bytes.byteLength;
+      if (!Number.isSafeInteger(entryBytes) || entryBytes < 0 ||
+          expandedBytes > maxExpandedBatchBytes - entryBytes) {
+        return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+      }
       const sanitized = sanitizeAssetPath(input.path);
       const safePath = sanitized.valid ? sanitized.normalized : input.path.replace(/^\/+/, '').slice(0, 160);
       if (!safePath || !sanitized.valid) {
@@ -608,6 +659,8 @@ export async function stageWorkshopAssetBatch(
         });
         continue;
       }
+      if (expanded.length >= maxBatchEntries) return emptyFailure('ASSET_REGISTRY_BATCH_LIMIT');
+      expandedBytes += entryBytes;
       expanded.push({ path: safePath, bytes: input.bytes });
     }
   }
@@ -858,28 +911,102 @@ export function readOfflineWorkshopQueue(): OfflineWorkshopQueueEntry[] {
   const raw = safeJsonStorageRead<unknown>(OFFLINE_QUEUE_KEY);
   if (!Array.isArray(raw)) return [];
   return raw
-    .filter(
-      (item): item is OfflineWorkshopQueueEntry =>
-        !!item &&
-        typeof item === 'object' &&
-        typeof (item as OfflineWorkshopQueueEntry).id === 'string' &&
-        typeof (item as OfflineWorkshopQueueEntry).path === 'string'
-    )
+    .filter(isOfflineWorkshopQueueEntry)
     .slice(0, MAX_OFFLINE_QUEUE_ENTRIES);
 }
 
+export type OfflineWorkshopQueueFailure = 'INVALID_ENTRY' | 'QUEUE_LIMIT' | 'STORAGE_UNAVAILABLE' | 'WRITE_NOT_VERIFIED';
+export type OfflineWorkshopQueueResult =
+  | { ok: true; entries: OfflineWorkshopQueueEntry[] }
+  | { ok: false; entries: OfflineWorkshopQueueEntry[]; reason: OfflineWorkshopQueueFailure };
+
+const OFFLINE_QUEUE_CATEGORIES = new Set<AssetRegistryCategory>(['3D', 'Image', 'Audio', 'Video', 'Other']);
+
+function isOfflineQueueMime(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 128) return false;
+  const slash = value.indexOf('/');
+  if (slash < 1 || slash !== value.lastIndexOf('/') || slash === value.length - 1) return false;
+  const validToken = (token: string) => /^[a-z0-9][a-z0-9.+-]*$/i.test(token);
+  return validToken(value.slice(0, slash)) && validToken(value.slice(slash + 1));
+}
+
+function isOfflineWorkshopQueueEntry(value: unknown): value is OfflineWorkshopQueueEntry {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<OfflineWorkshopQueueEntry>;
+  const safePath = typeof item.path === 'string' ? sanitizeAssetPath(item.path) : null;
+  return typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 512 &&
+    typeof item.path === 'string' && item.path.length > 0 && item.path.length <= 512 &&
+    safePath?.valid === true && safePath.normalized === item.path &&
+    OFFLINE_QUEUE_CATEGORIES.has(item.category as AssetRegistryCategory) &&
+    isOfflineQueueMime(item.mime) &&
+    Number.isSafeInteger(item.size) && (item.size ?? 0) > 0 && (item.size ?? 0) <= 24 * 1024 * 1024 &&
+    typeof item.queuedAt === 'string' && Number.isFinite(Date.parse(item.queuedAt)) &&
+    typeof item.reason === 'string' && item.reason.length > 0 && item.reason.length <= 160;
+}
+
+export function tryEnqueueOfflineWorkshopEntries(
+  entries: ReadonlyArray<Omit<OfflineWorkshopQueueEntry, 'queuedAt'>>
+): OfflineWorkshopQueueResult {
+  if (!Array.isArray(entries) || entries.some((item) => {
+    if (!item || typeof item.id !== 'string' || item.id.length === 0 || item.id.length > 512 ||
+        typeof item.path !== 'string' || item.path.length === 0 || item.path.length > 512 ||
+        !OFFLINE_QUEUE_CATEGORIES.has(item.category) || !isOfflineQueueMime(item.mime) ||
+        !Number.isSafeInteger(item.size) || item.size <= 0 || item.size > 24 * 1024 * 1024 ||
+        typeof item.reason !== 'string' || item.reason.length === 0 || item.reason.length > 160) {
+      return true;
+    }
+    const safePath = sanitizeAssetPath(item.path);
+    return !safePath.valid || safePath.normalized !== item.path;
+  })) {
+    return { ok: false, entries: readOfflineWorkshopQueue(), reason: 'INVALID_ENTRY' };
+  }
+  try {
+    if (typeof localStorage === 'undefined') {
+      return { ok: false, entries: readOfflineWorkshopQueue(), reason: 'STORAGE_UNAVAILABLE' };
+    }
+  } catch {
+    return { ok: false, entries: readOfflineWorkshopQueue(), reason: 'STORAGE_UNAVAILABLE' };
+  }
+
+  const existing = readOfflineWorkshopQueue();
+  const byId = new Map(existing.map((entry) => [entry.id, entry]));
+  const now = new Date().toISOString();
+  for (const item of entries) byId.set(item.id, { ...item, queuedAt: now });
+  // Never silently evict older pending metadata when the bounded queue is full.
+  if (byId.size > MAX_OFFLINE_QUEUE_ENTRIES) {
+    return { ok: false, entries: existing, reason: 'QUEUE_LIMIT' };
+  }
+
+  const next = [...byId.values()];
+  const write = safeJsonStorageWrite(OFFLINE_QUEUE_KEY, next);
+  if (!write.ok) return { ok: false, entries: existing, reason: 'STORAGE_UNAVAILABLE' };
+  const persisted = safeJsonStorageRead<unknown>(OFFLINE_QUEUE_KEY);
+  if (!Array.isArray(persisted) || persisted.length !== next.length || !persisted.every(isOfflineWorkshopQueueEntry)) {
+    return { ok: false, entries: existing, reason: 'WRITE_NOT_VERIFIED' };
+  }
+  const expectedById = new Map(next.map((entry) => [entry.id, entry]));
+  const readBackMatches = persisted.every((entry) => {
+    const expected = expectedById.get(entry.id);
+    return expected !== undefined &&
+      entry.path === expected.path &&
+      entry.category === expected.category &&
+      entry.size === expected.size &&
+      entry.mime === expected.mime &&
+      entry.reason === expected.reason &&
+      entry.queuedAt === expected.queuedAt;
+  });
+  if (!readBackMatches || persisted.length !== expectedById.size) {
+    return { ok: false, entries: existing, reason: 'WRITE_NOT_VERIFIED' };
+  }
+  return { ok: true, entries: persisted };
+}
+
+/** Backward-compatible wrapper; failed persistence returns no queued entries. */
 export function enqueueOfflineWorkshopEntries(
   entries: ReadonlyArray<Omit<OfflineWorkshopQueueEntry, 'queuedAt'>>
 ): OfflineWorkshopQueueEntry[] {
-  const existing = readOfflineWorkshopQueue();
-  const byId = new Map(existing.map((e) => [e.id, e]));
-  const now = new Date().toISOString();
-  for (const item of entries) {
-    byId.set(item.id, { ...item, queuedAt: now });
-  }
-  const bounded = [...byId.values()].slice(-MAX_OFFLINE_QUEUE_ENTRIES);
-  safeJsonStorageWrite(OFFLINE_QUEUE_KEY, bounded);
-  return bounded;
+  const result = tryEnqueueOfflineWorkshopEntries(entries);
+  return result.ok ? result.entries : [];
 }
 
 export function clearOfflineWorkshopQueue(): void {

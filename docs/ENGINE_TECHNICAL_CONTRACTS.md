@@ -22,7 +22,7 @@ This document collects binary, language, simulation, asset and renderer contract
 | 7 | count × 4 | Instructions | unsigned 32-bit words, little-endian |
 | 7 + count × 4 | 4 bytes | Checksum | FNV-1a 32-bit, little-endian |
 
-The instruction count is capped at 512. Assembly source is bounded to 65,536 UTF-16 code units. The register VM exposes 16 registers and 64 words of sandbox memory. The decoder requires an exact-length input and matching checksum. The verifier validates opcodes, reserved bits, registers, memory and jump targets. Execution uses a finite gas/step budget and trap results.
+The instruction count is capped at 512 and the cap is enforced before verifier scans or checksum traversal. Assembly source is bounded to 65,536 UTF-16 code units. The register VM exposes 16 registers and 64 words of sandbox memory. The decoder requires an exact-length input and matching checksum. The verifier validates opcodes, reserved bits, registers, memory, jump targets, and a single terminal `HALT` as the final instruction; the assembler rejects early `HALT` and fall-through streams atomically, and oversized programs are rejected before scanning or execution. The verified fast path may skip operand validation only for trusted pre-verified inputs and still enforces the same bounded program envelope. Execution uses a finite gas/step budget and trap results.
 
 The legacy 16-bit path is retained as a separately versioned compatibility format. Compilation is atomic: malformed source must not expose a partial executable stream. Do not silently reinterpret legacy opcodes through MBIN2.
 

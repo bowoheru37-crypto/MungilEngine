@@ -1555,6 +1555,84 @@ test('dot2q and dist2sq_q Q8 geometry intrinsics maintain bit-for-bit parity acr
   }
 });
 
+test('dot3q and dist3sq_q maintain deterministic Q8 parity across Typed IR, MBIN2 VM and WAT/WASM', async () => {
+  const { default: wabtFactory } = await import('wabt');
+  const { compileMungilToWat, executeMungilWasmBytes } = await import('../engine/mungilLang');
+  const wabt = await wabtFactory();
+  const src = `
+    module mungil.q8_geometry3
+    capability mem
+
+    fn vector_metrics(ax: q8, ay: q8, az: q8, bx: q8, by: q8, bz: q8) -> i32 {
+      let dot: q8 = dot3q(ax, ay, az, bx, by, bz)
+      let dx: q8 = bx - ax
+      let dy: q8 = by - ay
+      let dz: q8 = bz - az
+      let length2: q8 = dist3sq_q(dx, dy, dz)
+      return from_q8(dot + length2)
+    }
+
+    fn main() -> i32 {
+      let dynamic: i32 = vector_metrics(1.5q, -2.0q, 0.5q, 4.5q, 2.0q, -1.5q)
+      let folded_dot: q8 = dot3q(3.0q, 4.0q, 12.0q, 2.0q, -1.0q, 0.5q)
+      let folded_length: q8 = dist3sq_q(3.0q, 4.0q, 12.0q)
+      let folded: i32 = from_q8(folded_dot + folded_length)
+      let out: i32 = dynamic + folded
+      mem_store(0, out)
+      mem_store(1, dynamic)
+      mem_store(2, folded)
+      return out
+    }
+  `;
+
+  // Dynamic: dot((1.5,-2,0.5),(4.5,2,-1.5)) = 2; distance²=(3,4,-2) = 29; total=31.
+  // Folded: dot((3,4,12),(2,-1,0.5)) = 8; distance²=(3,4,12) = 169; total=177; final=208.
+  const run = compileAndRunMungilSource(src, { optimize: true, maxSteps: 512 });
+  assert.equal(run.compile.ok, true, formatMungilDiagnostics(run.compile.diagnostics));
+  assert.ok(run.vm && run.irOracle);
+  assert.equal(run.vm.trap, 'OK');
+  assert.equal(run.vm.halted, true);
+  assert.equal(run.irOracle.returnValue, 208);
+  assert.deepEqual(run.vm.memoryNonZero, run.irOracle.memoryNonZero);
+  assert.deepEqual(run.vm.memoryNonZero, [
+    { slot: 0, value: 208 },
+    { slot: 1, value: 31 },
+    { slot: 2, value: 177 },
+  ]);
+
+  const wat = compileMungilToWat(src, { optimize: true });
+  assert.equal(wat.ok, true, JSON.stringify(wat.diagnostics));
+  const parsed = wabt.parseWat('mungil-q8-geometry3.wat', wat.watSource);
+  try {
+    parsed.resolveNames();
+    parsed.validate();
+    const bin = parsed.toBinary({ log: false, canonicalize_lebs: true, relocatable: false, write_debug_names: false });
+    const bytes = new Uint8Array(bin.buffer.byteLength);
+    bytes.set(bin.buffer);
+    const wasm = await executeMungilWasmBytes(bytes, { maxSteps: 512 });
+    assert.equal(wasm.trap, 'OK');
+    assert.equal(wasm.returnValue, 208);
+    assert.deepEqual(wasm.memoryNonZero, run.irOracle.memoryNonZero);
+  } finally {
+    parsed.destroy();
+  }
+});
+
+test('3D Q8 geometry intrinsics reject malformed arity and non-q8 operands', () => {
+  const invalidSources = [
+    'module mungil.invalid.dot3q\nfn main() -> q8 { return dot3q(1q, 2q, 3q, 4q, 5q) }',
+    'module mungil.invalid.dist3sq\nfn main() -> q8 { return dist3sq_q(1q, 2q) }',
+    'module mungil.invalid.dot3type\nfn main() -> q8 { return dot3q(1q, 2q, 3q, 4q, 5q, true) }',
+  ];
+  for (const source of invalidSources) {
+    const result = compileMungilSource(source);
+    assert.equal(result.ok, false);
+    assert.ok(result.diagnostics.some((item) => item.code === 'MGL033'));
+    assert.equal(result.assembly, null);
+    assert.equal(result.asmSource, '');
+  }
+});
+
 test('MBIN2 lowers signed comparisons and abs/min/max/clamp with exact i32 parity', () => {
   const scoreCases = [
     { a: -12, b: 7, x: 20, expected: 17 },

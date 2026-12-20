@@ -374,6 +374,8 @@ export function lowerTypedIrToWat(
             const a1 = ins.args.length > 1 ? `(local.get $r${ins.args[1]!})` : '(i32.const 0)';
             const a2 = ins.args.length > 2 ? `(local.get $r${ins.args[2]!})` : '(i32.const 0)';
             const a3 = ins.args.length > 3 ? `(local.get $r${ins.args[3]!})` : '(i32.const 0)';
+            const a4 = ins.args.length > 4 ? `(local.get $r${ins.args[4]!})` : '(i32.const 0)';
+            const a5 = ins.args.length > 5 ? `(local.get $r${ins.args[5]!})` : '(i32.const 0)';
             switch (ins.name) {
               case 'sinq':
                 lines.push(
@@ -418,6 +420,16 @@ export function lowerTypedIrToWat(
                   `${stmtPad}(local.set $r${ins.dst!} (i32.add (i32.shr_s (i32.mul (local.get $tmp0) (local.get $tmp0)) (i32.const 8)) (i32.shr_s (i32.mul (local.get $tmp1) (local.get $tmp1)) (i32.const 8))))`
                 );
                 break;
+              case 'dot3q':
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (i32.add (i32.add (i32.shr_s (i32.mul ${a0} ${a3}) (i32.const 8)) (i32.shr_s (i32.mul ${a1} ${a4}) (i32.const 8))) (i32.shr_s (i32.mul ${a2} ${a5}) (i32.const 8))))`
+                );
+                break;
+              case 'dist3sq_q':
+                lines.push(
+                  `${stmtPad}(local.set $r${ins.dst!} (i32.add (i32.add (i32.shr_s (i32.mul ${a0} ${a0}) (i32.const 8)) (i32.shr_s (i32.mul ${a1} ${a1}) (i32.const 8))) (i32.shr_s (i32.mul ${a2} ${a2}) (i32.const 8))))`
+                );
+                break;
               case 'min':
                 lines.push(`${stmtPad}(local.set $r${ins.dst!} (select ${a0} ${a1} (i32.lt_s ${a0} ${a1})))`);
                 break;
@@ -435,6 +447,12 @@ export function lowerTypedIrToWat(
                 break;
               case 'from_q8':
                 lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.shr_s ${a0} (i32.const 8)))`);
+                break;
+              case 'rng_next':
+                lines.push(`${stmtPad}(local.set $tmp0 (select (i32.const 1831565813) ${a0} (i32.eq ${a0} (i32.const 0))))`);
+                lines.push(`${stmtPad}(local.set $tmp0 (i32.xor (local.get $tmp0) (i32.shl (local.get $tmp0) (i32.const 13))))`);
+                lines.push(`${stmtPad}(local.set $tmp0 (i32.xor (local.get $tmp0) (i32.shr_u (local.get $tmp0) (i32.const 17))))`);
+                lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.xor (local.get $tmp0) (i32.shl (local.get $tmp0) (i32.const 5))))`);
                 break;
               case 'emit':
                 lines.push(`${stmtPad}(call $host_emit ${a0})`);

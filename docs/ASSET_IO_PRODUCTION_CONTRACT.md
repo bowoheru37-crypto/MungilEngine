@@ -40,6 +40,9 @@ Hash equality may deduplicate immutable bytes, but must not silently merge diffe
 - Stream or stage large files; enforce archive, per-file, total-expanded, entry-count, ratio, decoded-pixel, duration, and memory budgets before expensive decoding.
 - Detect duplicate paths, case-fold collisions, traversal, symlinks, device names, malformed records, and dependency escapes.
 - Report accepted, rejected, skipped, duplicate, and converted files individually. Partial success must be explicit and retryable.
+- Before reading selected browser files into `ArrayBuffer`, preflight the complete selection count and aggregate compressed/direct byte size. A rejected selection must not allocate or partially import bytes.
+- Apply a conservative Android WebView profile even when `navigator.deviceMemory` is not exposed: 16 MiB maximum ZIP input, 8 MiB maximum single expanded asset, 128 ZIP entries, and 24 MiB aggregate input/expanded batch budget. These are intake safety ceilings, not a claim that every device can decode or preview an asset of that size.
+- The existing staging owner must account for aggregate expanded bytes across direct files and every ZIP in the batch. Pass the remaining byte allowance into ZIP central-directory preflight so over-budget archives are rejected before decompression; preserve atomic registry commit and the existing hard ZIP/parser limits.
 
 ### Remote upload
 - Remote upload is a provider adapter, not a browser-to-secret-bearing-storage shortcut.
@@ -169,6 +172,7 @@ The current `main` implementation has a bounded web Asset Workshop foundation. T
 - **glTF 2.0 companion resolution:** the existing `resolveGltfWithCompanions` owner resolves external buffers and raster image files relative to the package path only. It rejects remote/data/scheme URLs where not already embedded, root escapes, encoded separators, query/fragment/control characters, missing companions, incorrect declared buffer lengths, unsupported image signatures and declared MIME/signature mismatches. Validated resources are embedded into the staged glTF as data URIs so preview does not fetch arbitrary external URLs.
 - **OBJ/MTL intake:** companion references are checked against package-relative paths; missing MTL files or referenced textures are reported rather than silently guessed from basenames or fetched over the network.
 - **Preview boundary:** the staged self-contained glTF document is the input for the existing preview loader. File recognition by itself is not proof of geometry/material fidelity or support for an extension-specific transcoder.
+- **Offline fallback boundary:** the Asset Workshop can retain staged bytes in memory for the current session when IndexedDB persistence fails. Its local retry queue stores metadata only; queue writes are now verified and report quota/unavailable/overflow failures instead of silently claiming persistence. This is not a resumable remote-transfer queue and does not preserve asset bytes across session termination.
 
 Focused tests currently cover malformed/truncated and over-budget assets, MP4/WebM container signatures, Unicode NFC/case-fold aliases, Windows reserved names, multi-entry path collisions, archive expansion budgets, rollback, strict package-relative glTF/OBJ/MTL resolution, exact buffer-length preservation, image MIME/signature agreement and KTX2-not-by-extension behavior.
 

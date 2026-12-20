@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import wabtFactory from 'wabt';
 import { MAX_WAT_SOURCE_CHARS, validateWatSource } from '../engine/wasm/compilerLimits';
+import { readFileSync as readBrowserFsSync } from '../engine/wasm/browserFsStub';
 import { inspectWasmImportsExports } from '../engine/wasm/moduleInspector';
 
 const VALID_WAT = `(module
@@ -17,6 +18,13 @@ test('WAT source limits reject empty and oversized drafts before worker startup'
   assert.throws(() => validateWatSource('  '), /WAT_SOURCE_EMPTY/);
   assert.throws(() => validateWatSource('x'.repeat(MAX_WAT_SOURCE_CHARS + 1)), /WAT_SOURCE_SIZE_LIMIT/);
   assert.equal(validateWatSource(VALID_WAT), VALID_WAT);
+});
+
+test('browser WABT filesystem boundary fails closed if the Node-only branch is reached', () => {
+  assert.throws(
+    () => readBrowserFsSync('unexpected.wasm'),
+    /WABT_NODE_FILESYSTEM_UNAVAILABLE_IN_BROWSER/,
+  );
 });
 
 test('WABT compiles WAT to a valid WebAssembly module without instantiating it', async () => {

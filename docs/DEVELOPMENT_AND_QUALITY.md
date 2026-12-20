@@ -30,12 +30,12 @@ Current documented toolchain:
 | Android compile/target SDK | 36 |
 | Android minimum SDK | 21 |
 
-The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle distribution. Required tasks:
+The repository includes checked-in Gradle Wrapper scripts and JAR. The wrapper configuration is currently pinned to Gradle 9.3.1, while Android CI and dependency graph submission explicitly use Gradle 9.9.3. This version drift is tracked for a separate checksum-verified wrapper alignment; do not describe the wrapper as absent. Required local tasks:
 
-    gradle :app:testDebugUnitTest --no-daemon
-    gradle :app:assembleDebug --no-daemon
-    gradle :app:assembleRelease --no-daemon
-    gradle :app:connectedDebugAndroidTest --no-daemon
+    ./gradlew :app:testDebugUnitTest --no-daemon
+    ./gradlew :app:assembleDebug --no-daemon
+    ./gradlew :app:assembleRelease --no-daemon
+    ./gradlew :app:connectedDebugAndroidTest --no-daemon
 
 API 21 emulator install/launch compatibility smoke and API 36 GLES3 instrumentation cover different slices. A green emulator job does not replace physical low-memory Android, ARMv7/ARM64, thermal, battery and long-session testing. GLES3 is capability-detected; API 21 does not imply GLES3 support on every device.
 
@@ -64,6 +64,7 @@ The maintained workflows and their responsibilities are catalogued in [GitHub Ac
 
 - .github/workflows/web-ci.yml — Web/TypeScript, source security/static analysis, CodeQL and Dependency Review.
 - .github/workflows/android-ci.yml — Android JVM/build/APK, GLES3 instrumentation and API 21 compatibility smoke.
+- .github/workflows/gradle-dependency-submission.yml — resolves the Gradle graph on main and submits a dependency snapshot for GitHub Dependency Graph, Dependabot and Dependency Review.
 - .github/workflows/portable-core-ci.yml — GCC/Clang, sanitizers, WASM and fuzzing.
 - .github/workflows/cloud-run-backup.yml — Cloud Run container smoke and conditional backup deployment.
 - .github/workflows/mungil-api-token.yml — focused API-token generator tests.
@@ -71,6 +72,14 @@ The maintained workflows and their responsibilities are catalogued in [GitHub Ac
 - .github/workflows/prune-merged-branches.yml — manual, dry-run-first branch maintenance.
 
 CI is evidence for the tasks it actually executes. It does not prove all browser/WebView behaviors, physical-device stability, production deployment or feature parity. A PR head and the post-merge main commit require separate verification.
+
+### Dependency advisory audit
+
+- Web CI runs `bun audit` immediately after the frozen `bun ci` install. It audits the complete locked dependency graph, including development/tooling dependencies; run `bun audit --production` locally to distinguish the runtime-only graph.
+- The current root override `glob: 14.0.9` is a temporary compatibility guard for the single `workbox-build` glob dependency in this lock graph. `vite-plugin-pwa@2.0.0` resolves `workbox-build@7.4.1`, whose published dependency range is `glob ^11.0.1`; that range cannot select the fixed glob 14 line. The override allows the Workbox glob path to use `glob@14.0.9` and its compatible `minimatch@11` dependency while leaving the unrelated `filelist -> minimatch@5` path unchanged.
+- Keep this override at the root because the CI-pinned Bun 1.4.5 and committed `bun.lock` v2 are compatibility requirements. Do not convert this lockfile to v3 as part of this fix. The current lock graph has only one `glob` consumer; review the graph again if new packages begin depending on glob.
+- Remove the override only after a published Workbox release accepts a fixed `glob` range and the PWA build, service-worker generation, full tests and advisory audit pass without it. Track the upstream range issue at https://github.com/GoogleChrome/workbox/issues/3599.
+- Never apply a broad `minimatch` override merely to clear the report. Keep unaffected versions on their declared compatible ranges and verify the actual resolved graph after each update.
 
 ## 3. Required test classes
 

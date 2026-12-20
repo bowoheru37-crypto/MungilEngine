@@ -262,6 +262,75 @@ test('C99 backend matches Typed IR evaluator for dot2q and dist2sq_q intrinsics'
   }
 });
 
+test('C99 backend matches Typed IR for dot3q and dist3sq_q Q8 intrinsics', (t) => {
+  const compiler = process.env.CC || 'cc';
+  const probe = spawnSync(compiler, ['--version'], { encoding: 'utf8' });
+  if (probe.error) {
+    t.skip('A C99 compiler is not available in this environment.');
+    return;
+  }
+  const source = [
+    'module conformance.c99.q8geom3',
+    'capability mem',
+    'fn vector_metrics(ax: q8, ay: q8, az: q8, bx: q8, by: q8, bz: q8) -> i32 {',
+    '  let dot: q8 = dot3q(ax, ay, az, bx, by, bz)',
+    '  let dx: q8 = bx - ax',
+    '  let dy: q8 = by - ay',
+    '  let dz: q8 = bz - az',
+    '  let length2: q8 = dist3sq_q(dx, dy, dz)',
+    '  return from_q8(dot + length2)',
+    '}',
+    'fn main() -> i32 {',
+    '  let dynamic: i32 = vector_metrics(1.5q, -2.0q, 0.5q, 4.5q, 2.0q, -1.5q)',
+    '  let folded_dot: q8 = dot3q(3.0q, 4.0q, 12.0q, 2.0q, -1.0q, 0.5q)',
+    '  let folded_length: q8 = dist3sq_q(3.0q, 4.0q, 12.0q)',
+    '  let folded: i32 = from_q8(folded_dot + folded_length)',
+    '  let out: i32 = dynamic + folded',
+    '  mem_store(0, out)',
+    '  mem_store(1, dynamic)',
+    '  mem_store(2, folded)',
+    '  return out',
+    '}',
+  ].join('\n');
+  const compiled = compileMungilToC99(source, { allowedCapabilities: ['mem'] });
+  assert.equal(compiled.ok, true, JSON.stringify(compiled.diagnostics));
+  assert.ok(compiled.ir);
+  const oracle = evaluateTypedIr(compiled.ir!);
+  assert.equal(oracle.trap, 'OK');
+  assert.equal(oracle.returnValue, 208);
+  assert.deepEqual(oracle.memoryNonZero, [
+    { slot: 0, value: 208 },
+    { slot: 1, value: 31 },
+    { slot: 2, value: 177 },
+  ]);
+
+  const harness = [
+    '#include <stdio.h>',
+    'int main(void) {',
+    '  MungilC99Context ctx;',
+    '  int32_t status = mungil_c99_run(&ctx, 8u, 512u);',
+    '  printf("%d,%d,%d,%d,%d\\n", status, ctx.return_value, ctx.memory[0], ctx.memory[1], ctx.memory[2]);',
+    '  return status == MUNGIL_C99_TRAP_OK ? 0 : 1;',
+    '}',
+  ].join('\n');
+  const directory = mkdtempSync(join(tmpdir(), 'mungil-c99-q8geom3-'));
+  try {
+    const cPath = join(directory, 'generated.c');
+    const exePath = join(directory, 'generated');
+    writeFileSync(cPath, compiled.cSource + '\n' + harness, 'utf8');
+    const build = spawnSync(compiler, [
+      '-std=c99', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
+      cPath, '-o', exePath,
+    ], { encoding: 'utf8' });
+    assert.equal(build.status, 0, build.stderr || build.stdout);
+    const run = spawnSync(exePath, [], { encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr || run.stdout);
+    assert.deepEqual(run.stdout.trim().split(',').map(Number), [0, 208, 208, 31, 177]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('compileMungilProjectToC99 links multi-module projects and matches Typed IR oracle', (t) => {
   const compiler = process.env.CC || 'cc';
   const probe = spawnSync(compiler, ['--version'], { encoding: 'utf8' });

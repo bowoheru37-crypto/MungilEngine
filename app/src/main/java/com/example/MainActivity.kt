@@ -42,20 +42,23 @@ class MainActivity : ComponentActivity() {
     private val geminiViewModel: GeminiStudioViewModel by viewModels()
     private lateinit var runtimeMonitor: AndroidRuntimeMonitor
 
-    private var pendingExportMime = "application/octet-stream"
-    private var pendingExportBytes: ByteArray = ByteArray(0)
+    private var pendingExportBytes: ByteArray? = null
 
     private val createDocumentLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
-            if (uri != null) {
+        registerForActivityResult(MimeAwareCreateDocument()) { uri: Uri? ->
+            val exportBytes = pendingExportBytes
+            pendingExportBytes = null
+            if (uri != null && exportBytes != null) {
                 try {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(pendingExportBytes)
-                    }
-                    viewModel.showBanner("Exported file (${pendingExportBytes.size} bytes)")
+                    val output = contentResolver.openOutputStream(uri)
+                        ?: error("Could not open the selected export destination.")
+                    output.use { it.write(exportBytes) }
+                    viewModel.showBanner("Exported file (${exportBytes.size} bytes)")
                 } catch (t: Exception) {
                     viewModel.showBanner("Export failed: ${t.message}")
                 }
+            } else if (uri != null) {
+                viewModel.showBanner("Export data is no longer available. Please export again.")
             }
         }
 
@@ -171,9 +174,13 @@ class MainActivity : ComponentActivity() {
                                 viewModel = viewModel,
                                 geminiViewModel = geminiViewModel,
                                 onExportFile = { filename, mime, bytes ->
-                                    pendingExportMime = mime
                                     pendingExportBytes = bytes
-                                    createDocumentLauncher.launch(filename)
+                                    try {
+                                        createDocumentLauncher.launch(ExportDocumentRequest(filename, mime))
+                                    } catch (t: Exception) {
+                                        pendingExportBytes = null
+                                        viewModel.showBanner("Export failed: ${t.message}")
+                                    }
                                 },
                                 onCopyText = { label, text ->
                                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

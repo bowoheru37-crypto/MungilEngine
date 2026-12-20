@@ -519,3 +519,66 @@ Exact PR-head checks:
 - Branch-only code includes retired LM Studio SDK adapters/tests (must not restore due current no-Zod dependency policy), a second glTF package resolver, a separate zeroGc runtime, an Autonomous Game Factory implementation with overlapping prompt-playable owners, and legacy Android source/test copies.
 - Main-only files include newer Firebase/App Check integration, MungilServerHub/current Android UI, SoA/prepared register VM owners, production run journal, archive export, prompt templates and the no-Zod policy guard.
 - No additional branch-only code was identified as independently merge-ready in this pass. Keep PR #330 Draft; do not bulk-merge, wholesale-rebase or delete it. Extract only uniquely useful behavior after owner/dependency/API review and exact-head validation on a fresh branch from latest main.
+
+
+---
+
+# Development history update — 20 December 2026 (post-PR #524)
+
+This checkpoint supplements the earlier audit history; it does not rewrite or reinterpret the historical CI records above.
+
+## Merged milestones
+
+- **PR #520:** deterministic Q8.8 3D geometry intrinsics (dot3q and dist3sq_q) were integrated through the existing Mungil Language type-checking, Typed IR, evaluator, constant-folding, MBIN2 lowering, WAT/WASM backend, C99 backend and MCP capability resource. No new opcode, bytecode version, ABI, dependency or parallel math runtime was introduced.
+- **PR #521:** refreshed the live roadmap after #520 and documented the exact-head validation boundary.
+- **PR #523:** added aggregate direct-file and ZIP intake budgets, preflighted file counts and expanded bytes before allocation/inflation, and applied conservative Android WebView limits. Existing Asset Registry, ZIP parser, glTF sidecar handling and atomic staging remain the owning implementation.
+- **PR #524:** upgraded PNG intake from signature/header recognition to complete bounded chunk-stream validation, including IHDR, CRC-32, IDAT, PLTE, IEND, critical-chunk and trailing-data constraints. It reused the existing CRC implementation and added malformed-stream regression coverage.
+
+## Open implementation work at this checkpoint
+
+- **#522:** Android Firebase App Check/API 21 dependency correction remains Draft; fresh exact-head CI and live Firebase/App Check validation are still required.
+- **#525:** Gradle dependency graph submission remains Draft; verify the resulting main-branch snapshot after its workflow executes.
+- **#526:** offline Asset Workshop queue failure reporting remains Draft. It makes persistence failure visible and prevents silent eviction, but the queue is metadata-only and is not resumable asset-byte transfer.
+- **#328:** cross-platform Asset I/O remains partial. Intake safety has advanced; authenticated resumable transfer, atomic project round trips, fidelity/loss reporting, offline conflict handling, native adapters, format-specific preview acceptance and device testing remain.
+- **#353:** Android toolchain and CodeQL compatibility remains a prerequisite for a fully green Android validation matrix.
+- **#113/#114/#121/#183:** canonical cross-target contracts, typed-language acceptance, complete MCP transport conformance and dependency-free LM Studio capability parity remain separate workstreams.
+
+## Evidence and release policy
+
+Exact-head workflow results apply only to the tested commit. Path-filtered Android skips are not Android passes; image build/smoke is not a live deployment; source CI is not physical-device or production certification. The GitHub issue #110 is currently closed, but the latest recorded execution notes still contain unresolved runtime acceptance items and inconclusive readiness probes. Keep production release classified as HOLD until a fresh authenticated, secret-safe runtime audit verifies identity, shared Redis/OAuth/Provider Vault durability, tenant/project authorization, CSRF/edge protections, billing controls and application readiness.
+
+## Architectural constraints preserved
+
+- Android product minimum remains API 21.
+- MBIN2 remains v2 and WASM Host ABI remains v1.
+- Existing registry, parser, runtime, compiler, VM and staging owners remain authoritative.
+- No bulk merge of divergent #330 and no speculative new subsystem.
+- No claims of complete asset interchange, full cross-target parity, sustained 60 FPS, universal zero-GC or production readiness without direct acceptance evidence.
+
+
+## Merge update — PR #525 — 20 December 2026
+
+PR #525 merged into main as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`.
+
+- Added `.github/workflows/gradle-dependency-submission.yml` to resolve and submit the Android Gradle dependency graph on relevant main pushes, weekly and manual dispatch.
+- Uses JDK 17, Gradle 9.9.3, `gradle/actions/dependency-submission@v6`, the basic cache provider and the narrowly scoped `contents: write` permission.
+- Corrected the quality docs to reflect that Gradle Wrapper scripts/JAR are checked in and wrapper properties currently pin Gradle 9.3.1, while CI explicitly uses Gradle 9.9.3.
+- The workflow's first main-push run was queued at this checkpoint. Do not claim the graph submission succeeded until that run completes successfully.
+- This workflow exposes the current graph; it does not remediate the AGP/Bouncy Castle toolchain advisory under #353.
+
+
+
+### PR #525 workflow verification — 20 December 2026
+
+The first main-push Gradle Dependency Submission run, `50579334400`, completed successfully on merge commit `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`. The dependency graph submission path is operational. This improves dependency visibility but does not remediate the AGP/Bouncy Castle advisory or the Gradle Wrapper 9.3.1 versus CI Gradle 9.9.3 version drift; issue #353 remains open.
+
+
+## Pull-request reconciliation — 20 December 2026
+
+- PR #513 was closed as superseded because its aggregate intake-budget implementation and tests are already included in merged PR #523. It must not be merged a second time.
+- PR #525 merged as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`; first main-push Gradle dependency submission run `50579334400` succeeded.
+- PR #526 was returned to Draft after exact-head Dependency Review failed on existing high-severity Bouncy Castle 1.79 advisories. Web Node 22/24 and Cloud Run image smoke passed; Android app jobs were path-skipped. Do not suppress advisories or merge until #353 remediation and fresh Dependency Review pass.
+- PR #522 exact head `75c047eb8931aa608242dc69be70a4dca22ae70c`: Web CI passed; Android JVM/build and API 21 compatibility passed; GLES3 instrumentation remains in progress at this audit. Keep Draft pending instrumentation completion and the documented Play Integrity Google Play services policy / Firebase AI ThinkingLevel behavior review.
+- PR #511 remains ready for review but not merge-approved: URL validation and redirect blocking do not prevent DNS rebinding to private IPs without deployment-level egress enforcement.
+- PR #512 remains Draft because Android/Kotlin tests have not passed on the current dependency baseline. Re-run after #522 is accepted and merged.
+- PR #509 remains Draft until its MIME-aware Android export changes are rebased onto the accepted Firebase dependency baseline and exact-head Android instrumentation/API 21 checks pass.

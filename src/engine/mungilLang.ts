@@ -202,6 +202,8 @@ export type MungilIntrinsicName =
   | 'lerpq'
   | 'dot2q'
   | 'dist2sq_q'
+  | 'dot3q'
+  | 'dist3sq_q'
   | 'min'
   | 'max'
   | 'clamp'
@@ -209,6 +211,7 @@ export type MungilIntrinsicName =
   | 'sign'
   | 'to_q8'
   | 'from_q8'
+  | 'rng_next'
   | 'roty'
   | 'mem_load'
   | 'mem_store'
@@ -1485,6 +1488,18 @@ function evalConstExpr(
   }
 }
 
+/** One xorshift32 step. Zero seed is remapped to a fixed non-zero state.
+ * All arithmetic is modulo 2^32; the returned i32 preserves the state bit pattern.
+ */
+export function mungilRngNext(stateInput: number): number {
+  let state = stateInput >>> 0;
+  if (state === 0) state = 0x6d2b79f5;
+  state ^= state << 13;
+  state ^= state >>> 17;
+  state ^= state << 5;
+  return state | 0;
+}
+
 function bodyGuaranteedToReturn(stmts: readonly AstStmt[]): boolean {
   for (const s of stmts) {
     if (s.kind === 'return') return true;
@@ -1502,6 +1517,8 @@ const BUILTIN_NAMES = new Set([
   'lerpq',
   'dot2q',
   'dist2sq_q',
+  'dot3q',
+  'dist3sq_q',
   'min',
   'max',
   'clamp',
@@ -1509,6 +1526,7 @@ const BUILTIN_NAMES = new Set([
   'sign',
   'to_q8',
   'from_q8',
+  'rng_next',
   'emit',
   'spawn3d',
   'roty',
@@ -1976,6 +1994,34 @@ export function checkAndLowerAstToIr(
             instrs.push({ op: 'intrinsic', name: 'dist2sq_q', dst, args: [a0.reg, a1.reg], type: 'q8', span: expr.span });
             return { reg: dst, type: 'q8' };
           }
+          if (name === 'dot3q') {
+            if (expr.args.length !== 6) {
+              diagnostics.push(diag('MGL033', 'error', 'dot3q(ax, ay, az, bx, by, bz) expects 6 q8 arguments.', expr.span));
+              return null;
+            }
+            const args = expr.args.map((arg) => lowerExpr(arg, 'q8'));
+            if (args.some((arg) => !arg || arg.type !== 'q8')) {
+              diagnostics.push(diag('MGL033', 'error', 'dot3q(ax, ay, az, bx, by, bz) requires six q8 arguments.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'dot3q', dst, args: args.map((arg) => arg!.reg), type: 'q8', span: expr.span });
+            return { reg: dst, type: 'q8' };
+          }
+          if (name === 'dist3sq_q') {
+            if (expr.args.length !== 3) {
+              diagnostics.push(diag('MGL033', 'error', 'dist3sq_q(dx, dy, dz) expects 3 q8 arguments.', expr.span));
+              return null;
+            }
+            const args = expr.args.map((arg) => lowerExpr(arg, 'q8'));
+            if (args.some((arg) => !arg || arg.type !== 'q8')) {
+              diagnostics.push(diag('MGL033', 'error', 'dist3sq_q(dx, dy, dz) requires three q8 arguments.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'dist3sq_q', dst, args: args.map((arg) => arg!.reg), type: 'q8', span: expr.span });
+            return { reg: dst, type: 'q8' };
+          }
           if (name === 'min' || name === 'max') {
             if (expr.args.length !== 2) {
               diagnostics.push(diag('MGL033', 'error', `${name}(a, b) expects 2 arguments.`, expr.span));
@@ -2023,6 +2069,20 @@ export function checkAndLowerAstToIr(
             const outType = name === 'to_q8' ? 'q8' : 'i32';
             instrs.push({ op: 'intrinsic', name, dst, args: [a0.reg], type: outType, span: expr.span });
             return { reg: dst, type: outType };
+          }
+          if (name === 'rng_next') {
+            if (expr.args.length !== 1) {
+              diagnostics.push(diag('MGL033', 'error', 'rng_next(state) expects one i32 state.', expr.span));
+              return null;
+            }
+            const state = lowerExpr(expr.args[0]!, 'i32');
+            if (!state || state.type !== 'i32') {
+              diagnostics.push(diag('MGL033', 'error', 'rng_next(state) requires an i32 state.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'rng_next', dst, args: [state.reg], type: 'i32', span: expr.span });
+            return { reg: dst, type: 'i32' };
           }
           if (name === 'emit') {
             if (!requireCapability('emit', expr.span)) return null;
@@ -2444,8 +2504,8 @@ export function checkAndLowerAstToIr(
 }
 
 const PURE_OPT_INTRINSICS = new Set([
-  'sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q',
-  'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8',
+  'sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'dot3q', 'dist3sq_q',
+  'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8', 'rng_next',
 ]);
 
 /**
@@ -2726,6 +2786,30 @@ export function optimizeTypedIr(program: TypedIrProgram): TypedIrProgram {
             continue;
           }
         }
+        if (rawIns.name === 'dot3q' && resolvedArgs.length === 6) {
+          const values = resolvedArgs.map((reg) => knownConsts.get(reg));
+          if (values.every((value) => value !== undefined)) {
+            const val = ((Math.imul(values[0]!.value, values[3]!.value) >> 8) +
+              (Math.imul(values[1]!.value, values[4]!.value) >> 8) +
+              (Math.imul(values[2]!.value, values[5]!.value) >> 8)) | 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: 'q8', value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: 'q8', value: val, span: rawIns.span });
+            continue;
+          }
+        }
+        if (rawIns.name === 'dist3sq_q' && resolvedArgs.length === 3) {
+          const values = resolvedArgs.map((reg) => knownConsts.get(reg));
+          if (values.every((value) => value !== undefined)) {
+            const val = ((Math.imul(values[0]!.value, values[0]!.value) >> 8) +
+              (Math.imul(values[1]!.value, values[1]!.value) >> 8) +
+              (Math.imul(values[2]!.value, values[2]!.value) >> 8)) | 0;
+            invalidateReg(rawIns.dst!);
+            knownConsts.set(rawIns.dst!, { type: 'q8', value: val });
+            out.push({ op: 'const', dst: rawIns.dst!, type: 'q8', value: val, span: rawIns.span });
+            continue;
+          }
+        }
         if ((rawIns.name === 'min' || rawIns.name === 'max') && resolvedArgs.length === 2) {
           const ka = knownConsts.get(resolvedArgs[0]!);
           const kb = knownConsts.get(resolvedArgs[1]!);
@@ -2926,8 +3010,8 @@ export function verifyTypedIr(
   ]);
   const validUnaryOps = new Set<UnaryOp>(["-", "!", "~"]);
   const validIntrinsics = new Set<MungilIntrinsicName>([
-    "sinq", "cosq", "mulq", "lerpq", "dot2q", "dist2sq_q", "min", "max", "clamp", "abs", "sign",
-    "to_q8", "from_q8", "roty", "mem_load", "mem_store", "emit", "spawn3d",
+    "sinq", "cosq", "mulq", "lerpq", "dot2q", "dist2sq_q", "dot3q", "dist3sq_q", "min", "max", "clamp", "abs", "sign",
+    "to_q8", "from_q8", "rng_next", "roty", "mem_load", "mem_store", "emit", "spawn3d",
   ]);
   const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
     emit: "emit", spawn3d: "spawn3d", roty: "roty", mem_load: "mem", mem_store: "mem",
@@ -3151,7 +3235,7 @@ export function verifyTypedIr(
             break;
           }
           case "intrinsic": {
-            if (!validIntrinsics.has(ins.name) || !Array.isArray(ins.args) || ins.args.length > 4) {
+            if (!validIntrinsics.has(ins.name) || !Array.isArray(ins.args) || ins.args.length > (ins.name === "dot3q" ? 6 : 4)) {
               fail("Function \"" + fn.name + "\" has an invalid intrinsic or argument list.");
               break;
             }
@@ -3193,11 +3277,20 @@ export function verifyTypedIr(
             } else if (ins.name === "dist2sq_q") {
               validArgs = argTypes.length === 2 && argTypes.every((valueType) => valueType === "q8");
               expectedResult = "q8";
+            } else if (ins.name === "dot3q") {
+              validArgs = argTypes.length === 6 && argTypes.every((valueType) => valueType === "q8");
+              expectedResult = "q8";
+            } else if (ins.name === "dist3sq_q") {
+              validArgs = argTypes.length === 3 && argTypes.every((valueType) => valueType === "q8");
+              expectedResult = "q8";
             } else if (ins.name === "to_q8") {
               validArgs = argTypes.length === 1 && argTypes[0] === "i32";
               expectedResult = "q8";
             } else if (ins.name === "from_q8") {
               validArgs = argTypes.length === 1 && argTypes[0] === "q8";
+              expectedResult = "i32";
+            } else if (ins.name === "rng_next") {
+              validArgs = argTypes.length === 1 && argTypes[0] === "i32";
               expectedResult = "i32";
             } else if (ins.name === "roty") {
               validArgs = argTypes.length === 1 && argTypes[0] === "i32";
@@ -3604,6 +3697,8 @@ export function evaluateTypedIr(
           const a1 = ins.args.length > 1 ? (regs[ins.args[1]!] ?? 0) : 0;
           const a2 = ins.args.length > 2 ? (regs[ins.args[2]!] ?? 0) : 0;
           const a3 = ins.args.length > 3 ? (regs[ins.args[3]!] ?? 0) : 0;
+          const a4 = ins.args.length > 4 ? (regs[ins.args[4]!] ?? 0) : 0;
+          const a5 = ins.args.length > 5 ? (regs[ins.args[5]!] ?? 0) : 0;
           switch (ins.name) {
             case 'sinq':
               regs[ins.dst!] = SIN_Q8_LUT[((a0 % 64) + 64) % 64] ?? 0;
@@ -3622,6 +3717,12 @@ export function evaluateTypedIr(
               break;
             case 'dist2sq_q':
               regs[ins.dst!] = ((Math.imul(a0, a0) >> 8) + (Math.imul(a1, a1) >> 8)) | 0;
+              break;
+            case 'dot3q':
+              regs[ins.dst!] = ((Math.imul(a0, a3) >> 8) + (Math.imul(a1, a4) >> 8) + (Math.imul(a2, a5) >> 8)) | 0;
+              break;
+            case 'dist3sq_q':
+              regs[ins.dst!] = ((Math.imul(a0, a0) >> 8) + (Math.imul(a1, a1) >> 8) + (Math.imul(a2, a2) >> 8)) | 0;
               break;
             case 'abs':
               regs[ins.dst!] = (a0 < 0 ? -a0 : a0) | 0;
@@ -3646,6 +3747,9 @@ export function evaluateTypedIr(
               break;
             case 'from_q8':
               regs[ins.dst!] = (a0 >> 8) | 0;
+              break;
+            case 'rng_next':
+              regs[ins.dst!] = mungilRngNext(a0);
               break;
             case 'emit':
               log.push(`EMIT=${a0}`);
@@ -3935,7 +4039,7 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
   }
 
   // Eliminate dead pure definitions inside flattened stream
-  const flatPureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
+  const flatPureIntrinsics = new Set(['sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'dot3q', 'dist3sq_q', 'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8']);
   let loweredFlat = compactedFlat;
   for (let pass = 0; pass < 4; pass += 1) {
     const readV = new Set<number>();
@@ -4304,6 +4408,29 @@ export function lowerTypedIrToAssembly(program: TypedIrProgram): {
           const dy = phys(ins.args[1]!);
           asmLines.push(`MULQ R14, ${dx}, ${dx}`);
           asmLines.push(`MULQ R15, ${dy}, ${dy}`);
+          asmLines.push(`ADD ${d}, R14, R15`);
+        } else if (ins.name === 'dot3q') {
+          const d = phys(ins.dst!);
+          const ax = phys(ins.args[0]!);
+          const ay = phys(ins.args[1]!);
+          const az = phys(ins.args[2]!);
+          const bx = phys(ins.args[3]!);
+          const by = phys(ins.args[4]!);
+          const bz = phys(ins.args[5]!);
+          asmLines.push(`MULQ R14, ${ax}, ${bx}`);
+          asmLines.push(`MULQ R15, ${ay}, ${by}`);
+          asmLines.push('ADD R14, R14, R15');
+          asmLines.push(`MULQ R15, ${az}, ${bz}`);
+          asmLines.push(`ADD ${d}, R14, R15`);
+        } else if (ins.name === 'dist3sq_q') {
+          const d = phys(ins.dst!);
+          const dx = phys(ins.args[0]!);
+          const dy = phys(ins.args[1]!);
+          const dz = phys(ins.args[2]!);
+          asmLines.push(`MULQ R14, ${dx}, ${dx}`);
+          asmLines.push(`MULQ R15, ${dy}, ${dy}`);
+          asmLines.push('ADD R14, R14, R15');
+          asmLines.push(`MULQ R15, ${dz}, ${dz}`);
           asmLines.push(`ADD ${d}, R14, R15`);
         } else if (ins.name === 'to_q8') {
           const d = phys(ins.dst!);
