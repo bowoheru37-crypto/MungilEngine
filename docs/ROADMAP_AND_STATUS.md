@@ -1,6 +1,18 @@
-# Live repository status — 20 December 2026 (Asia/Jakarta)
+# Live repository status — 21 December 2026 (Asia/Jakarta)
 
-**Verified main checkpoint:** `2fb8c2155ad8da7a55a54dd3eaf9ff3cc3f2930c` (PR #559 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
+## Current verified checkpoint
+
+**Canonical `main`:** `0eb23d3dee3d8852586854b43e46ab48791d45dc` (PR #561 merge).
+
+This checkpoint supersedes older point-in-time status statements below where they conflict. Older entries are retained as historical audit evidence and must not be read as the current branch, PR inventory, or Android configuration.
+
+- **PR #561 — merged:** the existing BMP preview decoder supports bounded 16-bit/32-bit `BI_BITFIELDS`, validates contiguous/non-overlapping channel masks, scales channels correctly, supports explicit V3/V4/V5 alpha masks, and treats the fourth byte of 32-bit `BI_RGB` as reserved unless alpha is explicitly declared. Malformed layouts fail closed.
+- **PR #561 exact-head validation:** Web Node 22/24/26, Dependency Review, configured CodeQL analyzers, repository security checks, production build, multi-platform failover smoke, and Cloud Run container build/start/health/frontend smoke passed. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped because this was a web-only change. No physical-device acceptance is claimed.
+- **PR #562 — OPEN / DRAFT:** documentation reconciliation for the BMP decoder and Issue #328. Validation history: head `91b3938268ec0fcff8bc18d7834faa77dc65d11b` passed Web Node 22/24/26, Dependency Review and configured CodeQL checks; Android scope passed while Android build/instrumentation/API 21 jobs were skipped. The subsequent head `34ea9bfc6d046c6621a3700d1540b80696899377` had Web/TypeScript checks in progress at the time of the next update; Android scope passed and platform build/instrumentation/API 21 jobs were skipped. Later commits require their own exact-head validation; do not transfer earlier passing results.
+- **PR #563 — OPEN / DRAFT:** README product-positioning rewrite. Its latest head is `5ec5d3061da0018bafa943817b3a618b0aeed30a`; no workflow run is yet recorded for that latest head. Do not treat the earlier Android scope-only run on its previous head as validation of the latest commit.
+- **Android configuration:** `app/build.gradle.kts` currently declares `minSdk = 21`. The repository records API 21 emulator install/launch smoke acceptance for debug and minified release APKs from PR #307. Physical low-end-device performance, ARMv7/ARM64 coverage, lifecycle, memory, thermal and battery profiling remain unverified.
+- **Issue #328 — OPEN / PARTIAL:** secure resumable remote transfer, durable cross-session offline bytes, complete scene/project round trips and fidelity reports, FBX strategy, native Android/desktop adapters and physical-device acceptance remain open.
+- **Issue #110 — OPEN / PARTIAL:** production security and authenticated runtime acceptance remain release blockers. **Release disposition: HOLD.**
 
 ## Latest verified mainline changes
 
@@ -1155,5 +1167,13 @@ This checkpoint re-reads the canonical GitHub repository and canonical Vercel pr
 - **Release remains HOLD under #110.** Source CI and presence of environment entries do not establish successful secret injection or application use.
 - Next evidence must include a controlled secret-safe production verifier, successful `/api/health/ready` response reaching the application handler, shared Redis atomicity/quota/fail-closed behavior across at least two independent instances, OAuth and Provider Vault persistence/restart/revocation, private-resource owner/tenant negative tests, CSRF and edge WAF/bot protections, provider-side billing caps, and owner-approved authenticated production smoke.
 - Do not disclose decrypted values in logs, commits, comments or client bundles. Do not fabricate Firebase, OAuth, provider or Redis credentials to fill an empty entry.
-- Android app `minSdk` is currently 24 while product issue #265 still tracks the desired API 21 target. The current mainline CI above did not run Android build/instrumentation or API 21 tests; physical-device performance and thermal/GC measurements remain open.
+- Historical note from the older checkpoint: Android app `minSdk` was then recorded as 24. This statement is superseded by the current verified configuration above (`minSdk = 21`); it must not be read as the present setting. Physical-device performance and thermal/GC measurements remain open.
 - Continue to preserve the existing asset registry, scene/runtime contracts, MBIN2 v2 and host ABI. Extend canonical owners only; do not duplicate runtime/parser/registry/orchestrator modules.
+
+## Asset I/O decoder reconciliation — 21 December 2026
+
+- PR [#561](https://github.com/bowoheru37-crypto/MungilEngine/pull/561) merged to canonical `main` as `0eb23d3dee3d8852586854b43e46ab48791d45dc` (squash). It extends the existing BMP preview decoder for 16-bit and 32-bit `BI_BITFIELDS`, validates contiguous/non-overlapping channel masks, scales channel values correctly, supports explicit V3/V4/V5 alpha masks, and treats 32-bit `BI_RGB`'s fourth byte as reserved unless alpha is explicitly declared. Malformed masks fail closed.
+- Regression tests cover RGB565, explicit 32-bit alpha, reserved `BI_RGB` alpha and overlapping masks.
+- Exact PR-head Web Node 22/24/26, Dependency Review, CodeQL (JavaScript/TypeScript, C/C++, Python and Actions), repository security checks, production build, failover smoke and Cloud Run container build/start/health/frontend smoke passed.
+- Android scope classification passed; Android build, instrumentation and API 21 compatibility jobs were skipped for this web-only change. No physical Android/Itel A70 acceptance is claimed.
+- Issue #328 remains OPEN/PARTIAL. Authenticated resumable Storage transfer, durable cross-session bytes, complete scene/project round-trip and fidelity reports, FBX adapter conformance, native Android/desktop adapters and physical low-end-device validation remain separate acceptance gates.

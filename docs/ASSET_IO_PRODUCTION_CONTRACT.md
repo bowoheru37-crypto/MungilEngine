@@ -190,3 +190,9 @@ Focused tests currently cover malformed/truncated and over-budget assets, BMP st
 - Complete production acceptance of the full Asset I/O workstream.
 
 The canonical implementation remains in `assetIntake.ts`, `assetStaging.ts`, the existing AssetRegistry and the current game-level staging adapters. Do not add a second glTF package resolver, path registry or staging transaction owner. Update this evidence only when code and exact-head tests demonstrate a changed capability.
+
+### BMP preview decoder update — 21 December 2026
+
+PR #561 is merged to `main` as `0eb23d3dee3d8852586854b43e46ab48791d45dc`. The existing `mediaFormatDecoders.ts` BMP decoder now supports bounded 16-bit and 32-bit `BI_BITFIELDS` using validated contiguous, non-overlapping channel masks and correct channel scaling. It reads optional alpha masks from supported V3/V4/V5 headers and treats the fourth byte of 32-bit `BI_RGB` as reserved/opaque unless an explicit alpha mask is present. Existing 24-bit `BI_RGB` behavior is retained; malformed bitfield layouts fail closed. Regression coverage includes RGB565, explicit 32-bit alpha, reserved `BI_RGB` alpha and overlapping masks.
+
+Exact PR-head Web CI passed Node 22/24/26, dependency review, JavaScript/TypeScript and C/C++/Python/Actions CodeQL, repository security checks, production web build, multi-platform failover smoke and Cloud Run container build/start/health/frontend smoke. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped because this was a web media decoder change. This merge therefore adds no Android API 21 or physical-device acceptance evidence.
