@@ -5,7 +5,7 @@ import {
   resolveGltfWithCompanions,
   stageWorkshopAssetBatch,
 } from '../engine/assetStaging.ts';
-import { createZipArchive } from '../engine/zipArchive.ts';
+import { createZipArchive, ZIP_IMPORT_LIMITS } from '../engine/zipArchive.ts';
 import { getWorkshopPortablePathKey, normalizeWorkshopFileName } from '../engine/assetIntake.ts';
 
 const VALID_PNG = new Uint8Array([
@@ -455,4 +455,50 @@ test('stageWorkshopAssetBatch commits a self-contained glTF document for preview
   assert.equal(previewDocument.buffers[0]?.byteLength, 44);
   assert.equal(model.size, model.bytes.byteLength);
   assert.equal(staged.projectedTotalBytes, staged.stagedRecords.reduce((total, record) => total + record.size, 0));
+});
+
+
+test('asset staging enforces one expanded-byte budget across direct files and multiple ZIP archives', async () => {
+  const directBatch = await stageWorkshopAssetBatch([
+    { path: 'one.png', bytes: VALID_PNG },
+    { path: 'two.png', bytes: VALID_PNG },
+  ], [], {
+    maxExpandedBatchBytes: VALID_PNG.byteLength + 1,
+  });
+  assert.equal(directBatch.ok, false);
+  assert.equal(directBatch.error, 'ASSET_IMPORT_EXPANSION_LIMIT');
+  assert.equal(directBatch.stagedRecords.length, 0);
+
+  const archiveOne = createZipArchive([{ path: 'one.png', bytes: VALID_PNG }]);
+  const archiveTwo = createZipArchive([{ path: 'two.png', bytes: VALID_PNG }]);
+  const multiArchiveBatch = await stageWorkshopAssetBatch([
+    { path: 'one.zip', bytes: archiveOne, isZip: true },
+    { path: 'two.zip', bytes: archiveTwo, isZip: true },
+  ], [], {
+    maxExpandedBatchBytes: VALID_PNG.byteLength + 1,
+  });
+  assert.equal(multiArchiveBatch.ok, false);
+  assert.equal(multiArchiveBatch.error, 'ASSET_IMPORT_EXPANSION_LIMIT');
+  assert.equal(multiArchiveBatch.stagedRecords.length, 0);
+});
+
+test('asset staging rejects invalid or excessive expansion-budget configuration and batch counts early', async () => {
+  const invalidBudget = await stageWorkshopAssetBatch([
+    { path: 'one.png', bytes: VALID_PNG },
+  ], [], { maxExpandedBatchBytes: Number.POSITIVE_INFINITY });
+  assert.equal(invalidBudget.ok, false);
+  assert.equal(invalidBudget.error, 'ASSET_IMPORT_EXPANSION_LIMIT_CONFIG_INVALID');
+
+  const excessiveBudget = await stageWorkshopAssetBatch([
+    { path: 'one.png', bytes: VALID_PNG },
+  ], [], { maxExpandedBatchBytes: ZIP_IMPORT_LIMITS.maxTotalBytes + 1 });
+  assert.equal(excessiveBudget.ok, false);
+  assert.equal(excessiveBudget.error, 'ASSET_IMPORT_EXPANSION_LIMIT_CONFIG_INVALID');
+
+  const tooManyInputs = await stageWorkshopAssetBatch(
+    Array.from({ length: 257 }, (_, index) => ({ path: index + '.png', bytes: VALID_PNG })),
+    [],
+  );
+  assert.equal(tooManyInputs.ok, false);
+  assert.equal(tooManyInputs.error, 'ASSET_REGISTRY_BATCH_LIMIT');
 });
