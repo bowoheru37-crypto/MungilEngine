@@ -356,7 +356,7 @@ test('SSRF-safe Ollama resolver permits localhost/loopback locally and rejects m
 test('SSRF-safe Ollama resolver rejects special-use IPv4, metadata aliases and IPv6 literals', async () => {
   const { resolveSafeOllamaBaseUrl } = await import('./aiPromptRouter');
   for (const host of [
-    '100.64.0.1', '100.127.255.254', '192.0.2.10', '198.18.0.1',
+    '100.64.0.1', '100.127.255.254', '192.0.0.9', '192.0.1.1', '192.0.2.10', '198.18.0.1',
     '198.51.100.8', '203.0.113.9', '224.0.0.1', 'metadata.google.internal',
     'instance-data.ec2.internal', '[::ffff:127.0.0.1]', '[fd00::1]', '[fe80::1]',
   ]) assert.equal(resolveSafeOllamaBaseUrl(`https://${host}:11434`), null, host);
