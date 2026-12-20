@@ -176,9 +176,11 @@ test('GIF intake validates extension-specific fixed headers and reserved bits', 
   reservedImageDescriptor[22] = 0x08;
   assert.equal(classifyWorkshopIntake('reserved-image-descriptor.gif', reservedImageDescriptor), null);
 
-  const reservedScreenDescriptor = onePixelGif.slice();
-  reservedScreenDescriptor[10] = 0x08;
-  assert.equal(classifyWorkshopIntake('reserved-screen-descriptor.gif', reservedScreenDescriptor), null);
+  const screenMetadataBits = onePixelGif.slice();
+  screenMetadataBits[10] = 0x18; // color-resolution and sort flags are defined, not reserved.
+  assert.deepEqual(classifyWorkshopIntake('screen-metadata-bits.gif', screenMetadataBits), {
+    category: 'Image', mime: 'image/gif',
+  });
 });
 
 test('GIF intake rejects an image frame with no LZW payload', () => {
