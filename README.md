@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026.** This summary reflects the latest verified mainline changes available for this documentation refresh. PR #523 (aggregate Asset Workshop intake budgets) and PR #524 (complete PNG chunk-stream validation) are merged. PR #522, #525 and #526 remain open Draft work and are not part of main. The project is not declared production-ready: deployment, identity, authorization, multi-instance durability and platform acceptance gates remain distinct from source CI.
+> **Repository status — 20 December 2026.** This summary reflects the latest verified mainline changes available for this documentation refresh. PR #523 (aggregate Asset Workshop intake budgets) and PR #524 (complete PNG chunk-stream validation) are merged. PR #522 and #526 remain open Draft work and are not part of main. PR #525 has since merged; its main-branch dependency-submission workflow is queued for its first run. The project is not declared production-ready: deployment, identity, authorization, multi-instance durability and platform acceptance gates remain distinct from source CI.
 
 ## Current feature overview
 
@@ -44,6 +44,7 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #521 | Merged | Live roadmap/status documentation refresh after #520. |
 | PR #523 | Merged, 561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79 | Aggregate browser/ZIP intake budgets and conservative Android WebView limits; atomic staging retained. |
 | PR #524 | Merged 20 Dec 2026 | Complete bounded PNG chunk-stream validation, CRC/order/palette/IDAT/IEND checks and regression tests. |
+| PR #525 | Merged, aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2 | Main-only Gradle dependency graph submission workflow and corrected wrapper/toolchain documentation. First post-merge submission run is pending. |
 
 Older milestones and detailed evidence are retained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-16.md).
 
@@ -59,7 +60,6 @@ Older milestones and detailed evidence are retained in [Roadmap and Live Reposit
 
 ### Open Draft pull requests at this checkpoint
 - **#522** — Android Firebase App Check/API 21 dependency correction; requires fresh exact-head Android/Web/Cloud Run validation and live Firebase/provider checks.
-- **#525** — Gradle dependency graph submission; workflow must run on main before claiming the dependency graph baseline is available.
 - **#526** — explicit offline queue persistence failure reporting; requires exact-head Web/Android/Cloud Run checks.
 - **#330** — divergent ecosystem/zero-GC integration workspace; treat as a reference/extraction workspace, not a bulk-merge candidate. Reconcile only issue-backed deltas with canonical owners.
 
