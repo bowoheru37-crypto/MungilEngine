@@ -238,7 +238,7 @@ test('MBIN2 verifier requires the only HALT to be the final instruction', () => 
   assert.equal(missingHaltAssembly.instructions.length, 0);
   assert.equal(missingHaltAssembly.binaryBytes.length, 0);
 
-  const earlyHaltAssembly = compileAssembly('HALT\\nNOP');
+  const earlyHaltAssembly = compileAssembly('HALT\nNOP');
   assert.ok(earlyHaltAssembly.errors.some((error) => error.includes('HALT must be the final instruction')));
   assert.equal(earlyHaltAssembly.instructions.length, 0);
   assert.equal(earlyHaltAssembly.binaryBytes.length, 0);
