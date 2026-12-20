@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-> **Canonical source baseline:** `main` at `e02f5df490f9a19955cbfdd43bd688175abe90ff`. This refresh corrects the stale PR inventory in the prior live header. It records GitHub state and exact-head workflow evidence observed on 20 December 2026; in-progress jobs and skipped jobs are not passes. PR #514's documentation branch has its own CI and is not a mainline change.
+> **Canonical source baseline:** `main` at `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99` (PR #515 merged). This refresh records GitHub state and exact-head workflow evidence observed on 20 December 2026; in-progress jobs and skipped jobs are not passes. PR #514 is this documentation refresh and remains separate from main until its own CI and merge.
 
 ## Current pull requests
 
@@ -10,7 +10,8 @@
 - **#511 — Ready for review, Ollama SSRF and redirect hardening.** Exact head `7aa291c92f3a8a83f93337fce1e0f6c11988e271`: Web/TypeScript, Android and Cloud Run backup workflows passed. Merge remains gated on security review and deployment-level DNS/egress protections against DNS rebinding and private-address resolution.
 - **#513 — Draft, aggregate Asset Workshop memory limits.** Exact head `02504e7c927a51ce5df86459de6ab81109ce7ccf` includes Android WebView preflight, aggregate ZIP expansion accounting and the asset I/O contract update. Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke all passed. Android build, instrumentation and API 21 compatibility were skipped by path filters; no physical WebView or API 21 device acceptance is claimed.
 - **#512 — Draft, MBIN2 terminal-HALT and bounded verifier hardening.** Exact head `b6944694196b0ad5344c95f0be3b0cb1b220eb49`: Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke passed. Android JVM unit-test and instrumentation jobs both failed before Kotlin/app assertions because Gradle could not resolve `com.google.firebase:firebase-appcheck-recaptcha:18.0.0`; the emulator initially reported offline but booted before Gradle hit the same dependency failure. API 21 compatibility was skipped. Keep Draft; Android parity is not yet verified.
-- **#515 — Open, image-provider timeout lifecycle fix.** Exact head `69c787e6735c9b952b6d1070c7b644491800d196`: Android CI passed; Web and Cloud Run workflows are in progress. Local exact-source validation: image-provider tests 21/21 passed and exit cleanly; the 112-file Web test inventory was completed in bounded batches (913 passed, 0 failed, 6 skipped), with lint, build, dependency policy and local Cloud Run validator passing. Do not merge until the queued/in-progress exact-head Web and Cloud Run workflows complete.
+- **#515 — Merged to main** as `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99`. Exact PR-head Web, Android and Cloud Run workflows passed. The image-provider response lifecycle now clears the original AbortController timeout and external abort listener when the response body is consumed; focused tests pass 21/21.
+- **#516 — Open, WABT browser filesystem boundary.** Exact head `a21ad0223a8d668c291426d49ad59c8953e48ecd`; local TypeScript lint and production build passed, the WABT `fs` externalization warning is absent, and focused WAT/WASM, Mungil Language, MBIN2, C99 and procedural-kernel tests pass 51/51. Exact-head GitHub workflow results were not yet returned at this checkpoint. No bytecode or WASM ABI change.
 
 ## Open issues and current blockers
 
