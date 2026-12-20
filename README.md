@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026; verified main checkpoint `b743683a3423a9e82634c9d340f6c4aacd9a9a5a` (PR #548).** Mainline now contains bounded animated GIF decode/compositing, frame timing/disposal metadata and Asset Workshop Play/Pause/Step/Restart plus reduced-motion controls (PRs #543–#548). Issue #328 remains OPEN / PARTIAL for secure resumable transfer, deterministic project/scene round trips, offline-byte durability/conflict handling, native Android API 21/desktop adapters and physical-device acceptance. PR #330 remains closed without merge. Do not infer production readiness from source CI: live identity, authorization, durable multi-instance storage, deployment controls and physical-platform acceptance remain separate gates.
+> **Repository status — 20 December 2026; verified main checkpoint `2021b5becd6d063112c625173840aebf1c906b69` (PR #552).** Mainline includes bounded animated GIF decoding/compositing and Asset Workshop timeline controls (#543–#548), selective offline queue reconciliation with same-session local retry (#550), exact-byte ZIP asset import coordinated with project-document commit/rollback (#551), and deterministic project archive defaults (#552). Issue #328 remains OPEN / PARTIAL: secure remote transfer is blocked pending an approved Firebase Storage/bucket/rules/emulator contract; durable cross-session offline bytes, complete scene/dependency round trips, format fidelity, native Android API 21/desktop adapters and physical-device acceptance remain open. PR #330 remains closed without merge. Source CI is not production deployment or device certification.
 
 ## Current feature overview
 
@@ -24,7 +24,7 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 - Browser-side GLB/glTF and OBJ/MTL preview paths, project-local persistence and download/export foundations.
 - PNG intake now validates the complete chunk stream, CRCs, ordering, palette constraints, IDAT and IEND rather than trusting a signature/header prefix.
 - GIF intake enforces 4096 per-axis dimensions, 4,194,304 canvas/cumulative frame pixels and 120 frames. The existing decoder now offers lazy multi-frame RGBA compositing with disposal 2/3, frame delay/loop metadata, a reused canvas, bounded compressed/sub-block/snapshot memory and reset/dispose lifecycle. Asset Workshop provides Play/Pause, Step, Restart and reduced-motion controls. Android API 21/native-host parity, physical low-memory/thermal acceptance and full audiovisual editing remain unverified/outstanding.
-- Offline queue behavior is explicitly limited: queued metadata is not durable asset-byte storage or a resumable transfer system.
+- Offline queue behavior is now safer: successful imports acknowledge only reconciled IDs, and in-memory bytes can be retried into the IndexedDB AssetRegistry without overwriting conflicts. The localStorage fallback remains metadata-only; it is not durable cross-session asset-byte storage or remote resumable transfer.
 
 ### Language and portable execution
 - Mungil Language typed/compiler pipeline and MBIN2 v2 execution foundations.
@@ -55,12 +55,15 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #546 | Merged, efed4f28e009360700382a0c3cfad2c22ce50cb5 | Expose per-frame delay/disposal metadata; reject reserved GCE/descriptor flags and invalid LZW minimum size. |
 | PR #547 | Merged, eefc12d8c3a3707133ed84da2bcbbaa6e5a82d38 | Add bounded lazy frame decode/compositing with disposal 2/3, canvas reuse, reset/dispose and regression fixtures. |
 | PR #548 | Merged, b743683a3423a9e82634c9d340f6c4aacd9a9a5a | Asset Workshop GIF canvas timeline: Play/Pause, Step, Restart, loop/delay metadata, reduced-motion and cleanup. |
+| PR #550 | Merged, b22b9ef1bac71eeaf88de57b6f1b6643178e63f6 | Reconcile only offline queue entries whose bytes were saved; same-session retry preserves unresolved bytes and rejects conflicting overwrites. |
+| PR #551 | Merged, d0b4caac9c527095e42dd4250b89900592c03f0b | Project ZIP import commits exact archive asset bytes before document apply, verifies read-back and rolls back on failed document persistence. |
+| PR #552 | Merged, 2021b5becd6d063112c625173840aebf1c906b69 | Deterministic project ZIP defaults, stable validation timestamps and sorted skipped-asset manifest entries; byte-for-byte regression test. |
 
 Older milestones and detailed evidence are retained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-16.md).
 
 ## Active work and remaining roadmap
 
-1. **Asset I/O — issue #328:** resumable authenticated remote upload/download, checksums/idempotency/quota/cancellation/progress, atomic project/scene round trips, explicit fidelity/loss reports, durable offline-byte/conflict handling, native Android API 21/desktop adapters, FBX parser/preview decision, and low-memory/device acceptance. Animated GIF parsing/compositing and Asset Workshop timeline controls are merged; native-platform/device parity is not. Recognition is not format support.
+1. **Asset I/O — issue #328:** secure resumable upload/download is blocked pending approved Storage bucket/rules/emulator tests and a reviewed server adapter. Deterministic ZIP export and exact-byte project-archive asset commit/rollback are merged (#551/#552), but scene dependency closure, stable-ID/fidelity reports and full project/scene round trips remain open. Offline queue reconciliation and same-session retry are merged (#550); cross-session bytes when IndexedDB is unavailable are not durable. Native Android API 21/desktop adapters, FBX strategy and low-memory/device acceptance remain open.
 2. **Android toolchain — issue #353:** select and validate a compatible AGP/Gradle/Kotlin/compileSdk/CodeQL combination; do not bypass AAR metadata or weaken CodeQL.
 3. **Android API 21 — issue #265:** retain API 21 as the product minimum. CI skips and dependency-resolution failures are not device certification; test on API 21 and target low-end hardware before making performance claims.
 4. **Canonical contracts and typed language — issues #113/#114:** finish shared TypeScript/Kotlin/C99/WASM golden fixtures, deterministic error semantics, serialization and replay parity while preserving MBIN2 v2 and Host ABI v1.
@@ -70,13 +73,13 @@ Older milestones and detailed evidence are retained in [Roadmap and Live Reposit
 
 ### PR disposition at this checkpoint — 20 December 2026
 
-PR #330 is closed without merge because its branch diverged from canonical `main`; useful deltas were extracted into focused changes or superseded by newer mainline owners. PRs #538, #540, #541 and #543–#548 are merged as listed above. Exact-head Web/TypeScript, configured CodeQL, Dependency Review and Cloud Run image smoke checks passed for PRs #543–#548; Android build/instrumentation/API 21 jobs were skipped by TypeScript/Web path scope, so no native device acceptance is claimed. The latest issue inventory still has #110 open and partially implemented; security/release acceptance remains blocked until live runtime evidence is attached.
+PR #330 is closed without merge because its branch diverged from canonical `main`; useful deltas were extracted into focused changes or superseded by newer mainline owners. PRs #538, #540, #541 and #543–#552 are merged as listed above. The latest #543–#552 changes passed their configured exact-head Node 22/24/26, type-check/build, CodeQL, Dependency Review and applicable Cloud Run container smoke checks. Android API 21/instrumentation jobs were skipped for web/TypeScript-only changes, and actual Cloud Run deployments were skipped where deployment configuration was unavailable; neither device acceptance nor production deployment is claimed. Issue #328 remains OPEN / PARTIAL and #110 remains a release blocker pending live runtime evidence.
 
 ### Open issue priorities
 
 - **#110 — Security/release blocker:** complete durable OAuth/session storage, user/tenant/project authorization, CSRF and edge protection, real multi-instance Redis behavior, provider billing controls and authenticated production smoke.
 - **#114 / #113 — Language and canonical contracts:** complete the remaining type-system, deterministic semantics, cross-target conformance and subsystem contract work without replacing the existing frontend, Typed IR, verifier, assembler or VM.
-- **#328 — Asset I/O:** authenticated resumable transfers, atomic project/scene round trips, offline byte persistence/conflict handling, format fidelity and native desktop adapters.
+- **#328 — Asset I/O:** secure remote transfer blocked on Storage infrastructure/rules/emulator tests; complete scene/dependency round trips and fidelity reports; cross-session offline bytes; GLB/glTF/OBJ/MTL/FBX fidelity; native Android API 21/desktop adapters and real device acceptance.
 - **#353 / #265 — Android toolchain and API 21:** resolve the compatible toolchain and provide actual API 21/device evidence; skipped CI jobs are not passes.
 - **#445 / #106 — Governance and quality:** audit external workspace pushes and maintain evidence-backed security, reliability and performance gates.
 - **#134 — Import adapters; #121 — MCP conformance; #183 — dependency-free LM Studio REST/SSE capability parity; #382/#386 — prompt and multi-agent generation acceptance.
