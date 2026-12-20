@@ -331,10 +331,12 @@ export function App() {
 
   const handleImportEngineProject = async (result: Extract<EngineImportResult, { ok: true }>, switchToPlay = false) => {
     const doc = result.projectDocument;
-    await commitImportedProjectArchive(
-      result.importedArchiveAssets ?? [],
-      () => saveProjectDocumentLocal(doc),
-    );
+    if (!switchToPlay) {
+      await commitImportedProjectArchive(
+        result.importedArchiveAssets ?? [],
+        () => saveProjectDocumentLocal(doc),
+      );
+    }
     setActiveProjectDoc(doc);
     setGameTitle(doc.title);
     setStyleId(doc.styleId);
