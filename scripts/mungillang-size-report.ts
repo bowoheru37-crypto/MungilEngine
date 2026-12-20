@@ -6,6 +6,11 @@
  * binary sizes. Native executable sizes require a selected target toolchain.
  */
 import wabtFactory from 'wabt';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { compileMungilToC99 } from '../src/engine/mungilC99Backend.ts';
 import {
   MUNGIL_LANG_VERSION,
   MUNGIL_PRESET_PROGRAMS,
@@ -36,6 +41,22 @@ const corpus = [
 
 const baseline = measureCanonicalCorpusBaseline();
 const wabt = await wabtFactory();
+const compiler = process.env.CC || 'cc';
+const compilerProbe = spawnSync(compiler, ['--version'], { encoding: 'utf8' });
+const nativeCompilerAvailable = !compilerProbe.error && compilerProbe.status === 0;
+const nativeCompilerVersion = nativeCompilerAvailable
+  ? (compilerProbe.stdout || compilerProbe.stderr).split(/\\r?\\n/, 1)[0] || compiler
+  : null;
+const nativeCompilerFlags = [
+  '-std=c99',
+  '-Os',
+  '-DNDEBUG',
+  '-s',
+  '-Wall',
+  '-Wextra',
+  '-Werror',
+  '-Wno-unused-function',
+] as const;
 const measurements = [];
 for (let index = 0; index < corpus.length; index += 1) {
   const entry = corpus[index]!;
@@ -70,6 +91,56 @@ for (let index = 0; index < corpus.length; index += 1) {
     throw new Error('WebAssembly.validate rejected canonical corpus module: ' + entry.id);
   }
   const metadata = inspectWasmImportsExports(wasmBytes);
+  const native = compileMungilToC99(entry.source, {
+    optimize: true,
+    profile: entry.profile,
+    allowedCapabilities: [...entry.capabilities],
+  });
+  if (!native.ok) {
+    throw new Error('C99 compilation failed for ' + entry.id + ': ' + JSON.stringify(native.diagnostics));
+  }
+
+  let nativeExecutableBytes: number | null = null;
+  if (nativeCompilerAvailable) {
+    const directory = mkdtempSync(join(tmpdir(), 'mungillang-size-'));
+    try {
+      const sourcePath = join(directory, 'corpus.c');
+      const executablePath = join(
+        directory,
+        process.platform === 'win32' ? 'corpus.exe' : 'corpus'
+      );
+      const harness = [
+        'int main(void) {',
+        '  MungilC99Context ctx;',
+        '  int32_t status = mungil_c99_run(&ctx, ' + native.requiredCapabilities + 'u, 4096u);',
+        '  return status == MUNGIL_C99_TRAP_OK ? 0 : (int)status;',
+        '}',
+        '',
+      ].join('\\n');
+      writeFileSync(sourcePath, native.cSource + harness, 'utf8');
+      const build = spawnSync(compiler, [...nativeCompilerFlags, sourcePath, '-o', executablePath], {
+        encoding: 'utf8',
+        timeout: 60_000,
+      });
+      if (build.error || build.status !== 0) {
+        throw new Error(
+          'Native C99 build failed for ' + entry.id + ': ' +
+          (build.stderr || build.error?.message || 'compiler exited with ' + build.status)
+        );
+      }
+      const execution = spawnSync(executablePath, [], { encoding: 'utf8', timeout: 10_000 });
+      if (execution.error || execution.status !== 0) {
+        throw new Error(
+          'Native C99 execution failed for ' + entry.id + ': ' +
+          (execution.stderr || execution.error?.message || 'exit ' + execution.status)
+        );
+      }
+      nativeExecutableBytes = statSync(executablePath).size;
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }
+
   measurements.push({
     tier: entry.tier,
     id: entry.id,
@@ -82,7 +153,7 @@ for (let index = 0; index < corpus.length; index += 1) {
       watTextBytes: report.watBytes,
       wasmBinaryBytes: wasmBytes.byteLength,
       c99GeneratedSourceBytes: report.c99Bytes,
-      nativeExecutableBytes: null,
+      nativeExecutableBytes,
     },
     wasm: {
       validated: true,
@@ -95,7 +166,7 @@ for (let index = 0; index < corpus.length; index += 1) {
       watText: report.watBytes !== null,
       wasmBinary: true,
       c99GeneratedSource: report.c99Bytes !== null,
-      nativeExecutable: false,
+      nativeExecutable: nativeExecutableBytes !== null,
     },
     manifest: {
       target: report.manifest.target,
@@ -121,6 +192,9 @@ const output = {
     architecture: process.arch,
     wabtVersion: '1.0.39',
     wasmEncoding: 'WABT canonicalize_lebs=true, relocatable=false, write_debug_names=false',
+    nativeCompiler: nativeCompilerAvailable ? compiler : null,
+    nativeCompilerVersion,
+    nativeCompilerFlags: nativeCompilerAvailable ? [...nativeCompilerFlags] : null,
   },
   measurementDefinitions: {
     sourceUtf8Bytes: 'UTF-8 encoded source text',
@@ -129,7 +203,7 @@ const output = {
     watTextBytes: 'Generated WebAssembly Text (WAT)',
     wasmBinaryBytes: 'WABT-compiled WebAssembly v1 binary; validated by WebAssembly.validate and inspected for imports/exports',
     c99GeneratedSourceBytes: 'Generated C99 source text, not a native executable',
-    nativeExecutableBytes: 'Not measured; requires an explicitly selected target C toolchain and linker',
+    nativeExecutableBytes: 'Linked host-native executable bytes after the recorded compiler flags; platform/toolchain specific',
   },
   measurements,
   allCorpusPipelinesSucceeded: measurements.every((entry) => entry.compilerPipelineSucceeded),
@@ -139,6 +213,7 @@ const output = {
     'These are compiler-output measurements, not runtime, APK, shared-library or Android native executable measurements.',
     'WASM binary sizes depend on WABT version and explicit encoding options recorded above.',
     'C99 source bytes are not equivalent to linked native executable bytes.',
+    'Native executable measurements are host-specific; they are not ARMv7/ARM64 or Android APK measurements unless the report is run with a declared cross-toolchain.',
     'Compare targets only for equivalent supported features and safety guarantees.',
     'No fixed size budget is asserted until reproducible baselines are collected on declared toolchains and hardware.',
   ],
