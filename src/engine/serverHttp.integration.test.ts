@@ -124,6 +124,14 @@ test('external backend CORS preflight is exact-origin and denies unknown origins
     headers: { Origin: 'https://attacker.example', 'Access-Control-Request-Method': 'POST' },
   });
   assert.equal(untrusted.status, 403);
+
+  const nullOrigin = await fetch(`${baseUrl}/api/health`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'null', 'Access-Control-Request-Method': 'POST' },
+  });
+  assert.equal(nullOrigin.status, 403);
+  assert.equal(nullOrigin.headers.get('access-control-allow-origin'), null);
+  assert.equal(nullOrigin.headers.get('access-control-allow-credentials'), null);
 });
 
 test('OAuth CORS credentials are limited to exact configured origins', async () => {
@@ -142,6 +150,14 @@ test('OAuth CORS credentials are limited to exact configured origins', async () 
   assert.equal(untrusted.status, 204);
   assert.equal(untrusted.headers.get('access-control-allow-origin'), null);
   assert.equal(untrusted.headers.get('access-control-allow-credentials'), null);
+
+  const nullOrigin = await fetch(`${baseUrl}/oauth/authorize`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'null', 'Access-Control-Request-Method': 'GET' },
+  });
+  assert.equal(nullOrigin.status, 204);
+  assert.equal(nullOrigin.headers.get('access-control-allow-origin'), null);
+  assert.equal(nullOrigin.headers.get('access-control-allow-credentials'), null);
 });
 
 test('Google OIDC initiation stores its one-time state nonce in a restricted cookie', async () => {
@@ -183,6 +199,7 @@ test('MCP CORS exposes negotiated session headers and permits DELETE preflight',
   assert.match(response.headers.get('access-control-allow-headers') ?? '', /Mcp-Session-Id/);
   assert.match(response.headers.get('access-control-allow-headers') ?? '', /X-Meta-Api-Key/);
   assert.match(response.headers.get('access-control-expose-headers') ?? '', /MCP-Protocol-Version/);
+  assert.equal(response.headers.get('access-control-allow-credentials'), null);
 });
 
 test('Base44 gateway requires the Mungil bearer token before checking upstream credentials', async () => {
