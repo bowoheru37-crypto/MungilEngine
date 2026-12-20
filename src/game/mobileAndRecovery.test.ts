@@ -7,6 +7,7 @@ import {
 import {
   clearOfflineWorkshopQueue,
   enqueueOfflineWorkshopEntries,
+  removeOfflineWorkshopQueueEntries,
   tryEnqueueOfflineWorkshopEntries,
   readOfflineWorkshopQueue,
 } from '../engine/assetStaging.ts';
@@ -316,6 +317,39 @@ test('offline workshop queue refuses overflow without evicting pending entries',
     if (!overflow.ok) assert.equal(overflow.reason, 'QUEUE_LIMIT');
     assert.equal(readOfflineWorkshopQueue().length, 32);
     assert.equal(readOfflineWorkshopQueue().some((entry) => entry.id === 'pending_0'), true);
+    clearOfflineWorkshopQueue();
+  });
+});
+
+
+test('offline workshop queue acknowledges only asset IDs whose bytes were reconciled', () => {
+  withMemoryLocalStorage(() => {
+    clearOfflineWorkshopQueue();
+    const queued = tryEnqueueOfflineWorkshopEntries([
+      { id: 'old_a', path: 'textures/a.png', category: 'Image', size: 64, mime: 'image/png', reason: 'IDB_UNAVAILABLE_SESSION_FALLBACK' },
+      { id: 'old_b', path: 'textures/b.png', category: 'Image', size: 96, mime: 'image/png', reason: 'IDB_UNAVAILABLE_SESSION_FALLBACK' },
+      { id: 'new_c', path: 'textures/c.png', category: 'Image', size: 128, mime: 'image/png', reason: 'IDB_UNAVAILABLE_SESSION_FALLBACK' },
+    ]);
+    assert.equal(queued.ok, true);
+
+    const reconciled = removeOfflineWorkshopQueueEntries(['old_a', 'new_c']);
+    assert.equal(reconciled.ok, true);
+    assert.deepEqual(
+      reconciled.entries.map((entry) => entry.id),
+      ['old_b']
+    );
+    assert.deepEqual(
+      readOfflineWorkshopQueue().map((entry) => entry.path),
+      ['textures/b.png']
+    );
+
+    const noOp = removeOfflineWorkshopQueueEntries(['not_queued']);
+    assert.equal(noOp.ok, true);
+    assert.equal(noOp.entries.length, 1);
+
+    const invalid = removeOfflineWorkshopQueueEntries(['']);
+    assert.equal(invalid.ok, false);
+    if (!invalid.ok) assert.equal(invalid.reason, 'INVALID_ENTRY');
     clearOfflineWorkshopQueue();
   });
 });
