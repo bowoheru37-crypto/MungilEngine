@@ -137,6 +137,11 @@ test('MungilProjectDocument preserves legacy checksums when tilemap is omitted a
   const { checksum, ...unsignedLegacy } = legacyDoc;
   assert.equal(checksum, computeProjectDocumentChecksum(unsignedLegacy));
 
+  const validatedLegacy = validateAndMigrateProjectDocument(JSON.parse(JSON.stringify(legacyDoc)));
+  assert.equal(validatedLegacy.ok, true);
+  assert.equal(validatedLegacy.doc?.createdAt, legacyDoc.createdAt);
+  assert.equal(validatedLegacy.doc?.updatedAt, legacyDoc.updatedAt);
+
   const map = createPresetLevelTilemap('gauntlet');
   const withMap = createProjectDocument({
     projectId: 'proj_with_map',
