@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-**Verified main checkpoint:** `75810e35ccf1a78add3bf43caf2d6abad784a46c` (PR #553 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
+**Verified main checkpoint:** `70960069061252d82c74452ea774ba637ac3d5ec` (PR #554 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
 
 ## Latest verified mainline changes
 
@@ -15,9 +15,36 @@
 - **PR #551 — merged as `d0b4caac9c527095e42dd4250b89900592c03f0b`:** project ZIP import validates and commits exact archive asset bytes before applying the project document; read-back verification and rollback protect partial failures; identical re-imports are idempotent.
 - **PR #552 — merged as `2021b5becd6d063112c625173840aebf1c906b69`:** default ZIP manifest timestamp derives from stable project revision timestamps; skipped-asset records are sorted before truncation; project validation preserves stored `createdAt`/`updatedAt` values.
 - **PR #553 — merged as `75810e35ccf1a78add3bf43caf2d6abad784a46c`:** reconciles README, asset I/O roadmap and development history after PRs #550–#552; documentation-only.
+- **PR #554 — merged as `70960069061252d82c74452ea774ba637ac3d5ec`:** adds validated binary WASM measurements (518/814/825 bytes) to the Mungil Language benchmark and reconciles README/roadmap checkpoint.
+- **PR #555 — merged as `163a60817c97090854bcbb3c0e59902ba57c2d40`:** extends the existing C99 size-report pipeline to compile and execute host-native corpus binaries; records compiler identity/flags/size and validates optional native measurements in CI.
 - PR #543–#552 exact-head Web Node 22/24/26, type-check/build, configured CodeQL analyzers, Dependency Review and applicable Cloud Run image build/start/health smoke checks passed. Android scope jobs passed, but native Android build/instrumentation/API 21 jobs were skipped because the changes did not touch Android sources. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. No physical-device/API 21 or production deployment acceptance is claimed.
 
-## Latest exact-main verification — 20 December 2026\n\n- GitHub push run `50659200580` for `75810e35ccf1a78add3bf43caf2d6abad784a46c`: Web Node 22/24/26, full registered unit-test step, type-check, production build, policy/security scans, CodeQL C/C++/JavaScript-TypeScript/Actions/Python and Dependency Review all passed.\n- GitHub Android run `50659200311`: Android scope classifier passed; Android build, API21 compatibility and instrumentation were skipped because this documentation-only commit did not require Android execution. Skipped is not passed.\n- Canonical Vercel project `mungil-engine` production deployment `dpl_HS878w1aomSVFJWRE55du6hMgPPz` is READY for the same commit. The combined GitHub status reports Vercel success.\n- Vercel runtime-error aggregation for the preceding 24 hours returned no error clusters. This does not prove authenticated readiness, cross-tenant security or durable multi-instance state. Issue #110 remains OPEN / release HOLD.\n- PR #554 proposes a documentation-only correction to Mungil Language benchmark evidence; it is not merged and has no PR-specific CI run or preview deployment at this checkpoint.
+## Latest exact-main verification — 20 December 2026
+
+**Canonical main:** `70960069061252d82c74452ea774ba637ac3d5ec`.
+
+### Mungil Language artifact measurements
+
+- PR #554 merged the validated binary-WASM baseline. Tiny, typical and engine-realistic WASM modules measured 518, 814 and 825 bytes, respectively; all passed `WebAssembly.validate`.
+- PR #555 merged host-native C99 executable measurement using the existing backend. Exact-head CI run `50660888615` passed Web Node 22/24/26, CodeQL C/C++, JavaScript/TypeScript, Actions and Python, and Dependency Review.
+- The native corpus was compiled and executed with Linux x64 `cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0`, flags `-std=c99 -Os -DNDEBUG -s -Wall -Wextra -Werror -Wno-unused-function`. Each corpus executable measured 14,464 bytes; no runtime trap occurred. The measured binary includes a minimal C API runner and host runtime/startup, not only the generated program.
+- Node 22 test step: 957 tests, 951 passed, 0 failed, 6 skipped; API token generator tests: 2 passed, 0 failed. Node 24 and Node 26 Web jobs also passed. The three native-size JSON artifacts were inspected and matched.
+- Android scope classification passed for PR #555. Android build, instrumentation and API21 compatibility were skipped because the change did not modify Android sources; these are not counted as passes.
+
+### Canonical Vercel production
+
+- Deployment `dpl_7LPDnJ8sx7aPbfx2huic1xff929J` for canonical project `mungil-engine`, branch `main`, commit `70960069061252d82c74452ea774ba637ac3d5ec` reached **READY**.
+- Vercel build logs show frozen Bun dependency install checked 653 installs across 753 packages without changes; Vite transformed 1,834 modules and completed the production build in 2.44 seconds.
+- Root, `/api/health` and `/api/health/ready` smoke requests returned HTTP 429 with `x-vercel-mitigated: challenge` and an HTML Security Checkpoint before application handlers. No bypass was attempted. The deployment is READY, but authenticated application readiness and backend health remain **INCONCLUSIVE**.
+- Vercel runtime-error aggregation for the selected 24-hour window returned no error clusters. This does not prove successful authenticated readiness, cross-tenant security, durable multi-instance state or absence of errors hidden behind the checkpoint.
+- Issue #110 remains OPEN / PARTIAL and production release HOLD.
+
+### Verification limits
+
+- PR #554 exact-head Web Node 22/24/26, CodeQL and Dependency Review passed. Its latest Android workflow passed scope classification; native Android jobs were skipped. An earlier source-equivalent documentation commit ran Android build, API21 compatibility and GLES3 instrumentation successfully, but this is not a physical-device certification.
+- PR #555 exact-head Android workflow passed scope classification; Android build, API21 and instrumentation were skipped. No new Android source or device acceptance is claimed.
+- No Cloud Run deployment, live multi-instance Redis test, cross-tenant production authorization test or authenticated production smoke is claimed.
+- Branch protection and repository rules were not changed.
 
 ## Asset I/O issue #328 — current status: OPEN / PARTIAL
 

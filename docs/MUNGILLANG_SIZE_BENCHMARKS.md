@@ -15,7 +15,7 @@ The report uses the canonical corpus and existing compiler functions in `src/eng
 | `mgc1SavingsPercentVsMbin2` | MGC1 container savings relative to MBIN2 v2 |
 | `watTextBytes` | Generated WAT text size; not a binary WASM module |
 | `c99GeneratedSourceBytes` | Generated C99 source size; not a native executable |
-| `nativeExecutableBytes` | Null until a real native compiler/linker measurement is run |
+| `nativeExecutableBytes` | Linked host-native executable size from the generated C99 source plus a minimal ABI runner; null only when the selected host compiler is unavailable |
 
 The report includes compiler/semantics versions, execution environment, target availability, feature set, function reachability counts and diagnostics.
 
@@ -55,21 +55,34 @@ The current canonical `main` report at `75810e35ccf1a78add3bf43caf2d6abad784a46c
 
 The exact-main GitHub Actions run produced reports on Node.js 22.24.0, 24.24.0 and 26.15.0. The three JSON artifacts contain identical corpus sizes and semantic hashes. All compiler pipelines succeeded, all WASM modules validated, and diagnostics were empty. These are raw WASM module sizes for this small corpus, not compressed download sizes, runtime size, APK size or a claim of universal compactness.
 
+## Verified host-native C99 measurements — 20 December 2026
+
+PR #555 merged as `163a60817c97090854bcbb3c0e59902ba57c2d40`. The exact-head Web CI run `50660888615` passed Node.js 22.24.0, 24.24.0 and 26.15.0, CodeQL C/C++, JavaScript/TypeScript, Actions and Python, and Dependency Review. Each run compiled and executed all three corpus binaries through the existing C99 ABI with no runtime trap. The uploaded JSON artifacts were inspected and were identical for the native measurements.
+
+| Corpus | Native executable bytes | WASM v1 bytes | C99 source bytes |
+|---|---:|---:|---:|
+| tiny_emit | 14,464 | 518 | 2,493 |
+| loop_lerp | 14,464 | 814 | 4,926 |
+| enum_for_patrol | 14,464 | 825 | 4,741 |
+
+**Measured environment:** Linux x64, `cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0`; flags `-std=c99 -Os -DNDEBUG -s -Wall -Wextra -Werror -Wno-unused-function`. The executable includes the generated C99 program plus a minimal `main()` runner and host C runtime/startup. The identical 14,464-byte sizes show that host executable overhead dominates this small corpus; they do not mean the program payloads are equal in size.
+
+These are reproducible host-native baseline measurements, not Android ARMv7/ARM64 binaries, APK/AAB sizes, shared-library sizes, freestanding payloads or zero-runtime claims. A cross-toolchain and actual device run are required before making Android portability or footprint claims.
+
 ## Next benchmark stages
 
-1. **Native C99 executable:** compile and link the existing scalar C99 output with a declared compiler, linker, target triple, optimization/LTO flags, libc/runtime and strip/debug policy. Record executable and section sizes. Do not call generated C source a binary.
-2. **Differential correctness:** compare only feature-equivalent supported subsets against the reference evaluator and MBIN2/WASM/C99 backends; preserve explicit rejection for unsupported IR.
-3. **Runtime and memory:** report separately from artifact size, with workload, warmup, repetitions, allocation policy and target environment.
-4. **ARMv7/ARM64 and Android:** use declared cross toolchains and actual API 21+ emulator/device runs; record APK/AAB size, cold start, peak/steady RAM, frame-time percentiles, GC pauses, thermal and battery data.
+1. **Differential correctness:** compare only feature-equivalent supported subsets against the reference evaluator and MBIN2/WASM/C99 backends; preserve explicit rejection for unsupported IR.
+2. **Runtime and memory:** report separately from artifact size, with workload, warmup, repetitions, allocation policy and target environment.
+3. **ARMv7/ARM64 and Android:** use declared cross toolchains and actual API 21+ emulator/device runs; record APK/AAB/shared-library size, cold start, peak/steady RAM, frame-time percentiles, GC pauses, thermal and battery data.
+4. **Standalone runtime and embedded footprint:** separate generated program payload from CRT/startup/harness overhead; measure the runtime library and minimal freestanding/embedded target only when a supported target ABI and toolchain are defined.
 
 Do not create a parallel compiler, backend, validator or inspector. Reuse existing WABT tests and `src/engine/wasm/moduleInspector.ts`. Keep these stages in appropriately scoped implementation PRs rather than expanding the documentation-only scope of #434.
 
 ## Important limits
 
-This command measures compiler outputs only. It does not claim to measure:
-- linked native executable or shared-library size;
-- binary `.wasm` size after WAT compilation/optimization;
-- runtime helper/library inclusion after native linking;
+This command measures compiler outputs and, when a host C compiler is available, linked host-native executables. It does not claim to measure:
+- Android ARMv7/ARM64 or other cross-target executable/shared-library size;
+- freestanding program payload separated from host C runtime/startup and the minimal runner;
 - APK/AAB size, peak RAM, startup time, throughput, thermal or battery behavior.
 
 Those require separately declared target toolchains and actual linked artifacts. Native comparisons must record compiler/linker versions, target triple, optimization and LTO flags, strip/debug policy, libc/runtime choice and section-size reports. WASM comparisons must record the WAT-to-WASM toolchain, optimization flags, imports and memory limits.
