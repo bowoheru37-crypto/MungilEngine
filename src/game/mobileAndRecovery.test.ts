@@ -7,6 +7,7 @@ import {
 import {
   clearOfflineWorkshopQueue,
   enqueueOfflineWorkshopEntries,
+  tryEnqueueOfflineWorkshopEntries,
   readOfflineWorkshopQueue,
 } from '../engine/assetStaging.ts';
 import {
@@ -228,5 +229,93 @@ test('offline workshop queue survives reload and clears cleanly after recovery',
     assert.equal(recovered[0]?.path, 'models/hero.stl');
     clearOfflineWorkshopQueue();
     assert.equal(readOfflineWorkshopQueue().length, 0);
+  });
+});
+
+test('offline workshop queue reports quota failure instead of claiming persistence', () => {
+  const g = globalThis as { localStorage?: Storage };
+  const previous = g.localStorage;
+  const failingStorage = {
+    length: 0,
+    clear() {},
+    getItem() { return null; },
+    key() { return null; },
+    removeItem() {},
+    setItem() { throw new Error('QuotaExceededError'); },
+  } as unknown as Storage;
+  g.localStorage = failingStorage;
+  try {
+    const result = tryEnqueueOfflineWorkshopEntries([
+      { id: 'quota_asset', path: 'textures/quota.png', category: 'Image', size: 1024, mime: 'image/png', reason: 'IDB_UNAVAILABLE_SESSION_FALLBACK' },
+    ]);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.reason, 'STORAGE_UNAVAILABLE');
+    assert.deepEqual(enqueueOfflineWorkshopEntries([
+      { id: 'quota_asset', path: 'textures/quota.png', category: 'Image', size: 1024, mime: 'image/png', reason: 'IDB_UNAVAILABLE_SESSION_FALLBACK' },
+    ]), []);
+  } finally {
+    if (previous === undefined) delete g.localStorage;
+    else g.localStorage = previous;
+  }
+});
+
+test('offline workshop queue rejects unsafe paths and verifies persisted metadata fields', () => {
+  const unsafe = tryEnqueueOfflineWorkshopEntries([
+    { id: 'unsafe', path: '../../outside.png', category: 'Image', size: 64, mime: 'image/png', reason: 'OFFLINE_RETRY' },
+  ]);
+  assert.equal(unsafe.ok, false);
+  if (!unsafe.ok) assert.equal(unsafe.reason, 'INVALID_ENTRY');
+
+  const store = new Map<string, string>();
+  let reads = 0;
+  const g = globalThis as { localStorage?: Storage };
+  const previous = g.localStorage;
+  g.localStorage = {
+    get length() { return store.size; },
+    clear() { store.clear(); },
+    key(index: number) { return Array.from(store.keys())[index] ?? null; },
+    removeItem(key: string) { store.delete(key); },
+    setItem(key: string, value: string) { store.set(key, String(value)); },
+    getItem(key: string) {
+      const raw = store.get(key) ?? null;
+      reads++;
+      if (reads === 2 && raw !== null) {
+        const forged = JSON.parse(raw) as Array<Record<string, unknown>>;
+        forged[0]!.mime = 'image/jpeg';
+        return JSON.stringify(forged);
+      }
+      return raw;
+    },
+  };
+  try {
+    const result = tryEnqueueOfflineWorkshopEntries([
+      { id: 'readback', path: 'textures/readback.png', category: 'Image', size: 64, mime: 'image/png', reason: 'OFFLINE_RETRY' },
+    ]);
+    assert.equal(result.ok, false);
+    if (!result.ok) assert.equal(result.reason, 'WRITE_NOT_VERIFIED');
+    const stored = JSON.parse(store.get('mungil_workshop_offline_queue_v1') || '[]') as Array<Record<string, unknown>>;
+    assert.equal(stored[0]?.mime, 'image/png');
+  } finally {
+    if (previous === undefined) delete g.localStorage;
+    else g.localStorage = previous;
+  }
+});
+
+test('offline workshop queue refuses overflow without evicting pending entries', () => {
+  withMemoryLocalStorage(() => {
+    clearOfflineWorkshopQueue();
+    const initial = Array.from({ length: 32 }, (_, i) => ({
+      id: `pending_${i}`, path: `assets/${i}.png`, category: 'Image' as const,
+      size: 64, mime: 'image/png', reason: 'OFFLINE_RETRY',
+    }));
+    assert.equal(tryEnqueueOfflineWorkshopEntries(initial).ok, true);
+    const overflow = tryEnqueueOfflineWorkshopEntries([
+      { id: 'pending_new', path: 'assets/new.png', category: 'Image', size: 64, mime: 'image/png', reason: 'OFFLINE_RETRY' },
+    ]);
+    assert.equal(overflow.ok, false);
+    if (!overflow.ok) assert.equal(overflow.reason, 'QUEUE_LIMIT');
+    assert.equal(readOfflineWorkshopQueue().length, 32);
+    assert.equal(readOfflineWorkshopQueue().some((entry) => entry.id === 'pending_0'), true);
+    clearOfflineWorkshopQueue();
   });
 });
