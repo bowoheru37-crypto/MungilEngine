@@ -138,6 +138,51 @@ test('PNG intake rejects truncated headers and images beyond the raster budget',
   assert.equal(classifyWorkshopIntake('oversized.png', oversized), null);
 });
 
+test('GIF intake validates extension-specific fixed headers and reserved bits', () => {
+  const graphicControl = [0x21, 0xf9, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00];
+  const valid = Uint8Array.from([
+    ...onePixelGif.slice(0, 13),
+    ...graphicControl,
+    ...onePixelGif.slice(13),
+  ]);
+  assert.deepEqual(classifyWorkshopIntake('control.gif', valid), {
+    category: 'Image', mime: 'image/gif',
+  });
+
+  const malformedSize = valid.slice();
+  malformedSize[15] = 3;
+  assert.equal(classifyWorkshopIntake('bad-size.gif', malformedSize), null);
+
+  const missingTerminator = valid.slice();
+  missingTerminator[20] = 1;
+  assert.equal(classifyWorkshopIntake('bad-terminator.gif', missingTerminator), null);
+
+  const reservedControlBits = valid.slice();
+  reservedControlBits[16] = 0x20;
+  assert.equal(classifyWorkshopIntake('reserved-control.gif', reservedControlBits), null);
+
+  const invalidDisposal = valid.slice();
+  invalidDisposal[16] = 0x10;
+  assert.equal(classifyWorkshopIntake('invalid-disposal.gif', invalidDisposal), null);
+
+  const unknownExtension = Uint8Array.from([
+    ...onePixelGif.slice(0, 13),
+    0x21, 0xf8, 0x00,
+    ...onePixelGif.slice(13),
+  ]);
+  assert.equal(classifyWorkshopIntake('unknown-extension.gif', unknownExtension), null);
+
+  const reservedImageDescriptor = onePixelGif.slice();
+  reservedImageDescriptor[22] = 0x08;
+  assert.equal(classifyWorkshopIntake('reserved-image-descriptor.gif', reservedImageDescriptor), null);
+
+  const screenMetadataBits = onePixelGif.slice();
+  screenMetadataBits[10] = 0x18; // color-resolution and sort flags are defined, not reserved.
+  assert.deepEqual(classifyWorkshopIntake('screen-metadata-bits.gif', screenMetadataBits), {
+    category: 'Image', mime: 'image/gif',
+  });
+});
+
 test('GIF intake rejects an image frame with no LZW payload', () => {
   const emptyLzwPayload = Uint8Array.from([
     0x47, 0x49, 0x46, 0x38, 0x39, 0x61,
@@ -334,4 +379,44 @@ test('PNG intake enforces IHDR combinations, palette structure, contiguous IDAT,
   for (let i = 0; i < 4096; i++) manyChunks.push(makePngChunk('tEXt', new Uint8Array()));
   manyChunks.push(idat, iend);
   assert.equal(classifyWorkshopIntake('too-many-chunks.png', makePng(manyChunks)), null);
+});
+
+
+
+test('GIF intake covers valid comment/plain-text/application extensions and truncated extension data', () => {
+  const withExtension = (extension: number[]) => Uint8Array.from([
+    ...onePixelGif.slice(0, 13),
+    ...extension,
+    ...onePixelGif.slice(13),
+  ]);
+
+  const comment = [0x21, 0xfe, 0x02, 0x41, 0x42, 0x00];
+  const plainText = [0x21, 0x01, 0x0c, ...new Array(12).fill(0), 0x01, 0x41, 0x00];
+  const application = [0x21, 0xff, 0x0b, ...new Array(11).fill(0x41), 0x01, 0x42, 0x00];
+
+  assert.deepEqual(classifyWorkshopIntake('comment.gif', withExtension(comment)), {
+    category: 'Image', mime: 'image/gif',
+  });
+  assert.deepEqual(classifyWorkshopIntake('plain-text.gif', withExtension(plainText)), {
+    category: 'Image', mime: 'image/gif',
+  });
+  assert.deepEqual(classifyWorkshopIntake('application.gif', withExtension(application)), {
+    category: 'Image', mime: 'image/gif',
+  });
+
+  assert.equal(classifyWorkshopIntake('truncated-plain-header.gif', withExtension([
+    0x21, 0x01, 0x0c, ...new Array(11).fill(0),
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-application-header.gif', withExtension([
+    0x21, 0xff, 0x0b, ...new Array(10).fill(0),
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-comment-data.gif', withExtension([
+    0x21, 0xfe, 0x03, 0x41, 0x42,
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-plain-data.gif', withExtension([
+    0x21, 0x01, 0x0c, ...new Array(12).fill(0), 0x02, 0x41,
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-application-data.gif', withExtension([
+    0x21, 0xff, 0x0b, ...new Array(11).fill(0), 0x02, 0x41,
+  ])), null);
 });
