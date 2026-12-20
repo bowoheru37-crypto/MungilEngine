@@ -5,7 +5,7 @@ import {
   resolveGltfWithCompanions,
   stageWorkshopAssetBatch,
 } from '../engine/assetStaging.ts';
-import { createZipArchive } from '../engine/zipArchive.ts';
+import { createZipArchive, ZIP_IMPORT_LIMITS } from '../engine/zipArchive.ts';
 import { getWorkshopPortablePathKey, normalizeWorkshopFileName } from '../engine/assetIntake.ts';
 
 const VALID_PNG = new Uint8Array([
