@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026; main checkpoint `3a4142e7da3522dd5917f0914b7220c5c09a5364`.** The latest verified mainline includes PRs #523–#525 and the bounded PNG/asset-intake improvements described below. Current open work is tracked in Issues #110, #114, #328, #353, #265, #445, #106, #134, #386, #382, #183, #113 and #121. The open PR set at this checkpoint is #536, #535, #534, #533, #511 and #330. #511 has exact-head source CI evidence and awaits security review of deployment egress controls; the other five remain Draft. Do not infer production readiness from source CI: live identity, authorization, durable multi-instance storage, deployment controls and physical-platform acceptance remain separate gates.
+> **Repository status — 20 December 2026; main checkpoint `3a4142e7da3522dd5917f0914b7220c5c09a5364`.** The latest verified mainline includes PRs #523–#525 and the bounded PNG/asset-intake improvements described below. Current open work is tracked in Issues #110, #114, #328, #353, #265, #445, #106, #134, #386, #382, #183, #113 and #121. The open PR set at this checkpoint is #537, #536, #535, #534, #533, #511 and #330. #511 has exact-head source CI evidence and awaits security review of deployment egress controls; the other six remain Draft. Do not infer production readiness from source CI: live identity, authorization, durable multi-instance storage, deployment controls and physical-platform acceptance remain separate gates.
 
 ## Current feature overview
 
@@ -60,6 +60,7 @@ Older milestones and detailed evidence are retained in [Roadmap and Live Reposit
 
 ### Open pull requests at this checkpoint
 
+- **#537 — Draft:** this documentation refresh; one-file README inventory correction, pending exact-head documentation CI.
 - **#536 — Draft:** polyglot interoperability contract and native C ABI v1; Python `ctypes` binding is experimental and gated on exact-head CI. Lua/Go/Rust/C++/C#/Java/Swift SDKs are planned, not complete. The C ABI currently exposes world/entity operations, not verified Mungil module invocation.
 - **#535 — Draft:** deterministic seeded RNG intrinsic across Typed IR, WAT/WASM, C99 and Kotlin; MBIN2 v2 lowering remains explicitly unsupported for this intrinsic because the current ISA lacks the required operations.
 - **#534 — Draft:** Android MIME-aware export picker and release of pending export buffers; requires exact-head Android JVM/build/instrumentation/API 21 evidence.
