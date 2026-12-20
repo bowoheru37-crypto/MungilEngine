@@ -2,17 +2,35 @@
 
 ## Current verified checkpoint
 
-**Canonical `main`:** `0eb23d3dee3d8852586854b43e46ab48791d45dc` (PR #561 merge).
+**Canonical `main`:** `d1798cf81f0a99b867bee02e72f3b761ae71f771`.
 
-This checkpoint supersedes older point-in-time status statements below where they conflict. Older entries are retained as historical audit evidence and must not be read as the current branch, PR inventory, or Android configuration.
+This checkpoint supersedes older point-in-time status statements below where they conflict. PR inventory and CI evidence were rechecked after the merges below.
 
-- **PR #561 — merged:** the existing BMP preview decoder supports bounded 16-bit/32-bit `BI_BITFIELDS`, validates contiguous/non-overlapping channel masks, scales channels correctly, supports explicit V3/V4/V5 alpha masks, and treats the fourth byte of 32-bit `BI_RGB` as reserved unless alpha is explicitly declared. Malformed layouts fail closed.
-- **PR #561 exact-head validation:** Web Node 22/24/26, Dependency Review, configured CodeQL analyzers, repository security checks, production build, multi-platform failover smoke, and Cloud Run container build/start/health/frontend smoke passed. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped because this was a web-only change. No physical-device acceptance is claimed.
-- **PR #562 — OPEN / DRAFT:** documentation reconciliation for the BMP decoder and Issue #328. Validation history: head `91b3938268ec0fcff8bc18d7834faa77dc65d11b` passed Web Node 22/24/26, Dependency Review and configured CodeQL checks; Android scope passed while Android build/instrumentation/API 21 jobs were skipped. The subsequent head `34ea9bfc6d046c6621a3700d1540b80696899377` had Web/TypeScript checks in progress at the time of the next update; Android scope passed and platform build/instrumentation/API 21 jobs were skipped. Later commits require their own exact-head validation; do not transfer earlier passing results.
-- **PR #563 — OPEN / DRAFT:** README product-positioning rewrite. Its latest head is `5ec5d3061da0018bafa943817b3a618b0aeed30a`; no workflow run is yet recorded for that latest head. Do not treat the earlier Android scope-only run on its previous head as validation of the latest commit.
-- **Android configuration:** `app/build.gradle.kts` currently declares `minSdk = 21`. The repository records API 21 emulator install/launch smoke acceptance for debug and minified release APKs from PR #307. Physical low-end-device performance, ARMv7/ARM64 coverage, lifecycle, memory, thermal and battery profiling remain unverified.
+- **PR #563 — merged** as `a3186cdb24ec0c1283bcc4f5c207e5bc4d09f3c1`: README product-positioning and architecture documentation rewrite. Documentation-only; it does not establish additional runtime feature acceptance.
+- **PR #562 — merged** as `d1798cf81f0a99b867bee02e72f3b761ae71f771`: reconciles the BMP decoder/Asset I/O contract and roadmap status, removes the duplicate live-checkpoint heading and corrects the historical Android minSdk wording to the current API 21 target.
+- **Post-merge main CI for #562 merge commit:** Web & TypeScript CI run `50673580382` completed successfully; Android CI run `50673580417` completed successfully. Android `android-scope` passed; native Android build, API 21 compatibility and instrumentation jobs were skipped because the merged change is documentation-only. This is not new Android runtime/device acceptance.
+- **Open PR inventory:** no open PRs were returned by the latest account/repository PR inventory query. This does not imply that all open engineering issues are complete.
 - **Issue #328 — OPEN / PARTIAL:** secure resumable remote transfer, durable cross-session offline bytes, complete scene/project round trips and fidelity reports, FBX strategy, native Android/desktop adapters and physical-device acceptance remain open.
 - **Issue #110 — OPEN / PARTIAL:** production security and authenticated runtime acceptance remain release blockers. **Release disposition: HOLD.**
+- **Issues #113, #114, #121, #106, #183 and #265** remain open for their separately documented contract, language, MCP, quality, provider-capability and platform acceptance criteria. Do not close them on the basis of documentation merges.
+- **Android configuration:** `app/build.gradle.kts` declares `minSdk = 21`. Recorded API 21 emulator install/launch smoke from PR #307 is historical evidence; physical low-end-device performance, ARMv7/ARM64 coverage, lifecycle, memory, thermal and battery profiling remain unverified.
+- **Vercel readiness remains inconclusive:** a READY deployment build is not authenticated application readiness; previously observed Vercel Security Checkpoint HTTP 429 responses stopped probes before application handlers. No bypass or protection weakening is authorized.
+
+## Immediate continuation order
+
+1. Reconcile remaining stale live-status snapshots only when they are contradicted by verified current GitHub state; preserve historical checkpoints as history, not as live inventory.
+2. Continue Issue #110 security acceptance: prove shared Redis/OAuth durability across independent instances, signed identity and tenant/project authorization negative cases, CSRF/edge controls, provider spend limits and authenticated production readiness. Keep release HOLD until all required evidence exists.
+3. Continue Issue #328 through the existing Asset Registry/intake/staging/preview owners. Establish approved Firebase Storage bucket/rules/emulator tests and a reviewed server adapter before any remote transfer endpoint. Then validate authorization isolation, resumability, checksum/idempotency, cancellation and recovery.
+4. Continue #113/#114 with canonical schemas, seeded golden fixtures, deterministic replay and cross-target success/error parity while preserving MBIN2 v2 and WASM Host ABI v1.
+5. Continue #121 with pinned official protocol schemas/fixtures and Streamable HTTP transport conformance; do not describe POST-only JSON-RPC as full Streamable HTTP support.
+6. Continue #106/#183/#265 and the Android toolchain work under their existing issue acceptance criteria. Do not infer physical API 21 support or provider parity from scope-only CI.
+
+## Guardrails
+
+- Preserve Android API 21 as the product target, MBIN2 v2 and WASM Host ABI v1 unless an independently reviewed migration is approved.
+- Extend canonical owners; do not create parallel parsers, registries, runtimes, resolvers, compilers or orchestrators.
+- Do not claim native Android/desktop GIF parity, FBX, universal asset interchange, cross-target parity, zero-GC, sustained 60 FPS or production readiness without matching implementation, tests and measured evidence.
+- Never commit credentials, tokens, private keys or secret values.
 
 ## Latest verified mainline changes
 
