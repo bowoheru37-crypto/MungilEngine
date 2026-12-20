@@ -111,6 +111,8 @@ function emitIntrinsic(ins: Extract<IrInstr, { op: 'intrinsic' }>): string[] {
       return assign('mungil_i32_from_u32((uint32_t)' + a0 + ' << 8)');
     case 'from_q8':
       return assign('mungil_asr32(' + a0 + ', 8u)');
+    case 'rng_next':
+      return assign('mungil_rng_next(' + a0 + ')');
     case 'emit':
       return [
         'if ((ctx->allowed_capabilities & MUNGIL_C99_CAP_EMIT) == 0u) { ctx->trap = MUNGIL_C99_TRAP_CAPABILITY_DENIED; return 0; }',
@@ -320,6 +322,7 @@ export function lowerTypedIrToC99(
   const usesAsr32 = bodyJoined.includes('mungil_asr32(');
   const usesI32FromU32 =
     usesI32Add ||
+    bodyJoined.includes('mungil_rng_next(') ||
     usesI32Sub ||
     usesI32Mul ||
     usesAsr32 ||
@@ -366,6 +369,9 @@ export function lowerTypedIrToC99(
     '',
     ...(usesI32FromU32
       ? ['static int32_t mungil_i32_from_u32(uint32_t value) { int32_t out; memcpy(&out, &value, sizeof(out)); return out; }']
+      : []),
+    ...(bodyJoined.includes('mungil_rng_next(')
+      ? ['static int32_t mungil_rng_next(int32_t seed) {', '  uint32_t x = (uint32_t)seed;', '  if (x == 0u) x = 0x6d2b79f5u;', '  x ^= x << 13;', '  x ^= x >> 17;', '  x ^= x << 5;', '  return mungil_i32_from_u32(x);', '}']
       : []),
     ...(usesI32Add
       ? ['static int32_t mungil_i32_add(int32_t a, int32_t b) { return mungil_i32_from_u32((uint32_t)a + (uint32_t)b); }']

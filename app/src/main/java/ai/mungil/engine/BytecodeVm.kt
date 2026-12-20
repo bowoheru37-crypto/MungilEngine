@@ -170,12 +170,20 @@ object BytecodeVm {
         return BytecodeVmResult(halted, steps, regs, log)
     }
 
+    /** Shared Mungil xorshift32 step; arithmetic wraps modulo 2^32. */
+    fun mungilRngNext(seed: Int): Int {
+        var state = seed
+        if (state == 0) state = 0x6D2B79F5
+        state = state xor (state shl 13)
+        state = state xor (state ushr 17)
+        state = state xor (state shl 5)
+        return state
+    }
+
     fun createSeedRng(seed: Int): () -> Float {
-        var state = if (seed == 0) 0x6D2B79F5 else seed
+        var state = seed
         return {
-            state = state xor (state shl 13)
-            state = state xor (state ushr 17)
-            state = state xor (state shl 5)
+            state = mungilRngNext(state)
             ((state.toLong() and 0xFFFFFFFFL).toDouble() / 4294967296.0).toFloat()
         }
     }
@@ -499,13 +507,33 @@ object Mbin2RegisterVm {
         return Mbin2DecodeResult(true, out, "Verified MBIN2")
     }
 
+    private fun verifyTerminalEnvelope(instructions: IntArray): BytecodeValidation {
+        val errors = ArrayList<String>()
+        if (instructions.isEmpty()) errors.add("Empty instruction stream")
+        if (instructions.size > MAX_PROGRAM_WORDS) {
+            errors.add("Program exceeds $MAX_PROGRAM_WORDS-instruction cap")
+            return BytecodeValidation(false, errors)
+        }
+        val hasTerminalHalt = instructions.isNotEmpty() &&
+            ((instructions.last() ushr 24) and 0xFF) == AsmOpcodes.HALT
+        for (pc in 0 until maxOf(0, instructions.size - 1)) {
+            val op = (instructions[pc] ushr 24) and 0xFF
+            if (op == AsmOpcodes.HALT) errors.add("PC $pc: HALT must be the final instruction")
+        }
+        if (!hasTerminalHalt) errors.add("Missing terminal HALT instruction")
+        return BytecodeValidation(errors.isEmpty(), errors)
+    }
+
     fun verifyAssemblyBytecode(instructions: IntArray): BytecodeValidation {
         val errors = ArrayList<String>()
         if (instructions.isEmpty()) errors.add("Empty instruction stream")
         if (instructions.size > MAX_PROGRAM_WORDS) {
             errors.add("Program exceeds $MAX_PROGRAM_WORDS-instruction cap")
+            return BytecodeValidation(false, errors)
         }
-        var hasHalt = false
+
+        val hasTerminalHalt = instructions.isNotEmpty() &&
+            ((instructions.last() ushr 24) and 0xFF) == AsmOpcodes.HALT
         for (pc in instructions.indices) {
             val word = instructions[pc]
             val op = (word ushr 24) and 0xFF
@@ -518,7 +546,9 @@ object Mbin2RegisterVm {
                 errors.add("PC $pc: illegal opcode 0x${op.toString(16)}")
                 continue
             }
-            if (op == AsmOpcodes.HALT) hasHalt = true
+            if (op == AsmOpcodes.HALT && pc != instructions.lastIndex) {
+                errors.add("PC $pc: HALT must be the final instruction")
+            }
 
             when (op) {
                 AsmOpcodes.NOP, AsmOpcodes.HALT -> {
@@ -559,7 +589,7 @@ object Mbin2RegisterVm {
                 }
             }
         }
-        if (!hasHalt) errors.add("Missing terminal HALT instruction")
+        if (!hasTerminalHalt) errors.add("Missing terminal HALT instruction")
         return BytecodeValidation(errors.isEmpty(), errors)
     }
 
@@ -577,10 +607,11 @@ object Mbin2RegisterVm {
         scratch.log.clear()
         scratch.spawned3d.clear()
 
-        val verification = if (skipVerify) BytecodeValidation(true, emptyList()) else verifyAssemblyBytecode(instructions)
-        val checksum = computeWordsChecksumHex(instructions)
+        val verification = if (skipVerify) verifyTerminalEnvelope(instructions) else verifyAssemblyBytecode(instructions)
+        // Oversized untrusted programs are rejected before a checksum traversal.
+        val checksum = if (instructions.size <= MAX_PROGRAM_WORDS) computeWordsChecksumHex(instructions) else ""
 
-        if (!verification.valid && verification.errors.any { !it.contains("Missing terminal HALT") }) {
+        if (!verification.valid) {
             return RegisterVmResult(
                 halted = false,
                 verified = false,

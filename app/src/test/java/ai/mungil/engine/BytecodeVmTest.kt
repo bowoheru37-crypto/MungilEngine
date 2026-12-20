@@ -7,6 +7,16 @@ import org.junit.Test
 
 class BytecodeVmTest {
     @Test
+    fun mungilSeededRngMatchesTheCrossTargetXorshift32GoldenVectors() {
+        assertEquals(1085196063, BytecodeVm.mungilRngNext(0))
+        assertEquals(270369, BytecodeVm.mungilRngNext(1))
+        assertEquals(-1579999415, BytecodeVm.mungilRngNext(123456789))
+        assertEquals(253983, BytecodeVm.mungilRngNext(-1))
+        assertEquals(-1847587815, BytecodeVm.mungilRngNext(BytecodeVm.mungilRngNext(0)))
+        assertEquals(BytecodeVm.mungilRngNext(0), BytecodeVm.mungilRngNext(0))
+    }
+
+    @Test
     fun compilesAndExecutesValidProgramDeterministically() {
         val compiled = BytecodeVm.compileBytecode("SET 12\nADD 5\nSPAWN 2\nEND")
         assertTrue(compiled.errors.isEmpty())
