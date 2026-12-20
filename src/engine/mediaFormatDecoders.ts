@@ -218,6 +218,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
   let pendingDelayMs = 100;
   let pendingTransparentIndex = -1;
   let decodedFirstFrame = false;
+  let trailerSeen = false;
 
   const skipSubBlocks = (): boolean => {
     while (cursor < bytes.length) {
@@ -229,9 +230,12 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
     return false;
   };
 
-  while (cursor < bytes.length && frameCount < MAX_GIF_FRAMES) {
+  while (cursor < bytes.length) {
     const marker = bytes[cursor++]!;
-    if (marker === 0x3b) break; // Trailer
+    if (marker === 0x3b) {
+      trailerSeen = true;
+      break;
+    } // Trailer
 
     if (marker === 0x21) {
       if (cursor >= bytes.length) return fail('GIF_TRUNCATED_EXTENSION');
@@ -280,6 +284,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       }
     } else if (marker === 0x2c) {
       // Image Descriptor
+      if (frameCount >= MAX_GIF_FRAMES) return fail('GIF_EXCEEDS_MAX_FRAMES');
       if (cursor + 9 > bytes.length) return fail('GIF_TRUNCATED_IMAGE_DESC');
       const left = readU16LE(bytes, cursor);
       const top = readU16LE(bytes, cursor + 2);
@@ -305,9 +310,13 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       // Gather compressed image sub-blocks
       const chunks: Uint8Array[] = [];
       let totalCompressed = 0;
+      let imageDataTerminated = false;
       while (cursor < bytes.length) {
         const subLen = bytes[cursor++]!;
-        if (subLen === 0) break;
+        if (subLen === 0) {
+          imageDataTerminated = true;
+          break;
+        }
         if (cursor + subLen > bytes.length) return fail('GIF_TRUNCATED_IMAGE_DATA');
         if (!decodedFirstFrame) {
           chunks.push(bytes.subarray(cursor, cursor + subLen));
@@ -315,6 +324,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
         }
         cursor += subLen;
       }
+      if (!imageDataTerminated) return fail('GIF_TRUNCATED_IMAGE_DATA');
 
       frameCount += 1;
       totalDurationMs += pendingDelayMs;
@@ -370,10 +380,11 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
     } else if (marker === 0x00) {
       continue;
     } else {
-      break;
+      return fail('GIF_INVALID_BLOCK_MARKER');
     }
   }
 
+  if (!trailerSeen) return fail('GIF_MISSING_TRAILER');
   if (frameCount === 0) return fail('GIF_NO_IMAGE_FRAMES');
   return {
     ok: true,
