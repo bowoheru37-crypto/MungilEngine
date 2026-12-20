@@ -54,20 +54,27 @@ function World.new()
   local handle = ffi.new("MungilAbiWorld*[1]")
   status("world create", C.mungil_abi_world_create(handle))
   if handle[0] == nil then error("world create returned a null handle", 2) end
-  return setmetatable({ _handle = handle }, World)
+  local pointer = ffi.gc(handle[0], function(value)
+    local owned = ffi.new("MungilAbiWorld*[1]", value)
+    C.mungil_abi_world_destroy(owned)
+  end)
+  return setmetatable({ _handle = pointer }, World)
 end
 
 function World:_require_open()
-  if self._handle == nil or self._handle[0] == nil then
+  if self._handle == nil then
     error("Mungil World is closed", 3)
   end
-  return self._handle[0]
+  return self._handle
 end
 
 function World:close()
   if self._handle ~= nil then
-    C.mungil_abi_world_destroy(self._handle)
+    local pointer = self._handle
     self._handle = nil
+    ffi.gc(pointer, nil)
+    local owned = ffi.new("MungilAbiWorld*[1]", pointer)
+    C.mungil_abi_world_destroy(owned)
   end
 end
 
