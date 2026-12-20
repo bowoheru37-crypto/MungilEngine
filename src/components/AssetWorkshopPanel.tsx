@@ -1053,7 +1053,15 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         ...recordsToSave.map((record) => record.path),
       ]);
       const refreshed = await listRegisteredAssetMetadata();
-      setAssets(refreshed);
+      const displayByPath = new Map(refreshed.map((record) => [record.path, record]));
+      for (const [path] of ephemeralAssets) {
+        if (resolved.has(path)) continue;
+        const metadata = assets.find((asset) => asset.path === path);
+        if (metadata) displayByPath.set(path, metadata);
+      }
+      const displayRecords = [...displayByPath.values()]
+        .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+      setAssets(displayRecords);
       setPersistedPaths(new Set(refreshed.map((record) => record.path)));
       setEphemeralAssets((current) => new Map(
         [...current].filter(([path]) => !resolved.has(path))
