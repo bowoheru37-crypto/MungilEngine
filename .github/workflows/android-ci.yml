@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  GRADLE_VERSION: '9.9.3'
+  GRADLE_VERSION: '9.9.4'
 
 concurrency:
   group: mungil-android-ci-${{ github.event.pull_request.number || github.ref }}
@@ -156,7 +156,7 @@ jobs:
       - name: Provision non-production Google Services config for CI
         run: bash .github/scripts/firebase-ci-config.sh
 
-      - name: Set up Gradle 9.9.3 (AGP 9.5.x compatible)
+      - name: Set up Gradle 9.9.4 (AGP 9.1.1 requires Gradle 9.3.1 or newer)
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
@@ -245,7 +245,7 @@ jobs:
       - name: Provision non-production Google Services config for CI
         run: bash .github/scripts/firebase-ci-config.sh
 
-      - name: Set up Gradle 9.9.3 (AGP 9.5.x compatible)
+      - name: Set up Gradle 9.9.4 (AGP 9.5.x compatible)
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
