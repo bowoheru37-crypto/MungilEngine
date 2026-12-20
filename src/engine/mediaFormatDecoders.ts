@@ -310,6 +310,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       const imgW = readU16LE(bytes, cursor + 4);
       const imgH = readU16LE(bytes, cursor + 6);
       const imgPacked = bytes[cursor + 8]!;
+      if ((imgPacked & 0x18) !== 0) return fail('GIF_INVALID_IMAGE_DESCRIPTOR_FLAGS');
       cursor += 9;
 
       // Bound each frame before allocating its LZW index buffer. The logical screen
@@ -348,6 +349,9 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
 
       if (cursor >= bytes.length) return fail('GIF_MISSING_LZW_MIN_SIZE');
       const lzwMinCodeSize = bytes[cursor++]!;
+      if (lzwMinCodeSize < 2 || lzwMinCodeSize > 8) {
+        return fail('GIF_INVALID_LZW_MIN_CODE_SIZE');
+      }
 
       // Gather compressed image sub-blocks
       const chunks: Uint8Array[] = [];
