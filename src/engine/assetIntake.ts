@@ -274,6 +274,8 @@ function isBoundedGif(bytes: Uint8Array): boolean {
 
   let cursor = 13;
   const screenPacked = bytes[10]!;
+  // Bits 3-4 are reserved in the logical screen descriptor.
+  if ((screenPacked & 0x18) !== 0) return false;
   if ((screenPacked & 0x80) !== 0) {
     cursor += 3 * (1 << ((screenPacked & 0x07) + 1));
     if (cursor > bytes.length) return false;
@@ -299,10 +301,34 @@ function isBoundedGif(bytes: Uint8Array): boolean {
     if (marker === 0x3b) return cursor === bytes.length && frameCount > 0;
     if (marker === 0x21) {
       if (cursor >= bytes.length) return false;
-      cursor++; // Extension label; payload follows the GIF sub-block encoding.
-      const end = skipSubBlocks(cursor);
-      if (end === null) return false;
-      cursor = end;
+      const label = bytes[cursor++]!;
+      if (label === 0xf9) {
+        // Graphic Control Extension has one fixed four-byte payload and a
+        // mandatory zero terminator; accepting arbitrary sub-blocks here can
+        // let malformed control metadata reach the browser decoder.
+        if (cursor + 6 > bytes.length || bytes[cursor] !== 4 || bytes[cursor + 5] !== 0) return false;
+        const packed = bytes[cursor + 1]!;
+        const disposalMethod = (packed >>> 2) & 0x07;
+        if ((packed & 0xe0) !== 0 || disposalMethod > 3) return false;
+        cursor += 6;
+      } else if (label === 0x01 || label === 0xff) {
+        // Plain Text and Application extensions begin with fixed-size headers.
+        const expectedHeaderSize = label === 0x01 ? 12 : 11;
+        if (cursor >= bytes.length || bytes[cursor] !== expectedHeaderSize ||
+            expectedHeaderSize > bytes.length - cursor - 1) return false;
+        cursor += expectedHeaderSize + 1;
+        const end = skipSubBlocks(cursor);
+        if (end === null) return false;
+        cursor = end;
+      } else if (label === 0xfe) {
+        // Comment extensions contain only a terminated sub-block sequence.
+        const end = skipSubBlocks(cursor);
+        if (end === null) return false;
+        cursor = end;
+      } else {
+        // Reject unknown extension labels rather than guessing their layout.
+        return false;
+      }
       continue;
     }
     if (marker !== 0x2c || cursor + 9 > bytes.length) return false;
@@ -313,7 +339,9 @@ function isBoundedGif(bytes: Uint8Array): boolean {
     const height = readU16(cursor + 6);
     const descriptorPacked = bytes[cursor + 8]!;
     const framePixels = width * height;
-    if (width < 1 || height < 1 || left + width > screenWidth || top + height > screenHeight ||
+    // Bits 3-4 are reserved in the image descriptor.
+    if ((descriptorPacked & 0x18) !== 0 ||
+        width < 1 || height < 1 || left + width > screenWidth || top + height > screenHeight ||
         framePixels > MAX_GIF_TOTAL_FRAME_PIXELS ||
         totalFramePixels > MAX_GIF_TOTAL_FRAME_PIXELS - framePixels) return false;
     totalFramePixels += framePixels;
