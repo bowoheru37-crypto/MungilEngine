@@ -1,3 +1,57 @@
+# Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #524)
+
+> **Current checkpoint:** PR #523 and PR #524 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
+
+## Latest mainline changes
+
+- **PR #523 — merged** as 561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79. Adds complete selection-count and aggregate input/expanded-byte preflight across direct files and ZIPs, conservative Android WebView intake limits, and preserves existing ZIP parser, Asset Registry, sidecar bundling and atomic staging. Exact-head Web Node 22/24/26, CodeQL language scans, Dependency Review and Cloud Run image/smoke passed. Android build/instrumentation/API 21 jobs were skipped by path filters; no physical-device certification is claimed.
+- **PR #524 — merged 20 December 2026.** Hardens the existing PNG intake classifier by validating the complete bounded chunk stream: IHDR constraints, chunk bounds and CRC-32, IDAT presence/contiguity, PLTE rules, IEND and trailing-byte rejection, critical chunk/reserved-bit rules and bounded chunk count. Reuses the existing ZIP CRC implementation; no new registry, decoder, bytecode or runtime. The PR body records corrected head e957357f9ccdbfd7d8f46e42f57435b3932ec7ff and merge at 04:01 UTC. The first exact-head run exposed an IHDR allow-list defect; the corrected PR was subsequently merged. Do not infer unrelated Android/device or production acceptance from this asset-only change.
+- **PR #521 — merged** as the preceding documentation checkpoint after #520. Its post-#520 status is retained below as historical context.
+
+## Open pull requests observed in this refresh
+
+- **#522 — Draft:** Firebase App Check/API 21 dependency correction. Exact-head revalidation and live Firebase/App Check/provider checks are required; previous PR #510 evidence does not automatically certify this rebased head.
+- **#525 — Draft:** Gradle dependency graph submission. The graph becomes verifiable only after the workflow runs successfully on main; it does not remediate or suppress the separate toolchain advisory path under #353.
+- **#526 — Draft:** Asset Workshop offline metadata-queue persistence failure reporting. This distinguishes queue metadata from durable asset bytes and a resumable transfer queue. Keep Draft until exact-head Web, Android and Cloud Run gates pass.
+- **#330 — Draft:** divergent ecosystem/zero-GC integration workspace. Do not bulk-merge; reconcile issue-backed deltas against existing canonical owners.
+
+## Asset I/O issue #328 — updated remaining scope
+
+PRs #523 and #524 advance intake hardening, but issue #328 remains **OPEN / PARTIAL**. The following are not yet accepted as complete:
+
+1. Authenticated, backend-authorized resumable upload/download with checksum, idempotency, quotas, cancellation, progress and safe retry.
+2. Atomic project/scene import-export round trips with deterministic manifests and explicit unsupported-data/fidelity-loss reports.
+3. Durable offline transfer and conflict resolution. The current queue is metadata-only; PR #526 improves failure reporting but is still Draft.
+4. Complete preview/import contracts for animated GIF, GLB/glTF dependency graphs, OBJ/MTL sidecars and a safe FBX parser/loader decision. Signature recognition is not decoder or preview support.
+5. Native desktop file adapters and verified Windows/macOS/Linux behavior.
+6. Android API 21 / low-memory physical-device tests, WebView memory/thermal/soak checks and end-to-end security/lifecycle CI.
+7. KTX2 and other formats only where a concrete existing roadmap contract and safe decoder path justify implementation; do not add a parallel asset pipeline.
+
+## Ordered next work
+
+1. Resolve #353's compatible Android Gradle/AGP/Kotlin/compileSdk/CodeQL baseline without suppressing AAR metadata or weakening security analysis. Then rerun the same full Android, API 21, Web and CodeQL matrix on one commit.
+2. Revalidate PR #522 against current main; accept only after exact-head checks and Firebase App Check behavior are verified on a supported distribution and target device.
+3. Continue #328 with remote transfer protocol and atomic project round-trip acceptance; rebase/revalidate #526 after its exact-head checks.
+4. Finish #113/#114 golden fixtures and deterministic serialization/error parity across TypeScript, Kotlin, C99 and WASM while preserving MBIN2 v2 and Host ABI v1.
+5. Complete #121's Streamable HTTP, legacy session durability, cancellation, authorization and independent MCP interoperability acceptance.
+6. Complete #183's dependency-free LM Studio capability decision and only implement/test the approved REST/SSE subset.
+7. Re-audit #106/#110 production identity, Provider Vault migration, Redis/OAuth multi-instance persistence, tenant/project authorization, CSRF/edge protection, provider billing caps and authenticated smoke tests. The GitHub issue #110 is currently closed, but its latest recorded body still describes runtime acceptance items; do not equate issue closure with production readiness until those items are reverified.
+8. Run low-end Android/API 21 profiling and sustained-load/thermal tests before making 60 FPS or zero-GC claims.
+
+## Release and evidence status
+
+**Production readiness is not established by this documentation update.** The latest #110 execution notes report that some production secrets were provisioned and a Vercel deployment reached READY, but readiness probes were intercepted by a Vercel Security Checkpoint and returned HTTP 429; live application readiness was therefore inconclusive. The same notes still list missing Gemini/OAuth configuration and unverified multi-instance, authorization, CSRF, edge and billing acceptance. Cloud Run image build/smoke is not an actual Cloud Run deployment. Treat production release as **HOLD pending a fresh secret-safe, authenticated runtime audit**.
+
+## Guardrails
+
+- Android product minimum remains API 21; skipped CI and unresolved dependency jobs are not certification.
+- Preserve MBIN2 v2, Mungil Typed IR semantics and WASM Host ABI v1.
+- Extend existing canonical owners only; do not create parallel compiler, VM, parser, registry, runtime, asset resolver or orchestrator.
+- No claims of full asset interchange, four-target contract parity, sustained 60 FPS, process-wide zero-GC or production readiness without direct acceptance evidence.
+- Do not record credentials, tokens, private keys or secret values in README, issues or roadmap files.
+
+---
+
 # Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #520)
 
 > **Canonical source baseline:** `main` at `b8f775a5e27ddbff11d79b83873a05678b3e3136`. This checkpoint supersedes earlier live-status text below it. Historical entries are retained for provenance and must not override this checkpoint.
