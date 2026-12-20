@@ -10,7 +10,7 @@
  *  5) 3D Mesh Parsers for STL (binary + ASCII) and PLY (ASCII) into bounded Float32Arrays
  */
 
-import { clampByte, readU32BE } from './runtime/core.ts';
+import { readU32BE } from './runtime/core.ts';
 
 export const MAX_MEDIA_DECODE_BYTES = 16 * 1024 * 1024;
 export const MAX_DECODE_DIMENSION = 4096;
@@ -745,45 +745,108 @@ export function decodeBmpToRgba(bytes: Uint8Array): BmpDecodeResult {
 
   const pixelOffset = readU32LE(bytes, 10);
   const dibSize = readU32LE(bytes, 14);
-  if (dibSize < 40 || pixelOffset < 14 + dibSize || pixelOffset >= bytes.length) {
-    return fail('BMP_INVALID_HEADER');
-  }
+  if (dibSize < 40 || dibSize > bytes.byteLength - 14) return fail('BMP_INVALID_HEADER');
 
   const rawWidth = readI32LE(bytes, 18);
   const rawHeight = readI32LE(bytes, 22);
   const planes = readU16LE(bytes, 26);
   const bpp = readU16LE(bytes, 28);
   const compression = readU32LE(bytes, 30);
-
   if (planes !== 1) return fail('BMP_INVALID_PLANES');
-  if (bpp !== 24 && bpp !== 32) return fail(`BMP_UNSUPPORTED_BPP:${bpp}`);
-  if (compression !== 0 && !(compression === 3 && bpp === 32)) {
-    return fail(`BMP_UNSUPPORTED_COMPRESSION:${compression}`);
-  }
+  if (bpp !== 16 && bpp !== 24 && bpp !== 32) return fail(`BMP_UNSUPPORTED_BPP:${bpp}`);
+  if (compression !== 0 && compression !== 3) return fail(`BMP_UNSUPPORTED_COMPRESSION:${compression}`);
+  if (compression === 3 && bpp === 24) return fail('BMP_UNSUPPORTED_BITFIELDS_BPP');
 
   const width = rawWidth;
   const topDown = rawHeight < 0;
+  if (rawHeight === -0x80000000) return fail('BMP_INVALID_DIMENSIONS');
   const height = Math.abs(rawHeight);
   if (width < 1 || height < 1 || width > MAX_DECODE_DIMENSION || height > MAX_DECODE_DIMENSION) {
     return fail('BMP_INVALID_DIMENSIONS');
   }
   if (width * height > MAX_DECODE_PIXELS) return fail('BMP_EXCEEDS_MAX_PIXELS');
 
+  let redMask = bpp === 16 ? 0x7c00 : 0x00ff0000;
+  let greenMask = bpp === 16 ? 0x03e0 : 0x0000ff00;
+  let blueMask = bpp === 16 ? 0x001f : 0x000000ff;
+  let alphaMask = 0;
+  let minimumPixelOffset = 14 + dibSize;
+
+  if (compression === 3) {
+    if (dibSize === 40) {
+      if (bytes.byteLength < 66) return fail('BMP_TRUNCATED_BITFIELDS');
+      redMask = readU32LE(bytes, 54);
+      greenMask = readU32LE(bytes, 58);
+      blueMask = readU32LE(bytes, 62);
+      minimumPixelOffset += 12;
+    } else if (dibSize >= 52) {
+      redMask = readU32LE(bytes, 54);
+      greenMask = readU32LE(bytes, 58);
+      blueMask = readU32LE(bytes, 62);
+      if (dibSize >= 56) alphaMask = readU32LE(bytes, 66);
+    } else {
+      return fail('BMP_INVALID_BITFIELDS_HEADER');
+    }
+  } else if (bpp === 32 && dibSize >= 56) {
+    // V3/V4/V5 32-bit BI_RGB files may carry an explicit alpha mask.
+    alphaMask = readU32LE(bytes, 66);
+  }
+
+  const pixelMask = bpp === 32 ? 0xffffffff : 0xffff;
+  const validChannelMask = (mask: number): boolean => {
+    if (mask === 0 || (bpp === 16 && mask > pixelMask)) return false;
+    let shift = 0;
+    while (shift < 32 && ((mask >>> shift) & 1) === 0) shift += 1;
+    const normalized = mask >>> shift;
+    return shift < bpp && (((normalized & (normalized + 1)) >>> 0) === 0);
+  };
+  if (![redMask, greenMask, blueMask].every(validChannelMask) ||
+      (alphaMask !== 0 && !validChannelMask(alphaMask)) ||
+      (redMask & greenMask) !== 0 ||
+      (redMask & blueMask) !== 0 ||
+      (greenMask & blueMask) !== 0 ||
+      (alphaMask !== 0 && ((alphaMask & redMask) !== 0 ||
+        (alphaMask & greenMask) !== 0 || (alphaMask & blueMask) !== 0))) {
+    return fail('BMP_INVALID_BITFIELDS_MASKS');
+  }
+  if (pixelOffset < minimumPixelOffset || pixelOffset > bytes.byteLength) {
+    return fail('BMP_INVALID_PIXEL_OFFSET');
+  }
+
+  const extractChannel = (pixel: number, mask: number): number => {
+    if (mask === 0) return 255;
+    let shift = 0;
+    while (((mask >>> shift) & 1) === 0) shift += 1;
+    const maximum = mask >>> shift;
+    const value = (pixel & mask) >>> shift;
+    return Math.round((value * 255) / maximum);
+  };
+
   const bytesPerPixel = bpp / 8;
   const rowStride = ((width * bytesPerPixel + 3) & ~3) >>> 0;
   if (pixelOffset + rowStride * height > bytes.length) return fail('BMP_TRUNCATED_PIXEL_DATA');
 
   const rgba = new Uint8ClampedArray(width * height * 4);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let y = 0; y < height; y += 1) {
     const srcRow = topDown ? y : height - 1 - y;
     const rowStart = pixelOffset + srcRow * rowStride;
     for (let x = 0; x < width; x += 1) {
       const s = rowStart + x * bytesPerPixel;
       const d = (y * width + x) * 4;
-      rgba[d] = clampByte(bytes[s + 2] ?? 0);
-      rgba[d + 1] = clampByte(bytes[s + 1] ?? 0);
-      rgba[d + 2] = clampByte(bytes[s] ?? 0);
-      rgba[d + 3] = bpp === 32 ? clampByte(bytes[s + 3] ?? 255) : 255;
+      if (bpp === 24) {
+        rgba[d] = bytes[s + 2]!;
+        rgba[d + 1] = bytes[s + 1]!;
+        rgba[d + 2] = bytes[s]!;
+        rgba[d + 3] = 255;
+      } else {
+        const pixel = bpp === 16 ? view.getUint16(s, true) : view.getUint32(s, true);
+        rgba[d] = extractChannel(pixel, redMask);
+        rgba[d + 1] = extractChannel(pixel, greenMask);
+        rgba[d + 2] = extractChannel(pixel, blueMask);
+        // BI_RGB's fourth byte is reserved unless an explicit alpha mask exists.
+        rgba[d + 3] = alphaMask === 0 ? 255 : extractChannel(pixel, alphaMask);
+      }
     }
   }
 
