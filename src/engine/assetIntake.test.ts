@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { classifyWorkshopIntake, deduplicateWorkshopIntake, normalizeWorkshopFileName } from './assetIntake.ts';
+import { crc32 } from './zipArchive.ts';
 
 const enc = new TextEncoder();
 
@@ -204,6 +205,40 @@ const validOnePixelPng = Uint8Array.from([
   0xae, 0x42, 0x60, 0x82,
 ]);
 
+function makePngChunk(type: string, data: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(12 + data.length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, data.length, false);
+  for (let i = 0; i < 4; i++) bytes[4 + i] = type.charCodeAt(i);
+  bytes.set(data, 8);
+  view.setUint32(8 + data.length, crc32(bytes.subarray(4, 8 + data.length)), false);
+  return bytes;
+}
+
+function makePng(chunks: Uint8Array[]): Uint8Array {
+  const signature = validOnePixelPng.subarray(0, 8);
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, signature.length);
+  const result = new Uint8Array(total);
+  let offset = 0;
+  result.set(signature, offset);
+  offset += signature.length;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return result;
+}
+
+function pngIhdr(overrides: Partial<{ bitDepth: number; colorType: number; compression: number; filter: number; interlace: number }> = {}): Uint8Array {
+  const ihdr = validOnePixelPng.slice(16, 29);
+  if (overrides.bitDepth !== undefined) ihdr[8] = overrides.bitDepth;
+  if (overrides.colorType !== undefined) ihdr[9] = overrides.colorType;
+  if (overrides.compression !== undefined) ihdr[10] = overrides.compression;
+  if (overrides.filter !== undefined) ihdr[11] = overrides.filter;
+  if (overrides.interlace !== undefined) ihdr[12] = overrides.interlace;
+  return ihdr;
+}
+
 test('PNG intake validates the complete chunk stream, CRCs, image data, and terminal IEND', () => {
   assert.deepEqual(classifyWorkshopIntake('valid.png', validOnePixelPng), {
     category: 'Image',
@@ -225,4 +260,48 @@ test('PNG intake validates the complete chunk stream, CRCs, image data, and term
   const missingImageData = validOnePixelPng.slice(0, 33);
   const headerOnly = missingImageData;
   assert.equal(classifyWorkshopIntake('missing-idat.png', headerOnly), null);
+});
+
+test('PNG intake enforces IHDR combinations, palette structure, contiguous IDAT, and chunk-count limits', () => {
+  const idat = validOnePixelPng.slice(33, 56);
+  const iend = validOnePixelPng.slice(56);
+  const build = (ihdr: Uint8Array, chunks: Uint8Array[]) => makePng([
+    makePngChunk('IHDR', ihdr),
+    ...chunks,
+    iend,
+  ]);
+
+  assert.equal(classifyWorkshopIntake('bad-depth.png', build(pngIhdr({ bitDepth: 3 }), [idat])), null);
+  assert.equal(classifyWorkshopIntake('bad-color.png', build(pngIhdr({ colorType: 1 }), [idat])), null);
+  assert.equal(classifyWorkshopIntake('bad-compression.png', build(pngIhdr({ compression: 1 }), [idat])), null);
+  assert.equal(classifyWorkshopIntake('bad-filter.png', build(pngIhdr({ filter: 1 }), [idat])), null);
+  assert.equal(classifyWorkshopIntake('bad-interlace.png', build(pngIhdr({ interlace: 2 }), [idat])), null);
+
+  // Indexed-color PNGs require exactly one palette before the first IDAT.
+  const indexed = pngIhdr({ bitDepth: 2, colorType: 3 });
+  assert.equal(classifyWorkshopIntake('indexed-no-palette.png', build(indexed, [idat])), null);
+  const palette = makePngChunk('PLTE', Uint8Array.from([0, 0, 0, 255, 255, 255]));
+  assert.deepEqual(classifyWorkshopIntake('indexed-with-palette.png', build(indexed, [palette, idat])), {
+    category: 'Image', mime: 'image/png',
+  });
+  assert.equal(classifyWorkshopIntake('duplicate-palette.png', build(indexed, [palette, palette, idat])), null);
+  assert.equal(classifyWorkshopIntake('oversized-palette.png', build(indexed, [
+    makePngChunk('PLTE', new Uint8Array(15)), idat,
+  ])), null);
+  assert.equal(classifyWorkshopIntake('grayscale-palette.png', build(pngIhdr({ colorType: 0 }), [palette, idat])), null);
+
+  const splitIdatA = makePngChunk('IDAT', Uint8Array.from([1, 2]));
+  const splitIdatB = makePngChunk('IDAT', Uint8Array.from([3, 4]));
+  const textChunk = makePngChunk('tEXt', Uint8Array.from([65, 0, 66]));
+  assert.equal(classifyWorkshopIntake('split-idat.png', makePng([
+    makePngChunk('IHDR', pngIhdr()), splitIdatA, textChunk, splitIdatB, iend,
+  ])), null);
+  assert.equal(classifyWorkshopIntake('unknown-critical.png', makePng([
+    makePngChunk('IHDR', pngIhdr()), makePngChunk('ABCD', new Uint8Array()), idat, iend,
+  ])), null);
+
+  const manyChunks = [makePngChunk('IHDR', pngIhdr())];
+  for (let i = 0; i < 4096; i++) manyChunks.push(makePngChunk('tEXt', new Uint8Array()));
+  manyChunks.push(idat, iend);
+  assert.equal(classifyWorkshopIntake('too-many-chunks.png', makePng(manyChunks)), null);
 });
