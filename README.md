@@ -48,7 +48,7 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #525 | Merged, aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2 | Main-only Gradle dependency graph submission workflow and corrected wrapper/toolchain documentation. First post-merge dependency graph submission succeeded (run 50579334400). |
 | PR #538 | Merged | Bounded BMP structural/pixel-array validation in the existing intake owner, with malformed/truncated regression coverage. |
 | PR #540 | Merged | GIF extension-structure validation and malformed/truncated extension rejection in the existing intake owner. |
-| PR #541 | Merged, 648be448abc3ea0e5f05143fa78706dc7cf5e3e8 | GIF trailer/sub-block/LZW EOI/pixel-count/frame-cap hardening. Decoder remains first-frame-only; not full animation playback. |
+| PR #541 | Merged, 648be448abc3ea0e5f05143fa78706dc7cf5e3e8 | Base GIF trailer/sub-block/LZW EOI/pixel-count/frame-cap hardening; incremental compositing and timeline support were added in #543–#548. |
 | PR #543 | Merged, 1de96946dc39b5a4a71a8df907cd54fab999b219 | GIF image-descriptor dimensions and per-frame pixel count are bounded before LZW allocation. |
 | PR #544 | Merged, a5835390ec9916108048a61ff3bd3a6f0308b0a8 | Strict GIF Graphic Control Extension block size and terminator validation with malformed fixtures. |
 | PR #545 | Merged, 32e3f5546d74352b93991d12fb9e0c4779a1ec27 | Align intake/decoder limits, cumulative frame pixels and logical-screen rectangle bounds. |
