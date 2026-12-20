@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026.** This summary reflects the latest verified mainline changes available for this documentation refresh. PR #523 (aggregate Asset Workshop intake budgets) and PR #524 (complete PNG chunk-stream validation) are merged. PR #522 and #526 remain open Draft work and are not part of main. PR #525 has since merged; its main-branch dependency-submission workflow is queued for its first run. The project is not declared production-ready: deployment, identity, authorization, multi-instance durability and platform acceptance gates remain distinct from source CI.
+> **Repository status — 20 December 2026.** This summary reflects the latest verified mainline changes available for this documentation refresh. PR #523 (aggregate Asset Workshop intake budgets) and PR #524 (complete PNG chunk-stream validation) are merged. PR #509, #510, #512 and #522 remain Draft; #511 is ready for review but retains a deployment-level SSRF egress-control gate; #526 is ready for review and its refreshed exact-head checks are running. PR #525 has merged, and PR #513 was closed as superseded by #523. The project is not declared production-ready: deployment, identity, authorization, multi-instance durability and platform acceptance gates remain distinct from source CI.
 
 ## Current feature overview
 
@@ -59,8 +59,12 @@ Older milestones and detailed evidence are retained in [Roadmap and Live Reposit
 7. **Quality and release governance — #106 and #110:** reconcile migration/security acceptance, live shared Redis/OAuth/Provider Vault durability, tenant/project authorization, CSRF/edge protections, provider billing limits and authenticated production smoke. GitHub issue #110 is currently closed, but its latest recorded execution notes still list runtime gates; release readiness must be re-audited rather than inferred from the closed state.
 
 ### Open Draft pull requests at this checkpoint
-- **#522** — Android Firebase App Check/API 21 dependency correction; requires fresh exact-head Android/Web/Cloud Run validation and live Firebase/provider checks.
-- **#526** — explicit offline queue persistence failure reporting; requires exact-head Web/Android/Cloud Run checks.
+- **#509** — Android MIME-aware document export and buffer lifecycle; blocked on integrating the Firebase dependency correction and rerunning Android instrumentation/API 21.
+- **#510** — earlier Firebase/App Check dependency correction; superseded in intent by the current-main extraction #522, but keep open until #522 is accepted.
+- **#511** — Ollama SSRF/redirect hardening; source CI passes, but deployment DNS/egress controls must be verified before merge.
+- **#512** — MBIN2 terminal-HALT and bounded verifier hardening; Android tests must rerun after the Firebase dependency baseline is integrated.
+- **#522** — current-main Firebase App Check/API 21 correction; exact-head Android instrumentation and live provider configuration remain acceptance gates.
+- **#526** — offline queue persistence failure reporting; exact-head Web/Cloud Run checks are rerunning after main advanced; Android source jobs are path-skipped.
 - **#330** — divergent ecosystem/zero-GC integration workspace; treat as a reference/extraction workspace, not a bulk-merge candidate. Reconcile only issue-backed deltas with canonical owners.
 
 ## Build and test
