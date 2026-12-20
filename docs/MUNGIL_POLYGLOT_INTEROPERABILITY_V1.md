@@ -58,7 +58,7 @@ Mungil is the portable deterministic logic layer. A host language remains respon
 | Lua | LuaJIT FFI over C ABI; WASM for untrusted scripts | Embedded game/application scripting | Implemented on `main` for LuaJIT 2.1; portable Lua C module remains planned |
 | Go | cgo over C ABI; WASM runtime for isolation | Server, build workers, tools and services | Implemented on `main`: ABI v1 wrapper with mutex-serialized World access, idempotent Close and race-enabled tests; cross-compilation is not claimed |
 | Rust | generated C declarations or direct WASM host integration | Native systems integration and safe wrappers | Planned |
-| C | direct C ABI | Native and embedded integration | Core backend exists; stable shared runtime ABI still to be frozen |
+| C | direct Portable Core C ABI v1 | Native and embedded integration | Implemented for World/Entity and bounded serialization; verified Mungil module invocation remains a separate unimplemented ABI |
 | C++ | C ABI plus RAII wrappers | Engine/plugin integration | Planned |
 | Java / Kotlin | JNI over C ABI or a WASM runtime | JVM services and Android host | Existing Kotlin host/VM integration; common SDK parity pending |
 | C# / .NET | P/Invoke over C ABI or WASM | Desktop/server applications | Planned |
