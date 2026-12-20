@@ -193,3 +193,39 @@ Do not build all SDKs in parallel before ABI v1 is stable. A single correct C AB
 - Running untrusted native machine code inside the host process.
 - Duplicating the compiler, parser, verifier, Typed IR, MBIN2 VM or backend per language.
 - Claiming universal platform/architecture support without target-specific CI and device evidence.
+
+## 12. Product principles and non-regression gates
+
+The polyglot ecosystem must preserve Mungil's original design: one compact, deterministic language and execution model that can be embedded across platforms. Interoperability must extend that model, not turn it into a collection of competing runtimes or heavyweight language frameworks.
+
+### Adaptability and compatibility
+
+- Keep the canonical language semantics, Typed IR, verifier, MBIN2 format and Portable Core authoritative. Bindings are thin adapters over these contracts.
+- Detect ABI versions and optional capabilities explicitly. Never infer support from platform names, library presence or undocumented behavior.
+- Keep platform-specific code behind narrow adapters. The portable core must not acquire dependencies on Python, Lua, Go, a UI framework or a particular operating system.
+- Preserve source, bytecode, serialized-data and ABI compatibility through explicit versioning, migration rules and shared golden fixtures. Reject unsupported or ambiguous versions rather than silently reinterpret them.
+- Treat optional integrations as optional: a missing SDK, provider or host capability must not prevent the core language and portable runtime from building and operating.
+- Supportability requires reproducible builds, pinned toolchains where practical, actionable diagnostics, documented ownership/lifecycle rules and CI evidence for every claimed target.
+
+### Small footprint and runtime efficiency
+
+- Prefer the smallest implementation that satisfies the canonical contract. Avoid mandatory dependencies, duplicated metadata, hidden background services, implicit reflection and per-call setup work.
+- Keep optional SDKs, debug tooling and advanced conveniences outside the minimal runtime dependency path.
+- Use bounded buffers, explicit lengths, fixed-width ABI types and predictable allocation behavior. Reuse existing Portable Core data structures and algorithms.
+- Keep hot loops inside the core/runtime; batch cross-language calls and avoid per-frame allocation, conversion and FFI transitions.
+- Measure binary/package size, startup time, resident memory, allocation count, bridge overhead, throughput and tail latency on representative targets. Record baselines before setting hard budgets; do not claim lightweight or optimal from source inspection alone.
+- Preserve low-resource device support, including Android API 21 compatibility, with target-specific CI and physical-device measurements where available.
+
+### Stability, correctness and usability
+
+- Fail closed on malformed input, invalid handles, ABI mismatch, unsupported features, out-of-range values and exhausted resource limits.
+- Keep deterministic semantics independent of host-language defaults, locale, object layout, allocator, exception model and thread scheduler.
+- Make ownership and cleanup explicit. SDKs should provide idiomatic wrappers (for example context managers or Close methods) without changing core semantics or hiding resource costs.
+- Keep the common path small and ergonomic: consistent naming, sensible defaults, typed inputs/results, bounded diagnostics and examples that can be run without optional infrastructure.
+- Advanced controls may be exposed for expert callers, but must not make the basic integration path harder to learn or operate.
+
+### Required evidence for a compatibility or performance claim
+
+A target is supported only when its build and tests pass on the declared toolchain/architecture. A claim of behavioral compatibility requires the shared conformance corpus. A claim of stability requires lifecycle, malformed-input, sanitizer and relevant fuzz evidence. A claim of performance or small footprint requires reproducible measurements against a recorded baseline. A claim of ergonomic usability requires working examples and API documentation for the supported host language.
+
+These gates apply to the core and every SDK. No adapter may weaken security, determinism, correctness, portability or the minimal dependency profile to gain convenience.
