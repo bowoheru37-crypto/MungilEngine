@@ -1,47 +1,3 @@
-# Live repository status — 20 December 2026 (Asia/Jakarta, PR #536 continuation)
-
-**Checkpoint:** canonical repository `bowoheru37-crypto/MungilEngine`; active work remains tied to existing issues and canonical owners. This section supersedes earlier PR inventories below it for current state; earlier sections remain historical evidence.
-
-## Current pull request state
-
-| PR | State at this checkpoint | Current scope / gate |
-|---|---|---|
-| #536 | Open, Draft; head `2b1dca588d3687703879fdb3ec9bbf11f6e04c4f` | Python ctypes reference adapter over Portable Core C ABI v1; World/Entity and bounded serialization only. First Release CI exposed a World Scale normalization boundary defect. The overflow guard was removed only after proving the bounded operands sum safely within int64; normalized output remains checked against the safe-cell range. Exact-head CI is rerunning. |
-| #535 | Open, Draft; head `055d121a54684b80524c0f5caabf9c8ddaf75c78` | Deterministic seeded RNG intrinsic; retain existing compiler/runtime owners and wait for exact-head checks. |
-| #534 | Open, Draft; head `0587d414dcfdb498cfccc3b113c212e980c3a731` | Android MIME-aware export and buffer lifecycle; require exact-head Android/API 21 acceptance. |
-| #533 | Open, Draft; head `638b0d41dbea47b0b106fad9976abb683857ca1c` | MBIN2 terminal-HALT and bounded verifier hardening; require full cross-target verification. |
-| #511 | Open, ready for review; head `7aa291c92f3a8a83f93337fce1e0f6c11988e271` | Ollama SSRF and redirect hardening; deployment DNS/egress protection remains a security gate. |
-| #330 | Open, Draft; head `e4c67b0e2b5265fa0c7c48fffd33bd4507cdae91` | Divergent ecosystem/zero-GC integration workspace; extract only issue-backed deltas into existing canonical owners. Do not bulk-merge. |
-
-## PR #536 exact-head CI evidence
-
-- Previous head `6cbbb98fcc108fa173c871c79fb2795be90c5597`: Cloud Run Backup Deployment and Web/TypeScript CI passed. Portable Core CI failed in `mungil_core_tests`, specifically `world_scale_contracts`.
-- The first suspected source-level overflow issue was corrected, but the regression persisted because the test constructed an enormous absolute meter value whose `double` ULP exceeds one 1-km world cell. CI diagnostics measured `cell=9007199254740988`, `offset=904`; the input had already lost the assumed exact remainder before normalization.
-- The regression now uses exactly representable values (`cell=-10^12`, `offset=2×10^15 m`) to test large-shift cancellation without assuming precision that binary64 cannot provide. Test change: `9c5ca27088bcce78c09993486f2ceb2a93311c78`.
-- Portable Core CI run `50591298617`: GCC, Clang, WASM, JSON conformance and Python SDK passed; fuzz was still in progress at this checkpoint. This validates the revised test and those targets, but does not establish completion of all PR workflows.
-- `docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md` now documents the precision boundary: preserve canonical integer cell plus bounded local offset; do not pass huge absolute meter doubles when sub-cell precision is required. Documentation follow-up: `2d834cd126e1843ef284263255eabec72060c982`.
-
-## Documentation ownership and consolidation
-
-- `docs/README.md` is the navigation index and canonical-owner map; it does not duplicate technical specifications.
-- `docs/REPOSITORY_MAINTENANCE.md` owns duplicate-audit methodology, redirect/migration policy, branch-retirement safeguards and historical cleanup evidence.
-- `docs/ENGINE_TECHNICAL_CONTRACTS.md` owns frozen language, bytecode and host ABI boundaries; `docs/MUNGIL_POLYGLOT_INTEROPERABILITY_V1.md` owns the cross-language integration contract; `bindings/python/README.md` owns Python package installation and usage.
-- `docs/ROADMAP_AND_STATUS.md` is the sole live PR/issue/CI status owner. Root `README.md` carries only a short summary and links here. Dated audits remain historical, not parallel status dashboards.
-- Similar filenames or identical text are not sufficient grounds for deletion. Consolidate only after comparing semantics, references, generated inputs, platform-specific ownership and unique history. Redirect legacy documents; retain tests, manifests, runtime assets and machine-readable fixtures unless their own owners prove they are redundant.
-
-## Remaining quality gates
-
-1. Recheck all exact-head CI for #536 and fix failures at their source; do not merge while required jobs are pending or failing.
-2. Reconcile #533–#535 with their existing issue contracts and current main; no cross-PR assumptions about passing tests.
-3. Complete #328 Asset I/O through the existing Asset Registry/Workshop owners: authenticated resumable transfer, bounded and atomic project round trips, explicit fidelity/loss reports, durable offline conflict handling, platform adapters and real decoder/preview acceptance for GIF, GLB/glTF and FBX.
-4. Continue #113/#114 typed language and canonical contract parity across TypeScript, Kotlin, C99 and WASM while preserving MBIN2 v2 and WASM Host ABI v1.
-5. Keep #110 production security/release acceptance evidence-based; a closed issue or passing source CI does not prove live identity, authorization, multi-instance durability or deployment egress security.
-6. Keep API 21 as the Android minimum; skipped CI and emulator-only evidence do not replace physical low-end-device validation.
-
-**Security status:** this checkpoint does not establish that all Dependabot, CodeQL or secret-scanning alerts are clear. Verify each alert family through the repository's current security dashboard and record its actual state; do not infer zero vulnerabilities from successful CI.
-
----
-
 # Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #524)
 
 **Current checkpoint:** PR #523, PR #524 and PR #525 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
@@ -83,7 +39,7 @@ PRs #523 and #524 advance intake hardening, but issue #328 remains **OPEN / PART
 4. Finish #113/#114 golden fixtures and deterministic serialization/error parity across TypeScript, Kotlin, C99 and WASM while preserving MBIN2 v2 and Host ABI v1.
 5. Complete #121's Streamable HTTP, legacy session durability, cancellation, authorization and independent MCP interoperability acceptance.
 6. Complete #183's dependency-free LM Studio capability decision and only implement/test the approved REST/SSE subset.
-7. Re-audit #106/#110 production identity, Provider Vault migration, Redis/OAuth multi-instance persistence, tenant/project authorization, CSRF/edge protection, provider billing caps and authenticated smoke tests. The GitHub issue #110 is currently closed, but its latest recorded body still describes runtime acceptance items; do not equate issue closure with production readiness until those items are reverified.
+7. Re-audit #106/#110 production identity, Provider Vault migration, Redis/OAuth multi-instance persistence, tenant/project authorization, CSRF/edge protection, provider billing caps and authenticated smoke tests. GitHub issue #110 is **OPEN — PARTIAL implementation; production acceptance BLOCKED**. Its current acceptance checklist still requires live shared Redis validation across multiple application instances, a signed browser identity/session contract, tenant/project authorization, edge WAF/bot/DDoS protection, provider billing controls, hosting/TLS/secret-injection verification, Android cleartext-policy review, and authenticated/anonymous/CSRF/cross-tenant production smoke tests. Do not close the issue or infer release readiness until evidence is attached.
 8. Run low-end Android/API 21 profiling and sustained-load/thermal tests before making 60 FPS or zero-GC claims.
 
 ## Release and evidence status
