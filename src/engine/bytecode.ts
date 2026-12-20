@@ -551,8 +551,18 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
     );
   }
 
-  // Do not expose even a partial instruction stream when compilation fails.
-  const instructions = errors.length === 0 ? new Uint32Array(words) : new Uint32Array(0);
+  // Verify the completed instruction stream before exposing executable output.
+  // Function declarations are hoisted, so the canonical ISA verifier is shared here.
+  const candidateInstructions = errors.length === 0 ? new Uint32Array(words) : new Uint32Array(0);
+  if (errors.length === 0 && candidateInstructions.length > 0) {
+    const verification = verifyAssemblyBytecode(candidateInstructions);
+    if (!verification.valid) {
+      errors.push(...verification.errors.map((error) => `Assembly verification: ${error}`));
+    }
+  }
+
+  // Compilation is atomic: invalid assembly never exposes executable words or binary bytes.
+  const instructions = errors.length === 0 ? candidateInstructions : new Uint32Array(0);
   const binaryBytes = errors.length === 0 ? encodeBinaryProgramMBIN2(instructions) : new Uint8Array(0);
   return { instructions, binaryBytes, disassembly, labels, errors };
 }
