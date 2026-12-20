@@ -6,6 +6,10 @@ import {
   extractMetaResponseText,
 } from './promptDirector.ts';
 import { isPlainRecord, readBoundedResponseText } from './runtime/core.ts';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
+import { isIP } from 'node:net';
+import { Readable } from 'node:stream';
 
 export type AiFailureKind =
   | 'rate_limited'
@@ -204,6 +208,9 @@ function isBlockedOllamaIpv4(host: string): boolean {
     (a === 172 && b! >= 16 && b! <= 31) ||
     (a === 192 && b === 0 && c <= 2) ||
     (a === 192 && b === 88 && c === 99) ||
+    (a === 192 && b === 31 && c === 196) ||
+    (a === 192 && b === 52 && c === 193) ||
+    (a === 192 && b === 175 && c === 48) ||
     (a === 192 && b === 168) ||
     (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
     (a === 203 && b === 0 && c === 113) ||
@@ -222,6 +229,92 @@ function isBlockedOllamaHostname(host: string): boolean {
   // Reject IPv6 literals conservatively, including mapped and local ranges.
   if (normalized.includes(':')) return true;
   return isBlockedOllamaIpv4(normalized);
+}
+
+type OllamaResolvedAddress = { address: string; family: number };
+type OllamaDnsResolver = (hostname: string) => Promise<OllamaResolvedAddress[]>;
+
+const resolveOllamaDns: OllamaDnsResolver = async (hostname) =>
+  dnsLookup(hostname, { all: true, verbatim: true });
+
+/**
+ * Resolve once and reject the entire DNS answer set unless every record is a
+ * public IPv4 address. The selected address is pinned into the socket lookup
+ * callback so the HTTP client cannot perform a second, rebinding lookup.
+ */
+export async function resolveSafeOllamaAddress(
+  hostname: string,
+  resolver: OllamaDnsResolver = resolveOllamaDns,
+): Promise<string | null> {
+  const normalized = hostname.toLowerCase().replace(/\.$/, '');
+  if (!normalized || isBlockedOllamaHostname(normalized)) return null;
+
+  let addresses: OllamaResolvedAddress[];
+  try {
+    addresses = await resolver(normalized);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(addresses) || addresses.length === 0) return null;
+
+  for (const entry of addresses) {
+    if (
+      !entry || entry.family !== 4 || isIP(entry.address) !== 4 ||
+      isBlockedOllamaIpv4(entry.address)
+    ) return null;
+  }
+  return addresses[0]!.address;
+}
+
+/**
+ * HTTPS-only Ollama transport. It keeps the original host for HTTP Host and
+ * TLS certificate validation while pinning the TCP connection to the address
+ * validated above. Node's https.request does not follow redirects.
+ */
+async function fetchOllamaPinned(rawUrl: string, init: RequestInit): Promise<Response> {
+  const url = new URL(rawUrl);
+  if (url.protocol !== 'https:') throw new TypeError('Pinned Ollama transport requires HTTPS');
+
+  const address = await resolveSafeOllamaAddress(url.hostname);
+  if (!address) throw new Error('Ollama hostname did not resolve exclusively to public IPv4 addresses');
+
+  const requestHeaders: Record<string, string> = {};
+  new Headers(init.headers).forEach((value, key) => { requestHeaders[key] = value; });
+  if (!requestHeaders['accept-encoding']) requestHeaders['accept-encoding'] = 'identity';
+
+  return new Promise<Response>((resolve, reject) => {
+    const request = httpsRequest({
+      protocol: 'https:',
+      hostname: url.hostname,
+      port: url.port ? Number(url.port) : 443,
+      path: url.pathname + url.search,
+      method: init.method ?? 'GET',
+      headers: requestHeaders,
+      signal: init.signal ?? undefined,
+      rejectUnauthorized: true,
+      lookup: (_hostname, _options, callback) => callback(null, address, 4),
+    }, (incoming) => {
+      const responseHeaders = new Headers();
+      for (const [name, value] of Object.entries(incoming.headers)) {
+        if (typeof value === 'string') responseHeaders.set(name, value);
+        else if (Array.isArray(value)) for (const item of value) responseHeaders.append(name, item);
+      }
+      const status = incoming.statusCode ?? 502;
+      const body = status === 204 || status === 205 || status === 304
+        ? (incoming.resume(), null)
+        : Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+      resolve(new Response(body, {
+        status,
+        ...(incoming.statusMessage ? { statusText: incoming.statusMessage } : {}),
+        headers: responseHeaders,
+      }));
+    });
+
+    request.once('error', reject);
+    if (typeof init.body === 'string') request.end(init.body);
+    else if (init.body === undefined || init.body === null) request.end();
+    else request.destroy(new TypeError('Pinned Ollama transport accepts only string or empty request bodies'));
+  });
 }
 
 /**
@@ -678,14 +771,21 @@ export async function generateStructuredPromptDetailed(
       // Gemini's native generateContent endpoint uses x-goog-api-key, not Bearer auth.
       if (attempt.provider === 'google-gemini') delete headers.Authorization;
 
+      const sendRequest = (body: string) => {
+        const requestInit: RequestInit = {
+          method: 'POST',
+          headers,
+          signal: controller.signal,
+          redirect: 'error',
+          body,
+        };
+        if (attempt.provider === 'ollama' && attempt.url.startsWith('https:') && fetchImpl === fetch) {
+          return fetchOllamaPinned(attempt.url, requestInit);
+        }
+        return fetchImpl(attempt.url, requestInit);
+      };
       const bodyJson = JSON.stringify(attempt.buildBody());
-      let response = await fetchImpl(attempt.url, {
-        method: 'POST',
-        headers,
-        signal: controller.signal,
-        redirect: 'error',
-        body: bodyJson,
-      });
+      let response = await sendRequest(bodyJson);
 
       // Bounded single transient retry only when upstream provides Retry-After (or 503) and ample deadline remains.
       if (!response.ok && isRetryableTransientStatus(response.status) && !options?.signal?.aborted) {
@@ -704,13 +804,7 @@ export async function generateStructuredPromptDetailed(
             };
           }
           if (deadline - Date.now() > 1_000) {
-            response = await fetchImpl(attempt.url, {
-              method: 'POST',
-              headers,
-              signal: controller.signal,
-              redirect: 'error',
-              body: bodyJson,
-            });
+            response = await sendRequest(bodyJson);
           }
         }
       }
@@ -752,13 +846,7 @@ export async function generateStructuredPromptDetailed(
         const issues = options.diagnoseText(text);
         if (issues.length > 0) {
           totalRepairAttempts += 1;
-          const repairRes = await fetchImpl(attempt.url, {
-            method: 'POST',
-            headers,
-            signal: controller.signal,
-            redirect: 'error',
-            body: JSON.stringify(attempt.buildBody(buildRepairMessage(input, text, issues))),
-          });
+          const repairRes = await sendRequest(JSON.stringify(attempt.buildBody(buildRepairMessage(input, text, issues))));
           if (repairRes.ok) {
             const repairRaw = await readBoundedResponse(repairRes, 256 * 1024);
             if (repairRaw !== null) {
