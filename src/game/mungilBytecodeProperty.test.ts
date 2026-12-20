@@ -3,7 +3,6 @@ import test from 'node:test';
 import {
   ASM_MAX_PROGRAM_WORDS,
   compileAssembly,
-  createRegisterVmScratch,
   decodeBinaryProgramMBIN2,
   disassembleAssemblyBytecode,
   encodeBinaryProgramMBIN2,
