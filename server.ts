@@ -537,14 +537,15 @@ export async function createApp(options: {
   const backendAllowedOrigins = buildDeploymentOriginAllowList(trustedDeploymentOrigins)
     .split(',')
     .filter(Boolean);
-  const mcpAllowedOrigins = buildDeploymentOriginAllowList([
+  const mcpAllowedOriginsConfig = buildDeploymentOriginAllowList([
     ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
     process.env.PUBLIC_APP_ORIGIN,
     process.env.APP_URL,
     process.env.VERCEL_URL,
     process.env.VERCEL_BRANCH_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
-  ]).split(',').filter(Boolean);
+  ]);
+  const mcpAllowedOrigins = mcpAllowedOriginsConfig.split(',').filter(Boolean);
 
   // Exact-origin CORS policy for browser clients. MCP origins are scoped to MCP only.
   // Credentialed browser sessions are enabled only for exact backend deployment origins, never MCP.
@@ -1029,7 +1030,7 @@ export async function createApp(options: {
   app.use('/auth/callback', noStoreMiddleware);
 
   app.use('/api/mcp', noStoreMiddleware, (req: Request, res: Response, next: NextFunction) => {
-    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOrigins)) {
+    if (!isMcpOriginAllowed(req.get('origin'), mcpAllowedOriginsConfig)) {
       res.status(403).json({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Forbidden: Origin is not allowed.' } });
       return;
     }
