@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026; verified main checkpoint `70960069061252d82c74452ea774ba637ac3d5ec` (PR #554).** Mainline includes bounded animated GIF decoding/compositing and Asset Workshop timeline controls (#543–#548), selective offline queue reconciliation with same-session local retry (#550), exact-byte ZIP asset import coordinated with project-document commit/rollback (#551), and deterministic project archive defaults (#552). Issue #328 remains OPEN / PARTIAL: secure remote transfer is blocked pending an approved Firebase Storage/bucket/rules/emulator contract; durable cross-session offline bytes, complete scene/dependency round trips, format fidelity, native Android API 21/desktop adapters and physical-device acceptance remain open. PR #330 remains closed without merge. Source CI is not production deployment or device certification.
+> **Repository status — 20 December 2026; verified main checkpoint `7d93e9b93d4317516c36c0580545b3d05f34504e` (PR #557).** Mainline includes bounded animated GIF decoding/compositing and Asset Workshop timeline controls (#543–#548), selective offline queue reconciliation with same-session local retry (#550), exact-byte ZIP asset import coordinated with project-document commit/rollback (#551), and deterministic project archive defaults (#552). Issue #328 remains OPEN / PARTIAL: secure remote transfer is blocked pending an approved Firebase Storage/bucket/rules/emulator contract; durable cross-session offline bytes, complete scene/dependency round trips, format fidelity, native Android API 21/desktop adapters and physical-device acceptance remain open. PR #330 remains closed without merge. Source CI is not production deployment or device certification.
 
 ## Current feature overview
 
@@ -28,7 +28,7 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 
 ### Language and portable execution
 - Mungil Language typed/compiler pipeline and MBIN2 v2 execution foundations.
-- C99 portable core and WebAssembly backend/adapter with WASM Host ABI v1. The existing C99 backend now has reproducible host-native executable-size measurement through a minimal runner; the Linux x64 CI corpus measured 14,464 bytes per sample with `cc` 15.2.0 and `-Os` (not an Android/ARM size claim).
+- C99 portable core and WebAssembly backend/adapter with WASM Host ABI v1. The existing C99 backend now has reproducible host-native executable-size measurement through a minimal runner; the Linux x64 CI corpus measured 14,464 bytes per sample with `cc` 15.2.0 and `-Os` (not an Android/ARM size claim). The SVG sanitizer now repeats dangerous-tag and event-handler removal until stable, fails closed on non-convergence, and has a nested-tag regression test.
 - Deterministic Q8.8 3D geometry intrinsics (dot3q, dist3sq_q) integrated through the existing compiler/evaluator/backends.
 - Preserve existing bytecode and host ABI versions unless a separately reviewed migration is approved.
 
@@ -61,6 +61,8 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #553 | Merged, 75810e35ccf1a78add3bf43caf2d6abad784a46c | Reconciles README and asset roadmap after PRs #550–#552, documenting the current import transaction and deterministic archive guarantees. |
 | PR #554 | Merged, 70960069061252d82c74452ea774ba637ac3d5ec | Adds verified binary WASM sizes to the Mungil Language benchmark and reconciles the live checkpoint. |
 | PR #555 | Merged, 163a60817c97090854bcbb3c0e59902ba57c2d40 | Measures and executes linked host-native C99 corpus binaries; records compiler, flags and artifact bytes; updates CI schema validation. |
+| PR #556 | Merged, 9e74c7b9515256d98b74bf0d43a2612b837d716b | Reconciles README, roadmap and benchmark documentation with merged WASM/native C99 evidence and the Vercel security-checkpoint limitation. |
+| PR #557 | Merged, 7d93e9b93d4317516c36c0580545b3d05f34504e | Hardens SVG sanitization against nested multi-character reconstruction; adds regression coverage; CodeQL JavaScript/TypeScript scan reports zero findings on the exact PR head. |
 
 Older milestones and detailed evidence are retained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-16.md).
 
@@ -76,7 +78,7 @@ Older milestones and detailed evidence are retained in [Roadmap and Live Reposit
 
 ### PR disposition at this checkpoint — 20 December 2026
 
-PR #330 is closed without merge because its branch diverged from canonical `main`; useful deltas were extracted into focused changes or superseded by newer mainline owners. PRs #538, #540, #541, #543–#555 are merged as listed above. Exact-head CI for #554 and #555 passed Web Node 22/24/26, CodeQL analyzers and Dependency Review. PR #555 additionally compiled and executed all three native C99 corpus programs; Android scope passed while Android build/API 21/instrumentation were skipped for the non-Android changes. Canonical Vercel production deployment for main `7096006` is READY, but root and health endpoint smoke requests received HTTP 429 from the Vercel Security Checkpoint before reaching application handlers; production readiness is therefore INCONCLUSIVE. Issue #328 remains OPEN / PARTIAL and #110 remains a release blocker pending live runtime evidence.
+PR #330 is closed without merge because its branch diverged from canonical `main`; useful deltas were extracted into focused changes or superseded by newer mainline owners. PRs #538, #540, #541 and #543–#557 are merged as listed above. PR #554/#555 exact-head CI passed Web Node 22/24/26, CodeQL analyzers and Dependency Review; PR #555 compiled and executed all native C99 corpus binaries. PR #557 resolved the three SVG incomplete-multi-character sanitization findings; its exact-head CodeQL JavaScript/TypeScript SARIF reported zero findings. Node 22/24/26 tests, Cloud Run container build/start/health/frontend smoke and Dependency Review passed. Android scope passed while Android build/API21/instrumentation were skipped for the non-Android change. Canonical Vercel production deployment for main `7d93e9b` is READY, but root and health endpoint smoke requests received HTTP 429 from the Vercel Security Checkpoint before application handlers; production application readiness remains INCONCLUSIVE. Issue #328 remains OPEN / PARTIAL and #110 remains a release blocker pending live runtime evidence.
 
 ### Open issue priorities
 
