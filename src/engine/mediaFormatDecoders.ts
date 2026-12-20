@@ -110,10 +110,15 @@ function lzwDecodeGifIndices(
     return code;
   };
 
-  while (outPos < expectedPixels && guardSteps < maxSteps) {
+  let eoiSeen = false;
+  while (guardSteps < maxSteps) {
     guardSteps += 1;
     const code = readCode();
-    if (code < 0 || code === eoiCode) break;
+    if (code < 0) break;
+    if (code === eoiCode) {
+      eoiSeen = true;
+      break;
+    }
 
     if (code === clearCode) {
       codeSize = minCodeSize + 1;
@@ -123,7 +128,7 @@ function lzwDecodeGifIndices(
     }
 
     if (oldCode === -1) {
-      if (code >= clearCode) return null;
+      if (code >= clearCode || outPos >= expectedPixels) return null;
       out[outPos++] = suffix[code]!;
       oldCode = code;
       firstChar = code;
@@ -150,8 +155,9 @@ function lzwDecodeGifIndices(
     firstChar = suffix[inCode]!;
     if (sp >= maxTable) return null;
     stack[sp++] = firstChar;
+    if (outPos + sp > expectedPixels) return null;
 
-    while (sp > 0 && outPos < expectedPixels) {
+    while (sp > 0) {
       out[outPos++] = stack[--sp]!;
     }
 
@@ -166,7 +172,7 @@ function lzwDecodeGifIndices(
     oldCode = code;
   }
 
-  return out;
+  return eoiSeen && outPos === expectedPixels ? out : null;
 }
 
 export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
