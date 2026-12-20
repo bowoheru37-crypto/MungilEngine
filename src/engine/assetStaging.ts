@@ -636,7 +636,7 @@ export async function stageWorkshopAssetBatch(
         return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
       }
       const sanitized = sanitizeAssetPath(input.path);
-      const safePath = sanitized.valid ? sanitized.normalized : input.path.replace(/^\\/+/, '').slice(0, 160);
+      const safePath = sanitized.valid ? sanitized.normalized : input.path.replace(/^\/+/, '').slice(0, 160);
       if (!safePath || !sanitized.valid) {
         unsupportedFiles.push({
           path: input.path,
