@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-**Verified main checkpoint:** `70960069061252d82c74452ea774ba637ac3d5ec` (PR #554 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
+**Verified main checkpoint:** `7d93e9b93d4317516c36c0580545b3d05f34504e` (PR #557 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
 
 ## Latest verified mainline changes
 
@@ -17,33 +17,35 @@
 - **PR #553 — merged as `75810e35ccf1a78add3bf43caf2d6abad784a46c`:** reconciles README, asset I/O roadmap and development history after PRs #550–#552; documentation-only.
 - **PR #554 — merged as `70960069061252d82c74452ea774ba637ac3d5ec`:** adds validated binary WASM measurements (518/814/825 bytes) to the Mungil Language benchmark and reconciles README/roadmap checkpoint.
 - **PR #555 — merged as `163a60817c97090854bcbb3c0e59902ba57c2d40`:** extends the existing C99 size-report pipeline to compile and execute host-native corpus binaries; records compiler identity/flags/size and validates optional native measurements in CI.
+- **PR #556 — merged as `9e74c7b9515256d98b74bf0d43a2612b837d716b`:** reconciles README, roadmap and Mungil Language benchmark documentation with merged WASM/native C99 evidence and current Vercel checkpoint limitations.
+- **PR #557 — merged as `7d93e9b93d4317516c36c0580545b3d05f34504e`:** hardens SVG sanitizer against nested multi-character reconstruction using bounded repeat-until-stable replacement; fails closed on non-convergence and adds a nested-script/event regression test.
 - PR #543–#552 exact-head Web Node 22/24/26, type-check/build, configured CodeQL analyzers, Dependency Review and applicable Cloud Run image build/start/health smoke checks passed. Android scope jobs passed, but native Android build/instrumentation/API 21 jobs were skipped because the changes did not touch Android sources. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. No physical-device/API 21 or production deployment acceptance is claimed.
 
 ## Latest exact-main verification — 20 December 2026
 
-**Canonical main:** `70960069061252d82c74452ea774ba637ac3d5ec`.
+**Canonical main:** `7d93e9b93d4317516c36c0580545b3d05f34504e`.
 
-### Mungil Language artifact measurements
+### Mungil Language size and security
 
-- PR #554 merged the validated binary-WASM baseline. Tiny, typical and engine-realistic WASM modules measured 518, 814 and 825 bytes, respectively; all passed `WebAssembly.validate`.
-- PR #555 merged host-native C99 executable measurement using the existing backend. Exact-head CI run `50660888615` passed Web Node 22/24/26, CodeQL C/C++, JavaScript/TypeScript, Actions and Python, and Dependency Review.
-- The native corpus was compiled and executed with Linux x64 `cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0`, flags `-std=c99 -Os -DNDEBUG -s -Wall -Wextra -Werror -Wno-unused-function`. Each corpus executable measured 14,464 bytes; no runtime trap occurred. The measured binary includes a minimal C API runner and host runtime/startup, not only the generated program.
-- Node 22 test step: 957 tests, 951 passed, 0 failed, 6 skipped; API token generator tests: 2 passed, 0 failed. Node 24 and Node 26 Web jobs also passed. The three native-size JSON artifacts were inspected and matched.
-- Android scope classification passed for PR #555. Android build, instrumentation and API21 compatibility were skipped because the change did not modify Android sources; these are not counted as passes.
+- PR #554 merged the validated binary-WASM baseline: tiny, typical and engine-realistic modules measured 518, 814 and 825 bytes and passed `WebAssembly.validate`.
+- PR #555 merged host-native C99 size reporting through the existing backend. Linux x64 `cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0` with `-std=c99 -Os -DNDEBUG -s -Wall -Wextra -Werror -Wno-unused-function` produced 14,464-byte executables for each corpus entry; all ran without runtime traps. Each binary includes a minimal runner and host runtime/startup, not only the generated program payload.
+- PR #557 merged the SVG sanitizer hardening. Exact-head CodeQL JavaScript/TypeScript SARIF reported zero findings after the previous three `js/incomplete-multi-character-sanitization` warnings. The nested script reconstruction regression passed on Node 22/24/26.
+- PR #557 exact-head Web Node 22/24/26, CodeQL C/C++, JavaScript/TypeScript, Actions and Python, and Dependency Review passed. Node 22 recorded 958 tests, 952 passed, 0 failed, 6 skipped; API token tests 2 passed.
+- Cloud Run production container build/start/HTTP health/frontend smoke passed. Actual Cloud Run deployment was skipped because deployment configuration was unavailable.
+- Android scope passed; Android build, API21 compatibility and instrumentation were skipped because no Android source changed. This is not physical-device certification.
 
 ### Canonical Vercel production
 
-- Deployment `dpl_7LPDnJ8sx7aPbfx2huic1xff929J` for canonical project `mungil-engine`, branch `main`, commit `70960069061252d82c74452ea774ba637ac3d5ec` reached **READY**.
-- Vercel build logs show frozen Bun dependency install checked 653 installs across 753 packages without changes; Vite transformed 1,834 modules and completed the production build in 2.44 seconds.
-- Root, `/api/health` and `/api/health/ready` smoke requests returned HTTP 429 with `x-vercel-mitigated: challenge` and an HTML Security Checkpoint before application handlers. No bypass was attempted. The deployment is READY, but authenticated application readiness and backend health remain **INCONCLUSIVE**.
-- Vercel runtime-error aggregation for the selected 24-hour window returned no error clusters. This does not prove successful authenticated readiness, cross-tenant security, durable multi-instance state or absence of errors hidden behind the checkpoint.
+- Canonical project `mungil-engine` production deployment `dpl_5Exc9Nu6WVaEfofABvckgrfuwNoh` for main `7d93e9b` reached **READY**. Vite transformed 1,834 modules and completed the build in 2.12 seconds.
+- The exact PR #557 preview deployment `dpl_AUJG9cyd2jKHQ7Lb7ZgLmcPY7Rvn` also reached **READY**.
+- Root, `/api/health` and `/api/health/ready` requests to both preview and production returned HTTP 429 with `x-vercel-mitigated: challenge`; the Security Checkpoint response prevented application handlers from running. No bypass or protection weakening was attempted. Vercel deployment build is READY; application readiness remains **INCONCLUSIVE**.
+- Runtime-error aggregation for the selected 24-hour window returned no error clusters. This is not proof of authenticated health, durable Redis/OAuth state or cross-tenant authorization.
 - Issue #110 remains OPEN / PARTIAL and production release HOLD.
 
 ### Verification limits
 
-- PR #554 exact-head Web Node 22/24/26, CodeQL and Dependency Review passed. Its latest Android workflow passed scope classification; native Android jobs were skipped. An earlier source-equivalent documentation commit ran Android build, API21 compatibility and GLES3 instrumentation successfully, but this is not a physical-device certification.
-- PR #555 exact-head Android workflow passed scope classification; Android build, API21 and instrumentation were skipped. No new Android source or device acceptance is claimed.
-- No Cloud Run deployment, live multi-instance Redis test, cross-tenant production authorization test or authenticated production smoke is claimed.
+- Exact PR-head CodeQL and Web tests passed. Main push CI for `7d93e9b` is being rechecked separately at this documentation checkpoint; do not treat in-progress checks as passed.
+- No physical Itel A70/low-end hardware profiling, ARMv7/ARM64 APK/AAB size, Cloud Run production deployment, live multi-instance Redis test or authenticated production security smoke is claimed.
 - Branch protection and repository rules were not changed.
 
 ## Asset I/O issue #328 — current status: OPEN / PARTIAL
