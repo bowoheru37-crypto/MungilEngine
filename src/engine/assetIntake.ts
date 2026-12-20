@@ -157,13 +157,77 @@ function isWebm(bytes: Uint8Array): boolean {
 function isBoundedBmp(bytes: Uint8Array): boolean {
   if (bytes.length < 54 || !ascii(bytes, 0, 'BM')) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const declaredFileSize = view.getUint32(2, true);
+  const pixelOffset = view.getUint32(10, true);
   const dibSize = view.getUint32(14, true);
-  if (dibSize < 40) return false;
+  if (declaredFileSize !== bytes.byteLength ||
+      dibSize < 40 ||
+      dibSize > bytes.byteLength - 14) return false;
+
   const width = view.getInt32(18, true);
-  const height = Math.abs(view.getInt32(22, true));
-  return width > 0 && height > 0 &&
-    width <= MAX_RASTER_DIMENSION && height <= MAX_RASTER_DIMENSION &&
-    width * height <= MAX_RASTER_PIXELS;
+  const signedHeight = view.getInt32(22, true);
+  // -2^31 cannot be made positive with Math.abs in a signed 32-bit field.
+  if (signedHeight === -0x80000000) return false;
+  const height = Math.abs(signedHeight);
+  const planes = view.getUint16(26, true);
+  const bitsPerPixel = view.getUint16(28, true);
+  const compression = view.getUint32(30, true);
+  const imageSize = view.getUint32(34, true);
+  const colorsUsed = view.getUint32(46, true);
+  if (width < 1 || height < 1 || planes !== 1 ||
+      width > MAX_RASTER_DIMENSION || height > MAX_RASTER_DIMENSION ||
+      width * height > MAX_RASTER_PIXELS ||
+      ![1, 4, 8, 16, 24, 32].includes(bitsPerPixel)) return false;
+
+  // Accept only uncompressed RGB or bounded BI_BITFIELDS. RLE/JPEG/PNG
+  // compression requires a dedicated parser and is deliberately fail-closed.
+  if (compression !== 0 &&
+      !(compression === 3 && (bitsPerPixel === 16 || bitsPerPixel === 32))) return false;
+  if (compression === 3 && dibSize > 40 && dibSize < 52) return false;
+
+  let minimumPixelOffset = 14 + dibSize;
+  if (compression === 3 && dibSize === 40) {
+    // BITMAPINFOHEADER stores the three channel masks after the 40-byte DIB.
+    if (bytes.byteLength < 66) return false;
+    const masks = [
+      view.getUint32(54, true),
+      view.getUint32(58, true),
+      view.getUint32(62, true),
+    ];
+    const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
+    if (masks.some((mask) => mask === 0 || mask > maskLimit) ||
+        (masks[0]! & masks[1]!) !== 0 ||
+        (masks[0]! & masks[2]!) !== 0 ||
+        (masks[1]! & masks[2]!) !== 0) return false;
+    minimumPixelOffset += 12;
+  } else if (compression === 3) {
+    // BITMAPV2/V3 headers carry their masks inside the DIB header.
+    const masks = [
+      view.getUint32(54, true),
+      view.getUint32(58, true),
+      view.getUint32(62, true),
+    ];
+    const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
+    if (masks.some((mask) => mask === 0 || mask > maskLimit) ||
+        (masks[0]! & masks[1]!) !== 0 ||
+        (masks[0]! & masks[2]!) !== 0 ||
+        (masks[1]! & masks[2]!) !== 0) return false;
+  }
+
+  const paletteEntries = colorsUsed || (bitsPerPixel <= 8 ? 1 << bitsPerPixel : 0);
+  if (bitsPerPixel <= 8 && paletteEntries > (1 << bitsPerPixel)) return false;
+  if (paletteEntries > Math.floor((bytes.byteLength - minimumPixelOffset) / 4)) return false;
+  minimumPixelOffset += paletteEntries * 4;
+  if (pixelOffset < minimumPixelOffset || pixelOffset > declaredFileSize) return false;
+
+  // BMP rows are padded to a 4-byte boundary. Check the complete pixel array
+  // before classifying the file, not just the DIB header and dimensions.
+  const rowBytes = Math.ceil((width * bitsPerPixel) / 32) * 4;
+  const requiredPixelBytes = rowBytes * height;
+  if (imageSize !== 0 && imageSize < requiredPixelBytes) return false;
+  if (pixelOffset + requiredPixelBytes > declaredFileSize) return false;
+  if (imageSize !== 0 && pixelOffset + imageSize > declaredFileSize) return false;
+  return true;
 }
 
 function isMidi(bytes: Uint8Array): boolean {

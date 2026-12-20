@@ -173,14 +173,44 @@ test('intake recognizes valid FLAC, MIDI, BMP, STL, and PLY signatures while rej
   assert.deepEqual(classifyWorkshopIntake('audio/bgm.mid', midi), { category: 'Audio', mime: 'audio/midi' });
   assert.equal(classifyWorkshopIntake('audio/bad.midi', Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0])), null);
 
-  const bmp = new Uint8Array(58);
+  // 32x32, 24-bit BI_RGB: each 96-byte row is already 4-byte aligned.
+  const bmp = new Uint8Array(54 + 96 * 32);
   bmp[0] = 0x42;
   bmp[1] = 0x4d;
   const bmpView = new DataView(bmp.buffer);
+  bmpView.setUint32(2, bmp.byteLength, true);
+  bmpView.setUint32(10, 54, true);
   bmpView.setUint32(14, 40, true);
   bmpView.setInt32(18, 32, true);
   bmpView.setInt32(22, 32, true);
+  bmpView.setUint16(26, 1, true);
+  bmpView.setUint16(28, 24, true);
+  bmpView.setUint32(30, 0, true);
+  bmpView.setUint32(34, 96 * 32, true);
   assert.deepEqual(classifyWorkshopIntake('sprites/tile.bmp', bmp), { category: 'Image', mime: 'image/bmp' });
+
+  const truncatedBmp = bmp.slice(0, 54);
+  assert.equal(classifyWorkshopIntake('sprites/truncated.bmp', truncatedBmp), null);
+
+  const badPixelOffsetBmp = bmp.slice();
+  new DataView(badPixelOffsetBmp.buffer).setUint32(10, 53, true);
+  assert.equal(classifyWorkshopIntake('sprites/bad-offset.bmp', badPixelOffsetBmp), null);
+
+  const badPlanesBmp = bmp.slice();
+  new DataView(badPlanesBmp.buffer).setUint16(26, 2, true);
+  assert.equal(classifyWorkshopIntake('sprites/bad-planes.bmp', badPlanesBmp), null);
+
+  const unsupportedCompressionBmp = bmp.slice();
+  new DataView(unsupportedCompressionBmp.buffer).setUint32(30, 1, true);
+  assert.equal(classifyWorkshopIntake('sprites/rle.bmp', unsupportedCompressionBmp), null);
+
+  const tooSmallImageSizeBmp = bmp.slice();
+  new DataView(tooSmallImageSizeBmp.buffer).setUint32(34, 1, true);
+  assert.equal(classifyWorkshopIntake('sprites/truncated-image-size.bmp', tooSmallImageSizeBmp), null);
+
+  const topDownBmp = bmp.slice();
+  new DataView(topDownBmp.buffer).setInt32(22, -32, true);
+  assert.deepEqual(classifyWorkshopIntake('sprites/top-down.bmp', topDownBmp), { category: 'Image', mime: 'image/bmp' });
 
   const binStl = new Uint8Array(84 + 50);
   new DataView(binStl.buffer).setUint32(80, 1, true);
