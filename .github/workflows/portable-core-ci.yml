@@ -2,9 +2,9 @@ name: Portable Core CI
 on:
   push:
     branches: ["**"]
-    paths: ["portable-core/**", "bindings/python/**", "bindings/lua/**", ".github/workflows/portable-core-ci.yml"]
+    paths: ["portable-core/**", "bindings/python/**", "bindings/lua/**", "bindings/go/**", ".github/workflows/portable-core-ci.yml"]
   pull_request:
-    paths: ["portable-core/**", "bindings/python/**", ".github/workflows/portable-core-ci.yml"]
+    paths: ["portable-core/**", "bindings/python/**", "bindings/lua/**", "bindings/go/**", ".github/workflows/portable-core-ci.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +47,24 @@ jobs:
           MUNGIL_CORE_LIBRARY: ${{ github.workspace }}/build-luajit/libmungil_abi.so
           LUA_PATH: bindings/lua/?.lua;;
         run: luajit bindings/lua/test.lua
+
+  go-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.24"
+      - name: Build native ABI
+        run: cmake -S portable-core -B build-go -DMUNGIL_BUILD_SHARED_ABI=ON -DMUNGIL_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-go --parallel 2
+      - name: Run native ABI regression tests
+        run: ctest --test-dir build-go --output-on-failure
+      - name: Run Go SDK tests
+        working-directory: bindings/go
+        env:
+          CGO_LDFLAGS: -L${{ github.workspace }}/build-go -Wl,-rpath,${{ github.workspace }}/build-go
+        run: go test -race -v ./...
 
   portable-core:
     runs-on: ubuntu-latest
