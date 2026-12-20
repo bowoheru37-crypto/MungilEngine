@@ -17,7 +17,8 @@ The shared library is normally `libmungil_abi.so`, `libmungil_abi.dylib`, or `mu
 From the repository root:
 
 ```sh
-CGO_LDFLAGS="-L$PWD/build/portable-core -Wl,-rpath,$PWD/build/portable-core" go test ./bindings/go/...
+cd bindings/go
+CGO_LDFLAGS="-L$PWD/../../build/portable-core -Wl,-rpath,$PWD/../../build/portable-core" go test -race ./...
 ```
 
 ```go
