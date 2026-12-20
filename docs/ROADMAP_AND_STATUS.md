@@ -2,13 +2,13 @@
 
 ## Current verified checkpoint
 
-**Canonical `main`:** `41ea2fd347b270524a95a6d1a2407709fb529b62` (PR #565 squash merge).
+**Canonical `main`:** `446c11036e14d966c95be69e81e736046864bacd` (PR #566 squash merge).
 
 This checkpoint supersedes older point-in-time status statements below where they conflict. Historical entries remain as audit evidence and are not the current PR inventory.
 
 - **PR #565 — MERGED:** expands the existing `.mg` deterministic source mutation campaign to 10,000 fixed-seed cases, samples full compile/fail-closed behavior every 128 cases, and explicitly asserts Typed IR/WASM 64-step `GAS_LIMIT` parity. Exact-head Node 22/24/26, JS/TS, Python, C/C++ and Actions CodeQL, Dependency Review and Cloud Run container smoke passed. Android scope passed; Android build/API21/instrumentation were skipped for this non-Android change. Aggregate CodeQL was neutral because two unrelated configurations were not found.
-- **PR #566 — OPEN / CI PENDING:** adds a LuaJIT FFI adapter over the existing Portable Core Native C ABI v1 and hardens Python ctypes i32/u32 input validation. It reuses the same ABI and does not add a second compiler, parser, VM or runtime. Local native C ABI strict-warning build and Python SDK tests passed (7/7); LuaJIT end-to-end validation is pending its dedicated GitHub Actions job.
-- **PR #564 — OPEN:** documentation reconciliation after PRs #562/#563; its checkpoint predates PR #565 and must not be treated as the latest repository inventory until reconciled.
+- **PR #566 — MERGED as `446c11036e14d966c95be69e81e736046864bacd`:** adds a LuaJIT FFI adapter over the existing Portable Core Native C ABI v1 and hardens Python ctypes i32/u32 input validation. It reuses the existing ABI and does not add a second compiler, parser, VM or runtime. Exact-head LuaJIT, Python, GCC, Clang, WASM, fuzz, conformance fixtures, Node 22/24/26, Dependency Review, and CodeQL JS/TS, Python, C/C++ and Actions checks passed. Android scope passed; native Android jobs were skipped because this was not an Android change. Aggregate CodeQL remained neutral because two unrelated configurations were not found.
+- **PR #564 — OPEN / STALE DOC CHECKPOINT:** documentation-only reconciliation predates PR #565/#566 and its branch base is behind current main. Do not merge it as-is; reconcile or close as superseded after confirming no unique content remains.
 - **Issue #114 — OPEN / PARTIAL:** 10,000-case source mutation coverage is now merged. Struct/vector type semantics, complete deterministic RNG contract, injected host-capability conformance, broader differential execution and Android/native target evidence remain outstanding.
 - **Issue #265 — OPEN / PARTIAL:** Python and LuaJIT currently expose only the existing Native C ABI v1 World/Entity surface. This does not establish `.mg` compiler or MBIN2 VM interoperability across those languages, nor full domain-library/backend parity.
 - **Issue #328 — OPEN / PARTIAL:** authenticated resumable remote transfer, durable cross-session offline bytes, full scene/project round-trips and fidelity reports, FBX strategy, native Android/desktop file adapters and physical-device validation remain outstanding.
