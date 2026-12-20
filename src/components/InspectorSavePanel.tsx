@@ -517,13 +517,14 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
 
   const applyImportedProjectResult = async (
     result: Extract<EngineImportResult, { ok: true }>,
+    switchToPlay = false,
   ): Promise<boolean> => {
     if (!onImportEngineProject) {
       setStatusMsg('Project import handler is unavailable; project was not applied.');
       return false;
     }
     try {
-      await onImportEngineProject(result, false);
+      await onImportEngineProject(result, switchToPlay);
       setLastImportedProject(result);
       setStatusMsg(result.summary);
       return true;
@@ -1924,7 +1925,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                 {onImportEngineProject && (
                   <button
                     type="button"
-                    onClick={() => onImportEngineProject(lastImportedProject, true)}
+                    onClick={() => { void applyImportedProjectResult(lastImportedProject, true); }}
                     className="min-h-[44px] px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current" />
