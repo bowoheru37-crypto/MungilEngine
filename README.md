@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026.** Latest verified work is recorded in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md). Open PRs #533–#536 remain Draft; #511 is open and ready for review; #330 remains a divergent Draft integration workspace. PR #536 adds an experimental Python `ctypes` adapter over the existing Portable Core C ABI (World/Entity and bounded serialization only; it does not execute Mungil source or MBIN2). Its first Release CI exposed a World Scale normalization boundary bug. The regression was traced to a test assumption beyond `double` precision (ULP larger than one world cell), then replaced with exactly representable large-shift inputs in commit `9c5ca27`. GCC, Clang, WASM, JSON fixtures and Python SDK passed; fuzz was still running at the last check. No PR #536 merge, complete SDK parity, zero-vulnerability, or production-readiness claim is made.
+> **Repository status — 20 December 2026; main checkpoint `3a4142e7da3522dd5917f0914b7220c5c09a5364`.** The latest verified mainline includes PRs #523–#525 and the bounded PNG/asset-intake improvements described below. Current open work is tracked in Issues #110, #114, #328, #353, #265, #445, #106, #134, #386, #382, #183, #113 and #121. The open PR set at this checkpoint is #537, #536, #535, #534, #533, #511 and #330. #511 has exact-head source CI evidence and awaits security review of deployment egress controls; the other six remain Draft. Do not infer production readiness from source CI: live identity, authorization, durable multi-instance storage, deployment controls and physical-platform acceptance remain separate gates.
 
 ## Current feature overview
 
@@ -58,14 +58,24 @@ Older milestones and detailed evidence are retained in [Roadmap and Live Reposit
 6. **AI providers — issue #183:** decide and implement a dependency-free LM Studio REST/SSE capability subset with truthful capability flags and versioned integration tests; do not restore the retired SDK/Zod path.
 7. **Quality and release governance — #106 and #110:** reconcile migration/security acceptance, live shared Redis/OAuth/Provider Vault durability, tenant/project authorization, CSRF/edge protections, provider billing limits and authenticated production smoke. GitHub issue #110 is currently closed, but its latest recorded execution notes still list runtime gates; release readiness must be re-audited rather than inferred from the closed state.
 
-### Open Draft pull requests at this checkpoint
-- **#509** — Android MIME-aware document export and buffer lifecycle; blocked on integrating the Firebase dependency correction and rerunning Android instrumentation/API 21.
-- **#510** — earlier Firebase/App Check dependency correction; superseded in intent by the current-main extraction #522, but keep open until #522 is accepted.
-- **#511** — Ollama SSRF/redirect hardening; source CI passes, but deployment DNS/egress controls must be verified before merge.
-- **#512** — MBIN2 terminal-HALT and bounded verifier hardening; Android tests must rerun after the Firebase dependency baseline is integrated.
-- **#522** — current-main Firebase App Check/API 21 correction; exact-head Android instrumentation and live provider configuration remain acceptance gates.
-- **#526** — offline queue persistence failure reporting; exact-head Web/Cloud Run checks are rerunning after main advanced; Android source jobs are path-skipped.
-- **#330** — divergent ecosystem/zero-GC integration workspace; treat as a reference/extraction workspace, not a bulk-merge candidate. Reconcile only issue-backed deltas with canonical owners.
+### Open pull requests at this checkpoint
+
+- **#537 — Draft:** this documentation refresh; one-file README inventory correction, pending exact-head documentation CI.
+- **#536 — Draft:** polyglot interoperability contract and native C ABI v1; Python `ctypes` binding is experimental and gated on exact-head CI. Lua/Go/Rust/C++/C#/Java/Swift SDKs are planned, not complete. The C ABI currently exposes world/entity operations, not verified Mungil module invocation.
+- **#535 — Draft:** deterministic seeded RNG intrinsic across Typed IR, WAT/WASM, C99 and Kotlin; MBIN2 v2 lowering remains explicitly unsupported for this intrinsic because the current ISA lacks the required operations.
+- **#534 — Draft:** Android MIME-aware export picker and release of pending export buffers; requires exact-head Android JVM/build/instrumentation/API 21 evidence.
+- **#533 — Draft:** terminal MBIN2 HALT and bounded verifier hardening; requires exact-head Web, Android/API 21, CodeQL and Dependency Review checks.
+- **#511 — Ready for review:** Ollama endpoint SSRF/redirect hardening; source CI passes, but DNS rebinding/egress restrictions still need deployment-level verification and security review.
+- **#330 — Draft:** divergent ecosystem/zero-GC integration workspace; reference/extraction workspace only, not a bulk-merge candidate. Reconcile issue-backed deltas against canonical owners.
+
+### Open issue priorities
+
+- **#110 — Security/release blocker:** complete durable OAuth/session storage, user/tenant/project authorization, CSRF and edge protection, real multi-instance Redis behavior, provider billing controls and authenticated production smoke.
+- **#114 / #113 — Language and canonical contracts:** complete the remaining type-system, deterministic semantics, cross-target conformance and subsystem contract work without replacing the existing frontend, Typed IR, verifier, assembler or VM.
+- **#328 — Asset I/O:** authenticated resumable transfers, atomic project/scene round trips, offline byte persistence/conflict handling, format fidelity and native desktop adapters.
+- **#353 / #265 — Android toolchain and API 21:** resolve the compatible toolchain and provide actual API 21/device evidence; skipped CI jobs are not passes.
+- **#445 / #106 — Governance and quality:** audit external workspace pushes and maintain evidence-backed security, reliability and performance gates.
+- **#134 — Import adapters; #121 — MCP conformance; #183 — dependency-free LM Studio REST/SSE capability parity; #382/#386 — prompt and multi-agent generation acceptance.
 
 ## Build and test
 
