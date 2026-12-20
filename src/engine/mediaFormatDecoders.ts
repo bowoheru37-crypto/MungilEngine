@@ -807,6 +807,44 @@ export interface SvgSanitizeResult {
   readonly warnings: readonly string[];
 }
 
+const MAX_SVG_SANITIZE_PASSES = 32;
+
+interface SvgReplacementResult {
+  readonly text: string;
+  readonly replacements: number;
+  readonly converged: boolean;
+}
+
+/**
+ * Re-apply a multi-character SVG sanitizer until stable. Removing a nested
+ * match can reconstruct a dangerous prefix (for example, <scrip<script>).
+ * The pass limit bounds adversarial work; non-converging input is rejected.
+ */
+function replaceSvgUntilStable(
+  input: string,
+  pattern: RegExp,
+  replacement: (match: string) => string,
+): SvgReplacementResult {
+  let current = input;
+  let replacements = 0;
+
+  for (let pass = 0; pass < MAX_SVG_SANITIZE_PASSES; pass += 1) {
+    const next = current.replace(pattern, (match) => {
+      replacements += 1;
+      return replacement(match);
+    });
+    if (next === current) {
+      return { text: current, replacements, converged: true };
+    }
+    current = next;
+  }
+
+  pattern.lastIndex = 0;
+  const hasRemainingMatch = pattern.test(current);
+  pattern.lastIndex = 0;
+  return { text: current, replacements, converged: !hasRemainingMatch };
+}
+
 export function sanitizeSvgBytes(bytes: Uint8Array): SvgSanitizeResult {
   const fail = (reason: string): SvgSanitizeResult => ({
     ok: false,
@@ -834,19 +872,24 @@ export function sanitizeSvgBytes(bytes: Uint8Array): SvgSanitizeResult {
   // Strip dangerous paired tags (script, foreignObject, iframe, object, embed, applet, style with imports)
   const dangerousBlockRe =
     /<\s*(script|foreignObject|iframe|object|embed|applet|meta|link)\b[\s\S]*?<\s*\/\s*\1\s*>/gi;
-  text = text.replace(dangerousBlockRe, () => {
+  const strippedBlocks = replaceSvgUntilStable(text, dangerousBlockRe, () => {
     strippedCount += 1;
     warnings.push('Stripped active/embedded SVG element.');
     return '';
   });
+  if (!strippedBlocks.converged) return fail('SVG_SANITIZATION_DID_NOT_CONVERGE');
+  text = strippedBlocks.text;
 
-  // Strip self-closing or unclosed dangerous tags
+  // Strip self-closing or unclosed dangerous tags, including tags exposed by
+  // earlier removals. Never return a partially sanitized document.
   const dangerousSingleRe = /<\s*(script|foreignObject|iframe|object|embed|applet|meta|link)\b[^>]*\/?>/gi;
-  text = text.replace(dangerousSingleRe, () => {
+  const strippedSingles = replaceSvgUntilStable(text, dangerousSingleRe, () => {
     strippedCount += 1;
     warnings.push('Stripped dangerous self-closing SVG element.');
     return '';
   });
+  if (!strippedSingles.converged) return fail('SVG_SANITIZATION_DID_NOT_CONVERGE');
+  text = strippedSingles.text;
 
   // Strip XML entity declarations (XXE prevention)
   text = text.replace(/<!DOCTYPE[\s\S]*?>/gi, () => {
@@ -856,11 +899,17 @@ export function sanitizeSvgBytes(bytes: Uint8Array): SvgSanitizeResult {
   });
 
   // Strip inline event handler attributes (onClick, onload, onerror, etc.)
-  text = text.replace(/\s+on[a-zA-Z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, () => {
-    strippedCount += 1;
-    warnings.push('Stripped inline SVG event handler.');
-    return '';
-  });
+  const eventAttributes = replaceSvgUntilStable(
+    text,
+    /\s+on[a-zA-Z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+    () => {
+      strippedCount += 1;
+      warnings.push('Stripped inline SVG event handler.');
+      return '';
+    },
+  );
+  if (!eventAttributes.converged) return fail('SVG_SANITIZATION_DID_NOT_CONVERGE');
+  text = eventAttributes.text;
 
   // Strip unsafe href/xlink:href/src values (javascript:, vbscript:, external http(s):, non-image data:)
   text = text.replace(
