@@ -53,6 +53,7 @@ function isSafeRelativeAssetPath(path: string): boolean {
 const MAX_WORKSHOP_INTAKE_BYTES = 24 * 1024 * 1024;
 const MAX_RASTER_DIMENSION = 4096;
 const MAX_RASTER_PIXELS = 8_388_608;
+const MAX_PNG_CHUNKS = 4096;
 
 function isBoundedPng(bytes: Uint8Array): boolean {
   if (bytes.length < 57 ||
@@ -62,9 +63,21 @@ function isBoundedPng(bytes: Uint8Array): boolean {
   if (view.getUint32(8, false) !== 13 || !ascii(bytes, 12, 'IHDR')) return false;
   const width = view.getUint32(16, false);
   const height = view.getUint32(20, false);
+  const bitDepth = bytes[24]!;
+  const colorType = bytes[25]!;
+  const compressionMethod = bytes[26]!;
+  const filterMethod = bytes[27]!;
+  const interlaceMethod = bytes[28]!;
+  const validBitDepth =
+    (colorType === 0 && [1, 2, 4, 8, 16].includes(bitDepth)) ||
+    (colorType === 2 && [8, 16].includes(bitDepth)) ||
+    (colorType === 3 && [1, 2, 4, 8].includes(bitDepth)) ||
+    (colorType === 4 && [8, 16].includes(bitDepth)) ||
+    (colorType === 6 && [8, 16].includes(bitDepth));
   if (width < 1 || height < 1 ||
       width > MAX_RASTER_DIMENSION || height > MAX_RASTER_DIMENSION ||
-      width * height > MAX_RASTER_PIXELS) return false;
+      width * height > MAX_RASTER_PIXELS || !validBitDepth ||
+      compressionMethod !== 0 || filterMethod !== 0 || interlaceMethod > 1) return false;
 
   // Walk the complete chunk stream before allowing a browser decoder to see it.
   // Each chunk must fit, have a valid CRC, and obey PNG's IHDR/IDAT/IEND ordering.
@@ -72,8 +85,12 @@ function isBoundedPng(bytes: Uint8Array): boolean {
   let chunkIndex = 0;
   let sawImageData = false;
   let endedImageData = false;
+  let sawPalette = false;
   let totalImageDataBytes = 0;
   while (cursor <= bytes.length - 12) {
+    // PNG files are already byte-bounded; cap the number of tiny chunks too so
+    // an attacker cannot turn a small selection into unbounded parser work.
+    if (chunkIndex >= MAX_PNG_CHUNKS) return false;
     const chunkLength = view.getUint32(cursor, false);
     const chunkStart = cursor + 4;
     const dataStart = chunkStart + 4;
@@ -96,22 +113,31 @@ function isBoundedPng(bytes: Uint8Array): boolean {
       return false;
     }
 
+    const isPalette = ascii(bytes, chunkStart, 'PLTE');
+    const isAncillary = (bytes[chunkStart]! & 0x20) !== 0;
     if (isData) {
-      if (endedImageData) return false;
+      if (endedImageData || (colorType === 3 && !sawPalette)) return false;
       sawImageData = true;
       totalImageDataBytes += chunkLength;
     } else {
       if (sawImageData && !isEnd) endedImageData = true;
-      const isPalette = ascii(bytes, chunkStart, 'PLTE');
-      const isAncillary = (bytes[chunkStart]! & 0x20) !== 0;
       if (!isHeader && !isEnd && !isPalette && !isAncillary) return false;
-      if (isPalette && sawImageData) return false;
+      if (isPalette) {
+        // PLTE is optional for truecolor/truecolor-alpha, required for indexed
+        // color, forbidden for grayscale formats, and may appear only once.
+        if (sawPalette || sawImageData || colorType === 0 || colorType === 4 ||
+            chunkLength < 3 || chunkLength > 768 || chunkLength % 3 !== 0) return false;
+        const paletteEntries = chunkLength / 3;
+        if (colorType === 3 && paletteEntries > (1 << bitDepth)) return false;
+        sawPalette = true;
+      }
     }
 
     cursor = chunkEnd + 4;
     chunkIndex++;
     if (isEnd) {
-      return chunkLength === 0 && sawImageData && totalImageDataBytes > 0 && cursor === bytes.length;
+      return chunkLength === 0 && sawImageData && totalImageDataBytes > 0 &&
+        (colorType !== 3 || sawPalette) && cursor === bytes.length;
     }
   }
   return false;
