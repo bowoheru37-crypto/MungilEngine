@@ -1,8 +1,8 @@
 # GitHub Actions Development History and Canonical Workflow Policy
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Baseline reviewed:** `main` at `2eea949b55f16b85df0638d71267792f0ba7941c`  
-**Review date:** 10 December 2026  
+**Baseline reviewed:** `main` at `fa105235f409195f580531022fa79924d0317c64`  
+**Review date:** 20 December 2026  
 **Purpose:** Preserve workflow decisions and verification evidence while removing duplicate execution. This file is the canonical narrative record; GitHub Actions run records remain the source of truth for individual run IDs, timestamps, logs and artifacts.
 
 ## 1. Development history
@@ -20,17 +20,26 @@ Earlier workflow-specific fixes and successful runs are historical evidence only
 
 ## 2. Current workflow inventory
 
-The reviewed `.github/workflows/` set contains seven active workflow files:
+The reviewed `.github/workflows/` set contains eight active workflow files:
 
 | Workflow file | Responsibility | Decision |
 |---|---|---|
 | `web-ci.yml` | Web/TypeScript tests, type-check/build, asset importer, repository security/static scans, CodeQL C++/Java-Kotlin/JS-TS/Actions, Dependency Review. | Keep as core source/security CI. |
 | `android-ci.yml` | Android JVM tests, debug/release APK, R8 mapping, GLES3 API 36 instrumentation and API 21 compatibility smoke. | Keep; failures must be fixed, not hidden. |
+| `gradle-dependency-submission.yml` | Resolves the Android Gradle graph on main and submits a GitHub Dependency Graph snapshot for Dependabot and Dependency Review. | Keep; main push on Gradle inputs, weekly refresh and manual dispatch with least-privilege `contents: write`. |
 | `portable-core-ci.yml` | GCC/Clang C99 build, sanitizers, conformance fixtures, benchmark smoke, Emscripten WASM and bounded fuzz targets. | Keep; it protects a distinct native/WASM product surface. |
 | `cloud-run-backup.yml` | Cloud Run container smoke and optional GCP OIDC deployment, immutable image and health verification. | Keep as operational deployment workflow. Its container smoke job is the canonical container smoke. |
 | `bootstrap-github-environments.yml` | Explicit setup/verification of Production, Preview and Development GitHub Environments. | Keep manual/controlled; not part of routine CI. |
 | `mungil-api-token.yml` | Focused Node 24 tests and output-format check for the API token generator. | Keep until its tests are deliberately moved into another equally scoped check. It is not redundant merely because it is small. |
 | `prune-merged-branches.yml` | Manual, dry-run-by-default branch pruning with merged-commit and open-PR safeguards. | Keep as a guarded maintenance operation; never run destructive mode as routine CI. |
+
+## 2A. Gradle dependency graph baseline — 20 December 2026
+
+The Android Gradle dependency graph was not available as a base snapshot for Dependency Review. The new `.github/workflows/gradle-dependency-submission.yml` resolves the full Gradle graph on main after Gradle input changes, weekly, and through manual dispatch. It uses JDK 17, Gradle 9.9.3 (the Android CI distribution), `gradle/actions/dependency-submission@v6`, the open-source basic cache provider, and only `contents: write`.
+
+The submitted snapshot makes the existing Android toolchain dependencies visible to GitHub Dependency Graph and Dependabot. It does **not** remediate the existing AGP/Bouncy Castle advisory tracked under issue #353; that finding must remain visible until a compatible toolchain fix is verified. The action runs on main, not on untrusted pull-request code, so its write permission is not granted to PR workflows.
+
+The repository has a checked-in Gradle Wrapper pinned at 9.3.1 while CI and graph submission explicitly use 9.9.3. Keep this discrepancy visible until a separate wrapper update includes a verified distribution checksum and passes the complete API 21/Android CI matrix.
 
 ## 3. Consolidation applied in this change
 
