@@ -50,8 +50,8 @@ func validateABIMetadata(version, maxSerializedBytes uint32) error {
 	if version != ABIVersion {
 		return fmt.Errorf("%w: got version %d, want %d", ErrABI, version, ABIVersion)
 	}
-	if maxSerializedBytes != uint32(MaxSerializedSize) {
-		return fmt.Errorf("%w: native serialization limit %d bytes, want %d", ErrABI, maxSerializedBytes, MaxSerializedSize)
+	if maxSerializedBytes == 0 || maxSerializedBytes > uint32(MaxSerializedSize) {
+		return fmt.Errorf("%w: native maximum serialization size %d bytes is outside Go SDK limit 1..%d", ErrABI, maxSerializedBytes, MaxSerializedSize)
 	}
 	return nil
 }
