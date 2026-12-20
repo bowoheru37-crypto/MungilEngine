@@ -164,6 +164,39 @@ jobs:
       - name: Verify selected Gradle version
         run: gradle --version
 
+      - name: Capture Netty dependency origins for security review
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/netty-dependency-audit.txt"
+          {
+            echo "## App debug runtime"
+            gradle -q :app:dependencyInsight --dependency io.netty --configuration debugRuntimeClasspath --no-daemon --console=plain
+            echo
+            echo "## App release runtime"
+            gradle -q :app:dependencyInsight --dependency io.netty --configuration releaseRuntimeClasspath --no-daemon --console=plain
+            echo
+            echo "## Root build/plugin classpath"
+            gradle -q buildEnvironment --no-daemon --console=plain
+            echo
+            echo "## App build/plugin classpath"
+            gradle -q :app:buildEnvironment --no-daemon --console=plain
+          } > "$report" 2>&1
+          cat "$report"
+          if grep -q "io.netty" "$report"; then
+            echo "Netty dependency path(s) recorded for security review."
+          else
+            echo "No io.netty dependency path was resolved in the inspected configurations."
+          fi
+
+      - name: Upload Netty dependency audit
+        uses: actions/upload-artifact@v7
+        with:
+          name: netty-dependency-audit
+          path: ${{ runner.temp }}/netty-dependency-audit.txt
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run JVM unit tests
         run: gradle :app:testDebugUnitTest --no-daemon --stacktrace
 
