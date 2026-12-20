@@ -534,9 +534,14 @@ export async function createApp(options: {
     process.env.VERCEL_BRANCH_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
   ];
-  const backendAllowedOrigins = new Set(
-    buildDeploymentOriginAllowList(trustedDeploymentOrigins).split(',').filter(Boolean),
-  );
+  const createOriginLookup = (allowList: string): Record<string, true> => {
+    const lookup = Object.create(null) as Record<string, true>;
+    for (const allowedOrigin of allowList.split(',').filter(Boolean)) {
+      lookup[allowedOrigin] = true;
+    }
+    return lookup;
+  };
+  const backendAllowedOrigins = createOriginLookup(buildDeploymentOriginAllowList(trustedDeploymentOrigins));
   const mcpAllowedOrigins = buildDeploymentOriginAllowList([
     ...(process.env.MCP_ALLOWED_ORIGINS ?? '').split(','),
     process.env.PUBLIC_APP_ORIGIN,
@@ -545,7 +550,7 @@ export async function createApp(options: {
     process.env.VERCEL_BRANCH_URL,
     process.env.VERCEL_PROJECT_PRODUCTION_URL,
   ]);
-  const mcpAllowedOriginSet = new Set(mcpAllowedOrigins.split(',').filter(Boolean));
+  const mcpAllowedOriginSet = createOriginLookup(mcpAllowedOrigins);
 
   const isLoopbackOrigin = (origin: string): boolean => {
     try {
@@ -564,10 +569,18 @@ export async function createApp(options: {
     if (origin) {
       const requestPath = req.originalUrl.split('?')[0] ?? '';
       const isMcpRoute = requestPath === '/api/mcp' || requestPath.startsWith('/api/mcp/') || requestPath === '/api/meta/mcp' || requestPath.startsWith('/api/meta/mcp/');
-      const allowed = backendAllowedOrigins.has(origin) ||
-        (isMcpRoute && mcpAllowedOriginSet.has(origin)) ||
-        (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin));
-      if (!allowed) {
+      const isDevelopmentLoopbackOrigin = process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin);
+      if (isMcpRoute && (origin in backendAllowedOrigins || origin in mcpAllowedOriginSet)) {
+        // MCP routes may expose protocol headers, but never receive browser credentials.
+        res.setHeader('Access-Control-Allow-Origin', origin);
+      } else if (!isMcpRoute && origin in backendAllowedOrigins) {
+        // Exact deployment-origin allow-list; only configured origins receive credentials.
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+      } else if (isDevelopmentLoopbackOrigin) {
+        // Development loopback is non-credentialed unless explicitly added to BACKEND_ALLOWED_ORIGINS.
+        res.setHeader('Access-Control-Allow-Origin', origin);
+      } else {
         serverLogStore.append({
           severity: 'warning',
           category: 'security',
@@ -577,12 +590,6 @@ export async function createApp(options: {
         }, 'server');
         res.status(403).json({ error: 'Forbidden: Origin is not allowed.' });
         return;
-      }
-      // Origin was validated against exact deployment allowlists above; only the backend allowlist receives credentials.
-      res.setHeader('Access-Control-Allow-Origin', origin);
-      if (!isMcpRoute && backendAllowedOrigins.has(origin)) {
-        // Exact deployment allowlist; no wildcard origin is ever combined with credentials.
-        res.setHeader('Access-Control-Allow-Credentials', 'true');
       }
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -628,7 +635,7 @@ export async function createApp(options: {
         const isMutation = req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS';
         const origin = req.get('origin');
         const originAllowed = isAllowedCookieMutationOrigin(origin, PORT) ||
-          Boolean(origin && backendAllowedOrigins.has(origin));
+          Boolean(origin && origin in backendAllowedOrigins);
         if (isMutation && !originAllowed) {
           res.status(403).json({ error: 'Forbidden: valid Origin required for cookie-authenticated mutations.' });
           return;
@@ -1006,9 +1013,8 @@ export async function createApp(options: {
   });
   app.use('/oauth', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: oauthRateStore, message: { error: 'OAuth rate limit exceeded.' } }), (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
-    if (origin && (backendAllowedOrigins.has(origin) || (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin)))) {
-      // Only exact origins from trusted deployment configuration are reflected; wildcard origins are never credentialed.
-      // Reflect only the exact configured origin (or loopback outside production); never combine wildcard with credentials.
+    if (origin && origin in backendAllowedOrigins) {
+      // Credentialed OAuth CORS uses only the explicit deployment-origin allow-list.
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Credentials', 'true');
       res.setHeader('Vary', 'Origin');
@@ -1025,7 +1031,7 @@ export async function createApp(options: {
   });
   app.use('/api/auth', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 90, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: apiAuthRateStore, message: { error: 'Auth rate limit exceeded.' } }), (req: Request, res: Response, next: NextFunction) => {
     const origin = req.get('origin');
-    if (origin && (backendAllowedOrigins.has(origin) || (process.env.NODE_ENV !== 'production' && isLoopbackOrigin(origin)))) {
+    if (origin && origin in backendAllowedOrigins) {
       res.setHeader('Access-Control-Allow-Credentials', 'true');
     }
     next();
@@ -1928,8 +1934,8 @@ export async function createApp(options: {
           googleOidcConfigured: mcpOAuth.isGoogleOidcConfigured(),
           sharedRedisConfigured: sharedQuotaConfigured,
           providerVaultConfigured: Boolean(providerVaultStore),
-          allowedOriginCount: backendAllowedOrigins.size,
-          coexistsWithCanonicalVercel: backendAllowedOrigins.has(CANONICAL_VERCEL_ORIGIN),
+          allowedOriginCount: Object.keys(backendAllowedOrigins).length,
+          coexistsWithCanonicalVercel: CANONICAL_VERCEL_ORIGIN in backendAllowedOrigins,
         },
         models: {
           text: resolveGeminiTextModel(requestEnv),
@@ -4217,7 +4223,7 @@ export async function createApp(options: {
     const origin = req.get('origin');
     const originAllowed =
       isAllowedCookieMutationOrigin(origin, PORT) ||
-      Boolean(origin && backendAllowedOrigins.has(origin));
+      Boolean(origin && origin in backendAllowedOrigins);
     if (!originAllowed) {
       res.status(403).json({ error: 'Forbidden: valid Origin required for cookie-authenticated logout.' });
       return;
