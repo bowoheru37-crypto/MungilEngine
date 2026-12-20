@@ -366,6 +366,34 @@ test('SSRF-safe Ollama resolver rejects special-use IPv4, metadata aliases and I
   assert.equal(resolveSafeOllamaBaseUrl('http://127.0.0.1:11434', 'true'), null);
 });
 
+test('Ollama DNS pinning accepts only DNS answer sets made entirely of public IPv4 addresses', async () => {
+  const { resolveSafeOllamaAddress } = await import('./aiPromptRouter');
+  const publicOnly = async () => [
+    { address: '8.8.8.8', family: 4 },
+    { address: '1.1.1.1', family: 4 },
+  ];
+  assert.equal(await resolveSafeOllamaAddress('ollama.example.com', publicOnly), '8.8.8.8');
+
+  for (const addresses of [
+    [{ address: '10.0.0.8', family: 4 }],
+    [{ address: '127.0.0.1', family: 4 }],
+    [{ address: '169.254.169.254', family: 4 }],
+    [{ address: '8.8.8.8', family: 4 }, { address: '192.168.1.10', family: 4 }],
+    [{ address: '8.8.8.8', family: 4 }, { address: '::1', family: 6 }],
+    [{ address: 'fd00::1', family: 6 }],
+  ]) {
+    assert.equal(
+      await resolveSafeOllamaAddress('ollama.example.com', async () => addresses),
+      null,
+    );
+  }
+  assert.equal(
+    await resolveSafeOllamaAddress('ollama.example.com', async () => { throw new Error('DNS unavailable'); }),
+    null,
+  );
+  assert.equal(await resolveSafeOllamaAddress('metadata.google.internal', publicOnly), null);
+});
+
 test('router disables redirects for provider requests to prevent credential forwarding', async () => {
   let redirectMode = '';
   const fetchMock: typeof fetch = async (_input, init) => {
