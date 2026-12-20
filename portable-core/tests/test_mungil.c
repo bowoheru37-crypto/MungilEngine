@@ -639,6 +639,9 @@ static void world_scale_contracts(void) {
         -MUNGIL_WORLD_MAX_SAFE_CELL, 0, 0,
         (2.0 * (double)MUNGIL_WORLD_MAX_SAFE_CELL - 2.0) * MUNGIL_WORLD_CELL_METERS,
         0.0, 0.0, &moved) == MUNGIL_OK);
+    fprintf(stderr, "world-scale boundary: cell=%lld offset=%.17g expected_cell=%lld\\n",
+            (long long)moved.cell_x, moved.offset_x,
+            (long long)(MUNGIL_WORLD_MAX_SAFE_CELL - 2));
     assert(moved.cell_x == MUNGIL_WORLD_MAX_SAFE_CELL - 2);
     assert(moved.offset_x == 0.0);
 
