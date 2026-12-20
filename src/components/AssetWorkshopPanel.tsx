@@ -33,7 +33,6 @@ import { deleteRegisteredAssets, getRegisteredAssetBytes, listRegisteredAssetMet
 import {
   createGifFrameDecoder,
   decodeBmpToRgba,
-  inspectAndDecodeGifBytes,
   type GifFrameDecoder,
   type GifCompositedFrame,
   inspectVideoContainerBytes,
@@ -140,6 +139,13 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
   const [frameCount, setFrameCount] = useState(0);
   const [frameIndex, setFrameIndex] = useState(0);
   const [frameDelayMs, setFrameDelayMs] = useState(100);
+  const [gifMetadata, setGifMetadata] = useState<{
+    version: string;
+    width: number;
+    height: number;
+    totalDurationMs: number;
+    hasTransparency: boolean;
+  } | null>(null);
   const [loopCount, setLoopCount] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -147,13 +153,16 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const syncPreference = (event?: MediaQueryListEvent) => {
-      setReducedMotion(event?.matches ?? preference.matches);
-    };
+    const syncPreference = () => setReducedMotion(preference.matches);
     syncPreference();
-    preference.addEventListener?.('change', syncPreference);
-    return () => preference.removeEventListener?.('change', syncPreference);
+    if (typeof preference.addEventListener === 'function') {
+      preference.addEventListener('change', syncPreference);
+      return () => preference.removeEventListener('change', syncPreference);
+    }
+    preference.addListener(syncPreference);
+    return () => preference.removeListener(syncPreference);
   }, []);
 
   useEffect(() => {
@@ -163,6 +172,7 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
     setFrameCount(0);
     setFrameIndex(0);
     setFrameDelayMs(100);
+    setGifMetadata(null);
     setLoopCount(null);
     completedLoopsRef.current = 0;
     currentDelayRef.current = 100;
@@ -185,6 +195,13 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
     }
 
     const info = decoder.info;
+    setGifMetadata({
+      version: info.version,
+      width: info.width,
+      height: info.height,
+      totalDurationMs: info.totalDurationMs,
+      hasTransparency: info.hasTransparency,
+    });
     canvas.width = info.width;
     canvas.height = info.height;
     context.imageSmoothingEnabled = false;
@@ -266,7 +283,7 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
     }, Math.max(20, currentDelayRef.current));
 
     return () => window.clearTimeout(timer);
-  }, [active, playing, reducedMotion, frameDelayMs]);
+  }, [active, playing, reducedMotion, frameDelayMs, frameIndex]);
 
   const drawNextFrame = () => {
     const decoder = decoderRef.current;
@@ -368,8 +385,14 @@ function GifTimelinePreview({ bytes, alt, active }: GifTimelinePreviewProps) {
           Reduce motion
         </label>
       </div>
+      {gifMetadata && (
+        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          {gifMetadata.version} · {gifMetadata.width}×{gifMetadata.height} · {frameCount} frames · {gifMetadata.totalDurationMs} ms
+          {gifMetadata.hasTransparency ? ' · alpha' : ''}
+        </div>
+      )}
       {frameCount > 0 && (
-        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400" aria-live="polite">
+        <div className="font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
           Frame {frameIndex + 1} / {frameCount} · {frameDelayMs} ms
           {loopCount !== null && (loopCount === 0 ? ' · infinite loop' : ' · ' + String(loopCount) + ' repeats')}
           {ended ? ' · Ended' : ''}
@@ -499,12 +522,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     const ext = getWorkshopExtension(selectedMedia.path);
     const items: string[] = [formatBytes(selectedMedia.size)];
     if (selectedMedia.mime === 'image/gif' || ext === 'gif') {
-      const gif = inspectAndDecodeGifBytes(selectedAssetBytes);
-      if (gif.ok) {
-        items.push(gif.version, `${gif.width}x${gif.height}`, `${gif.frameCount}f`, `${gif.totalDurationMs}ms`);
-        if (gif.loopCount !== null) items.push(gif.loopCount === 0 ? 'loop: ∞' : `loop: ${gif.loopCount}`);
-        if (gif.hasTransparency) items.push('alpha');
-      }
+      items.push('GIF');
     } else if (selectedMedia.mime === 'image/bmp' || ext === 'bmp') {
       const bmp = decodeBmpToRgba(selectedAssetBytes);
       if (bmp.ok) items.push('BMP', `${bmp.width}x${bmp.height}`, `${bmp.bitsPerPixel}-bit`);
@@ -536,7 +554,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
   }, [selectedMedia, selectedAssetBytes]);
 
   useEffect(() => {
-    if (!active || !selectedMedia || !selectedAssetBytes) {
+    if (!active || !selectedMedia || !selectedAssetBytes || selectedIsGif) {
       setObjectUrl('');
       return;
     }
@@ -554,7 +572,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     const url = URL.createObjectURL(blob);
     setObjectUrl(url);
     return () => URL.revokeObjectURL(url);
-  }, [active, selectedMedia?.path, selectedMedia?.mime, selectedAssetBytes]);
+  }, [active, selectedMedia?.path, selectedMedia?.mime, selectedAssetBytes, selectedIsGif]);
 
   useEffect(() => {
     if (!active || !selectedModel || !selectedAssetBytes || !viewportRef.current) return;
@@ -1325,13 +1343,16 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
             ) : selectedMedia && assetBytesLoading ? (
               <div className="flex min-h-[320px] items-center justify-center p-6 text-xs text-slate-500">Loading…</div>
             ) : selectedMedia && selectedIsGif && selectedAssetBytes ? (
-              <div className="flex min-h-[300px] w-full items-center justify-center bg-[repeating-conic-gradient(#cbd5e1_0%_25%,#e2e8f0_0%_50%)] bg-[length:20px_20px] p-4 dark:bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)]">
+              <div className="flex min-h-[300px] w-full flex-col items-center justify-center bg-[repeating-conic-gradient(#cbd5e1_0%_25%,#e2e8f0_0%_50%)] bg-[length:20px_20px] p-4 dark:bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)]">
                 <GifTimelinePreview
                   key={selectedMedia.path + selectedMedia.updatedAt}
                   bytes={selectedAssetBytes}
                   alt={selectedMedia.path}
                   active={active}
                 />
+                <div className="mt-2 w-full border-t border-slate-200 pt-2 text-center font-mono text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  {formatBytes(selectedMedia.size)}
+                </div>
               </div>
             ) : selectedMedia && objectUrl ? (
               <>
