@@ -1,6 +1,6 @@
 # Mungil Polyglot Interoperability v1
 
-**Status:** architecture contract and implementation roadmap. The current compiler/runtime remains authoritative; this document does not claim that Python, Lua, Go, Rust, C++, C#, Java or Swift SDKs have shipped.
+**Status:** architecture contract and implementation roadmap. Native portable-core C ABI v1 is implemented for world/entity operations. It is not yet a Mungil module invocation ABI. Python, Lua, Go, Rust, C++, C#, Java and Swift SDKs are not yet shipped.
 
 ## 1. Goal
 
@@ -60,7 +60,9 @@ The language catalog in `src/engine/mungilPluginBridge.ts` records binding matur
 
 ## 4. Native C ABI design requirements
 
-Before generating language wrappers, freeze one C-compatible public header and ABI contract. Do not expose compiler-internal structs, C++ classes, Kotlin objects, JavaScript objects, allocator internals or Rust layouts.
+The first stable native boundary is implemented in portable-core/include/mungil/abi.h and documented in MUNGIL_NATIVE_C_ABI_V1.md. It wraps the existing portable world/entity core, including bounded serialization, with opaque world handles. It does not load or execute .mg source, Typed IR or MBIN2 modules.
+
+Before generating language wrappers for Mungil program invocation, freeze a separate verified-module call contract; do not conflate it with the portable-core world API. Do not expose compiler-internal structs, C++ classes, Kotlin objects, JavaScript objects, allocator internals or Rust layouts.
 
 Required public design:
 
@@ -75,7 +77,7 @@ Required public design:
 - No arbitrary pointer, filesystem, process, network, clock, entropy, thread or device access by default.
 - Callback ownership, thread affinity, reentrancy and cancellation rules documented before callback APIs are added.
 
-Suggested opaque API shape (illustrative only; not yet a shipped header):
+A future compiler-runtime API may use an opaque shape like the following (illustrative only; not a shipped module-execution interface):
 
 ```c
 typedef struct MungilRuntime MungilRuntime;
@@ -172,9 +174,9 @@ A language becomes `implemented` only after its package, examples, API docs, CI 
 ## 10. Delivery order
 
 1. Freeze shared semantics and the existing WASM Host ABI/MBIN2 v2/C99 scalar boundaries.
-2. Define and review native C ABI v1 using opaque handles and caller-owned buffers.
-3. Add a C integration smoke test and native sanitizer/fuzz jobs.
-4. Build one reference Python binding over the C ABI and run the shared corpus.
+2. Extend the implemented portable-core C ABI with native sanitizer/fuzz evidence and cross-platform ABI checks.
+3. Specify a separate verified-module invocation ABI only when typed call/value semantics are frozen.
+4. Build one reference Python binding over the shipped portable-core C ABI and run the shared core corpus.
 5. Build Lua module and LuaJIT optional fast path over the same C ABI.
 6. Build Go cgo wrapper and benchmark against WASM hosting.
 7. Build Rust safe wrapper, then C++ RAII wrapper.

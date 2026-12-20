@@ -22,6 +22,7 @@ This directory contains maintained product, architecture, implementation-contrac
 | Compact language/container format | [MGC1 format](MUNGILLANG_COMPACT_FORMAT_MGC1.md) | MGC1 wire format only; does not redefine MBIN2 v2. |
 | Language portability and artifact size | [Language Portability and Size](MUNGIL_LANGUAGE_PORTABILITY_AND_SIZE.md) | Runtime profiles, portability and reproducible size accounting. |
 | Polyglot interoperability and language SDKs | [Polyglot Interoperability v1](MUNGIL_POLYGLOT_INTEROPERABILITY_V1.md) | Canonical WASM/C ABI integration strategy, per-language wrapper rules, ownership, security and conformance; distinguishes planned SDKs from implemented runtimes. |
+| Native portable-core C ABI | [Native C ABI v1](MUNGIL_NATIVE_C_ABI_V1.md) | Implemented opaque-handle C ABI for portable world/entity operations, bounded serialization and native integration smoke tests. |
 | Features and asset formats | [Features and Assets](FEATURES_AND_ASSETS.md) | Product capabilities, asset workflows and format support. |
 | Development, verification and quality | [Development and Quality](DEVELOPMENT_AND_QUALITY.md) | Toolchains, CI, test classes, security and release acceptance. |
 | Current execution status (single live status owner) | [Roadmap and Status](ROADMAP_AND_STATUS.md) | The only canonical live PR/issue/CI/release status record. Dated continuation audits are historical evidence, not parallel status dashboards. |
