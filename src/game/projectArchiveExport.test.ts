@@ -515,11 +515,11 @@ function createInMemoryArchiveRegistry(): {
   };
 }
 
-function importedArchiveAsset(path = 'sprites/player.png', data = [1, 2, 3, 4], category = 'Image') {
+function importedArchiveAsset(path = 'sprites/player.png', data = [1, 2, 3, 4], category = 'Image', mime = 'image/png') {
   const bytes = Uint8Array.from(data);
   return {
     path,
-    mime: 'image/png',
+    mime,
     category,
     bytes,
     crc32: crc32(bytes).toString(16).padStart(8, '0'),
@@ -529,7 +529,7 @@ function importedArchiveAsset(path = 'sprites/player.png', data = [1, 2, 3, 4], 
 test('project archive import persists exact asset bytes before committing the project document', async () => {
   const registry = createInMemoryArchiveRegistry();
   const assetA = importedArchiveAsset('sprites/player.png', [1, 2, 3, 4]);
-  const assetB = importedArchiveAsset('audio/theme.wav', [5, 6, 7, 8, 9], 'Audio');
+  const assetB = importedArchiveAsset('audio/theme.wav', [5, 6, 7, 8, 9], 'Audio', 'audio/wav');
   let documentCommitted = false;
 
   await commitImportedProjectArchive(
@@ -625,4 +625,31 @@ test('project archive import rejects corrupted asset CRC before registry mutatio
   );
 
   assert.equal(registry.bytes.size, 0);
+});
+
+
+test('project archive import is idempotent for byte-identical existing registry assets', async () => {
+  const registry = createInMemoryArchiveRegistry();
+  const asset = importedArchiveAsset();
+  registry.bytes.set(asset.path, asset.bytes.slice());
+  let saveCalls = 0;
+  const save = registry.port.save;
+  registry.port.save = async (records) => {
+    saveCalls += 1;
+    await save(records);
+  };
+
+  let documentCommitted = false;
+  await commitImportedProjectArchive(
+    [asset],
+    () => {
+      documentCommitted = true;
+      return { ok: true };
+    },
+    registry.port,
+  );
+
+  assert.equal(documentCommitted, true);
+  assert.equal(saveCalls, 0);
+  assert.deepEqual(registry.bytes.get(asset.path), asset.bytes);
 });
