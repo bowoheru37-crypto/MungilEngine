@@ -57,7 +57,8 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #548 | Merged, b743683a3423a9e82634c9d340f6c4aacd9a9a5a | Asset Workshop GIF canvas timeline: Play/Pause, Step, Restart, loop/delay metadata, reduced-motion and cleanup. |
 | PR #550 | Merged, b22b9ef1bac71eeaf88de57b6f1b6643178e63f6 | Reconcile only offline queue entries whose bytes were saved; same-session retry preserves unresolved bytes and rejects conflicting overwrites. |
 | PR #551 | Merged, d0b4caac9c527095e42dd4250b89900592c03f0b | Project ZIP import commits exact archive asset bytes before document apply, verifies read-back and rolls back on failed document persistence. |
-| PR #552 | Merged, 2021b5becd6d063112c625173840aebf1c906b69 | Deterministic project ZIP defaults, stable validation timestamps and sorted skipped-asset manifest entries; byte-for-byte regression test. |\n| PR #553 | Merged, 75810e35ccf1a78add3bf43caf2d6abad784a46c | Reconciles README and asset roadmap after PRs #550–#552, documenting the current import transaction and deterministic archive guarantees. |
+| PR #552 | Merged, 2021b5becd6d063112c625173840aebf1c906b69 | Deterministic project ZIP defaults, stable validation timestamps and sorted skipped-asset manifest entries; byte-for-byte regression test. |
+| PR #553 | Merged, 75810e35ccf1a78add3bf43caf2d6abad784a46c | Reconciles README and asset roadmap after PRs #550–#552, documenting the current import transaction and deterministic archive guarantees. |
 
 Older milestones and detailed evidence are retained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-16.md).
 
