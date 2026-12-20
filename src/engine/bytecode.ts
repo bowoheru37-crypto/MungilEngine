@@ -551,8 +551,18 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
     );
   }
 
-  // Do not expose even a partial instruction stream when compilation fails.
-  const instructions = errors.length === 0 ? new Uint32Array(words) : new Uint32Array(0);
+  // Verify the completed instruction stream before exposing executable output.
+  // Function declarations are hoisted, so the canonical ISA verifier is shared here.
+  const candidateInstructions = errors.length === 0 ? new Uint32Array(words) : new Uint32Array(0);
+  if (errors.length === 0) {
+    const verification = verifyAssemblyBytecode(candidateInstructions);
+    if (!verification.valid) {
+      errors.push(...verification.errors.map((error) => `Assembly verification: ${error}`));
+    }
+  }
+
+  // Compilation is atomic: invalid assembly never exposes executable words or binary bytes.
+  const instructions = errors.length === 0 ? candidateInstructions : new Uint32Array(0);
   const binaryBytes = errors.length === 0 ? encodeBinaryProgramMBIN2(instructions) : new Uint8Array(0);
   return { instructions, binaryBytes, disassembly, labels, errors };
 }
@@ -650,12 +660,19 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
     errors.push('Instruction stream must be a Uint32Array');
     return { valid: false, hasTerminalEnd: false, instructionCount: 0, errors };
   }
-  if (instructions.length === 0) errors.push('Empty instruction stream');
-  if (instructions.length > ASM_MAX_PROGRAM_WORDS) {
+
+  const instructionCount = instructions.length;
+  if (instructionCount === 0) errors.push('Empty instruction stream');
+  // Reject before scanning an attacker-controlled oversized typed array.
+  if (instructionCount > ASM_MAX_PROGRAM_WORDS) {
     errors.push(`Program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction cap`);
+    return { valid: false, hasTerminalEnd: false, instructionCount, errors };
   }
-  let hasHalt = false;
-  for (let pc = 0; pc < instructions.length; pc += 1) {
+
+  const lastWord = instructionCount > 0 ? (instructions[instructionCount - 1] ?? 0) >>> 0 : 0;
+  const hasTerminalEnd = instructionCount > 0 && ((lastWord >>> 24) & 0xff) === AsmOpcodes.HALT;
+
+  for (let pc = 0; pc < instructionCount; pc += 1) {
     const word = (instructions[pc] ?? 0) >>> 0;
     const op = (word >>> 24) & 0xff;
     const a = (word >>> 16) & 0xff;
@@ -667,7 +684,9 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
       errors.push(`PC ${pc}: illegal opcode 0x${op.toString(16)}`);
       continue;
     }
-    if (op === AsmOpcodes.HALT) hasHalt = true;
+    if (op === AsmOpcodes.HALT && pc !== instructionCount - 1) {
+      errors.push(`PC ${pc}: HALT must be the final instruction`);
+    }
 
     switch (op) {
       case AsmOpcodes.NOP:
@@ -703,29 +722,51 @@ export function verifyAssemblyBytecode(instructions: Uint32Array): BytecodeVerif
         break;
       case AsmOpcodes.JMP:
         if (a !== 0) errors.push(`PC ${pc}: JMP reserved operand bits must be zero`);
-        if (imm16 >= instructions.length) errors.push(`PC ${pc}: branch target ${imm16} out of bounds`);
+        if (imm16 >= instructionCount) errors.push(`PC ${pc}: branch target ${imm16} out of bounds`);
         break;
       case AsmOpcodes.JNZ:
       case AsmOpcodes.JZ:
         if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
-        if (imm16 >= instructions.length) errors.push(`PC ${pc}: branch target ${imm16} out of bounds`);
+        if (imm16 >= instructionCount) errors.push(`PC ${pc}: branch target ${imm16} out of bounds`);
         break;
       case AsmOpcodes.EMIT:
         if (a >= ASM_REGISTER_COUNT) errors.push(`PC ${pc}: register R${a} out of range`);
-        if (b !== 0 || c !== 0) errors.push('PC ' + pc + ': EMIT reserved operand bits must be zero');
+        if (b !== 0 || c !== 0) errors.push(`PC ${pc}: EMIT reserved operand bits must be zero`);
         break;
       default:
         errors.push(`PC ${pc}: unsupported opcode 0x${op.toString(16)}`);
         break;
     }
   }
-  if (!hasHalt) errors.push('Missing terminal HALT instruction');
-  return {
-    valid: errors.length === 0,
-    hasTerminalEnd: hasHalt,
-    instructionCount: instructions.length,
-    errors,
-  };
+
+  if (!hasTerminalEnd) errors.push('Missing terminal HALT instruction');
+  return { valid: errors.length === 0, hasTerminalEnd, instructionCount, errors };
+}
+
+/**
+ * Checks only the bounded program envelope for the trusted skipVerify fast path.
+ * Operand and opcode validation remain the caller's responsibility, but an
+ * unbounded or fall-through program is never executable.
+ */
+function verifyAssemblyExecutionEnvelope(instructions: Uint32Array): BytecodeVerificationResult {
+  const errors: string[] = [];
+  const instructionCount = instructions.length;
+  if (instructionCount === 0) errors.push('Empty instruction stream');
+  if (instructionCount > ASM_MAX_PROGRAM_WORDS) {
+    errors.push(`Program exceeds ${ASM_MAX_PROGRAM_WORDS}-instruction cap`);
+    return { valid: false, hasTerminalEnd: false, instructionCount, errors };
+  }
+
+  const hasTerminalEnd =
+    instructionCount > 0 &&
+    (((instructions[instructionCount - 1] ?? 0) >>> 24) & 0xff) === AsmOpcodes.HALT;
+  for (let pc = 0; pc < instructionCount - 1; pc += 1) {
+    if ((((instructions[pc] ?? 0) >>> 24) & 0xff) === AsmOpcodes.HALT) {
+      errors.push(`PC ${pc}: HALT must be the final instruction`);
+    }
+  }
+  if (!hasTerminalEnd) errors.push('Missing terminal HALT instruction');
+  return { valid: errors.length === 0, hasTerminalEnd, instructionCount, errors };
 }
 
 export interface RegisterVmScratchState {
@@ -744,6 +785,21 @@ export function createRegisterVmScratch(): RegisterVmScratchState {
   };
 }
 
+function isRegisterVmScratchState(value: unknown): value is RegisterVmScratchState {
+  if (!value || typeof value !== 'object') return false;
+  try {
+    const candidate = value as Partial<RegisterVmScratchState>;
+    return candidate.regs instanceof Int32Array &&
+      candidate.regs.length === ASM_REGISTER_COUNT &&
+      candidate.mem instanceof Int32Array &&
+      candidate.mem.length === ASM_SANDBOX_MEM_WORDS &&
+      Array.isArray(candidate.log) &&
+      Array.isArray(candidate.spawned3d);
+  } catch {
+    return false;
+  }
+}
+
 export function runRegisterVmReuse(
   instructions: Uint32Array,
   scratch: RegisterVmScratchState,
@@ -752,6 +808,21 @@ export function runRegisterVmReuse(
 ): RegisterVmResult {
   const safeInstructions = instructions instanceof Uint32Array ? instructions : new Uint32Array(0);
   const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
+  if (!isRegisterVmScratchState(scratch)) {
+    return {
+      halted: false,
+      verified: false,
+      trap: 'VERIFIER_BLOCKED',
+      steps: 0,
+      gasRemaining: safeMaxSteps,
+      registers: new Array<number>(ASM_REGISTER_COUNT).fill(0),
+      memoryNonZero: [],
+      spawned3d: [],
+      yawDeg: 0,
+      log: ['[VERIFIER BLOCKED] Invalid Register VM scratch state'],
+      binaryChecksum: '',
+    };
+  }
   const regs = scratch.regs;
   const mem = scratch.mem;
   regs.fill(0);
@@ -759,12 +830,15 @@ export function runRegisterVmReuse(
   scratch.log.length = 0;
   scratch.spawned3d.length = 0;
 
-  const verification = options.skipVerify
-    ? { valid: true, hasTerminalEnd: true, instructionCount: safeInstructions.length, errors: [] }
+  const verification = options?.skipVerify
+    ? verifyAssemblyExecutionEnvelope(safeInstructions)
     : verifyAssemblyBytecode(safeInstructions);
-  const binaryChecksum = computeWordsChecksumHex(safeInstructions);
+  // Avoid an unbounded checksum pass for invalid oversized input.
+  const binaryChecksum = safeInstructions.length <= ASM_MAX_PROGRAM_WORDS
+    ? computeWordsChecksumHex(safeInstructions)
+    : '';
 
-  if (!verification.valid && verification.errors.some((e) => !e.includes('Missing terminal HALT'))) {
+  if (!verification.valid) {
     return {
       halted: false,
       verified: false,
@@ -972,10 +1046,42 @@ export function runRegisterVmWithDiagnostics(
 ): RegisterVmDiagnosticRun {
   const safeInstructions = instructions instanceof Uint32Array ? instructions : new Uint32Array(0);
   const safeMaxSteps = Number.isFinite(maxSteps) ? Math.max(1, Math.min(4096, Math.floor(maxSteps))) : 512;
-  const traceLimit = Number.isFinite(options.traceLimit)
+  const traceLimit = Number.isFinite(options?.traceLimit)
     ? Math.max(0, Math.min(256, Math.floor(options.traceLimit!)))
     : 64;
-  const scratch = options.scratch ?? createRegisterVmScratch();
+  const scratch = options?.scratch ?? createRegisterVmScratch();
+  if (!isRegisterVmScratchState(scratch)) {
+    return {
+      result: {
+        halted: false,
+        verified: false,
+        trap: 'VERIFIER_BLOCKED',
+        steps: 0,
+        gasRemaining: safeMaxSteps,
+        registers: new Array<number>(ASM_REGISTER_COUNT).fill(0),
+        memoryNonZero: [],
+        spawned3d: [],
+        yawDeg: 0,
+        log: ['[VERIFIER BLOCKED] Invalid Register VM scratch state'],
+        binaryChecksum: '',
+      },
+      diagnostics: {
+        trapPc: null,
+        trapWordHex: null,
+        trapOpcode: 'VERIFIER_BLOCKED',
+        gasUsed: 0,
+        gasBudget: safeMaxSteps,
+        gasUtilizationPct: 0,
+        memoryReads: 0,
+        memoryWrites: 0,
+        branchCount: 0,
+        backwardJumps: 0,
+        opcodeHistogram: {},
+        trace: [],
+        traceTruncated: false,
+      },
+    };
+  }
   const regs = scratch.regs;
   const mem = scratch.mem;
   regs.fill(0);
@@ -984,11 +1090,14 @@ export function runRegisterVmWithDiagnostics(
   scratch.spawned3d.length = 0;
 
   const verification = verifyAssemblyBytecode(safeInstructions);
-  const binaryChecksum = computeWordsChecksumHex(safeInstructions);
+  // Verification is capped at the MBIN2 instruction limit; only hash accepted-size inputs.
+  const binaryChecksum = safeInstructions.length <= ASM_MAX_PROGRAM_WORDS
+    ? computeWordsChecksumHex(safeInstructions)
+    : '';
   const opcodeHistogram: Record<string, number> = {};
   const trace: RegisterVmTraceEntry[] = [];
 
-  if (!verification.valid && verification.errors.some((e) => !e.includes('Missing terminal HALT'))) {
+  if (!verification.valid) {
     return {
       result: {
         halted: false,
