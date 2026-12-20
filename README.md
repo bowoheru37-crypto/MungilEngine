@@ -230,7 +230,7 @@ The environment verifier requires the variables specified by the repository's ru
 ./gradlew :app:testDebugUnitTest
 ```
 
-**Android compatibility status:** the current Android app configuration declares `minSdk 24`. Android API 21 remains a tracked product target, but it is **not yet an achieved compatibility guarantee**. Check [issue #265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265) and the roadmap before selecting a deployment baseline.
+**Android compatibility status:** the current Android app configuration declares `minSdk 21`. The repository records API 21 emulator install/launch/smoke acceptance for debug and minified release APKs (PR #307). Physical low-end device performance, ARMv7/ARM64 coverage, long-run lifecycle, memory/thermal/battery profiling, and broader API 21–23 validation remain open. Emulator acceptance is not a guarantee of stable performance on every API 21 device. See [issue #265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265).
 
 ### Portable core and language
 
@@ -258,7 +258,7 @@ The project is actively developed. The following items must not be represented a
 - **Production security and release acceptance — #110:** live authenticated readiness, durable OAuth/session behavior, multi-instance Redis, user/tenant/project authorization, CSRF/edge protections, provider billing limits, and production secret/runtime verification remain release gates.
 - **Canonical contracts and typed language — #113/#114:** cross-target golden fixtures, deterministic semantics, serialization, and replay parity continue to evolve.
 - **Asset I/O — #328:** approved Firebase Storage bucket/rules/emulator tests and a reviewed server adapter are prerequisites for secure resumable remote transfer. Full scene/dependency round trips, durable cross-session bytes, format-fidelity reports, FBX strategy, native adapters, and physical-device acceptance remain open.
-- **Android compatibility — #265/#353:** current `minSdk` is 24; API 21 support and the compatible toolchain/device evidence remain unresolved.
+- **Android compatibility — #265/#353:** `minSdk` is 21 and API 21 emulator smoke acceptance is recorded; physical low-end device performance, ABI coverage, lifecycle/resource profiling, and remaining toolchain/device evidence are still open.
 - **MCP conformance — #121:** transport-level interoperability, streaming/resumption/cancellation, and security acceptance remain in progress.
 - **AI provider and generation acceptance — #183/#382/#386:** capability parity, end-to-end generation quality, durable run journal/replay/resume, and provider-specific operational limits require further validation.
 
