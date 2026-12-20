@@ -616,8 +616,10 @@ export async function stageWorkshopAssetBatch(
           }
           archiveExpandedBytes += entryBytes;
         }
-        if (expanded.length + archiveFiles.length > maxBatchEntries ||
-            expandedBytes > maxExpandedBatchBytes - archiveExpandedBytes) {
+        if (expanded.length + archiveFiles.length > maxBatchEntries) {
+          return emptyFailure('ASSET_REGISTRY_BATCH_LIMIT');
+        }
+        if (expandedBytes > maxExpandedBatchBytes - archiveExpandedBytes) {
           return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
         }
         expandedBytes += archiveExpandedBytes;
