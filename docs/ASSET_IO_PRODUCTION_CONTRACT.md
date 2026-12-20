@@ -64,7 +64,7 @@ Preview is read-only and isolated from the authoritative project until the user 
 | Type | Required preview behavior | Safety and current boundary |
 |---|---|---|
 | PNG/JPEG/WebP/AVIF | Image, dimensions, alpha and color metadata | Decode budget and pixel ceiling |
-| GIF | Animated playback, frame count/delay, pause/step and reduced-motion option | Bound frame count, decoded pixels and total memory; do not decode all frames eagerly |
+| GIF | Lazy multi-frame decode/compositing, frame count/delay/loop, disposal 2/3, Asset Workshop Play/Pause/Step/Restart and reduced-motion option | Bound input bytes, frame count, cumulative pixels, sub-blocks, compressed data, canvas and disposal snapshots; decode frames on demand and reuse RGBA storage |
 | SVG | Sanitized vector preview | Reject scripts, event handlers, foreignObject, external URLs and unsafe CSS |
 | GLB 2.0 | Scene, camera, mesh, material, texture, skin, animation and bounds inspection | Structural preflight, embedded-resource policy, GPU budget |
 | glTF JSON | Preview only when all required resources are resolved inside a validated package | Sidecar graph must be path-contained and complete; no arbitrary network fetch |
@@ -151,7 +151,7 @@ Do not mark this system production-ready until the relevant gates pass:
 1. Local intake, validation, registry persistence, preview, individual download and deterministic package export.
 2. Complete scene/project archive round-trip and dependency integrity.
 3. glTF sidecar, OBJ/MTL and FBX adapter conformance with explicit fidelity reports.
-4. GIF animation preview under frame/memory budgets and audiovisual lifecycle tests.
+4. GIF animation preview, frame compositing/disposal, timeline controls and Asset Workshop decoder/timer/canvas cleanup are implemented; native Android/desktop parity, API 21 device lifecycle and low-memory/thermal tests remain.
 5. Secure resumable remote upload/download with backend authorization and checksum confirmation.
 6. Offline queue, conflict resolution and cross-device project sync.
 7. Android API 21 and low-memory device validation; desktop filesystem adapters; browser matrix.
@@ -167,7 +167,7 @@ The current `main` implementation has a bounded web Asset Workshop foundation. T
 ### Implemented and tested
 
 - **Portable intake:** `assetIntake.ts` validates path segments and filenames with Unicode NFC normalization, case-insensitive portable keys, Windows reserved-name/metacharacter rejection, and bounded filename/path lengths. Duplicate identities are detected before staging.
-- **Media validation:** recognized formats are checked against content signatures rather than extension alone. GIF intake parses the container structure before the browser decoder is used and caps canvas dimensions, total frame pixels and frame count (maximum 120 frames).
+- **Media validation:** recognized formats are checked against content signatures rather than extension alone. GIF intake enforces 4096 maximum dimensions, 4,194,304 logical-screen/cumulative frame pixels and 120 frames. The shared `parseGifStructure` owner validates GCE/descriptor/LZW structure and bounded sub-block/compressed data; `createGifFrameDecoder` lazily decodes and composites each requested frame with disposal 2/3, frame delay/loop metadata, a reused RGBA canvas and a 4 MiB disposal-3 snapshot ceiling. `inspectAndDecodeGifBytes` remains a first-frame compatibility wrapper. Asset Workshop supplies Play/Pause/Step/Restart, timing/loop status and reduced-motion controls, and cancels timers/releases decoder/canvas storage on asset change or panel deactivation.
 - **BMP structural preflight:** the existing intake classifier verifies the declared file size, DIB bounds, pixel offset, planes, supported bit depths/compression, palette and bitfield-mask space, aligned row storage and complete pixel-array bounds before accepting BMP. Unsupported RLE/JPEG/PNG BMP compression remains rejected. PR #538 added malformed/truncated BMP regression cases; its exact-head Node 22/24/26, CodeQL language jobs, Dependency Review and Cloud Run image smoke passed. Android API 21/build/instrumentation jobs were skipped by workflow scope, so this change does not establish Android device acceptance.
 - **Batch safety:** `stageWorkshopAssetBatch` performs quota/expansion prechecks, deduplicates identical content, detects normalized path collisions, validates archive entries and preserves the prior registry on rejected or failed atomic commits. User-facing imports use reject-on-collision behavior; replacement must remain an explicit caller choice.
 - **glTF 2.0 companion resolution:** the existing `resolveGltfWithCompanions` owner resolves external buffers and raster image files relative to the package path only. It rejects remote/data/scheme URLs where not already embedded, root escapes, encoded separators, query/fragment/control characters, missing companions, incorrect declared buffer lengths, unsupported image signatures and declared MIME/signature mismatches. Validated resources are embedded into the staged glTF as data URIs so preview does not fetch arbitrary external URLs.
@@ -181,7 +181,7 @@ Focused tests currently cover malformed/truncated and over-budget assets, BMP st
 
 - KTX2/Basis transcoding, Draco/Meshopt or arbitrary glTF extension support.
 - Full FBX parsing, Blender/Maya project parsing, complete OBJ/MTL material semantics or animation import fidelity.
-- Animated GIF timeline controls or full audiovisual editing.
+- Native Android/desktop GIF timeline integration and physical API 21/low-memory lifecycle acceptance remain unverified. Full audiovisual editing/authoring is not implemented.
 - Remote resumable upload/download, cross-device offline reconciliation or end-to-end cloud project round trips.
 - Native Android/desktop file adapters and API 21 device acceptance.
 - Complete production acceptance of the full Asset I/O workstream.

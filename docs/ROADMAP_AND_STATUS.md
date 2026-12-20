@@ -1,13 +1,17 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-**Verified main checkpoint:** `648be448abc3ea0e5f05143fa78706dc7cf5e3e8` (PR #541 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
+**Verified main checkpoint:** `b743683a3423a9e82634c9d340f6c4aacd9a9a5a` (PR #548 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
 
 ## Latest verified mainline changes
 
 - **PR #538 — merged:** bounded BMP structural validation in the existing `src/engine/assetIntake.ts` owner. It checks declared size, DIB/pixel offsets, planes, supported bit depths/compression, masks/palette, row alignment and complete pixel-array bounds. Malformed/truncated regression cases were added.
 - **PR #540 — merged:** extension-aware GIF intake structure validation for Graphic Control, Plain Text, Application and Comment extensions, including required terminators and reserved-bit checks.
 - **PR #541 — merged as `648be448abc3ea0e5f05143fa78706dc7cf5e3e8`:** bounded GIF decoder now requires the trailer, terminated image-data sub-blocks, LZW end-of-information, exact decoded pixel count and valid top-level markers; it enforces the configured 120-frame ceiling and rejects frame 121.
-- PR #540/#541 exact-head Web Node 22/24/26, CodeQL language/Actions scans, Dependency Review and Cloud Run image smoke checks passed. Android build/API 21/instrumentation were skipped by workflow path scope; no physical-device/API 21 acceptance is claimed. The current main checkpoint has successful Web/TypeScript, Android workflow and Cloud Run workflow runs, but workflow success does not replace device-level acceptance.
+- **PR #543/#544/#545 — merged:** enforce image descriptor dimension/pixel bounds before LZW allocation, strict GCE block size/terminator, aligned intake/decoder limits (4096 max dimension, 4,194,304 logical-screen and cumulative frame pixels, 120 frames), and in-canvas frame rectangles.
+- **PR #546 — merged:** exposes per-frame delay/disposal metadata and rejects reserved GCE/descriptor flags and invalid LZW minimum code sizes.
+- **PR #547 — merged:** the existing parser now supports bounded lazy frame decoding/compositing, disposal 2/3, reused RGBA canvas, reset/dispose, compressed/sub-block/snapshot ceilings and first-frame compatibility.
+- **PR #548 — merged:** Asset Workshop renders GIF via the compositor and provides Play/Pause, Step, Restart, frame/delay/loop metadata, reduced-motion controls and cancellation/resource cleanup.
+- PR #543–#548 exact-head Web Node 22/24/26, configured CodeQL analyzers, Dependency Review and Cloud Run image build/start/health smoke checks passed. Android scope jobs passed, but native Android build/instrumentation/API 21 jobs were skipped because the changes did not touch Android sources. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. No physical-device/API 21 or production deployment acceptance is claimed.
 
 ## Asset I/O issue #328 — current status: OPEN / PARTIAL
 
@@ -18,26 +22,25 @@ The canonical Asset Registry, intake, staging and preview owners remain authorit
 - Portable path/name validation, signature-based intake and bounded media dimensions/pixel/frame limits.
 - Aggregate direct-file and multi-ZIP input/expanded-byte preflight, including conservative Android WebView limits and atomic staging.
 - PNG complete chunk-stream/CRC/order validation and BMP structural/pixel-array bounds.
-- GIF container/extension preflight plus strict first-frame decode termination, LZW EOI and exact pixel-count checks.
+- GIF container/extension preflight, strict GCE/descriptor/LZW validation, aligned frame/pixel budgets, per-frame delay/disposal metadata, lazy compositing with disposal 2/3, reused canvas, frame stepping/playback and reduced-motion controls in Asset Workshop.
 - Package-local glTF companion resolution and OBJ/MTL dependency checks in the existing staging/preview path.
 - Offline queue metadata persistence/read-back/error reporting; this is metadata only, not durable offline asset-byte storage.
 
 ### Still outstanding — do not mark complete
 
-1. **Animated GIF:** compositing/disposal across frames, bounded incremental frame decode/playback, pause/step/reduced-motion controls and deterministic resource disposal on selection change/unmount/context loss. PR #541 validates and decodes the first frame only; later frame payloads are not fully decompressed/composited.
-2. **Remote transfer:** backend-authorized resumable upload/download, scoped short-lived authorization, checksum confirmation, idempotency, quotas, cancellation, bounded retries, progress and safe range-resume validation.
-3. **Project/scene interchange:** isolated parse, dependency-complete deterministic package export, atomic import/rollback, stable IDs and explicit fidelity/loss reports with round-trip invariants.
-4. **Offline sync:** durable asset-byte persistence, retry/reconciliation and conflict handling. Metadata queue persistence is not enough.
-5. **Format fidelity:** verified GLB/glTF extension coverage, OBJ/MTL material/texture preservation and a reviewed bounded FBX parser/preview boundary. Extension recognition is not preview/import support.
-6. **Platforms:** native Android API 21/low-memory validation and Windows/macOS/Linux filesystem adapters with atomic writes and lifecycle-aware cancellation.
-7. **Acceptance:** physical low-end device profiling, memory/thermal/soak tests, transfer/recovery/security tests and exact-head CI for each focused change.
+1. **Remote transfer:** backend-authorized resumable upload/download, scoped short-lived authorization, checksum confirmation, idempotency, quotas, cancellation, bounded retries, progress and safe range-resume validation.
+2. **Project/scene interchange:** isolated parse, dependency-complete deterministic package export, atomic import/rollback, stable IDs and explicit fidelity/loss reports with round-trip invariants.
+3. **Offline sync:** durable asset-byte persistence, retry/reconciliation and conflict handling. Metadata queue persistence is not enough.
+4. **Format fidelity:** verified GLB/glTF extension coverage, OBJ/MTL material/texture preservation and a reviewed bounded FBX parser/preview boundary. Extension recognition is not preview/import support.
+5. **Platforms:** native Android API 21/low-memory validation, native GIF preview/lifecycle parity and Windows/macOS/Linux filesystem adapters with atomic writes and lifecycle-aware cancellation.
+6. **Acceptance:** physical low-end device profiling, memory/thermal/soak tests, native preview lifecycle, transfer/recovery/security tests and exact-head CI for each focused change.
 
 ## Ordered continuation
 
-1. Continue GIF animation lifecycle only through the existing decoder/preview owner; add frame-compositing/disposal fixtures and memory-bound tests before enabling animated playback.
-2. Implement the remote transfer protocol through existing backend authorization/storage boundaries; never expose storage credentials to browser or Android clients.
-3. Complete deterministic project/scene round-trip and loss reporting before broadening format claims.
-4. Close offline byte persistence/conflict gaps and native desktop/Android adapters.
+1. Implement the remote transfer protocol through existing backend authorization/storage boundaries; never expose storage credentials to browser or Android clients.
+2. Complete deterministic project/scene round-trip and loss reporting before broadening format claims.
+3. Close offline byte persistence/conflict gaps and native desktop/Android adapters; add real API 21 and low-memory device acceptance including GIF preview lifecycle.
+4. Complete verified format-fidelity boundaries for GLB/glTF extensions, OBJ/MTL materials/textures and FBX.
 5. In parallel, resolve #353 Android toolchain, #110 security/release blocker, #113/#114 cross-target contracts and typed language, #121 MCP conformance, #183 dependency-free LM Studio REST/SSE parity, and #106 quality governance according to their issue acceptance criteria.
 
 ## Release and quality status
@@ -49,7 +52,7 @@ The canonical Asset Registry, intake, staging and preview owners remain authorit
 - Android product minimum remains API 21.
 - Preserve MBIN2 v2 and WASM Host ABI v1 unless an independently reviewed migration is approved.
 - Extend existing canonical owners; do not create parallel parsers, registries, runtimes, resolvers, compilers or orchestrators.
-- Do not claim full animated GIF, FBX, universal asset interchange, cross-target parity, zero-GC, sustained 60 FPS or production readiness without matching implementation, tests and measured evidence.
+- Do not claim native Android/desktop GIF parity, FBX, universal asset interchange, cross-target parity, zero-GC, sustained 60 FPS or production readiness without matching implementation, tests and measured evidence.
 - Never commit credentials, tokens, private keys or secret values.
 
 
