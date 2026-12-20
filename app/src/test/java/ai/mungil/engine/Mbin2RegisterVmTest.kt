@@ -101,4 +101,32 @@ class Mbin2RegisterVmTest {
         assertEquals(0L, pool.slabByteLength)
         assertEquals(-1, pool.acquireSlot())
     }
+
+    @Test
+    fun verifierRequiresTerminalHaltAndRejectsOversizedProgramsBeforeChecksum() {
+        val earlyHalt = intArrayOf(
+            asmWord(AsmOpcodes.HALT),
+            asmWord(AsmOpcodes.NOP),
+            asmWord(AsmOpcodes.HALT),
+        )
+        val earlyValidation = Mbin2RegisterVm.verifyAssemblyBytecode(earlyHalt)
+        assertFalse(earlyValidation.valid)
+        assertTrue(earlyValidation.errors.any { it.contains("HALT must be the final instruction") })
+
+        val missingHalt = Mbin2RegisterVm.runRegisterVm(intArrayOf(asmWord(AsmOpcodes.NOP)), 64)
+        assertFalse(missingHalt.halted)
+        assertFalse(missingHalt.verified)
+        assertEquals(RegisterVmTrap.VERIFIER_BLOCKED, missingHalt.trap)
+
+        val oversized = IntArray(Mbin2RegisterVm.MAX_PROGRAM_WORDS + 1)
+        oversized[oversized.lastIndex] = asmWord(AsmOpcodes.HALT)
+        val oversizedValidation = Mbin2RegisterVm.verifyAssemblyBytecode(oversized)
+        assertFalse(oversizedValidation.valid)
+        assertTrue(oversizedValidation.errors.any { it.contains("exceeds 512-instruction cap") })
+
+        val oversizedRun = Mbin2RegisterVm.runRegisterVm(oversized, 64)
+        assertFalse(oversizedRun.verified)
+        assertEquals(RegisterVmTrap.VERIFIER_BLOCKED, oversizedRun.trap)
+        assertEquals("", oversizedRun.binaryChecksum)
+    }
 }
