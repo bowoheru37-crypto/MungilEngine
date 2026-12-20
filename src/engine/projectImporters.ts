@@ -23,13 +23,23 @@ import {
   type ProjectArchiveManifest,
 } from './projectArchiveExport';
 import { createPhysicsConfig } from './engineCore';
-import { stripUnsafeKeysDeep } from './runtime/core';
+import { sanitizeAssetPath, stripUnsafeKeysDeep } from './runtime/core';
 import {
   createProjectDocument,
   validateAndMigrateProjectDocument,
   type MungilProjectDocument,
 } from './runtime/projectDocument';
 import { Mpak7BinaryAssetCache, rleDecode } from './storage';
+import {
+  deleteRegisteredAssets,
+  getAssetRegistryPathCollisionKey,
+  getRegisteredAssetBytes,
+  isAssetRegistryAvailable,
+  listRegisteredAssetMetadata,
+  saveRegisteredAssets,
+  type AssetRegistryCategory,
+  type AssetRegistryMetadata,
+} from './runtime/assetRegistry';
 import { crc32, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipAssetFile } from './zipArchive';
 import type {
   ArtStyleId,
@@ -139,6 +149,185 @@ export interface ImportedArchiveAsset {
   category: string;
   bytes: Uint8Array;
   crc32: string;
+}
+
+type PersistableImportedArchiveAsset = {
+  path: string;
+  mime: string;
+  category: AssetRegistryCategory;
+  size: number;
+  bytes: Uint8Array;
+};
+
+export interface ImportedArchiveAssetRegistryPort {
+  isAvailable(): boolean;
+  listMetadata(): Promise<AssetRegistryMetadata[]>;
+  readBytes(path: string): Promise<Uint8Array | null>;
+  save(records: PersistableImportedArchiveAsset[]): Promise<void>;
+  remove(paths: readonly string[]): Promise<void>;
+}
+
+const DEFAULT_IMPORTED_ARCHIVE_ASSET_REGISTRY: ImportedArchiveAssetRegistryPort = {
+  isAvailable: isAssetRegistryAvailable,
+  listMetadata: listRegisteredAssetMetadata,
+  readBytes: getRegisteredAssetBytes,
+  save: async (records) => {
+    await saveRegisteredAssets(records, { collisionPolicy: 'reject' });
+  },
+  remove: deleteRegisteredAssets,
+};
+
+const IMPORTED_ARCHIVE_CATEGORIES = new Set<AssetRegistryCategory>([
+  '3D',
+  'Image',
+  'Audio',
+  'Video',
+  'Other',
+]);
+const IMPORTED_ARCHIVE_MIME_PATTERN =
+  /^[a-z0-9][a-z0-9!#export interface ImportedArchiveAsset {
+  path: string;
+  mime: string;
+  category: string;
+  bytes: Uint8Array;
+  crc32: string;
+}
+
+^_.+-]*\\/[a-z0-9][a-z0-9!#export interface ImportedArchiveAsset {
+  path: string;
+  mime: string;
+  category: string;
+  bytes: Uint8Array;
+  crc32: string;
+}
+
+^_.+-]*$/i;
+
+export interface ProjectImportDocumentCommitResult {
+  ok: boolean;
+  reason?: string;
+}
+
+/**
+ * Atomically persists all archive assets before committing the project document.
+ * Asset bytes remain byte-identical to the verified ZIP entries; this deliberately
+ * avoids the Workshop glTF sidecar bundler, which is a conversion operation.
+ * New asset records are removed again if document persistence fails.
+ */
+export async function commitImportedProjectArchive(
+  assets: ReadonlyArray<ImportedArchiveAsset>,
+  commitDocument: () => ProjectImportDocumentCommitResult,
+  registry: ImportedArchiveAssetRegistryPort = DEFAULT_IMPORTED_ARCHIVE_ASSET_REGISTRY,
+): Promise<void> {
+  const rollbackPaths: string[] = [];
+  if (!Array.isArray(assets) || assets.length > MUNGIL_ARCHIVE_MAX_ASSETS) {
+    throw new Error('ARCHIVE_ASSET_COUNT_LIMIT');
+  }
+
+  if (assets.length > 0) {
+    if (!registry.isAvailable()) throw new Error('ASSET_REGISTRY_UNAVAILABLE');
+
+    let totalBytes = 0;
+    const seenPaths = new Set<string>();
+    const records: PersistableImportedArchiveAsset[] = [];
+
+    for (const asset of assets) {
+      if (
+        !asset ||
+        typeof asset !== 'object' ||
+        typeof asset.path !== 'string' ||
+        !(asset.bytes instanceof Uint8Array) ||
+        asset.bytes.byteLength < 1 ||
+        asset.bytes.byteLength > ZIP_IMPORT_LIMITS.maxSingleEntryBytes ||
+        typeof asset.crc32 !== 'string' ||
+        !/^[0-9a-f]{8}$/i.test(asset.crc32)
+      ) {
+        throw new Error('ARCHIVE_ASSET_RECORD_INVALID');
+      }
+
+      const safePath = sanitizeAssetPath(asset.path);
+      if (!safePath.valid || safePath.normalized !== asset.path) {
+        throw new Error('ARCHIVE_ASSET_PATH_INVALID');
+      }
+
+      const collisionKey = getAssetRegistryPathCollisionKey(asset.path);
+      if (seenPaths.has(collisionKey)) throw new Error('ARCHIVE_DUPLICATE_ASSET_PATH');
+      seenPaths.add(collisionKey);
+
+      if (!IMPORTED_ARCHIVE_CATEGORIES.has(asset.category as AssetRegistryCategory)) {
+        throw new Error('ARCHIVE_ASSET_CATEGORY_INVALID');
+      }
+      if (
+        typeof asset.mime !== 'string' ||
+        asset.mime.length < 1 ||
+        asset.mime.length > 128 ||
+        !IMPORTED_ARCHIVE_MIME_PATTERN.test(asset.mime)
+      ) {
+        throw new Error('ARCHIVE_ASSET_MIME_INVALID');
+      }
+
+      const actualCrc = crc32(asset.bytes).toString(16).padStart(8, '0');
+      if (actualCrc !== asset.crc32.toLowerCase()) {
+        throw new Error('ARCHIVE_ASSET_CRC_MISMATCH');
+      }
+
+      if (totalBytes > MUNGIL_ARCHIVE_MAX_ASSET_BYTES - asset.bytes.byteLength) {
+        throw new Error('ARCHIVE_ASSET_TOTAL_BYTES_LIMIT');
+      }
+      totalBytes += asset.bytes.byteLength;
+      records.push({
+        path: asset.path,
+        category: asset.category as AssetRegistryCategory,
+        mime: asset.mime,
+        size: asset.bytes.byteLength,
+        bytes: asset.bytes,
+      });
+    }
+
+    const existing = await registry.listMetadata();
+    const existingKeys = new Set(
+      existing.map((record) => getAssetRegistryPathCollisionKey(record.path)),
+    );
+    if (records.some((record) => existingKeys.has(getAssetRegistryPathCollisionKey(record.path)))) {
+      throw new Error('ARCHIVE_ASSET_PATH_EXISTS');
+    }
+
+    rollbackPaths.push(...records.map((record) => record.path));
+    await registry.save(records);
+
+    try {
+      for (const record of records) {
+        const stored = await registry.readBytes(record.path);
+        if (
+          !stored ||
+          stored.byteLength !== record.bytes.byteLength ||
+          stored.some((value, index) => value !== record.bytes[index])
+        ) {
+          throw new Error('ARCHIVE_ASSET_REGISTRY_VERIFY_FAILED');
+        }
+      }
+    } catch (error) {
+      await registry.remove(rollbackPaths);
+      rollbackPaths.length = 0;
+      throw error;
+    }
+  }
+
+  try {
+    const documentResult = commitDocument();
+    if (!documentResult || documentResult.ok !== true) {
+      throw new Error(documentResult?.reason ?? 'PROJECT_DOCUMENT_PERSIST_FAILED');
+    }
+  } catch (error) {
+    if (rollbackPaths.length > 0) {
+      try {
+        await registry.remove(rollbackPaths);
+      } catch {
+        throw new Error('PROJECT_IMPORT_ASSET_ROLLBACK_FAILED');
+      }
+    }
+    throw error;
+  }
 }
 
 export type EngineImportResult =
