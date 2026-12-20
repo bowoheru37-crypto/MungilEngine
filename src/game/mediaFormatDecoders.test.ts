@@ -452,6 +452,33 @@ test('GIF decoder exposes frame delay and disposal metadata and rejects unsuppor
   assert.equal(unsupportedDisposalResult.ok, false);
   assert.equal(unsupportedDisposalResult.reason, 'GIF_UNSUPPORTED_DISPOSAL_METHOD');
 
+  const reservedDescriptor = valid.slice();
+  const descriptorOffset = reservedDescriptor.findIndex((value, index) =>
+    value === 0x2c &&
+    reservedDescriptor[index + 1] === 0x00 &&
+    reservedDescriptor[index + 2] === 0x00 &&
+    reservedDescriptor[index + 3] === 0x00 &&
+    reservedDescriptor[index + 4] === 0x00
+  );
+  assert.ok(descriptorOffset >= 0);
+  reservedDescriptor[descriptorOffset + 9] = 0x08;
+  const reservedDescriptorResult = inspectAndDecodeGifBytes(reservedDescriptor);
+  assert.equal(reservedDescriptorResult.ok, false);
+  assert.equal(reservedDescriptorResult.reason, 'GIF_INVALID_IMAGE_DESCRIPTOR_FLAGS');
+
+  const invalidLzwSize = valid.slice();
+  const firstImageData = invalidLzwSize.findIndex((value, index) =>
+    value === 0x02 &&
+    invalidLzwSize[index + 1] === 0x02 &&
+    invalidLzwSize[index + 2] === 0x44 &&
+    invalidLzwSize[index + 3] === 0x0a
+  );
+  assert.ok(firstImageData >= 0);
+  invalidLzwSize[firstImageData] = 9;
+  const invalidLzwSizeResult = inspectAndDecodeGifBytes(invalidLzwSize);
+  assert.equal(invalidLzwSizeResult.ok, false);
+  assert.equal(invalidLzwSizeResult.reason, 'GIF_INVALID_LZW_MIN_CODE_SIZE');
+
   const noGceFrame = new Uint8Array([
     ...valid.slice(0, 19),
     0x2c, 0, 0, 0, 0, 2, 0, 1, 0, 0,
