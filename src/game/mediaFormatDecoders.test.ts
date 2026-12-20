@@ -601,3 +601,31 @@ test('GIF decoder rejects previous-disposal snapshots above the working-memory c
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.reason, 'GIF_PREVIOUS_DISPOSAL_EXCEEDS_MEMORY_BUDGET');
 });
+
+
+test('GIF frame decoding defers later-frame LZW work and reports corrupt frames on demand', () => {
+  const bytes = buildMinimalAnimatedGif2x1();
+  const compressedStarts: number[] = [];
+  for (let index = 0; index + 3 < bytes.length; index += 1) {
+    if (
+      bytes[index] === 0x02 &&
+      bytes[index + 1] === 0x02 &&
+      bytes[index + 2] === 0x44 &&
+      bytes[index + 3] === 0x0a
+    ) {
+      compressedStarts.push(index);
+    }
+  }
+  assert.equal(compressedStarts.length, 2);
+  bytes[compressedStarts[1]! + 3] = 0x00;
+
+  const created = createGifFrameDecoder(bytes);
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const first = created.decoder.nextFrame();
+  assert.ok(first?.ok);
+  const second = created.decoder.nextFrame();
+  assert.deepEqual(second, { ok: false, reason: 'GIF_LZW_DECODE_FAILED' });
+  created.decoder.dispose();
+});
