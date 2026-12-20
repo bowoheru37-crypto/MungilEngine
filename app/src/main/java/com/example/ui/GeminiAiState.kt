@@ -13,10 +13,8 @@ import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
-import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
-import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -268,28 +266,22 @@ class GeminiAiService : GeminiAiGateway {
         )
     }
 
-    private fun createChatModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createChatModel(modelName: String): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
-            generationConfig = generationConfig {
-                thinkingConfig = thinkingConfig {
-                    thinkingLevel = level
-                }
-            },
             systemInstruction = assistantSystemInstruction
         )
 
     private val primaryChatModel: GenerativeModel by lazy {
-        createChatModel("gemini-4-hydrogen", ThinkingLevel.LOW)
+        createChatModel("gemini-4-hydrogen")
     }
 
     private val fallbackChatModel: GenerativeModel by lazy {
-        createChatModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL)
+        createChatModel("gemini-3.5-flash-lite")
     }
 
     private fun createJsonModel(
         modelName: String,
-        level: ThinkingLevel,
         schema: Schema,
         maxTokens: Int = 4096
     ): GenerativeModel = Firebase.ai.generativeModel(
@@ -298,35 +290,32 @@ class GeminiAiService : GeminiAiGateway {
             responseMimeType = "application/json"
             responseSchema = schema
             maxOutputTokens = maxTokens
-            thinkingConfig = thinkingConfig {
-                thinkingLevel = level
-            }
         },
         systemInstruction = assistantSystemInstruction
     )
 
     private val primaryBlueprintModel: GenerativeModel by lazy {
-        createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, blueprintSchema)
+        createJsonModel("gemini-4-hydrogen", blueprintSchema)
     }
 
     private val fallbackBlueprintModel: GenerativeModel by lazy {
-        createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, blueprintSchema)
+        createJsonModel("gemini-3.5-flash-lite", blueprintSchema)
     }
 
     private val primaryScriptModel: GenerativeModel by lazy {
-        createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, scriptSchema)
+        createJsonModel("gemini-4-hydrogen", scriptSchema)
     }
 
     private val fallbackScriptModel: GenerativeModel by lazy {
-        createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, scriptSchema)
+        createJsonModel("gemini-3.5-flash-lite", scriptSchema)
     }
 
     private val primaryAssetModel: GenerativeModel by lazy {
-        createJsonModel("gemini-4-hydrogen", ThinkingLevel.LOW, proceduralAssetSchema)
+        createJsonModel("gemini-4-hydrogen", proceduralAssetSchema)
     }
 
     private val fallbackAssetModel: GenerativeModel by lazy {
-        createJsonModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, proceduralAssetSchema)
+        createJsonModel("gemini-3.5-flash-lite", proceduralAssetSchema)
     }
 
     private val imageModel: GenerativeModel by lazy {
