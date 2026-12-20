@@ -12,7 +12,7 @@ junit = "4.13.2"
 androidxJunit = "1.3.0"
 androidxTestRunner = "1.7.0"
 androidxTestCore = "1.7.0"
-firebaseBom = "35.3.0"
+firebaseBom = "33.16.0"
 googleServices = "4.6.0"
 
 [libraries]
@@ -32,11 +32,12 @@ androidx-navigation-compose = { group = "androidx.navigation", name = "navigatio
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
-# Firebase AI Logic 17.0+ raises minSdk to API 23; keep 16.0.0 for the API-21 app target.
-firebase-ai = { group = "com.google.firebase", name = "firebase-ai", version = { strictly = "16.0.0" } }
-firebase-appcheck-core = { group = "com.google.firebase", name = "firebase-appcheck", version = { strictly = "18.0.0" } }
-firebase-appcheck-playintegrity = { group = "com.google.firebase", name = "firebase-appcheck-playintegrity", version = { strictly = "18.0.0" } }
-firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appcheck-debug", version = { strictly = "18.0.0" } }
+# Keep the API-21-compatible Firebase generation aligned through BoM 33.16.0.
+# Newer BoM generations include firebase-common 23.x, which requires API 24+.
+firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
+firebase-appcheck-core = { group = "com.google.firebase", name = "firebase-appcheck" }
+firebase-appcheck-playintegrity = { group = "com.google.firebase", name = "firebase-appcheck-playintegrity" }
+firebase-appcheck-debug = { group = "com.google.firebase", name = "firebase-appcheck-debug" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
