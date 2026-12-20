@@ -353,6 +353,35 @@ test('SSRF-safe Ollama resolver permits localhost/loopback locally and rejects m
   assert.equal(resolveSafeOllamaBaseUrl('https://ollama.example.com:11434', '1'), 'https://ollama.example.com:11434');
 });
 
+test('SSRF-safe Ollama resolver rejects special-use IPv4, metadata aliases and IPv6 literals', async () => {
+  const { resolveSafeOllamaBaseUrl } = await import('./aiPromptRouter');
+  for (const host of [
+    '100.64.0.1', '100.127.255.254', '192.0.2.10', '198.18.0.1',
+    '198.51.100.8', '203.0.113.9', '224.0.0.1', 'metadata.google.internal',
+    'instance-data.ec2.internal', '[::ffff:127.0.0.1]', '[fd00::1]', '[fe80::1]',
+  ]) assert.equal(resolveSafeOllamaBaseUrl(`https://${host}:11434`), null, host);
+  assert.equal(resolveSafeOllamaBaseUrl('http://192.0.2.10:11434'), null);
+  assert.equal(resolveSafeOllamaBaseUrl('https://ollama.example.com:11434', 'false'), 'https://ollama.example.com:11434');
+  assert.equal(resolveSafeOllamaBaseUrl('http://127.0.0.1:11434', 'false'), 'http://127.0.0.1:11434');
+  assert.equal(resolveSafeOllamaBaseUrl('http://127.0.0.1:11434', 'true'), null);
+});
+
+test('router disables redirects for provider requests to prevent credential forwarding', async () => {
+  let redirectMode = '';
+  const fetchMock: typeof fetch = async (_input, init) => {
+    redirectMode = String(init?.redirect ?? '');
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"redirectGuard":true}' } }] }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'test' },
+    (text) => text.includes('"redirectGuard":true'),
+    { GROQ_API_KEY: 'groq-test' },
+    fetchMock,
+  );
+  assert.equal(result?.provider, 'groq');
+  assert.equal(redirectMode, 'error');
+});
+
 test('bounded transient retry honors Retry-After and detailed outcome reports non-secret telemetry', async () => {
   const { generateStructuredPromptDetailed } = await import('./aiPromptRouter');
   let calls = 0;
