@@ -637,9 +637,11 @@ export async function stageWorkshopAssetBatch(
         }
       } catch (err) {
         const reason = err instanceof Error ? err.message : 'ZIP_ARCHIVE_INVALID';
-        return emptyFailure(reason === 'ZIP_TOTAL_UNCOMPRESSED_LIMIT'
-          ? 'ASSET_IMPORT_EXPANSION_LIMIT'
-          : reason);
+        return emptyFailure(
+          reason === 'ZIP_TOTAL_UNCOMPRESSED_LIMIT' || reason === 'ARCHIVE_TOTAL_SIZE_EXCEEDED'
+            ? 'ASSET_IMPORT_EXPANSION_LIMIT'
+            : reason
+        );
       }
     } else {
       const entryBytes = input.bytes.byteLength;
