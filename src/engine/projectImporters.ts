@@ -270,15 +270,39 @@ export async function commitImportedProjectArchive(
     }
 
     const existing = await registry.listMetadata();
-    const existingKeys = new Set(
-      existing.map((record) => getAssetRegistryPathCollisionKey(record.path)),
+    const existingByKey = new Map(
+      existing.map((record) => [getAssetRegistryPathCollisionKey(record.path), record]),
     );
-    if (records.some((record) => existingKeys.has(getAssetRegistryPathCollisionKey(record.path)))) {
-      throw new Error('ARCHIVE_ASSET_PATH_EXISTS');
+    const recordsToSave: PersistableImportedArchiveAsset[] = [];
+
+    for (const record of records) {
+      const existingRecord = existingByKey.get(getAssetRegistryPathCollisionKey(record.path));
+      if (!existingRecord) {
+        recordsToSave.push(record);
+        continue;
+      }
+      if (
+        existingRecord.path !== record.path ||
+        existingRecord.category !== record.category ||
+        existingRecord.mime !== record.mime ||
+        existingRecord.size !== record.size
+      ) {
+        throw new Error('ARCHIVE_ASSET_PATH_EXISTS');
+      }
+      const stored = await registry.readBytes(record.path);
+      if (
+        !stored ||
+        stored.byteLength !== record.bytes.byteLength ||
+        stored.some((value, index) => value !== record.bytes[index])
+      ) {
+        throw new Error('ARCHIVE_ASSET_PATH_EXISTS');
+      }
     }
 
-    rollbackPaths.push(...records.map((record) => record.path));
-    await registry.save(records);
+    if (recordsToSave.length > 0) {
+      rollbackPaths.push(...recordsToSave.map((record) => record.path));
+      await registry.save(recordsToSave);
+    }
 
     try {
       for (const record of records) {
@@ -292,8 +316,10 @@ export async function commitImportedProjectArchive(
         }
       }
     } catch (error) {
-      await registry.remove(rollbackPaths);
-      rollbackPaths.length = 0;
+      if (rollbackPaths.length > 0) {
+        await registry.remove(rollbackPaths);
+        rollbackPaths.length = 0;
+      }
       throw error;
     }
   }
