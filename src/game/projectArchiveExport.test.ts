@@ -515,12 +515,12 @@ function createInMemoryArchiveRegistry(): {
   };
 }
 
-function importedArchiveAsset(path = 'sprites/player.png', data = [1, 2, 3, 4]) {
+function importedArchiveAsset(path = 'sprites/player.png', data = [1, 2, 3, 4], category = 'Image') {
   const bytes = Uint8Array.from(data);
   return {
     path,
     mime: 'image/png',
-    category: 'Image',
+    category,
     bytes,
     crc32: crc32(bytes).toString(16).padStart(8, '0'),
   };
@@ -529,7 +529,7 @@ function importedArchiveAsset(path = 'sprites/player.png', data = [1, 2, 3, 4]) 
 test('project archive import persists exact asset bytes before committing the project document', async () => {
   const registry = createInMemoryArchiveRegistry();
   const assetA = importedArchiveAsset('sprites/player.png', [1, 2, 3, 4]);
-  const assetB = importedArchiveAsset('audio/theme.wav', [5, 6, 7, 8, 9]);
+  const assetB = importedArchiveAsset('audio/theme.wav', [5, 6, 7, 8, 9], 'Audio');
   let documentCommitted = false;
 
   await commitImportedProjectArchive(
