@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-**Verified main checkpoint:** `b743683a3423a9e82634c9d340f6c4aacd9a9a5a` (PR #548 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
+**Verified main checkpoint:** `2021b5becd6d063112c625173840aebf1c906b69` (PR #552 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
 
 ## Latest verified mainline changes
 
@@ -11,9 +11,14 @@
 - **PR #546 — merged:** exposes per-frame delay/disposal metadata and rejects reserved GCE/descriptor flags and invalid LZW minimum code sizes.
 - **PR #547 — merged:** the existing parser now supports bounded lazy frame decoding/compositing, disposal 2/3, reused RGBA canvas, reset/dispose, compressed/sub-block/snapshot ceilings and first-frame compatibility.
 - **PR #548 — merged:** Asset Workshop renders GIF via the compositor and provides Play/Pause, Step, Restart, frame/delay/loop metadata, reduced-motion controls and cancellation/resource cleanup.
-- PR #543–#548 exact-head Web Node 22/24/26, configured CodeQL analyzers, Dependency Review and Cloud Run image build/start/health smoke checks passed. Android scope jobs passed, but native Android build/instrumentation/API 21 jobs were skipped because the changes did not touch Android sources. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. No physical-device/API 21 or production deployment acceptance is claimed.
+- **PR #550 — merged as `b22b9ef1bac71eeaf88de57b6f1b6643178e63f6`:** offline Asset Workshop queue entries are acknowledged selectively after successful persistence; unresolved in-memory bytes remain available for same-session retry, with reject-on-collision protection. localStorage queue remains metadata-only.
+- **PR #551 — merged as `d0b4caac9c527095e42dd4250b89900592c03f0b`:** project ZIP import validates and commits exact archive asset bytes before applying the project document; read-back verification and rollback protect partial failures; identical re-imports are idempotent.
+- **PR #552 — merged as `2021b5becd6d063112c625173840aebf1c906b69`:** default ZIP manifest timestamp derives from stable project revision timestamps; skipped-asset records are sorted before truncation; project validation preserves stored `createdAt`/`updatedAt` values.
+- PR #543–#552 exact-head Web Node 22/24/26, type-check/build, configured CodeQL analyzers, Dependency Review and applicable Cloud Run image build/start/health smoke checks passed. Android scope jobs passed, but native Android build/instrumentation/API 21 jobs were skipped because the changes did not touch Android sources. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. No physical-device/API 21 or production deployment acceptance is claimed.
 
 ## Asset I/O issue #328 — current status: OPEN / PARTIAL
+
+**Remote binary transfer is blocked on missing infrastructure/security evidence, not on a missing client button.** Current repository inspection found the Firebase ID-token verifier and owner-scoped Firestore Rules for cloud saves/Provider Vault, but no checked-in Firebase Storage rules file, bucket/emulator configuration, Storage rules test suite, canonical server-side object-store adapter or resumable asset transfer endpoint. Provider Vault authentication does not grant Storage ownership. This gap is tracked here; no unauthenticated/arbitrary-bucket upload route is being added.
 
 The canonical Asset Registry, intake, staging and preview owners remain authoritative. No second registry, parser, resolver or media runtime is warranted.
 
@@ -24,23 +29,26 @@ The canonical Asset Registry, intake, staging and preview owners remain authorit
 - PNG complete chunk-stream/CRC/order validation and BMP structural/pixel-array bounds.
 - GIF container/extension preflight, strict GCE/descriptor/LZW validation, aligned frame/pixel budgets, per-frame delay/disposal metadata, lazy compositing with disposal 2/3, reused canvas, frame stepping/playback and reduced-motion controls in Asset Workshop.
 - Package-local glTF companion resolution and OBJ/MTL dependency checks in the existing staging/preview path.
-- Offline queue metadata persistence/read-back/error reporting; this is metadata only, not durable offline asset-byte storage.
+- Offline queue metadata persistence/read-back/error reporting, selective acknowledgement and same-session retry to the canonical IndexedDB AssetRegistry. The `localStorage` fallback remains metadata-only; memory-retained bytes cannot be recovered after browser session termination when IndexedDB is unavailable. This is not cross-session offline byte durability or remote sync.
+- Project ZIP import now persists the importer-verified archive asset bytes to the canonical AssetRegistry before applying the imported project document. It rechecks sanitized paths, category/MIME, size and CRC32, rejects conflicting paths, permits byte-identical idempotent re-import, reads bytes back for exact verification and rolls back newly written paths if verification or document persistence fails.
+- Project ZIP export now uses a deterministic default manifest timestamp sourced from stable project revision fields, sorts skipped-asset records before the manifest cap and retains fixed ZIP entry timestamps/order. Project validation is read-only with respect to stored creation/revision timestamps.
 
 ### Still outstanding — do not mark complete
 
-1. **Remote transfer:** backend-authorized resumable upload/download, scoped short-lived authorization, checksum confirmation, idempotency, quotas, cancellation, bounded retries, progress and safe range-resume validation.
-2. **Project/scene interchange:** isolated parse, dependency-complete deterministic package export, atomic import/rollback, stable IDs and explicit fidelity/loss reports with round-trip invariants.
-3. **Offline sync:** durable asset-byte persistence, retry/reconciliation and conflict handling. Metadata queue persistence is not enough.
+1. **Remote transfer — security blocker:** no Firebase Storage rules/bucket/emulator configuration, Storage rules tests, canonical server bucket adapter or asset transfer endpoint are checked in. Existing ID-token and owner-scoped Firestore rules do not authorize binary Storage access. Do not add endpoints until an approved bucket/rules/emulator contract and reviewed server adapter exist; then test owner/path isolation, short-lived authorization, quotas, checksums, idempotency, cancellation and resumable range integrity.
+2. **Project/scene interchange:** deterministic ZIP defaults and exact-byte archive asset commit/rollback are implemented (#551/#552). Still needed: dependency-complete scene export, stable-ID/reference remapping, complete scene/map/level round trips, explicit fidelity/loss reports and project/runtime invariants.
+3. **Offline sync:** same-session in-memory retry and selective queue reconciliation are implemented (#550). Still needed: durable cross-session byte storage when IndexedDB is unavailable, byte-level conflict policy, and authenticated cross-device sync. localStorage queue metadata is not asset durability.
 4. **Format fidelity:** verified GLB/glTF extension coverage, OBJ/MTL material/texture preservation and a reviewed bounded FBX parser/preview boundary. Extension recognition is not preview/import support.
 5. **Platforms:** native Android API 21/low-memory validation, native GIF preview/lifecycle parity and Windows/macOS/Linux filesystem adapters with atomic writes and lifecycle-aware cancellation.
 6. **Acceptance:** physical low-end device profiling, memory/thermal/soak tests, native preview lifecycle, transfer/recovery/security tests and exact-head CI for each focused change.
 
 ## Ordered continuation
 
-1. Implement the remote transfer protocol through existing backend authorization/storage boundaries; never expose storage credentials to browser or Android clients.
-2. Complete deterministic project/scene round-trip and loss reporting before broadening format claims.
-3. Close offline byte persistence/conflict gaps and native desktop/Android adapters; add real API 21 and low-memory device acceptance including GIF preview lifecycle.
+1. Establish the approved Firebase Storage bucket, least-privilege rules, emulator/rules tests and server-side adapter before implementing remote resumable transfer. Never expose storage credentials to browser or Android clients.
+2. Complete scene dependency closure, stable-ID/reference remapping, project/scene round-trip and explicit loss reports; retain #551/#552 deterministic/exact-byte guarantees.
+3. Complete durable offline bytes and conflict recovery beyond a single browser session; preserve the current selective acknowledgement and reject-on-conflict behavior.
 4. Complete verified format-fidelity boundaries for GLB/glTF extensions, OBJ/MTL materials/textures and FBX.
+5. Complete native Android API 21/desktop adapters and real low-memory/device acceptance including GIF preview lifecycle.
 5. In parallel, resolve #353 Android toolchain, #110 security/release blocker, #113/#114 cross-target contracts and typed language, #121 MCP conformance, #183 dependency-free LM Studio REST/SSE parity, and #106 quality governance according to their issue acceptance criteria.
 
 ## Release and quality status
