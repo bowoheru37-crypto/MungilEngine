@@ -1,4 +1,5 @@
 import { inspectAssetBytes } from './storage.ts';
+import { crc32 } from './zipArchive.ts';
 
 export type WorkshopIntakeKind = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
 export interface WorkshopIntakeClassification {
@@ -54,16 +55,66 @@ const MAX_RASTER_DIMENSION = 4096;
 const MAX_RASTER_PIXELS = 8_388_608;
 
 function isBoundedPng(bytes: Uint8Array): boolean {
-  if (bytes.length < 33 ||
+  if (bytes.length < 57 ||
       bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47 ||
       bytes[4] !== 0x0d || bytes[5] !== 0x0a || bytes[6] !== 0x1a || bytes[7] !== 0x0a) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (view.getUint32(8, false) !== 13 || !ascii(bytes, 12, 'IHDR')) return false;
   const width = view.getUint32(16, false);
   const height = view.getUint32(20, false);
-  return width > 0 && height > 0 &&
-    width <= MAX_RASTER_DIMENSION && height <= MAX_RASTER_DIMENSION &&
-    width * height <= MAX_RASTER_PIXELS;
+  if (width < 1 || height < 1 ||
+      width > MAX_RASTER_DIMENSION || height > MAX_RASTER_DIMENSION ||
+      width * height > MAX_RASTER_PIXELS) return false;
+
+  // Walk the complete chunk stream before allowing a browser decoder to see it.
+  // Each chunk must fit, have a valid CRC, and obey PNG's IHDR/IDAT/IEND ordering.
+  let cursor = 8;
+  let chunkIndex = 0;
+  let sawImageData = false;
+  let endedImageData = false;
+  let totalImageDataBytes = 0;
+  while (cursor <= bytes.length - 12) {
+    const chunkLength = view.getUint32(cursor, false);
+    const chunkStart = cursor + 4;
+    const dataStart = chunkStart + 4;
+    if (chunkLength > bytes.length - dataStart - 4) return false;
+    const chunkEnd = dataStart + chunkLength;
+    const storedCrc = view.getUint32(chunkEnd, false);
+    if (crc32(bytes.subarray(chunkStart, chunkEnd)) !== storedCrc) return false;
+
+    const isHeader = ascii(bytes, chunkStart, 'IHDR');
+    const isData = ascii(bytes, chunkStart, 'IDAT');
+    const isEnd = ascii(bytes, chunkStart, 'IEND');
+    const type = bytes.subarray(chunkStart, dataStart);
+    for (const code of type) {
+      if (!((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a))) return false;
+    }
+    if ((type[2]! & 0x20) !== 0) return false; // PNG reserves the third type bit as zero.
+    if (chunkIndex === 0) {
+      if (!isHeader || chunkLength !== 13) return false;
+    } else if (isHeader) {
+      return false;
+    }
+
+    if (isData) {
+      if (endedImageData) return false;
+      sawImageData = true;
+      totalImageDataBytes += chunkLength;
+    } else {
+      if (sawImageData && !isEnd) endedImageData = true;
+      const isPalette = ascii(bytes, chunkStart, 'PLTE');
+      const isAncillary = (bytes[chunkStart]! & 0x20) !== 0;
+      if (!isEnd && !isPalette && !isAncillary) return false;
+      if (isPalette && sawImageData) return false;
+    }
+
+    cursor = chunkEnd + 4;
+    chunkIndex++;
+    if (isEnd) {
+      return chunkLength === 0 && sawImageData && totalImageDataBytes > 0 && cursor === bytes.length;
+    }
+  }
+  return false;
 }
 
 function isMp4(bytes: Uint8Array): boolean {

@@ -190,3 +190,39 @@ test('intake recognizes valid FLAC, MIDI, BMP, STL, and PLY signatures while rej
   assert.deepEqual(classifyWorkshopIntake('meshes/prop.ply', ply), { category: '3D', mime: 'model/ply' });
   assert.equal(classifyWorkshopIntake('meshes/bad.ply', enc.encode('ply\nformat unknown 2.0\n')), null);
 });
+
+
+const validOnePixelPng = Uint8Array.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+  0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+  0x00, 0x00, 0x00, 0x0b, 0x49, 0x44, 0x41, 0x54,
+  0x78, 0x9c, 0x63, 0x60, 0x00, 0x02, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x7a, 0x5e, 0xab, 0x3f,
+  0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44,
+  0xae, 0x42, 0x60, 0x82,
+]);
+
+test('PNG intake validates the complete chunk stream, CRCs, image data, and terminal IEND', () => {
+  assert.deepEqual(classifyWorkshopIntake('valid.png', validOnePixelPng), {
+    category: 'Image',
+    mime: 'image/png',
+  });
+
+  // A valid signature and IHDR alone are not a complete decodable PNG.
+  assert.equal(classifyWorkshopIntake('header-only.png', validOnePixelPng.slice(0, 33)), null);
+
+  const badCrc = validOnePixelPng.slice();
+  badCrc[29] ^= 0x01;
+  assert.equal(classifyWorkshopIntake('bad-crc.png', badCrc), null);
+
+  const trailingBytes = new Uint8Array(validOnePixelPng.length + 1);
+  trailingBytes.set(validOnePixelPng);
+  trailingBytes[trailingBytes.length - 1] = 0;
+  assert.equal(classifyWorkshopIntake('trailing.png', trailingBytes), null);
+
+  const missingImageData = validOnePixelPng.slice(0, 33);
+  const headerOnly = missingImageData;
+  assert.equal(classifyWorkshopIntake('missing-idat.png', headerOnly), null);
+});
