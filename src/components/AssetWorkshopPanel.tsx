@@ -5,7 +5,7 @@ import { Archive, Download, FileAudio, FileImage, FileText, Film, Gamepad2, Laye
 import {
   DEFAULT_MAX_BATCH_ENTRIES,
   clearOfflineWorkshopQueue,
-  enqueueOfflineWorkshopEntries,
+  tryEnqueueOfflineWorkshopEntries,
   getWorkshopExtension,
   readOfflineWorkshopQueue,
   resolveGltfWithCompanions,
@@ -595,6 +595,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       }
 
       let persistedSaveCompleted = false;
+      let sessionFallbackNotice = '';
       const commitOutcome = await batch.commit(
         async (staged) => {
           await saveRegisteredAssets(
@@ -631,7 +632,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
             setEphemeralAssets(
               (current) => new Map([...current, ...staged.map((asset) => [asset.path, asset.bytes] as const)])
             );
-            const queued = enqueueOfflineWorkshopEntries(
+            const queueResult = tryEnqueueOfflineWorkshopEntries(
               staged.map((asset) => ({
                 id: asset.path,
                 path: asset.path,
@@ -641,7 +642,20 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
                 reason: 'IDB_UNAVAILABLE_SESSION_FALLBACK',
               }))
             );
-            setOfflineQueueCount(queued.length);
+            if (queueResult.ok) {
+              setOfflineQueueCount(queueResult.entries.length);
+              sessionFallbackNotice = 'SESSION ONLY: IndexedDB unavailable; retry metadata is queued locally, but asset bytes remain in this session until remote sync is implemented.';
+            } else {
+              setOfflineQueueCount(queueResult.entries.length);
+              const queueFailureMessage = queueResult.reason === 'QUEUE_LIMIT'
+                ? 'The offline metadata queue is full; older pending entries were preserved.'
+                : queueResult.reason === 'INVALID_ENTRY'
+                  ? 'The offline metadata queue rejected invalid asset metadata.'
+                  : queueResult.reason === 'WRITE_NOT_VERIFIED'
+                    ? 'The offline metadata queue write could not be verified.'
+                    : 'Offline metadata storage is unavailable or over quota.';
+              sessionFallbackNotice = `SESSION ONLY: ${queueFailureMessage} Asset bytes remain in memory and will be lost when this session ends.`;
+            }
           }
           const now = new Date().toISOString();
           const metadata = staged.map((asset) => toWorkshopMetadata(asset, now));
@@ -654,7 +668,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       );
 
       if (commitOutcome.rolledBack) {
-        setNotice(`Session fallback active for ${batch.stagedRecords.length} file${batch.stagedRecords.length > 1 ? 's' : ''}.`);
+        setNotice(sessionFallbackNotice || `SESSION ONLY: IndexedDB persistence failed for ${batch.stagedRecords.length} file(s); assets remain in memory for this session.`);
       }
 
       const accepted = batch.stagedRecords;
