@@ -138,6 +138,49 @@ test('PNG intake rejects truncated headers and images beyond the raster budget',
   assert.equal(classifyWorkshopIntake('oversized.png', oversized), null);
 });
 
+test('GIF intake validates extension-specific fixed headers and reserved bits', () => {
+  const graphicControl = [0x21, 0xf9, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00];
+  const valid = Uint8Array.from([
+    ...onePixelGif.slice(0, 13),
+    ...graphicControl,
+    ...onePixelGif.slice(13),
+  ]);
+  assert.deepEqual(classifyWorkshopIntake('control.gif', valid), {
+    category: 'Image', mime: 'image/gif',
+  });
+
+  const malformedSize = valid.slice();
+  malformedSize[15] = 3;
+  assert.equal(classifyWorkshopIntake('bad-size.gif', malformedSize), null);
+
+  const missingTerminator = valid.slice();
+  missingTerminator[18] = 1;
+  assert.equal(classifyWorkshopIntake('bad-terminator.gif', missingTerminator), null);
+
+  const reservedControlBits = valid.slice();
+  reservedControlBits[16] = 0x20;
+  assert.equal(classifyWorkshopIntake('reserved-control.gif', reservedControlBits), null);
+
+  const invalidDisposal = valid.slice();
+  invalidDisposal[16] = 0x10;
+  assert.equal(classifyWorkshopIntake('invalid-disposal.gif', invalidDisposal), null);
+
+  const unknownExtension = Uint8Array.from([
+    ...onePixelGif.slice(0, 13),
+    0x21, 0xf8, 0x00,
+    ...onePixelGif.slice(13),
+  ]);
+  assert.equal(classifyWorkshopIntake('unknown-extension.gif', unknownExtension), null);
+
+  const reservedImageDescriptor = onePixelGif.slice();
+  reservedImageDescriptor[22] = 0x08;
+  assert.equal(classifyWorkshopIntake('reserved-image-descriptor.gif', reservedImageDescriptor), null);
+
+  const reservedScreenDescriptor = onePixelGif.slice();
+  reservedScreenDescriptor[10] = 0x08;
+  assert.equal(classifyWorkshopIntake('reserved-screen-descriptor.gif', reservedScreenDescriptor), null);
+});
+
 test('GIF intake rejects an image frame with no LZW payload', () => {
   const emptyLzwPayload = Uint8Array.from([
     0x47, 0x49, 0x46, 0x38, 0x39, 0x61,
