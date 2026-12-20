@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://github.com/bowoheru37-crypto/MungilEngine">Repository</a> ·
   <a href="https://mungil-engine.vercel.app/">Web Studio</a> ·
-  <a href="docs/ROADMAP_AND_STATUS.md">Live roadmap & status</a> ·
+  <a href="docs/ROADMAP_AND_STATUS.md">Roadmap & repository status</a> ·
   <a href="docs/MASTER_PRODUCT_ROADMAP.md">Product roadmap</a>
 </p>
 
@@ -262,7 +262,7 @@ The project is actively developed. The following items must not be represented a
 - **MCP conformance — #121:** transport-level interoperability, streaming/resumption/cancellation, and security acceptance remain in progress.
 - **AI provider and generation acceptance — #183/#382/#386:** capability parity, end-to-end generation quality, durable run journal/replay/resume, and provider-specific operational limits require further validation.
 
-The production release disposition is **HOLD** until the security and runtime acceptance gates are independently verified. See the [Live Roadmap and Repository Status](docs/ROADMAP_AND_STATUS.md) for the latest evidence and issue-by-issue status.
+The production release disposition is **HOLD** until the security and runtime acceptance gates are independently verified. See the [Roadmap and Repository Status](docs/ROADMAP_AND_STATUS.md) for the latest evidence and issue-by-issue status.
 
 ---
 
@@ -281,7 +281,7 @@ For substantial work, open or update an issue before implementing a broad archit
 
 ## Project status and references
 
-- [Live Roadmap and Repository Status](docs/ROADMAP_AND_STATUS.md)
+- [Roadmap and Repository Status](docs/ROADMAP_AND_STATUS.md)
 - [Master Product Roadmap](docs/MASTER_PRODUCT_ROADMAP.md)
 - [Asset I/O Production Contract](docs/ASSET_IO_PRODUCTION_CONTRACT.md)
 - [Development and Quality Policy](docs/DEVELOPMENT_AND_QUALITY.md)
