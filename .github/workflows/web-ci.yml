@@ -103,6 +103,8 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - name: Install dependencies from committed Bun lockfile
         run: bun ci
+      - name: Audit locked JavaScript dependency graph
+        run: bun audit
       - name: Enforce repository Zod removal policy
         run: npm run verify:no-zod
       - name: Validate Mungil Language artifact size report
