@@ -1,19 +1,20 @@
-# Live repository status — 21 December 2026 (Asia/Jakarta)
+# Live repository status — 21 December 2026
 
 ## Current verified checkpoint
 
-**Canonical `main`:** `0eb23d3dee3d8852586854b43e46ab48791d45dc` (PR #561 merge).
+**Canonical `main`:** `41ea2fd347b270524a95a6d1a2407709fb529b62` (PR #565 squash merge).
 
-This checkpoint supersedes older point-in-time status statements below where they conflict. Older entries are retained as historical audit evidence and must not be read as the current branch, PR inventory, or Android configuration.
+This checkpoint supersedes older point-in-time status statements below where they conflict. Historical entries remain as audit evidence and are not the current PR inventory.
 
-- **PR #561 — merged:** the existing BMP preview decoder supports bounded 16-bit/32-bit `BI_BITFIELDS`, validates contiguous/non-overlapping channel masks, scales channels correctly, supports explicit V3/V4/V5 alpha masks, and treats the fourth byte of 32-bit `BI_RGB` as reserved unless alpha is explicitly declared. Malformed layouts fail closed.
-- **PR #561 exact-head validation:** Web Node 22/24/26, Dependency Review, configured CodeQL analyzers, repository security checks, production build, multi-platform failover smoke, and Cloud Run container build/start/health/frontend smoke passed. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped because this was a web-only change. No physical-device acceptance is claimed.
-- **PR #562 — OPEN / DRAFT:** documentation reconciliation for the BMP decoder and Issue #328. Validation history: head `91b3938268ec0fcff8bc18d7834faa77dc65d11b` passed Web Node 22/24/26, Dependency Review and configured CodeQL checks; Android scope passed while Android build/instrumentation/API 21 jobs were skipped. The subsequent head `34ea9bfc6d046c6621a3700d1540b80696899377` had Web/TypeScript checks in progress at the time of the next update; Android scope passed and platform build/instrumentation/API 21 jobs were skipped. Later commits require their own exact-head validation; do not transfer earlier passing results.
-- **PR #563 — OPEN / DRAFT:** README product-positioning rewrite. Its latest head is `5ec5d3061da0018bafa943817b3a618b0aeed30a`; no workflow run is yet recorded for that latest head. Do not treat the earlier Android scope-only run on its previous head as validation of the latest commit.
-- **Android configuration:** `app/build.gradle.kts` currently declares `minSdk = 21`. The repository records API 21 emulator install/launch smoke acceptance for debug and minified release APKs from PR #307. Physical low-end-device performance, ARMv7/ARM64 coverage, lifecycle, memory, thermal and battery profiling remain unverified.
-- **Issue #328 — OPEN / PARTIAL:** secure resumable remote transfer, durable cross-session offline bytes, complete scene/project round trips and fidelity reports, FBX strategy, native Android/desktop adapters and physical-device acceptance remain open.
+- **PR #565 — MERGED:** expands the existing `.mg` deterministic source mutation campaign to 10,000 fixed-seed cases, samples full compile/fail-closed behavior every 128 cases, and explicitly asserts Typed IR/WASM 64-step `GAS_LIMIT` parity. Exact-head Node 22/24/26, JS/TS, Python, C/C++ and Actions CodeQL, Dependency Review and Cloud Run container smoke passed. Android scope passed; Android build/API21/instrumentation were skipped for this non-Android change. Aggregate CodeQL was neutral because two unrelated configurations were not found.
+- **PR #566 — OPEN / CI PENDING:** adds a LuaJIT FFI adapter over the existing Portable Core Native C ABI v1 and hardens Python ctypes i32/u32 input validation. It reuses the same ABI and does not add a second compiler, parser, VM or runtime. Local native C ABI strict-warning build and Python SDK tests passed (7/7); LuaJIT end-to-end validation is pending its dedicated GitHub Actions job.
+- **PR #564 — OPEN:** documentation reconciliation after PRs #562/#563; its checkpoint predates PR #565 and must not be treated as the latest repository inventory until reconciled.
+- **Issue #114 — OPEN / PARTIAL:** 10,000-case source mutation coverage is now merged. Struct/vector type semantics, complete deterministic RNG contract, injected host-capability conformance, broader differential execution and Android/native target evidence remain outstanding.
+- **Issue #265 — OPEN / PARTIAL:** Python and LuaJIT currently expose only the existing Native C ABI v1 World/Entity surface. This does not establish `.mg` compiler or MBIN2 VM interoperability across those languages, nor full domain-library/backend parity.
+- **Issue #328 — OPEN / PARTIAL:** authenticated resumable remote transfer, durable cross-session offline bytes, full scene/project round-trips and fidelity reports, FBX strategy, native Android/desktop file adapters and physical-device validation remain outstanding.
 - **Issue #110 — OPEN / PARTIAL:** production security and authenticated runtime acceptance remain release blockers. **Release disposition: HOLD.**
-
+- **Android configuration:** `app/build.gradle.kts` declares `minSdk = 21`. Physical low-end-device performance, ARMv7/ARM64 coverage, lifecycle, memory, thermal and battery profiling remain unverified.
+- **Vercel readiness remains inconclusive:** a READY deployment build is not authenticated application readiness; previously observed Vercel Security Checkpoint HTTP 429 responses stopped probes before application handlers. No bypass or protection weakening is authorized.
 ## Latest verified mainline changes
 
 - **PR #538 — merged:** bounded BMP structural validation in the existing `src/engine/assetIntake.ts` owner. It checks declared size, DIB/pixel offsets, planes, supported bit depths/compression, masks/palette, row alignment and complete pixel-array bounds. Malformed/truncated regression cases were added.
