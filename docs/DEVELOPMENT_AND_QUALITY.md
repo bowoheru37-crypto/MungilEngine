@@ -30,12 +30,12 @@ Current documented toolchain:
 | Android compile/target SDK | 36 |
 | Android minimum SDK | 21 |
 
-The repository has no checked-in Gradle Wrapper; CI installs the pinned Gradle distribution. Required tasks:
+The repository includes checked-in Gradle Wrapper scripts and JAR. The wrapper configuration is currently pinned to Gradle 9.3.1, while Android CI and dependency graph submission explicitly use Gradle 9.9.3. This version drift is tracked for a separate checksum-verified wrapper alignment; do not describe the wrapper as absent. Required local tasks:
 
-    gradle :app:testDebugUnitTest --no-daemon
-    gradle :app:assembleDebug --no-daemon
-    gradle :app:assembleRelease --no-daemon
-    gradle :app:connectedDebugAndroidTest --no-daemon
+    ./gradlew :app:testDebugUnitTest --no-daemon
+    ./gradlew :app:assembleDebug --no-daemon
+    ./gradlew :app:assembleRelease --no-daemon
+    ./gradlew :app:connectedDebugAndroidTest --no-daemon
 
 API 21 emulator install/launch compatibility smoke and API 36 GLES3 instrumentation cover different slices. A green emulator job does not replace physical low-memory Android, ARMv7/ARM64, thermal, battery and long-session testing. GLES3 is capability-detected; API 21 does not imply GLES3 support on every device.
 
@@ -64,6 +64,7 @@ The maintained workflows and their responsibilities are catalogued in [GitHub Ac
 
 - .github/workflows/web-ci.yml — Web/TypeScript, source security/static analysis, CodeQL and Dependency Review.
 - .github/workflows/android-ci.yml — Android JVM/build/APK, GLES3 instrumentation and API 21 compatibility smoke.
+- .github/workflows/gradle-dependency-submission.yml — resolves the Gradle graph on main and submits a dependency snapshot for GitHub Dependency Graph, Dependabot and Dependency Review.
 - .github/workflows/portable-core-ci.yml — GCC/Clang, sanitizers, WASM and fuzzing.
 - .github/workflows/cloud-run-backup.yml — Cloud Run container smoke and conditional backup deployment.
 - .github/workflows/mungil-api-token.yml — focused API-token generator tests.
