@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-> **Canonical source baseline:** `main` at `71e050097ff38bc6ad84b79a0e88a65fdfba756b` (PRs #515 and #516 merged). This refresh records GitHub state and exact-head workflow evidence observed on 20 December 2026; in-progress jobs and skipped jobs are not passes. PR #514 is this documentation refresh and remains separate from main until its own CI and merge.
+> **Canonical source baseline:** `main` at `65cc214d03b8960c688debf9fdd0da14c26a1e0e` (PRs #515–#517 merged). This refresh records GitHub state and exact-head workflow evidence observed on 20 December 2026; queued, in-progress and skipped jobs are not passes. Post-merge main CI for #517 was still queued/in progress at this checkpoint.
 
 ## Current pull requests
 
@@ -12,6 +12,7 @@
 - **#512 — Draft, MBIN2 terminal-HALT and bounded verifier hardening.** Exact head `b6944694196b0ad5344c95f0be3b0cb1b220eb49`: Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke passed. Android JVM unit-test and instrumentation jobs both failed before Kotlin/app assertions because Gradle could not resolve `com.google.firebase:firebase-appcheck-recaptcha:18.0.0`; the emulator initially reported offline but booted before Gradle hit the same dependency failure. API 21 compatibility was skipped. Keep Draft; Android parity is not yet verified.
 - **#515 — Merged to main** as `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99`. Exact PR-head Web, Android and Cloud Run workflows passed. The image-provider response lifecycle now clears the original AbortController timeout and external abort listener when the response body is consumed; focused tests pass 21/21.
 - **#516 — Merged to main** as `71e050097ff38bc6ad84b79a0e88a65fdfba756b`. Exact PR-head Web, Android and Cloud Run workflows passed. Vite no longer externalizes WABT's Node-only `fs` branch into the browser worker; the browser shim fails closed if reached. Local lint/build passed, focused WAT/WASM, Mungil Language, MBIN2, C99 and procedural-kernel tests passed 51/51, and a Chromium Worker smoke test compiled WAT into a 51-byte WASM module with the expected `answer` export. No bytecode or WASM ABI changed.
+- **#517 — Merged to main** as `65cc214d03b8960c688debf9fdd0da14c26a1e0e`. Exact PR-head Web Node 22/24/26, CodeQL JS/TS, C/C++, Python and Actions, Dependency Review, Android CI and Cloud Run image/smoke checks passed. The fix moves the Workbox build path to `glob@14.0.9` via a temporary root override, resolving four moderate development-tooling advisories in the old `workbox-build -> glob -> minimatch` path. Bun 1.4.5 frozen install and full/prod audits passed locally; PWA build and service-worker generation passed; full 112-file Web test inventory: 920 total, 914 passed, 6 skipped, 0 failed. Conditional Cloud Run deployment was skipped because deployment configuration is not present; this PR does not claim production deployment or zero organization-wide vulnerabilities. Web CI now executes `bun audit` after `bun ci`.
 
 ## Open issues and current blockers
 
@@ -27,7 +28,7 @@ The priority issues remain open: #106, #110, #113, #114, #121, #134, #183, #265,
 
 ## Security and deployment disposition
 
-**Release remains HOLD.** Passing source CI or an image smoke build does not prove production readiness. Do not change production secrets, deploy, or claim OAuth/Provider Vault acceptance without owner-approved secret-safe verification, live application readiness, multi-instance tests and authorization-negative tests. For Ollama HTTPS hostnames, URL validation alone cannot prevent DNS rebinding; deployment egress policy must reject private, loopback, link-local and metadata destinations after DNS resolution.
+**Release remains HOLD.** Passing source CI, a dependency audit or an image smoke build does not prove production readiness. The local Bun audit is clean for the locked repository graph after #517; GitHub Code Scanning, Secret Scanning, Dependabot and Vercel team vulnerability dashboards remain a separate organization-level audit and must not be inferred as empty from this result. Do not change production secrets, deploy, or claim OAuth/Provider Vault acceptance without owner-approved secret-safe verification, live application readiness, multi-instance tests and authorization-negative tests. For Ollama HTTPS hostnames, URL validation alone cannot prevent DNS rebinding; deployment egress policy must reject private, loopback, link-local and metadata destinations after DNS resolution.
 
 ## Compatibility guardrails
 
