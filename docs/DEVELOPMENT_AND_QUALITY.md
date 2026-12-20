@@ -72,6 +72,14 @@ The maintained workflows and their responsibilities are catalogued in [GitHub Ac
 
 CI is evidence for the tasks it actually executes. It does not prove all browser/WebView behaviors, physical-device stability, production deployment or feature parity. A PR head and the post-merge main commit require separate verification.
 
+### Dependency advisory audit
+
+- Web CI runs `bun audit` immediately after the frozen `bun ci` install. It audits the complete locked dependency graph, including development/tooling dependencies; run `bun audit --production` locally to distinguish the runtime-only graph.
+- The current root override `glob: 14.0.9` is a temporary compatibility guard for the single `workbox-build` glob dependency in this lock graph. `vite-plugin-pwa@2.0.0` resolves `workbox-build@7.4.1`, whose published dependency range is `glob ^11.0.1`; that range cannot select the fixed glob 14 line. The override allows the Workbox glob path to use `glob@14.0.9` and its compatible `minimatch@11` dependency while leaving the unrelated `filelist -> minimatch@5` path unchanged.
+- Keep this override at the root because the CI-pinned Bun 1.4.5 and committed `bun.lock` v2 are compatibility requirements. Do not convert this lockfile to v3 as part of this fix. The current lock graph has only one `glob` consumer; review the graph again if new packages begin depending on glob.
+- Remove the override only after a published Workbox release accepts a fixed `glob` range and the PWA build, service-worker generation, full tests and advisory audit pass without it. Track the upstream range issue at https://github.com/GoogleChrome/workbox/issues/3599.
+- Never apply a broad `minimatch` override merely to clear the report. Keep unaffected versions on their declared compatible ranges and verify the actual resolved graph after each update.
+
 ## 3. Required test classes
 
 | Layer | Required evidence |
