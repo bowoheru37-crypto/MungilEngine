@@ -211,6 +211,7 @@ export type MungilIntrinsicName =
   | 'sign'
   | 'to_q8'
   | 'from_q8'
+  | 'rng_next'
   | 'roty'
   | 'mem_load'
   | 'mem_store'
@@ -1487,6 +1488,18 @@ function evalConstExpr(
   }
 }
 
+/** One xorshift32 step. Zero seed is remapped to a fixed non-zero state.
+ * All arithmetic is modulo 2^32; the returned i32 preserves the state bit pattern.
+ */
+export function mungilRngNext(stateInput: number): number {
+  let state = stateInput >>> 0;
+  if (state === 0) state = 0x6d2b79f5;
+  state ^= state << 13;
+  state ^= state >>> 17;
+  state ^= state << 5;
+  return state | 0;
+}
+
 function bodyGuaranteedToReturn(stmts: readonly AstStmt[]): boolean {
   for (const s of stmts) {
     if (s.kind === 'return') return true;
@@ -1513,6 +1526,7 @@ const BUILTIN_NAMES = new Set([
   'sign',
   'to_q8',
   'from_q8',
+  'rng_next',
   'emit',
   'spawn3d',
   'roty',
@@ -2056,6 +2070,20 @@ export function checkAndLowerAstToIr(
             instrs.push({ op: 'intrinsic', name, dst, args: [a0.reg], type: outType, span: expr.span });
             return { reg: dst, type: outType };
           }
+          if (name === 'rng_next') {
+            if (expr.args.length !== 1) {
+              diagnostics.push(diag('MGL033', 'error', 'rng_next(state) expects one i32 state.', expr.span));
+              return null;
+            }
+            const state = lowerExpr(expr.args[0]!, 'i32');
+            if (!state || state.type !== 'i32') {
+              diagnostics.push(diag('MGL033', 'error', 'rng_next(state) requires an i32 state.', expr.span));
+              return null;
+            }
+            const dst = allocReg();
+            instrs.push({ op: 'intrinsic', name: 'rng_next', dst, args: [state.reg], type: 'i32', span: expr.span });
+            return { reg: dst, type: 'i32' };
+          }
           if (name === 'emit') {
             if (!requireCapability('emit', expr.span)) return null;
             if (expr.args.length !== 1) {
@@ -2477,7 +2505,7 @@ export function checkAndLowerAstToIr(
 
 const PURE_OPT_INTRINSICS = new Set([
   'sinq', 'cosq', 'mulq', 'lerpq', 'dot2q', 'dist2sq_q', 'dot3q', 'dist3sq_q',
-  'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8',
+  'min', 'max', 'clamp', 'abs', 'sign', 'to_q8', 'from_q8', 'rng_next',
 ]);
 
 /**
@@ -2983,7 +3011,7 @@ export function verifyTypedIr(
   const validUnaryOps = new Set<UnaryOp>(["-", "!", "~"]);
   const validIntrinsics = new Set<MungilIntrinsicName>([
     "sinq", "cosq", "mulq", "lerpq", "dot2q", "dist2sq_q", "dot3q", "dist3sq_q", "min", "max", "clamp", "abs", "sign",
-    "to_q8", "from_q8", "roty", "mem_load", "mem_store", "emit", "spawn3d",
+    "to_q8", "from_q8", "rng_next", "roty", "mem_load", "mem_store", "emit", "spawn3d",
   ]);
   const intrinsicCapMap: Partial<Record<MungilIntrinsicName, MungilCapability>> = {
     emit: "emit", spawn3d: "spawn3d", roty: "roty", mem_load: "mem", mem_store: "mem",
@@ -3260,6 +3288,9 @@ export function verifyTypedIr(
               expectedResult = "q8";
             } else if (ins.name === "from_q8") {
               validArgs = argTypes.length === 1 && argTypes[0] === "q8";
+              expectedResult = "i32";
+            } else if (ins.name === "rng_next") {
+              validArgs = argTypes.length === 1 && argTypes[0] === "i32";
               expectedResult = "i32";
             } else if (ins.name === "roty") {
               validArgs = argTypes.length === 1 && argTypes[0] === "i32";
@@ -3716,6 +3747,9 @@ export function evaluateTypedIr(
               break;
             case 'from_q8':
               regs[ins.dst!] = (a0 >> 8) | 0;
+              break;
+            case 'rng_next':
+              regs[ins.dst!] = mungilRngNext(a0);
               break;
             case 'emit':
               log.push(`EMIT=${a0}`);

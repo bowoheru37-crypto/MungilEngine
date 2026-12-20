@@ -11,6 +11,7 @@ This directory contains maintained product, architecture, implementation-contrac
 | Platform architecture and subsystem ownership | [Architecture](ARCHITECTURE.md) | System boundaries, lifecycle, data flow and integration ownership. |
 | Frozen engine and wire contracts | [Engine Technical Contracts](ENGINE_TECHNICAL_CONTRACTS.md) | Existing language/VM, MBIN2 v2, WASM Host ABI v1, C99 ABI v1, scene, renderer, asset and provider contracts. |
 | Mungil language and domain-library architecture | [Domain Standard Library](MUNGILLANG_DOMAIN_STANDARD_LIBRARY.md) | Language/type-system evolution, optional module model, capability boundaries and platform strategy; not the math API inventory. |
+| Deterministic Mungil semantics and seeded RNG | [Determinism and RNG v1](MUNGILLANG_DETERMINISM_AND_RNG_V1.md) | Fixed xorshift32 contract, cross-target golden vectors, and explicit MBIN2/aggregate-type boundaries. |
 | Math ABI design and mathematics roadmap | [Math ABI v2 Plan](MUNGILLANG_MATH_ABI_V2_PLAN.md) | Proposed numeric profiles, typed values, full discipline-to-workload map, delivery classes, priority and conformance gates. |
 | Current math implementation evidence and gaps | [Math M0 API Inventory](MUNGILLANG_MATH_M0_API_INVENTORY.md) | Evidence-backed status by implementation surface and remaining work; no duplicate function catalogue. |
 | TypeScript math reference behavior | [Math Reference v1](MUNGILLANG_MATH_V1.md) | Host-side TypeScript API, semantics and explicit non-claims. |

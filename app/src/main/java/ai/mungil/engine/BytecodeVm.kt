@@ -170,12 +170,20 @@ object BytecodeVm {
         return BytecodeVmResult(halted, steps, regs, log)
     }
 
+    /** Shared Mungil xorshift32 step; arithmetic wraps modulo 2^32. */
+    fun mungilRngNext(seed: Int): Int {
+        var state = seed
+        if (state == 0) state = 0x6D2B79F5
+        state = state xor (state shl 13)
+        state = state xor (state ushr 17)
+        state = state xor (state shl 5)
+        return state
+    }
+
     fun createSeedRng(seed: Int): () -> Float {
-        var state = if (seed == 0) 0x6D2B79F5 else seed
+        var state = seed
         return {
-            state = state xor (state shl 13)
-            state = state xor (state ushr 17)
-            state = state xor (state shl 5)
+            state = mungilRngNext(state)
             ((state.toLong() and 0xFFFFFFFFL).toDouble() / 4294967296.0).toFloat()
         }
     }

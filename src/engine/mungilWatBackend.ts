@@ -448,6 +448,12 @@ export function lowerTypedIrToWat(
               case 'from_q8':
                 lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.shr_s ${a0} (i32.const 8)))`);
                 break;
+              case 'rng_next':
+                lines.push(`${stmtPad}(local.set $tmp0 (select (i32.const 1831565813) ${a0} (i32.eq ${a0} (i32.const 0))))`);
+                lines.push(`${stmtPad}(local.set $tmp0 (i32.xor (local.get $tmp0) (i32.shl (local.get $tmp0) (i32.const 13))))`);
+                lines.push(`${stmtPad}(local.set $tmp0 (i32.xor (local.get $tmp0) (i32.shr_u (local.get $tmp0) (i32.const 17))))`);
+                lines.push(`${stmtPad}(local.set $r${ins.dst!} (i32.xor (local.get $tmp0) (i32.shl (local.get $tmp0) (i32.const 5))))`);
+                break;
               case 'emit':
                 lines.push(`${stmtPad}(call $host_emit ${a0})`);
                 break;
