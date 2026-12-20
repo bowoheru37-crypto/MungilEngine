@@ -23,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Configure native ABI library
-        run: cmake -S portable-core -B build-python-sdk -DMUNGIL_BUILD_SHARED_ABI=ON -DMUNGIL_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
+        run: cmake -S portable-core -B build-python-sdk -DMUNGIL_BUILD_SHARED_ABI=ON -DMUNGIL_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
       - name: Build native ABI
         run: cmake --build build-python-sdk --parallel 2
       - name: Run native ABI regression tests
