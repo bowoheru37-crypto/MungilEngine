@@ -59,6 +59,8 @@ export interface GifDecodeResult {
   readonly height: number;
   readonly frameCount: number;
   readonly totalDurationMs: number;
+  readonly frameDelaysMs: readonly number[];
+  readonly frameDisposalMethods: readonly number[];
   readonly loopCount: number | null;
   readonly hasTransparency: boolean;
   readonly rgba: Uint8ClampedArray;
@@ -184,6 +186,8 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
     height: 0,
     frameCount: 0,
     totalDurationMs: 0,
+    frameDelaysMs: [],
+    frameDisposalMethods: [],
     loopCount: null,
     hasTransparency: false,
     rgba: new Uint8ClampedArray(0),
@@ -219,10 +223,13 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
   let frameCount = 0;
   let totalFramePixels = 0;
   let totalDurationMs = 0;
+  const frameDelaysMs: number[] = [];
+  const frameDisposalMethods: number[] = [];
   let loopCount: number | null = null;
   let hasTransparency = false;
 
   let pendingDelayMs = 100;
+  let pendingDisposalMethod = 0;
   let pendingTransparentIndex = -1;
   let decodedFirstFrame = false;
   let trailerSeen = false;
@@ -257,6 +264,9 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
         if (cursor + blockSize + 1 > bytes.length) return fail('GIF_TRUNCATED_GCE');
 
         const gcePacked = bytes[cursor++]!;
+        if ((gcePacked & 0xe0) !== 0) return fail('GIF_INVALID_GCE_FLAGS');
+        const disposalMethod = (gcePacked >>> 2) & 0x07;
+        if (disposalMethod > 3) return fail('GIF_UNSUPPORTED_DISPOSAL_METHOD');
         const delayCs = readU16LE(bytes, cursor);
         cursor += 2;
         const transparentIdx = bytes[cursor++]!;
@@ -264,6 +274,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
         if (terminator !== 0) return fail('GIF_INVALID_GCE_TERMINATOR');
 
         pendingDelayMs = delayCs > 0 ? delayCs * 10 : 100;
+        pendingDisposalMethod = disposalMethod;
         if ((gcePacked & 0x01) !== 0) {
           pendingTransparentIndex = transparentIdx;
           hasTransparency = true;
@@ -299,6 +310,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       const imgW = readU16LE(bytes, cursor + 4);
       const imgH = readU16LE(bytes, cursor + 6);
       const imgPacked = bytes[cursor + 8]!;
+      if ((imgPacked & 0x18) !== 0) return fail('GIF_INVALID_IMAGE_DESCRIPTOR_FLAGS');
       cursor += 9;
 
       // Bound each frame before allocating its LZW index buffer. The logical screen
@@ -337,6 +349,9 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
 
       if (cursor >= bytes.length) return fail('GIF_MISSING_LZW_MIN_SIZE');
       const lzwMinCodeSize = bytes[cursor++]!;
+      if (lzwMinCodeSize < 2 || lzwMinCodeSize > 8) {
+        return fail('GIF_INVALID_LZW_MIN_CODE_SIZE');
+      }
 
       // Gather compressed image sub-blocks
       const chunks: Uint8Array[] = [];
@@ -359,6 +374,8 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
 
       frameCount += 1;
       totalDurationMs += pendingDelayMs;
+      frameDelaysMs.push(pendingDelayMs);
+      frameDisposalMethods.push(pendingDisposalMethod);
 
       if (!decodedFirstFrame && imgW > 0 && imgH > 0 && palette) {
         const compressed = new Uint8Array(totalCompressed);
@@ -407,6 +424,7 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       }
 
       pendingDelayMs = 100;
+      pendingDisposalMethod = 0;
       pendingTransparentIndex = -1;
     } else if (marker === 0x00) {
       continue;
@@ -424,6 +442,8 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
     height,
     frameCount,
     totalDurationMs,
+    frameDelaysMs,
+    frameDisposalMethods,
     loopCount,
     hasTransparency,
     rgba,
