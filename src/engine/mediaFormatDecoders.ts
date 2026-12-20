@@ -787,8 +787,8 @@ export function decodeBmpToRgba(bytes: Uint8Array): BmpDecodeResult {
     } else {
       return fail('BMP_INVALID_BITFIELDS_HEADER');
     }
-  } else if (dibSize >= 56) {
-    // V3/V4/V5 BI_RGB files may carry an explicit alpha mask.
+  } else if (bpp === 32 && dibSize >= 56) {
+    // V3/V4/V5 32-bit BI_RGB files may carry an explicit alpha mask.
     alphaMask = readU32LE(bytes, 66);
   }
 
