@@ -15,10 +15,11 @@
 
 ## PR #536 exact-head CI evidence
 
-- Previous head `6cbbb98fcc108fa173c871c79fb2795be90c5597`: Cloud Run Backup Deployment and Web/TypeScript CI passed. Portable Core CI failed in `mungil_core_tests`, specifically `world_scale_contracts`: the normalizer rejected a large positive cell shift that cancels a negative input cell.
-- Root cause: an intermediate overflow guard rejected the shift before evaluating the bounded final cell. The accepted input bounds are `cell ∈ [-2^53, 2^53]` and `shift ∈ [-2·2^53, 2·2^53]`; their sum is safely inside int64. The corrected implementation computes the sum and validates the final safe-cell range, preserving fail-closed output validation.
-- The attempted correction is committed in `portable-core/src/world_scale.c` at `79fed8b7e14063107dbb4f00787c233613f5322a`, but the subsequent exact-head Release run still reported the same boundary assertion failure. The test was split into separate cell and offset assertions in `portable-core/tests/test_mungil.c` at `2b1dca588d3687703879fdb3ec9bbf11f6e04c4f` to identify which output remains incorrect; no assertion was weakened or removed.
-- New exact-head Portable Core CI run `50591111612` is queued/in progress (GCC, Clang, WASM, fuzz, JSON fixtures and Python SDK jobs). It is not yet a pass. The earlier 79fed run IDs `50590962327` / `50590958091` still failed the combined boundary assertion. Web/TypeScript, Android and Cloud Run results for the newer exact head must also be checked before readiness.
+- Previous head `6cbbb98fcc108fa173c871c79fb2795be90c5597`: Cloud Run Backup Deployment and Web/TypeScript CI passed. Portable Core CI failed in `mungil_core_tests`, specifically `world_scale_contracts`.
+- The first suspected source-level overflow issue was corrected, but the regression persisted because the test constructed an enormous absolute meter value whose `double` ULP exceeds one 1-km world cell. CI diagnostics measured `cell=9007199254740988`, `offset=904`; the input had already lost the assumed exact remainder before normalization.
+- The regression now uses exactly representable values (`cell=-10^12`, `offset=2×10^15 m`) to test large-shift cancellation without assuming precision that binary64 cannot provide. Test change: `9c5ca27088bcce78c09993486f2ceb2a93311c78`.
+- Portable Core CI run `50591298617`: GCC, Clang, WASM, JSON conformance and Python SDK passed; fuzz was still in progress at this checkpoint. This validates the revised test and those targets, but does not establish completion of all PR workflows.
+- `docs/MUNGIL_WORLD_ENGINE_IMPLEMENTATION_ROADMAP.md` now documents the precision boundary: preserve canonical integer cell plus bounded local offset; do not pass huge absolute meter doubles when sub-cell precision is required. Documentation follow-up: `2d834cd126e1843ef284263255eabec72060c982`.
 
 ## Documentation ownership and consolidation
 
