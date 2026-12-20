@@ -1,3 +1,36 @@
+# Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #520)
+
+> **Canonical source baseline:** `main` at `b8f775a5e27ddbff11d79b83873a05678b3e3136`. This checkpoint supersedes earlier live-status text below it. Historical entries are retained for provenance and must not override this checkpoint.
+
+## Newly verified mainline change
+
+- **PR #520 — merged** as `b8f775a5e27ddbff11d79b83873a05678b3e3136`. Added deterministic Q8.8 `dot3q` and `dist3sq_q` Mungil Language intrinsics through the existing type checker, Typed IR, evaluator, constant folder, MBIN2 lowering, WAT/WASM backend, C99 backend and MCP capability resource. No new opcode, bytecode version, ABI, dependency or parallel math runtime was introduced.
+- Exact-head Web Node 22/24/26, CodeQL JS/TS, Python, C/C++ and Actions, Dependency Review, Android CI scope and Cloud Run image/smoke workflows passed. Android JVM/instrumentation/API 21 jobs were skipped by path filters because no Android/Gradle files changed. Conditional production deployment was skipped; no production deployment or physical-device certification is claimed.
+- The change is an incremental 3D fixed-point geometry slice, not completion of general vector/matrix types or full cross-target canonical fixture parity. Continue issue #114 and #113 acceptance work.
+
+## Current open PR focus
+
+- **PR #519 — Draft, aggregate Asset Workshop import budgets**, head `675d0a6dd9154a6b1f5712e3ef618bb1157af61f`, based on main before #520. Its four-file change extends the existing Asset Workshop and staging owners with selection preflight, Android WebView conservative limits, and one aggregate expanded-byte budget across direct files and ZIPs. It preserves atomic staging and existing registry/parser ownership.
+- Exact-head Web, Android CI scope and Cloud Run image/smoke checks passed; the Web Dependency Review job failed because the action had no base dependency snapshot (0 base / 1 head) and enumerated the existing Android Gradle plugin dependency graph. The reported path is already present on main: AGP 9.1.1 → builder → `org.bouncycastle:bcprov-jdk18on:1.79`, with two Critical and two High advisories. This is a baseline/toolchain issue, not a dependency introduced by #519.
+- **Do not merge #519 or bypass Dependency Review** until the existing Android toolchain dependency baseline is reconciled under #353. Rebase onto the post-#520 main and rerun exact-head checks after that work; preserve the current passing asset tests as evidence, not as a substitute for CI acceptance.
+
+## Next ordered work
+
+1. Resolve the Android Gradle/CodeQL/dependency-review toolchain baseline under #353 without suppressing advisories or weakening CodeQL.
+2. Rebase and revalidate #519; merge only after all required exact-head gates pass.
+3. Continue #328 from the existing asset owners: resumable authenticated transfer, atomic project round trips, explicit fidelity/loss reports, offline conflict handling, platform adapters, and verified FBX preview/parser strategy. Format recognition is not format support.
+4. Continue #113/#114 with seeded golden fixtures and identical success/error semantics across TypeScript, Kotlin, C99 and WASM while preserving MBIN2 v2 and WASM Host ABI v1.
+5. Keep production release **HOLD** under #110 until live shared Redis, multi-instance OAuth/Provider Vault durability, tenant/project authorization negatives, CSRF/edge protections, provider billing limits and authenticated production readiness are evidenced.
+
+## Guardrails
+
+- Keep Android API 21 as the product compatibility target; CI skips and dependency-resolution failures are not device certification.
+- Do not claim sustained 60 FPS, universal zero-GC, full asset interchange, full four-target parity or production security without direct measurements and acceptance evidence.
+- Extend existing canonical owners only. Do not add parallel compiler, VM, parser, registry, asset resolver, runtime or AI orchestrator.
+- No production secrets, deployment changes, PR merges or branch cleanup are authorized by this status update.
+
+---
+
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
 > **Canonical source baseline:** `main` at `65cc214d03b8960c688debf9fdd0da14c26a1e0e` (PRs #515–#517 merged). This refresh records GitHub state and exact-head workflow evidence observed on 20 December 2026; queued, in-progress and skipped jobs are not passes. Post-merge main CI for #517 was still queued/in progress at this checkpoint.
