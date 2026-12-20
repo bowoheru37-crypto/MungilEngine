@@ -1009,6 +1009,52 @@ export function enqueueOfflineWorkshopEntries(
   return result.ok ? result.entries : [];
 }
 
+export function removeOfflineWorkshopQueueEntries(
+  ids: readonly string[]
+): OfflineWorkshopQueueResult {
+  const existing = readOfflineWorkshopQueue();
+  if (!Array.isArray(ids) || ids.some((id) =>
+    typeof id !== 'string' || id.length === 0 || id.length > 512
+  )) {
+    return { ok: false, entries: existing, reason: 'INVALID_ENTRY' };
+  }
+
+  let storageAvailable = false;
+  try {
+    storageAvailable = typeof localStorage !== 'undefined';
+  } catch {
+    storageAvailable = false;
+  }
+  if (!storageAvailable) {
+    return { ok: false, entries: existing, reason: 'STORAGE_UNAVAILABLE' };
+  }
+
+  const removeIds = new Set(ids);
+  if (removeIds.size === 0) return { ok: true, entries: existing };
+  const next = existing.filter((entry) => !removeIds.has(entry.id));
+  const write = safeJsonStorageWrite(OFFLINE_QUEUE_KEY, next);
+  if (!write.ok) {
+    return { ok: false, entries: existing, reason: 'STORAGE_UNAVAILABLE' };
+  }
+
+  const persisted = readOfflineWorkshopQueue();
+  const expectedById = new Map(next.map((entry) => [entry.id, entry]));
+  const verified = persisted.length === expectedById.size && persisted.every((entry) => {
+    const expected = expectedById.get(entry.id);
+    return expected !== undefined &&
+      entry.path === expected.path &&
+      entry.category === expected.category &&
+      entry.size === expected.size &&
+      entry.mime === expected.mime &&
+      entry.reason === expected.reason &&
+      entry.queuedAt === expected.queuedAt;
+  });
+  if (!verified) {
+    return { ok: false, entries: existing, reason: 'WRITE_NOT_VERIFIED' };
+  }
+  return { ok: true, entries: persisted };
+}
+
 export function clearOfflineWorkshopQueue(): void {
   safeJsonStorageWrite(OFFLINE_QUEUE_KEY, []);
 }
