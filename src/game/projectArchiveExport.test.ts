@@ -13,6 +13,10 @@ import {
 import { createPhysicsConfig } from '../engine/engineCore';
 import { createProjectDocument, validateAndMigrateProjectDocument } from '../engine/runtime/projectDocument';
 import { crc32, parseZipArchive } from '../engine/zipArchive';
+import {
+  commitImportedProjectArchive,
+  type ImportedArchiveAssetRegistryPort,
+} from '../engine/projectImporters';
 
 function makeSampleProject() {
   return createProjectDocument({
@@ -468,4 +472,184 @@ test('importExternalEngineProjectBytesAsync round-trips .mungil-bundle.zip and r
   ]);
   const poisonedRes = await importExternalEngineProjectBytesAsync(poisonedManifestZip, 'poisoned.mungil-bundle.zip');
   assert.deepEqual(poisonedRes, { ok: false, error: 'ARCHIVE_UNSAFE_MANIFEST_KEYS' });
+});
+
+
+function createInMemoryArchiveRegistry(): {
+  port: ImportedArchiveAssetRegistryPort;
+  bytes: Map<string, Uint8Array>;
+  setReadbackMismatch(value: boolean): void;
+} {
+  const bytes = new Map<string, Uint8Array>();
+  let readbackMismatch = false;
+  const port: ImportedArchiveAssetRegistryPort = {
+    isAvailable: () => true,
+    listMetadata: async () => [...bytes.entries()].map(([path, value]) => ({
+      id: path,
+      path,
+      name: path.slice(path.lastIndexOf('/') + 1),
+      category: 'Image' as const,
+      mime: 'image/png',
+      size: value.byteLength,
+      createdAt: '',
+      updatedAt: '',
+    })),
+    readBytes: async (path) => {
+      if (readbackMismatch) return null;
+      return bytes.get(path)?.slice() ?? null;
+    },
+    save: async (records) => {
+      for (const record of records) {
+        if (bytes.has(record.path)) throw new Error('ASSET_REGISTRY_PATH_EXISTS');
+      }
+      for (const record of records) bytes.set(record.path, record.bytes.slice());
+    },
+    remove: async (paths) => {
+      for (const path of paths) bytes.delete(path);
+    },
+  };
+  return {
+    port,
+    bytes,
+    setReadbackMismatch: (value) => { readbackMismatch = value; },
+  };
+}
+
+function importedArchiveAsset(path = 'sprites/player.png', data = [1, 2, 3, 4], category = 'Image', mime = 'image/png') {
+  const bytes = Uint8Array.from(data);
+  return {
+    path,
+    mime,
+    category,
+    bytes,
+    crc32: crc32(bytes).toString(16).padStart(8, '0'),
+  };
+}
+
+test('project archive import persists exact asset bytes before committing the project document', async () => {
+  const registry = createInMemoryArchiveRegistry();
+  const assetA = importedArchiveAsset('sprites/player.png', [1, 2, 3, 4]);
+  const assetB = importedArchiveAsset('audio/theme.wav', [5, 6, 7, 8, 9], 'Audio', 'audio/wav');
+  let documentCommitted = false;
+
+  await commitImportedProjectArchive(
+    [assetA, assetB],
+    () => {
+      documentCommitted = true;
+      return { ok: true };
+    },
+    registry.port,
+  );
+
+  assert.equal(documentCommitted, true);
+  assert.deepEqual([...registry.bytes.keys()].sort(), [
+    'audio/theme.wav',
+    'sprites/player.png',
+  ]);
+  assert.deepEqual(registry.bytes.get(assetA.path), assetA.bytes);
+  assert.deepEqual(registry.bytes.get(assetB.path), assetB.bytes);
+});
+
+test('project archive import rolls back newly written assets when project document persistence fails', async () => {
+  const registry = createInMemoryArchiveRegistry();
+  let documentCommitCalls = 0;
+
+  await assert.rejects(
+    commitImportedProjectArchive(
+      [importedArchiveAsset()],
+      () => {
+        documentCommitCalls += 1;
+        return { ok: false, reason: 'PROJECT_DOCUMENT_QUOTA_EXCEEDED' };
+      },
+      registry.port,
+    ),
+    /PROJECT_DOCUMENT_QUOTA_EXCEEDED/,
+  );
+
+  assert.equal(documentCommitCalls, 1);
+  assert.equal(registry.bytes.size, 0);
+});
+
+test('project archive import refuses existing path collisions without overwriting assets', async () => {
+  const registry = createInMemoryArchiveRegistry();
+  const existingBytes = Uint8Array.from([9, 9, 9]);
+  registry.bytes.set('sprites/Player.png', existingBytes);
+  let saveCalls = 0;
+  const save = registry.port.save;
+  registry.port.save = async (records) => {
+    saveCalls += 1;
+    await save(records);
+  };
+
+  await assert.rejects(
+    commitImportedProjectArchive(
+      [importedArchiveAsset('sprites/player.png')],
+      () => ({ ok: true }),
+      registry.port,
+    ),
+    /ARCHIVE_ASSET_PATH_EXISTS/,
+  );
+
+  assert.equal(saveCalls, 0);
+  assert.deepEqual(registry.bytes.get('sprites/Player.png'), existingBytes);
+});
+
+test('project archive import verifies read-back and removes bytes if the registry write is incomplete', async () => {
+  const registry = createInMemoryArchiveRegistry();
+  registry.setReadbackMismatch(true);
+
+  await assert.rejects(
+    commitImportedProjectArchive(
+      [importedArchiveAsset()],
+      () => ({ ok: true }),
+      registry.port,
+    ),
+    /ARCHIVE_ASSET_REGISTRY_VERIFY_FAILED/,
+  );
+
+  assert.equal(registry.bytes.size, 0);
+});
+
+test('project archive import rejects corrupted asset CRC before registry mutation', async () => {
+  const registry = createInMemoryArchiveRegistry();
+  const asset = importedArchiveAsset();
+  asset.crc32 = '00000000';
+
+  await assert.rejects(
+    commitImportedProjectArchive(
+      [asset],
+      () => ({ ok: true }),
+      registry.port,
+    ),
+    /ARCHIVE_ASSET_CRC_MISMATCH/,
+  );
+
+  assert.equal(registry.bytes.size, 0);
+});
+
+
+test('project archive import is idempotent for byte-identical existing registry assets', async () => {
+  const registry = createInMemoryArchiveRegistry();
+  const asset = importedArchiveAsset();
+  registry.bytes.set(asset.path, asset.bytes.slice());
+  let saveCalls = 0;
+  const save = registry.port.save;
+  registry.port.save = async (records) => {
+    saveCalls += 1;
+    await save(records);
+  };
+
+  let documentCommitted = false;
+  await commitImportedProjectArchive(
+    [asset],
+    () => {
+      documentCommitted = true;
+      return { ok: true };
+    },
+    registry.port,
+  );
+
+  assert.equal(documentCommitted, true);
+  assert.equal(saveCalls, 0);
+  assert.deepEqual(registry.bytes.get(asset.path), asset.bytes);
 });

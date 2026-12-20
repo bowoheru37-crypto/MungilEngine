@@ -11,7 +11,7 @@ import { assetManager } from './engine/assetManager';
 import { cloudSaveManager } from './engine/cloudSaveSync';
 import { initializePersistentDiagnostics, mungilDiagnostics } from './engine/diagnostics/logStorage';
 import { bootstrapFirebaseCloudSave } from './engine/firebaseClient';
-import type { EngineImportResult } from './engine/projectImporters';
+import { commitImportedProjectArchive, type EngineImportResult } from './engine/projectImporters';
 import {
   createProjectDocument,
   loadProjectDocumentLocal,
@@ -329,9 +329,14 @@ export function App() {
     setWorkspaceMode('play');
   };
 
-  const handleImportEngineProject = (result: Extract<EngineImportResult, { ok: true }>, switchToPlay = false) => {
+  const handleImportEngineProject = async (result: Extract<EngineImportResult, { ok: true }>, switchToPlay = false) => {
     const doc = result.projectDocument;
-    saveProjectDocumentLocal(doc);
+    if (!switchToPlay) {
+      await commitImportedProjectArchive(
+        result.importedArchiveAssets ?? [],
+        () => saveProjectDocumentLocal(doc),
+      );
+    }
     setActiveProjectDoc(doc);
     setGameTitle(doc.title);
     setStyleId(doc.styleId);
