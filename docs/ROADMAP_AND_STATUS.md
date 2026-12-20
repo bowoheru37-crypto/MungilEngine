@@ -1,6 +1,6 @@
 # Live repository status — 20 December 2026 (Asia/Jakarta)
 
-**Verified main checkpoint:** `7d93e9b93d4317516c36c0580545b3d05f34504e` (PR #557 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
+**Verified main checkpoint:** `2fb8c2155ad8da7a55a54dd3eaf9ff3cc3f2930c` (PR #559 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
 
 ## Latest verified mainline changes
 
@@ -19,33 +19,35 @@
 - **PR #555 — merged as `163a60817c97090854bcbb3c0e59902ba57c2d40`:** extends the existing C99 size-report pipeline to compile and execute host-native corpus binaries; records compiler identity/flags/size and validates optional native measurements in CI.
 - **PR #556 — merged as `9e74c7b9515256d98b74bf0d43a2612b837d716b`:** reconciles README, roadmap and Mungil Language benchmark documentation with merged WASM/native C99 evidence and current Vercel checkpoint limitations.
 - **PR #557 — merged as `7d93e9b93d4317516c36c0580545b3d05f34504e`:** hardens SVG sanitizer against nested multi-character reconstruction using bounded repeat-until-stable replacement; fails closed on non-convergence and adds a nested-script/event regression test.
+- **PR #558 — merged as `5351187385f469e35809bf9f0237da0f57fedf1e`:** reconciles README/roadmap with the SVG sanitizer fix and records canonical Vercel deployment and HTTP Security Checkpoint evidence.
+- **PR #559 — merged as `2fb8c2155ad8da7a55a54dd3eaf9ff3cc3f2930c`:** tightens credentialed CORS to emit only the exact origin matched from validated deployment configuration; keeps MCP non-credentialed; requires explicit development origins; adds `Origin: null` regression tests.
 - PR #543–#552 exact-head Web Node 22/24/26, type-check/build, configured CodeQL analyzers, Dependency Review and applicable Cloud Run image build/start/health smoke checks passed. Android scope jobs passed, but native Android build/instrumentation/API 21 jobs were skipped because the changes did not touch Android sources. Actual Cloud Run deployment was skipped because deployment configuration was unavailable. No physical-device/API 21 or production deployment acceptance is claimed.
 
 ## Latest exact-main verification — 20 December 2026
 
-**Canonical main:** `7d93e9b93d4317516c36c0580545b3d05f34504e`.
+**Canonical main:** `2fb8c2155ad8da7a55a54dd3eaf9ff3cc3f2930c`.
 
-### Mungil Language size and security
+### Mungil Language, SVG and CORS security
 
-- PR #554 merged the validated binary-WASM baseline: tiny, typical and engine-realistic modules measured 518, 814 and 825 bytes and passed `WebAssembly.validate`.
-- PR #555 merged host-native C99 size reporting through the existing backend. Linux x64 `cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0` with `-std=c99 -Os -DNDEBUG -s -Wall -Wextra -Werror -Wno-unused-function` produced 14,464-byte executables for each corpus entry; all ran without runtime traps. Each binary includes a minimal runner and host runtime/startup, not only the generated program payload.
-- PR #557 merged the SVG sanitizer hardening. Exact-head CodeQL JavaScript/TypeScript SARIF reported zero findings after the previous three `js/incomplete-multi-character-sanitization` warnings. The nested script reconstruction regression passed on Node 22/24/26.
-- PR #557 exact-head Web Node 22/24/26, CodeQL C/C++, JavaScript/TypeScript, Actions and Python, and Dependency Review passed. Node 22 recorded 958 tests, 952 passed, 0 failed, 6 skipped; API token tests 2 passed.
-- Cloud Run production container build/start/HTTP health/frontend smoke passed. Actual Cloud Run deployment was skipped because deployment configuration was unavailable.
-- Android scope passed; Android build, API21 compatibility and instrumentation were skipped because no Android source changed. This is not physical-device certification.
+- PR #554: validated WASM v1 baseline — 518/814/825 bytes; all modules passed `WebAssembly.validate`.
+- PR #555: host-native C99 benchmark — 14,464 bytes per Linux x64 corpus executable using `cc` 15.2.0 and `-Os`; all three programs ran without traps. The binary includes a minimal runner and host runtime/startup.
+- PR #557: bounded repeat-until-stable SVG sanitizer, fail-closed on non-convergence; nested script/event-handler regression. Exact-head JS/TS SARIF: zero findings.
+- PR #559: credentialed CORS now emits only the matched trusted configuration origin, never the raw request header. MCP remains non-credentialed; local development origins must be explicitly listed in `BACKEND_ALLOWED_ORIGINS`. Exact-head JS/TS SARIF: zero findings.
+- PR #559 exact-head Web Node 22/24/26, CodeQL C/C++, JavaScript/TypeScript, Actions and Python, and Dependency Review passed. Node 22 recorded 958 tests, 952 passed, 0 failed, 6 skipped; API token tests 2 passed.
+- Cloud Run container build/start/HTTP health/frontend smoke passed; actual Cloud Run deployment skipped because configuration was unavailable.
+- Android scope passed; Android build/API21/instrumentation skipped because no Android source changed.
 
 ### Canonical Vercel production
 
-- Canonical project `mungil-engine` production deployment `dpl_5Exc9Nu6WVaEfofABvckgrfuwNoh` for main `7d93e9b` reached **READY**. Vite transformed 1,834 modules and completed the build in 2.12 seconds.
-- The exact PR #557 preview deployment `dpl_AUJG9cyd2jKHQ7Lb7ZgLmcPY7Rvn` also reached **READY**.
-- Root, `/api/health` and `/api/health/ready` requests to both preview and production returned HTTP 429 with `x-vercel-mitigated: challenge`; the Security Checkpoint response prevented application handlers from running. No bypass or protection weakening was attempted. Vercel deployment build is READY; application readiness remains **INCONCLUSIVE**.
-- Runtime-error aggregation for the selected 24-hour window returned no error clusters. This is not proof of authenticated health, durable Redis/OAuth state or cross-tenant authorization.
+- Canonical project `mungil-engine`, production deployment `dpl_GBcsSi2SmML2UjR4N2qKw4MeHHFT` for main `2fb8c21`: **READY**.
+- Vercel build completed; runtime-error aggregation for the selected 24-hour window returned no error clusters.
+- Root, `/api/health` and `/api/health/ready` returned HTTP 429 with `x-vercel-mitigated: challenge`; the Security Checkpoint stopped requests before application handlers. No bypass or protection weakening was attempted. Deployment build is READY; application readiness remains **INCONCLUSIVE**.
 - Issue #110 remains OPEN / PARTIAL and production release HOLD.
 
 ### Verification limits
 
-- Exact PR-head CodeQL and Web tests passed. Main push CI for `7d93e9b` is being rechecked separately at this documentation checkpoint; do not treat in-progress checks as passed.
-- No physical Itel A70/low-end hardware profiling, ARMv7/ARM64 APK/AAB size, Cloud Run production deployment, live multi-instance Redis test or authenticated production security smoke is claimed.
+- Post-merge main CodeQL recheck for `2fb8c21` is in progress at this documentation checkpoint; PR #559 exact-head SARIF is zero. Do not claim post-merge SARIF clean until the main run completes.
+- No authenticated production health, live two-instance OAuth/Redis, cross-tenant negative tests, physical Itel A70 profiling, ARMv7/ARM64 APK/AAB measurement or actual Cloud Run production deployment is claimed.
 - Branch protection and repository rules were not changed.
 
 ## Asset I/O issue #328 — current status: OPEN / PARTIAL
