@@ -326,11 +326,11 @@ test('GIF decoder rejects missing trailer, unterminated image data, invalid mark
     return out;
   };
 
-  const atLimit = inspectAndDecodeGifBytes(buildFrameCountGif(240));
+  const atLimit = inspectAndDecodeGifBytes(buildFrameCountGif(120));
   assert.equal(atLimit.ok, true);
-  assert.equal(atLimit.frameCount, 240);
+  assert.equal(atLimit.frameCount, 120);
 
-  const overLimit = inspectAndDecodeGifBytes(buildFrameCountGif(241));
+  const overLimit = inspectAndDecodeGifBytes(buildFrameCountGif(121));
   assert.equal(overLimit.ok, false);
   assert.equal(overLimit.reason, 'GIF_EXCEEDS_MAX_FRAMES');
 
@@ -376,4 +376,51 @@ test('GIF decoder rejects malformed Graphic Control Extensions', () => {
   const truncatedGceResult = inspectAndDecodeGifBytes(truncatedGce);
   assert.equal(truncatedGceResult.ok, false);
   assert.equal(truncatedGceResult.reason, 'GIF_TRUNCATED_GCE');
+});
+
+
+test('GIF decoder enforces cumulative frame pixels and canvas rectangle bounds', () => {
+  const valid = buildMinimalAnimatedGif2x1();
+  const header = valid.slice(0, 19);
+  header[6] = 0x00;
+  header[7] = 0x10; // 4096
+  header[8] = 0x00;
+  header[9] = 0x04; // 1024
+
+  const smallFrame = new Uint8Array([
+    0x2c, 0, 0, 0, 0, 2, 0, 1, 0, 0,
+    0x02, 0x02, 0x44, 0x0a, 0,
+  ]);
+  const largeFrame = (w: number, h: number) => new Uint8Array([
+    0x2c, 0, 0, 0, 0,
+    w & 0xff, (w >>> 8) & 0xff,
+    h & 0xff, (h >>> 8) & 0xff,
+    0, 0x02, 0x02, 0x44, 0x0a, 0,
+  ]);
+  const overBudget = new Uint8Array(
+    header.length + smallFrame.length + largeFrame(2048, 1024).length * 2 + 1
+  );
+  let offset = 0;
+  for (const part of [header, smallFrame, largeFrame(2048, 1024), largeFrame(2048, 1024)]) {
+    overBudget.set(part, offset);
+    offset += part.length;
+  }
+  overBudget[offset] = 0x3b;
+  const overBudgetResult = inspectAndDecodeGifBytes(overBudget);
+  assert.equal(overBudgetResult.ok, false);
+  assert.equal(overBudgetResult.reason, 'GIF_EXCEEDS_MAX_TOTAL_FRAME_PIXELS');
+
+  const outOfBounds = valid.slice();
+  const descriptor = outOfBounds.findIndex((value, index) =>
+    value === 0x2c &&
+    outOfBounds[index + 1] === 0x00 &&
+    outOfBounds[index + 2] === 0x00 &&
+    outOfBounds[index + 3] === 0x00 &&
+    outOfBounds[index + 4] === 0x00
+  );
+  assert.ok(descriptor >= 0);
+  outOfBounds[descriptor + 1] = 1; // left=1 with a 2px-wide frame on a 2px canvas
+  const outOfBoundsResult = inspectAndDecodeGifBytes(outOfBounds);
+  assert.equal(outOfBoundsResult.ok, false);
+  assert.equal(outOfBoundsResult.reason, 'GIF_FRAME_OUT_OF_BOUNDS');
 });

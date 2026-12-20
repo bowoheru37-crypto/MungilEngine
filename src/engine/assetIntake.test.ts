@@ -420,3 +420,44 @@ test('GIF intake covers valid comment/plain-text/application extensions and trun
     0x21, 0xff, 0x0b, ...new Array(11).fill(0), 0x02, 0x41,
   ])), null);
 });
+
+
+test('GIF intake matches the native decoder dimension and aggregate frame-pixel budgets', () => {
+  const overDimension = onePixelGif.slice();
+  overDimension[6] = 0x01;
+  overDimension[7] = 0x10; // 4097 logical-screen width
+  overDimension[18] = 0x01;
+  overDimension[19] = 0x10; // 4097 image-frame width
+  assert.equal(classifyWorkshopIntake('over-dimension.gif', overDimension), null);
+
+  const header = onePixelGif.slice(0, 13);
+  header[6] = 0x00;
+  header[7] = 0x10; // 4096
+  header[8] = 0x00;
+  header[9] = 0x04; // 1024
+  const frame = (width: number, height: number) => [
+    0x2c, 0, 0, 0, 0,
+    width & 0xff, (width >>> 8) & 0xff,
+    height & 0xff, (height >>> 8) & 0xff,
+    0, 0x02, 0x02, 0x44, 0x01, 0,
+  ];
+
+  const atAggregateLimit = Uint8Array.from([
+    ...header,
+    ...frame(2048, 1024),
+    ...frame(2048, 1024),
+    0x3b,
+  ]);
+  assert.deepEqual(classifyWorkshopIntake('at-frame-pixel-limit.gif', atAggregateLimit), {
+    category: 'Image', mime: 'image/gif',
+  });
+
+  const overAggregateLimit = Uint8Array.from([
+    ...header,
+    ...frame(2048, 1024),
+    ...frame(2048, 1024),
+    ...frame(1, 1),
+    0x3b,
+  ]);
+  assert.equal(classifyWorkshopIntake('over-frame-pixel-limit.gif', overAggregateLimit), null);
+});

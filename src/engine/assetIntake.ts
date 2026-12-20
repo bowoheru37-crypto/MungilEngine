@@ -257,9 +257,9 @@ function isBoundedPly(bytes: Uint8Array): boolean {
 }
 
 /** Hard limits applied before the browser's GIF decoder is allowed to run. */
-const MAX_GIF_DIMENSION = 8192;
-const MAX_GIF_CANVAS_PIXELS = 8_388_608;
-const MAX_GIF_TOTAL_FRAME_PIXELS = 8_388_608;
+const MAX_GIF_DIMENSION = 4096;
+const MAX_GIF_CANVAS_PIXELS = 4_194_304;
+const MAX_GIF_TOTAL_FRAME_PIXELS = 4_194_304;
 const MAX_GIF_FRAMES = 120;
 
 function isBoundedGif(bytes: Uint8Array): boolean {
