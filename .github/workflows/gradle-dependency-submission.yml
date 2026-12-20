@@ -45,4 +45,5 @@ jobs:
         with:
           gradle-version: "9.9.3"
           cache-provider: basic
+          dependency-graph: generate-and-submit
           additional-arguments: "--no-daemon --stacktrace"
