@@ -378,3 +378,43 @@ test('PNG intake enforces IHDR combinations, palette structure, contiguous IDAT,
   manyChunks.push(idat, iend);
   assert.equal(classifyWorkshopIntake('too-many-chunks.png', makePng(manyChunks)), null);
 });
+
+
+
+test('GIF intake covers valid comment/plain-text/application extensions and truncated extension data', () => {
+  const withExtension = (extension: number[]) => Uint8Array.from([
+    ...onePixelGif.slice(0, 13),
+    ...extension,
+    ...onePixelGif.slice(13),
+  ]);
+
+  const comment = [0x21, 0xfe, 0x02, 0x41, 0x42, 0x00];
+  const plainText = [0x21, 0x01, 0x0c, ...new Array(12).fill(0), 0x01, 0x41, 0x00];
+  const application = [0x21, 0xff, 0x0b, ...new Array(11).fill(0x41), 0x01, 0x42, 0x00];
+
+  assert.deepEqual(classifyWorkshopIntake('comment.gif', withExtension(comment)), {
+    category: 'Image', mime: 'image/gif',
+  });
+  assert.deepEqual(classifyWorkshopIntake('plain-text.gif', withExtension(plainText)), {
+    category: 'Image', mime: 'image/gif',
+  });
+  assert.deepEqual(classifyWorkshopIntake('application.gif', withExtension(application)), {
+    category: 'Image', mime: 'image/gif',
+  });
+
+  assert.equal(classifyWorkshopIntake('truncated-plain-header.gif', withExtension([
+    0x21, 0x01, 0x0c, ...new Array(11).fill(0),
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-application-header.gif', withExtension([
+    0x21, 0xff, 0x0b, ...new Array(10).fill(0),
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-comment-data.gif', withExtension([
+    0x21, 0xfe, 0x03, 0x41, 0x42,
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-plain-data.gif', withExtension([
+    0x21, 0x01, 0x0c, ...new Array(12).fill(0), 0x02, 0x41,
+  ])), null);
+  assert.equal(classifyWorkshopIntake('truncated-application-data.gif', withExtension([
+    0x21, 0xff, 0x0b, ...new Array(11).fill(0), 0x02, 0x41,
+  ])), null);
+});
