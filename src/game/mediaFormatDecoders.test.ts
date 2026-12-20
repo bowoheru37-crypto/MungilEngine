@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { assertBrowserImageInputSize, decodeImageBytesToRgba, MAX_BROWSER_IMAGE_INPUT_BYTES, readBoundedImageFileBytes } from '../engine/browserMediaDecoder.ts';
 import {
+  createGifFrameDecoder,
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
   inspectVideoContainerBytes,
@@ -489,4 +490,142 @@ test('GIF decoder exposes frame delay and disposal metadata and rejects unsuppor
   assert.equal(defaultTiming.ok, true);
   assert.deepEqual(defaultTiming.frameDelaysMs, [100]);
   assert.deepEqual(defaultTiming.frameDisposalMethods, [0]);
+});
+
+
+function buildPartialGifWithDisposal(disposalMethod: 2 | 3): Uint8Array {
+  const firstControlPacked = disposalMethod << 2;
+  return new Uint8Array([
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61,
+    0x02, 0x00, 0x01, 0x00,
+    0x80, 0x00, 0x00,
+    0xff, 0x00, 0x00,
+    0x00, 0xff, 0x00,
+    // Frame 1 control + full 2x1 frame (pixels red, green).
+    0x21, 0xf9, 0x04, firstControlPacked, 0x01, 0x00, 0x00, 0x00,
+    0x2c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00,
+    0x02, 0x02, 0x44, 0x0a, 0x00,
+    // Frame 2 paints only x=0 with palette index 1 (green).
+    0x21, 0xf9, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00,
+    0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00,
+    0x02, 0x02, 0x4c, 0x01, 0x00,
+    0x3b,
+  ]);
+}
+
+test('GIF frame decoder lazily composites frames and reuses its bounded canvas', () => {
+  const created = createGifFrameDecoder(buildMinimalAnimatedGif2x1());
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const decoder = created.decoder;
+  assert.equal(decoder.info.frameCount, 2);
+  assert.deepEqual(decoder.info.frameDelaysMs, [120, 80]);
+  assert.equal(decoder.info.loopCount, 0);
+
+  const first = decoder.nextFrame();
+  assert.ok(first?.ok);
+  if (!first || !first.ok) return;
+  assert.equal(first.frame.index, 0);
+  assert.equal(first.frame.delayMs, 120);
+  assert.deepEqual(Array.from(first.frame.rgba.slice(0, 4)), [255, 0, 0, 255]);
+  assert.equal(first.frame.rgba[7], 0);
+  const firstSnapshot = first.frame.rgba.slice();
+
+  const second = decoder.nextFrame();
+  assert.ok(second?.ok);
+  if (!second || !second.ok) return;
+  assert.equal(second.frame.index, 1);
+  assert.equal(second.frame.delayMs, 80);
+  assert.equal(second.frame.rgba, first.frame.rgba);
+  assert.deepEqual(Array.from(second.frame.rgba.slice(0, 4)), [255, 0, 0, 255]);
+  assert.deepEqual(Array.from(second.frame.rgba.slice(4, 8)), [0, 255, 0, 255]);
+  assert.equal(firstSnapshot[7], 0);
+  assert.equal(decoder.nextFrame(), null);
+
+  assert.equal(decoder.reset(), true);
+  const replayedFirst = decoder.nextFrame();
+  assert.ok(replayedFirst?.ok);
+  if (replayedFirst?.ok) {
+    assert.equal(replayedFirst.frame.index, 0);
+    assert.equal(replayedFirst.frame.rgba[7], 0);
+  }
+
+  decoder.dispose();
+  assert.equal(decoder.reset(), false);
+  assert.deepEqual(decoder.nextFrame(), { ok: false, reason: 'GIF_DECODER_CLOSED' });
+});
+
+test('GIF compositor applies background and previous-frame disposal to partial frames', () => {
+  const backgroundDecoder = createGifFrameDecoder(buildPartialGifWithDisposal(2));
+  assert.equal(backgroundDecoder.ok, true);
+  if (!backgroundDecoder.ok) return;
+  const backgroundFirst = backgroundDecoder.decoder.nextFrame();
+  assert.ok(backgroundFirst?.ok);
+  const backgroundSecond = backgroundDecoder.decoder.nextFrame();
+  assert.ok(backgroundSecond?.ok);
+  if (backgroundSecond?.ok) {
+    // Disposal 2 restores the first frame's full rectangle to logical-screen red,
+    // then frame 2 paints only the left pixel green.
+    assert.deepEqual(Array.from(backgroundSecond.frame.rgba.slice(0, 4)), [0, 255, 0, 255]);
+    assert.deepEqual(Array.from(backgroundSecond.frame.rgba.slice(4, 8)), [255, 0, 0, 255]);
+  }
+  backgroundDecoder.decoder.dispose();
+
+  const previousDecoder = createGifFrameDecoder(buildPartialGifWithDisposal(3));
+  assert.equal(previousDecoder.ok, true);
+  if (!previousDecoder.ok) return;
+  const previousFirst = previousDecoder.decoder.nextFrame();
+  assert.ok(previousFirst?.ok);
+  const previousSecond = previousDecoder.decoder.nextFrame();
+  assert.ok(previousSecond?.ok);
+  if (previousSecond?.ok) {
+    // Disposal 3 restores the pre-frame transparent canvas before drawing frame 2.
+    assert.deepEqual(Array.from(previousSecond.frame.rgba.slice(0, 4)), [0, 255, 0, 255]);
+    assert.deepEqual(Array.from(previousSecond.frame.rgba.slice(4, 8)), [0, 0, 0, 0]);
+  }
+  previousDecoder.decoder.dispose();
+});
+
+test('GIF decoder rejects previous-disposal snapshots above the working-memory cap', () => {
+  const bytes = new Uint8Array([
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61,
+    0x00, 0x08, 0x00, 0x08, // logical screen 2048x2048
+    0x80, 0x00, 0x00,
+    0xff, 0x00, 0x00,
+    0x00, 0xff, 0x00,
+    0x21, 0xf9, 0x04, 0x0c, 0x01, 0x00, 0x00, 0x00, // disposal 3
+    0x2c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x08, 0x00,
+  ]);
+  const result = createGifFrameDecoder(bytes);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, 'GIF_PREVIOUS_DISPOSAL_EXCEEDS_MEMORY_BUDGET');
+});
+
+
+test('GIF frame decoding defers later-frame LZW work and reports corrupt frames on demand', () => {
+  const bytes = buildMinimalAnimatedGif2x1();
+  const compressedStarts: number[] = [];
+  for (let index = 0; index + 3 < bytes.length; index += 1) {
+    if (
+      bytes[index] === 0x02 &&
+      bytes[index + 1] === 0x02 &&
+      bytes[index + 2] === 0x44 &&
+      bytes[index + 3] === 0x0a
+    ) {
+      compressedStarts.push(index);
+    }
+  }
+  assert.equal(compressedStarts.length, 2);
+  bytes[compressedStarts[1]! + 3] = 0x00;
+
+  const created = createGifFrameDecoder(bytes);
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const first = created.decoder.nextFrame();
+  assert.ok(first?.ok);
+  const second = created.decoder.nextFrame();
+  assert.deepEqual(second, { ok: false, reason: 'GIF_LZW_DECODE_FAILED' });
+  created.decoder.dispose();
 });

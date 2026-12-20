@@ -3,7 +3,7 @@
  *
  * Complements `assetIntake.ts` and `browserMediaDecoder.ts` with deterministic, headless-safe,
  * memory-bounded parsers/decoders for:
- *  1) GIF87a / GIF89a (metadata + multi-frame duration + LZW first-frame RGBA decode)
+ *  1) GIF87a / GIF89a (bounded metadata parsing + lazy multi-frame RGBA compositor)
  *  2) BMP (24-bit & 32-bit uncompressed DIB RGBA decode, bottom-up & top-down)
  *  3) SVG Sanitizer & Inspector (strips active content, event handlers, unsafe URIs)
  *  4) Video Container Inspector (MP4 ISO BMFF `ftyp`/`moov`/`mvhd` & WebM EBML)
@@ -177,21 +177,86 @@ function lzwDecodeGifIndices(
   return eoiSeen && outPos === expectedPixels ? out : null;
 }
 
-export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
-  const fail = (reason: string): GifDecodeResult => ({
-    ok: false,
-    reason,
-    version: 'unknown',
-    width: 0,
-    height: 0,
-    frameCount: 0,
-    totalDurationMs: 0,
-    frameDelaysMs: [],
-    frameDisposalMethods: [],
-    loopCount: null,
-    hasTransparency: false,
-    rgba: new Uint8ClampedArray(0),
-  });
+interface GifFrameData {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly interlaced: boolean;
+  readonly palette: Uint8Array;
+  readonly lzwMinCodeSize: number;
+  readonly compressedBlocks: readonly Uint8Array[];
+  readonly compressedLength: number;
+  readonly transparentIndex: number;
+  readonly delayMs: number;
+  readonly disposalMethod: number;
+}
+
+interface ParsedGifStructure {
+  readonly ok: true;
+  readonly version: 'GIF87a' | 'GIF89a';
+  readonly width: number;
+  readonly height: number;
+  readonly frameCount: number;
+  readonly totalDurationMs: number;
+  readonly frameDelaysMs: readonly number[];
+  readonly frameDisposalMethods: readonly number[];
+  readonly loopCount: number | null;
+  readonly hasTransparency: boolean;
+  readonly backgroundIndex: number;
+  readonly globalPalette: Uint8Array | null;
+  readonly frames: readonly GifFrameData[];
+}
+
+type GifStructureResult = ParsedGifStructure | { readonly ok: false; readonly reason: string };
+
+export interface GifFrameDecoderInfo {
+  readonly version: 'GIF87a' | 'GIF89a';
+  readonly width: number;
+  readonly height: number;
+  readonly frameCount: number;
+  readonly totalDurationMs: number;
+  readonly frameDelaysMs: readonly number[];
+  readonly frameDisposalMethods: readonly number[];
+  readonly loopCount: number | null;
+  readonly hasTransparency: boolean;
+}
+
+export interface GifCompositedFrame {
+  readonly index: number;
+  readonly delayMs: number;
+  readonly disposalMethod: number;
+  /**
+   * Borrowed compositor canvas. It is reused and may change on the next call to
+   * nextFrame(), reset(), or dispose(); consumers must draw/copy it immediately.
+   */
+  readonly rgba: Uint8ClampedArray;
+}
+
+export type GifFrameDecodeStep =
+  | { readonly ok: true; readonly frame: GifCompositedFrame }
+  | { readonly ok: false; readonly reason: string };
+
+export interface GifFrameDecoder {
+  readonly info: GifFrameDecoderInfo;
+  /** Returns null after the last frame; returned RGBA storage is reused. */
+  nextFrame(): GifFrameDecodeStep | null;
+  /** Rewinds to frame zero and clears the canvas; returns false after dispose. */
+  reset(): boolean;
+  /** Releases frame descriptors and compressed sub-block references. */
+  dispose(): void;
+}
+
+export type GifFrameDecoderCreateResult =
+  | { readonly ok: true; readonly decoder: GifFrameDecoder }
+  | { readonly ok: false; readonly reason: string };
+
+const MAX_GIF_SUBBLOCKS = 131_072;
+const MAX_GIF_FRAME_COMPRESSED_BYTES = 8 * 1024 * 1024;
+const MAX_GIF_PREVIOUS_DISPOSAL_BACKUP_BYTES = 4 * 1024 * 1024;
+
+function parseGifStructure(bytes: Uint8Array): GifStructureResult {
+  const fail = (reason: string): GifStructureResult => ({ ok: false, reason });
 
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 14) return fail('GIF_TOO_SHORT');
   if (bytes.byteLength > MAX_MEDIA_DECODE_BYTES) return fail('GIF_EXCEEDS_MAX_BYTES');
@@ -209,36 +274,44 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
   const packed = bytes[10]!;
   const hasGct = (packed & 0x80) !== 0;
   const gctSize = hasGct ? 1 << ((packed & 0x07) + 1) : 0;
+  const backgroundIndex = bytes[11]!;
 
   let cursor = 13;
-  let gct: Uint8Array | null = null;
+  let globalPalette: Uint8Array | null = null;
   if (hasGct) {
     const gctBytes = gctSize * 3;
     if (cursor + gctBytes > bytes.length) return fail('GIF_TRUNCATED_GCT');
-    gct = bytes.subarray(cursor, cursor + gctBytes);
+    globalPalette = bytes.subarray(cursor, cursor + gctBytes);
     cursor += gctBytes;
   }
 
-  const rgba = new Uint8ClampedArray(width * height * 4);
   let frameCount = 0;
   let totalFramePixels = 0;
   let totalDurationMs = 0;
+  let totalSubBlocks = 0;
   const frameDelaysMs: number[] = [];
   const frameDisposalMethods: number[] = [];
+  const frames: GifFrameData[] = [];
   let loopCount: number | null = null;
   let hasTransparency = false;
 
   let pendingDelayMs = 100;
   let pendingDisposalMethod = 0;
   let pendingTransparentIndex = -1;
-  let decodedFirstFrame = false;
   let trailerSeen = false;
 
-  const skipSubBlocks = (): boolean => {
+  const walkSubBlocks = (onFirstBlock?: (block: Uint8Array) => void): boolean => {
+    let firstBlock = true;
     while (cursor < bytes.length) {
       const len = bytes[cursor++]!;
       if (len === 0) return true;
-      if (cursor + len > bytes.length) return false;
+      totalSubBlocks += 1;
+      if (totalSubBlocks > MAX_GIF_SUBBLOCKS || cursor + len > bytes.length) return false;
+      const block = bytes.subarray(cursor, cursor + len);
+      if (firstBlock) {
+        onFirstBlock?.(block);
+        firstBlock = false;
+      }
       cursor += len;
     }
     return false;
@@ -248,16 +321,15 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
     const marker = bytes[cursor++]!;
     if (marker === 0x3b) {
       trailerSeen = true;
+      if (cursor !== bytes.length) return fail('GIF_TRAILING_DATA');
       break;
-    } // Trailer
+    }
 
     if (marker === 0x21) {
       if (cursor >= bytes.length) return fail('GIF_TRUNCATED_EXTENSION');
       const label = bytes[cursor++]!;
+
       if (label === 0xf9) {
-        // Graphic Control Extension has one fixed four-byte data block and a
-        // mandatory zero terminator. Do not interpret malformed GCE bytes as
-        // a generic sub-block chain: doing so can silently desynchronize parsing.
         if (cursor >= bytes.length) return fail('GIF_TRUNCATED_GCE');
         const blockSize = bytes[cursor++]!;
         if (blockSize !== 4) return fail('GIF_INVALID_GCE_BLOCK_SIZE');
@@ -275,166 +347,150 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
 
         pendingDelayMs = delayCs > 0 ? delayCs * 10 : 100;
         pendingDisposalMethod = disposalMethod;
-        if ((gcePacked & 0x01) !== 0) {
-          pendingTransparentIndex = transparentIdx;
-          hasTransparency = true;
-        } else {
-          pendingTransparentIndex = -1;
-        }
+        pendingTransparentIndex = (gcePacked & 0x01) !== 0 ? transparentIdx : -1;
+        if (pendingTransparentIndex >= 0) hasTransparency = true;
       } else if (label === 0xff) {
-        // Application Extension (check NETSCAPE2.0 loop count)
         if (cursor >= bytes.length) return fail('GIF_TRUNCATED_APP_EXT');
         const appLen = bytes[cursor++]!;
+        if (appLen !== 11) return fail('GIF_INVALID_APP_HEADER_SIZE');
         if (cursor + appLen > bytes.length) return fail('GIF_TRUNCATED_APP_ID');
         const appId = readAscii(bytes, cursor, appLen);
         cursor += appLen;
-        if ((appId === 'NETSCAPE2.0' || appId === 'ANIMEXTS1.0') && cursor + 4 <= bytes.length) {
-          const subLen = bytes[cursor++]!;
-          if (subLen >= 3 && bytes[cursor] === 1) {
-            loopCount = readU16LE(bytes, cursor + 1);
-          }
-          cursor += subLen;
-          if (!skipSubBlocks()) return fail('GIF_TRUNCATED_APP_SUBBLOCK');
-        } else if (!skipSubBlocks()) {
+        const firstDataBlocks: Uint8Array[] = [];
+        if (!walkSubBlocks((block) => { firstDataBlocks.push(block); })) {
           return fail('GIF_TRUNCATED_APP_SUBBLOCK');
         }
+        const firstDataBlock = firstDataBlocks[0];
+        if ((appId === 'NETSCAPE2.0' || appId === 'ANIMEXTS1.0') &&
+            firstDataBlock !== undefined && firstDataBlock.length >= 3 && firstDataBlock[0] === 1) {
+          loopCount = readU16LE(firstDataBlock, 1);
+        }
+      } else if (label === 0xfe) {
+        if (!walkSubBlocks()) return fail('GIF_TRUNCATED_EXT_SUBBLOCK');
+      } else if (label === 0x01) {
+        if (cursor >= bytes.length || bytes[cursor++] !== 12) {
+          return fail('GIF_INVALID_PLAIN_TEXT_HEADER');
+        }
+        if (cursor + 12 > bytes.length) return fail('GIF_TRUNCATED_PLAIN_TEXT_HEADER');
+        cursor += 12;
+        if (!walkSubBlocks()) return fail('GIF_TRUNCATED_PLAIN_TEXT_DATA');
+        // A preceding GCE applies to the plain-text rendering block, not the next image.
+        pendingDelayMs = 100;
+        pendingDisposalMethod = 0;
+        pendingTransparentIndex = -1;
       } else {
-        if (!skipSubBlocks()) return fail('GIF_TRUNCATED_EXT_SUBBLOCK');
+        return fail('GIF_UNSUPPORTED_EXTENSION');
       }
-    } else if (marker === 0x2c) {
-      // Image Descriptor
-      if (frameCount >= MAX_GIF_FRAMES) return fail('GIF_EXCEEDS_MAX_FRAMES');
-      if (cursor + 9 > bytes.length) return fail('GIF_TRUNCATED_IMAGE_DESC');
-      const left = readU16LE(bytes, cursor);
-      const top = readU16LE(bytes, cursor + 2);
-      const imgW = readU16LE(bytes, cursor + 4);
-      const imgH = readU16LE(bytes, cursor + 6);
-      const imgPacked = bytes[cursor + 8]!;
-      if ((imgPacked & 0x18) !== 0) return fail('GIF_INVALID_IMAGE_DESCRIPTOR_FLAGS');
-      cursor += 9;
-
-      // Bound each frame before allocating its LZW index buffer. The logical screen
-      // limit alone is insufficient because a corrupt descriptor can advertise a
-      // much larger rectangle than the canvas.
-      if (
-        imgW < 1 ||
-        imgH < 1 ||
-        imgW > MAX_DECODE_DIMENSION ||
-        imgH > MAX_DECODE_DIMENSION
-      ) {
-        return fail('GIF_INVALID_FRAME_DIMENSIONS');
-      }
-      const framePixels = imgW * imgH;
-      if (framePixels > MAX_DECODE_PIXELS) {
-        return fail('GIF_FRAME_EXCEEDS_MAX_PIXELS');
-      }
-      if (left + imgW > width || top + imgH > height) {
-        return fail('GIF_FRAME_OUT_OF_BOUNDS');
-      }
-      if (totalFramePixels > MAX_DECODE_PIXELS - framePixels) {
-        return fail('GIF_EXCEEDS_MAX_TOTAL_FRAME_PIXELS');
-      }
-      totalFramePixels += framePixels;
-
-      const hasLct = (imgPacked & 0x80) !== 0;
-      const interlaced = (imgPacked & 0x40) !== 0;
-      const lctSize = hasLct ? 1 << ((imgPacked & 0x07) + 1) : 0;
-      let palette = gct;
-      if (hasLct) {
-        const lctBytes = lctSize * 3;
-        if (cursor + lctBytes > bytes.length) return fail('GIF_TRUNCATED_LCT');
-        palette = bytes.subarray(cursor, cursor + lctBytes);
-        cursor += lctBytes;
-      }
-
-      if (cursor >= bytes.length) return fail('GIF_MISSING_LZW_MIN_SIZE');
-      const lzwMinCodeSize = bytes[cursor++]!;
-      if (lzwMinCodeSize < 2 || lzwMinCodeSize > 8) {
-        return fail('GIF_INVALID_LZW_MIN_CODE_SIZE');
-      }
-
-      // Gather compressed image sub-blocks
-      const chunks: Uint8Array[] = [];
-      let totalCompressed = 0;
-      let imageDataTerminated = false;
-      while (cursor < bytes.length) {
-        const subLen = bytes[cursor++]!;
-        if (subLen === 0) {
-          imageDataTerminated = true;
-          break;
-        }
-        if (cursor + subLen > bytes.length) return fail('GIF_TRUNCATED_IMAGE_DATA');
-        if (!decodedFirstFrame) {
-          chunks.push(bytes.subarray(cursor, cursor + subLen));
-          totalCompressed += subLen;
-        }
-        cursor += subLen;
-      }
-      if (!imageDataTerminated) return fail('GIF_TRUNCATED_IMAGE_DATA');
-
-      frameCount += 1;
-      totalDurationMs += pendingDelayMs;
-      frameDelaysMs.push(pendingDelayMs);
-      frameDisposalMethods.push(pendingDisposalMethod);
-
-      if (!decodedFirstFrame && imgW > 0 && imgH > 0 && palette) {
-        const compressed = new Uint8Array(totalCompressed);
-        let offset = 0;
-        for (const chunk of chunks) {
-          compressed.set(chunk, offset);
-          offset += chunk.length;
-        }
-        const indices = lzwDecodeGifIndices(compressed, lzwMinCodeSize, imgW * imgH);
-        if (!indices) return fail('GIF_LZW_DECODE_FAILED');
-
-        const mapRow = (rowIdx: number): number => {
-          if (!interlaced) return rowIdx;
-          const passStarts = [0, 4, 2, 1];
-          const passSteps = [8, 8, 4, 2];
-          let acc = 0;
-          for (let p = 0; p < 4; p += 1) {
-            const count = Math.ceil(Math.max(0, imgH - passStarts[p]!) / passSteps[p]!);
-            if (rowIdx < acc + count) {
-              return passStarts[p]! + (rowIdx - acc) * passSteps[p]!;
-            }
-            acc += count;
-          }
-          return rowIdx;
-        };
-
-        for (let y = 0; y < imgH; y += 1) {
-          const dstY = top + mapRow(y);
-          if (dstY < 0 || dstY >= height) continue;
-          for (let x = 0; x < imgW; x += 1) {
-            const dstX = left + x;
-            if (dstX < 0 || dstX >= width) continue;
-            const colorIdx = indices[y * imgW + x]!;
-            const dstOff = (dstY * width + dstX) * 4;
-            if (colorIdx === pendingTransparentIndex) {
-              rgba[dstOff + 3] = 0;
-            } else if (colorIdx * 3 + 2 < palette.length) {
-              rgba[dstOff] = palette[colorIdx * 3]!;
-              rgba[dstOff + 1] = palette[colorIdx * 3 + 1]!;
-              rgba[dstOff + 2] = palette[colorIdx * 3 + 2]!;
-              rgba[dstOff + 3] = 255;
-            }
-          }
-        }
-        decodedFirstFrame = true;
-      }
-
-      pendingDelayMs = 100;
-      pendingDisposalMethod = 0;
-      pendingTransparentIndex = -1;
-    } else if (marker === 0x00) {
       continue;
-    } else {
+    }
+
+    if (marker !== 0x2c) {
+      if (marker === 0x00) continue;
       return fail('GIF_INVALID_BLOCK_MARKER');
     }
+
+    if (frameCount >= MAX_GIF_FRAMES) return fail('GIF_EXCEEDS_MAX_FRAMES');
+    if (cursor + 9 > bytes.length) return fail('GIF_TRUNCATED_IMAGE_DESC');
+
+    const left = readU16LE(bytes, cursor);
+    const top = readU16LE(bytes, cursor + 2);
+    const frameWidth = readU16LE(bytes, cursor + 4);
+    const frameHeight = readU16LE(bytes, cursor + 6);
+    const descriptorPacked = bytes[cursor + 8]!;
+    if ((descriptorPacked & 0x18) !== 0) return fail('GIF_INVALID_IMAGE_DESCRIPTOR_FLAGS');
+    cursor += 9;
+
+    if (
+      frameWidth < 1 ||
+      frameHeight < 1 ||
+      frameWidth > MAX_DECODE_DIMENSION ||
+      frameHeight > MAX_DECODE_DIMENSION
+    ) return fail('GIF_INVALID_FRAME_DIMENSIONS');
+
+    const framePixels = frameWidth * frameHeight;
+    if (framePixels > MAX_DECODE_PIXELS) return fail('GIF_FRAME_EXCEEDS_MAX_PIXELS');
+    if (left + frameWidth > width || top + frameHeight > height) {
+      return fail('GIF_FRAME_OUT_OF_BOUNDS');
+    }
+    if (totalFramePixels > MAX_DECODE_PIXELS - framePixels) {
+      return fail('GIF_EXCEEDS_MAX_TOTAL_FRAME_PIXELS');
+    }
+    if (pendingDisposalMethod === 3 &&
+        framePixels * 4 > MAX_GIF_PREVIOUS_DISPOSAL_BACKUP_BYTES) {
+      return fail('GIF_PREVIOUS_DISPOSAL_EXCEEDS_MEMORY_BUDGET');
+    }
+    totalFramePixels += framePixels;
+
+    const hasLocalPalette = (descriptorPacked & 0x80) !== 0;
+    const interlaced = (descriptorPacked & 0x40) !== 0;
+    const localPaletteSize = hasLocalPalette ? 1 << ((descriptorPacked & 0x07) + 1) : 0;
+    let palette = globalPalette;
+    if (hasLocalPalette) {
+      const paletteBytes = localPaletteSize * 3;
+      if (cursor + paletteBytes > bytes.length) return fail('GIF_TRUNCATED_LCT');
+      palette = bytes.subarray(cursor, cursor + paletteBytes);
+      cursor += paletteBytes;
+    }
+    if (!palette || palette.length < 6) return fail('GIF_MISSING_COLOR_TABLE');
+
+    if (cursor >= bytes.length) return fail('GIF_MISSING_LZW_MIN_SIZE');
+    const lzwMinCodeSize = bytes[cursor++]!;
+    if (lzwMinCodeSize < 2 || lzwMinCodeSize > 8) {
+      return fail('GIF_INVALID_LZW_MIN_CODE_SIZE');
+    }
+
+    const compressedBlocks: Uint8Array[] = [];
+    let compressedLength = 0;
+    let imageDataTerminated = false;
+    while (cursor < bytes.length) {
+      const subLen = bytes[cursor++]!;
+      if (subLen === 0) {
+        imageDataTerminated = true;
+        break;
+      }
+      totalSubBlocks += 1;
+      if (totalSubBlocks > MAX_GIF_SUBBLOCKS || cursor + subLen > bytes.length) {
+        return fail('GIF_TRUNCATED_IMAGE_DATA');
+      }
+      compressedLength += subLen;
+      if (compressedLength > MAX_GIF_FRAME_COMPRESSED_BYTES) {
+        return fail('GIF_COMPRESSED_FRAME_EXCEEDS_MEMORY_BUDGET');
+      }
+      compressedBlocks.push(bytes.subarray(cursor, cursor + subLen));
+      cursor += subLen;
+    }
+    if (!imageDataTerminated) return fail('GIF_TRUNCATED_IMAGE_DATA');
+    if (compressedLength === 0) return fail('GIF_EMPTY_IMAGE_DATA');
+
+    const frameDelayMs = pendingDelayMs;
+    const frameDisposalMethod = pendingDisposalMethod;
+    frames.push({
+      left,
+      top,
+      width: frameWidth,
+      height: frameHeight,
+      interlaced,
+      palette,
+      lzwMinCodeSize,
+      compressedBlocks,
+      compressedLength,
+      transparentIndex: pendingTransparentIndex,
+      delayMs: frameDelayMs,
+      disposalMethod: frameDisposalMethod,
+    });
+
+    frameCount += 1;
+    totalDurationMs += frameDelayMs;
+    frameDelaysMs.push(frameDelayMs);
+    frameDisposalMethods.push(frameDisposalMethod);
+    pendingDelayMs = 100;
+    pendingDisposalMethod = 0;
+    pendingTransparentIndex = -1;
   }
 
   if (!trailerSeen) return fail('GIF_MISSING_TRAILER');
   if (frameCount === 0) return fail('GIF_NO_IMAGE_FRAMES');
+
   return {
     ok: true,
     version: sig,
@@ -446,6 +502,216 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
     frameDisposalMethods,
     loopCount,
     hasTransparency,
+    backgroundIndex,
+    globalPalette,
+    frames,
+  };
+}
+
+function mapGifInterlacedRow(rowIndex: number, frameHeight: number): number {
+  const passStarts = [0, 4, 2, 1];
+  const passSteps = [8, 8, 4, 2];
+  let accumulated = 0;
+  for (let pass = 0; pass < 4; pass += 1) {
+    const count = Math.ceil(Math.max(0, frameHeight - passStarts[pass]!) / passSteps[pass]!);
+    if (rowIndex < accumulated + count) {
+      return passStarts[pass]! + (rowIndex - accumulated) * passSteps[pass]!;
+    }
+    accumulated += count;
+  }
+  return rowIndex;
+}
+
+function decodeGifFrameIndices(frame: GifFrameData): Uint8Array | null {
+  const compressed = new Uint8Array(frame.compressedLength);
+  let offset = 0;
+  for (const block of frame.compressedBlocks) {
+    compressed.set(block, offset);
+    offset += block.length;
+  }
+  return lzwDecodeGifIndices(compressed, frame.lzwMinCodeSize, frame.width * frame.height);
+}
+
+/**
+ * Creates a lazy, memory-bounded compositor. Each call decodes only the requested
+ * frame; the returned RGBA canvas is reused and is valid only until the next call.
+ * Dispose the decoder when the asset is switched or the preview is closed.
+ */
+export function createGifFrameDecoder(bytes: Uint8Array): GifFrameDecoderCreateResult {
+  const parsed = parseGifStructure(bytes);
+  if (!parsed.ok) return { ok: false, reason: parsed.reason };
+
+  const info: GifFrameDecoderInfo = Object.freeze({
+    version: parsed.version,
+    width: parsed.width,
+    height: parsed.height,
+    frameCount: parsed.frameCount,
+    totalDurationMs: parsed.totalDurationMs,
+    frameDelaysMs: Object.freeze(parsed.frameDelaysMs.slice()),
+    frameDisposalMethods: Object.freeze(parsed.frameDisposalMethods.slice()),
+    loopCount: parsed.loopCount,
+    hasTransparency: parsed.hasTransparency,
+  });
+
+  const rgba = new Uint8ClampedArray(parsed.width * parsed.height * 4);
+  const frames = parsed.frames as GifFrameData[];
+  let frameIndex = 0;
+  let previousFrame: GifFrameData | null = null;
+  let previousRestore: Uint8ClampedArray | null = null;
+  let disposed = false;
+  const close = (): void => {
+    disposed = true;
+    frames.length = 0;
+    previousFrame = null;
+    previousRestore = null;
+  };
+
+  const copyFrameRect = (frame: GifFrameData): Uint8ClampedArray => {
+    const snapshot = new Uint8ClampedArray(frame.width * frame.height * 4);
+    const rowBytes = frame.width * 4;
+    for (let row = 0; row < frame.height; row += 1) {
+      const sourceStart = ((frame.top + row) * parsed.width + frame.left) * 4;
+      snapshot.set(rgba.subarray(sourceStart, sourceStart + rowBytes), row * rowBytes);
+    }
+    return snapshot;
+  };
+
+  const restoreFrameRect = (frame: GifFrameData, snapshot: Uint8ClampedArray): void => {
+    const rowBytes = frame.width * 4;
+    for (let row = 0; row < frame.height; row += 1) {
+      const targetStart = ((frame.top + row) * parsed.width + frame.left) * 4;
+      rgba.set(snapshot.subarray(row * rowBytes, (row + 1) * rowBytes), targetStart);
+    }
+  };
+
+  const clearFrameRectToBackground = (frame: GifFrameData): void => {
+    const transparentBackground =
+      frame.transparentIndex >= 0 && frame.transparentIndex === parsed.backgroundIndex;
+    const backgroundOffset = parsed.backgroundIndex * 3;
+    const canUseBackgroundColor =
+      !transparentBackground &&
+      parsed.globalPalette !== null &&
+      backgroundOffset + 2 < parsed.globalPalette.length;
+    for (let row = 0; row < frame.height; row += 1) {
+      const start = ((frame.top + row) * parsed.width + frame.left) * 4;
+      if (!canUseBackgroundColor) {
+        rgba.fill(0, start, start + frame.width * 4);
+        continue;
+      }
+      const red = parsed.globalPalette![backgroundOffset]!;
+      const green = parsed.globalPalette![backgroundOffset + 1]!;
+      const blue = parsed.globalPalette![backgroundOffset + 2]!;
+      for (let column = 0; column < frame.width; column += 1) {
+        const offset = start + column * 4;
+        rgba[offset] = red;
+        rgba[offset + 1] = green;
+        rgba[offset + 2] = blue;
+        rgba[offset + 3] = 255;
+      }
+    }
+  };
+
+  const nextFrame = (): GifFrameDecodeStep | null => {
+    if (disposed) return { ok: false, reason: 'GIF_DECODER_CLOSED' };
+    if (frameIndex >= frames.length) return null;
+
+    if (previousFrame) {
+      if (previousFrame.disposalMethod === 2) {
+        clearFrameRectToBackground(previousFrame);
+      } else if (previousFrame.disposalMethod === 3 && previousRestore) {
+        restoreFrameRect(previousFrame, previousRestore);
+      }
+    }
+    previousFrame = null;
+    previousRestore = null;
+
+    const frame = frames[frameIndex]!;
+    const restore = frame.disposalMethod === 3 ? copyFrameRect(frame) : null;
+    const indices = decodeGifFrameIndices(frame);
+    if (!indices) {
+      close();
+      return { ok: false, reason: 'GIF_LZW_DECODE_FAILED' };
+    }
+
+    for (let row = 0; row < frame.height; row += 1) {
+      const destinationY = frame.top + (frame.interlaced
+        ? mapGifInterlacedRow(row, frame.height)
+        : row);
+      for (let column = 0; column < frame.width; column += 1) {
+        const colorIndex = indices[row * frame.width + column]!;
+        if (colorIndex === frame.transparentIndex) continue;
+        const colorOffset = colorIndex * 3;
+        if (colorOffset + 2 >= frame.palette.length) {
+          close();
+          return { ok: false, reason: 'GIF_PALETTE_INDEX_OUT_OF_RANGE' };
+        }
+        const destinationOffset = (destinationY * parsed.width + frame.left + column) * 4;
+        rgba[destinationOffset] = frame.palette[colorOffset]!;
+        rgba[destinationOffset + 1] = frame.palette[colorOffset + 1]!;
+        rgba[destinationOffset + 2] = frame.palette[colorOffset + 2]!;
+        rgba[destinationOffset + 3] = 255;
+      }
+    }
+
+    previousFrame = frame;
+    previousRestore = restore;
+    const result: GifCompositedFrame = {
+      index: frameIndex,
+      delayMs: frame.delayMs,
+      disposalMethod: frame.disposalMethod,
+      rgba,
+    };
+    frameIndex += 1;
+    return { ok: true, frame: result };
+  };
+
+  const decoder: GifFrameDecoder = {
+    info,
+    nextFrame,
+    reset: () => {
+      if (disposed) return false;
+      rgba.fill(0);
+      frameIndex = 0;
+      previousFrame = null;
+      previousRestore = null;
+      return true;
+    },
+    dispose: close,
+  };
+
+  return { ok: true, decoder };
+}
+
+export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
+  const fail = (reason: string): GifDecodeResult => ({
+    ok: false,
+    reason,
+    version: 'unknown',
+    width: 0,
+    height: 0,
+    frameCount: 0,
+    totalDurationMs: 0,
+    frameDelaysMs: [],
+    frameDisposalMethods: [],
+    loopCount: null,
+    hasTransparency: false,
+    rgba: new Uint8ClampedArray(0),
+  });
+
+  const created = createGifFrameDecoder(bytes);
+  if (!created.ok) return fail(created.reason);
+  const first = created.decoder.nextFrame();
+  if (!first || !first.ok) {
+    created.decoder.dispose();
+    return fail(first?.reason ?? 'GIF_NO_IMAGE_FRAMES');
+  }
+
+  const info = created.decoder.info;
+  const rgba = first.frame.rgba;
+  created.decoder.dispose();
+  return {
+    ok: true,
+    ...info,
     rgba,
   };
 }
