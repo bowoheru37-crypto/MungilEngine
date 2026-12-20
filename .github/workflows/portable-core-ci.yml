@@ -2,7 +2,7 @@ name: Portable Core CI
 on:
   push:
     branches: ["**"]
-    paths: ["portable-core/**", "bindings/python/**", ".github/workflows/portable-core-ci.yml"]
+    paths: ["portable-core/**", "bindings/python/**", "bindings/lua/**", ".github/workflows/portable-core-ci.yml"]
   pull_request:
     paths: ["portable-core/**", "bindings/python/**", ".github/workflows/portable-core-ci.yml"]
   workflow_dispatch:
@@ -33,6 +33,20 @@ jobs:
           MUNGIL_CORE_LIBRARY: ${{ github.workspace }}/build-python-sdk/libmungil_abi.so
           PYTHONPATH: bindings/python/src
         run: python3 -m unittest discover -s bindings/python/tests -v
+
+  luajit-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install LuaJIT
+        run: sudo apt-get update && sudo apt-get install -y luajit
+      - name: Build native ABI
+        run: cmake -S portable-core -B build-luajit -DMUNGIL_BUILD_SHARED_ABI=ON -DMUNGIL_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release && cmake --build build-luajit --parallel 2
+      - name: Run LuaJIT ABI conformance and safety tests
+        env:
+          MUNGIL_CORE_LIBRARY: ${{ github.workspace }}/build-luajit/libmungil_abi.so
+          LUA_PATH: bindings/lua/?.lua;;
+        run: luajit bindings/lua/test.lua
 
   portable-core:
     runs-on: ubuntu-latest
