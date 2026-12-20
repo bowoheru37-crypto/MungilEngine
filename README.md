@@ -2,7 +2,7 @@
 
 MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio. The repository contains a Kotlin/Jetpack Compose Android host, a React/TypeScript Web Studio and browser runtime, an Express-based API, and portable C99/WebAssembly components. Platform hosts remain separate; shared behavior is introduced through versioned contracts and conformance tests.
 
-> **Repository status — 20 December 2026; verified main checkpoint `2021b5becd6d063112c625173840aebf1c906b69` (PR #552).** Mainline includes bounded animated GIF decoding/compositing and Asset Workshop timeline controls (#543–#548), selective offline queue reconciliation with same-session local retry (#550), exact-byte ZIP asset import coordinated with project-document commit/rollback (#551), and deterministic project archive defaults (#552). Issue #328 remains OPEN / PARTIAL: secure remote transfer is blocked pending an approved Firebase Storage/bucket/rules/emulator contract; durable cross-session offline bytes, complete scene/dependency round trips, format fidelity, native Android API 21/desktop adapters and physical-device acceptance remain open. PR #330 remains closed without merge. Source CI is not production deployment or device certification.
+> **Repository status — 20 December 2026; verified main checkpoint `75810e35ccf1a78add3bf43caf2d6abad784a46c` (PR #553).** Mainline includes bounded animated GIF decoding/compositing and Asset Workshop timeline controls (#543–#548), selective offline queue reconciliation with same-session local retry (#550), exact-byte ZIP asset import coordinated with project-document commit/rollback (#551), and deterministic project archive defaults (#552). Issue #328 remains OPEN / PARTIAL: secure remote transfer is blocked pending an approved Firebase Storage/bucket/rules/emulator contract; durable cross-session offline bytes, complete scene/dependency round trips, format fidelity, native Android API 21/desktop adapters and physical-device acceptance remain open. PR #330 remains closed without merge. Source CI is not production deployment or device certification.
 
 ## Current feature overview
 
@@ -58,6 +58,7 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #550 | Merged, b22b9ef1bac71eeaf88de57b6f1b6643178e63f6 | Reconcile only offline queue entries whose bytes were saved; same-session retry preserves unresolved bytes and rejects conflicting overwrites. |
 | PR #551 | Merged, d0b4caac9c527095e42dd4250b89900592c03f0b | Project ZIP import commits exact archive asset bytes before document apply, verifies read-back and rolls back on failed document persistence. |
 | PR #552 | Merged, 2021b5becd6d063112c625173840aebf1c906b69 | Deterministic project ZIP defaults, stable validation timestamps and sorted skipped-asset manifest entries; byte-for-byte regression test. |
+| PR #553 | Merged, 75810e35ccf1a78add3bf43caf2d6abad784a46c | Reconciles README and asset roadmap after PRs #550–#552, documenting the current import transaction and deterministic archive guarantees. |
 
 Older milestones and detailed evidence are retained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-16.md).
 
