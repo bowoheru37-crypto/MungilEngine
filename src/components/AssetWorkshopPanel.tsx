@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Archive, Download, FileAudio, FileImage, FileText, Film, Gamepad2, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import {
+  DEFAULT_MAX_BATCH_ENTRIES,
   clearOfflineWorkshopQueue,
   enqueueOfflineWorkshopEntries,
   getWorkshopExtension,
@@ -93,7 +94,11 @@ async function collectWorkshopCompanions(
 function getDeviceZipLimits(): ZipImportLimits {
   if (typeof navigator === 'undefined') return {};
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  if (typeof memory === 'number' && memory <= 2) {
+  const isAndroidHost = /Android/i.test(
+    typeof navigator.userAgent === 'string' ? navigator.userAgent : ''
+  );
+  // WebView may omit deviceMemory; use conservative limits for Android hosts anyway.
+  if ((typeof memory === 'number' && memory <= 2) || isAndroidHost) {
     return {
       maxArchiveBytes: 16 * 1024 * 1024,
       maxEntries: 128,
@@ -513,6 +518,24 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     const limits = getDeviceZipLimits();
     const archiveLimit = limits.maxArchiveBytes ?? ZIP_IMPORT_LIMITS.maxArchiveBytes;
     const singleLimit = limits.maxSingleEntryBytes ?? ZIP_IMPORT_LIMITS.maxSingleEntryBytes;
+    const maxInputBytes = limits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
+
+    // Preflight the whole selection before allocating ArrayBuffers. This matters
+    // on WebView devices where navigator.deviceMemory is not exposed.
+    if (fileList.length > DEFAULT_MAX_BATCH_ENTRIES) {
+      setError('Select no more than ' + DEFAULT_MAX_BATCH_ENTRIES + ' files per import batch.');
+      return;
+    }
+    let selectedInputBytes = 0;
+    for (const file of fileList) {
+      if (!Number.isSafeInteger(file.size) || file.size < 0 ||
+          selectedInputBytes > maxInputBytes - file.size) {
+        setError('Selected files exceed the combined import budget (' + formatBytes(maxInputBytes) + '). Nothing was read or imported.');
+        return;
+      }
+      selectedInputBytes += file.size;
+    }
+
     setBusy(true);
     try {
       const inputs: Array<{ path: string; bytes: Uint8Array; isZip?: boolean }> = [];
@@ -543,6 +566,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
         conflictPolicy,
         zipLimits: limits,
         maxSingleAssetBytes: singleLimit,
+        maxExpandedBatchBytes: maxInputBytes,
         existingCompanions,
       });
 

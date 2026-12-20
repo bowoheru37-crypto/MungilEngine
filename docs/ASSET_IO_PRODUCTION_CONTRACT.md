@@ -40,6 +40,9 @@ Hash equality may deduplicate immutable bytes, but must not silently merge diffe
 - Stream or stage large files; enforce archive, per-file, total-expanded, entry-count, ratio, decoded-pixel, duration, and memory budgets before expensive decoding.
 - Detect duplicate paths, case-fold collisions, traversal, symlinks, device names, malformed records, and dependency escapes.
 - Report accepted, rejected, skipped, duplicate, and converted files individually. Partial success must be explicit and retryable.
+- Before reading selected browser files into `ArrayBuffer`, preflight the complete selection count and aggregate compressed/direct byte size. A rejected selection must not allocate or partially import bytes.
+- Apply a conservative Android WebView profile even when `navigator.deviceMemory` is not exposed: 16 MiB maximum ZIP input, 8 MiB maximum single expanded asset, 128 ZIP entries, and 24 MiB aggregate input/expanded batch budget. These are intake safety ceilings, not a claim that every device can decode or preview an asset of that size.
+- The existing staging owner must account for aggregate expanded bytes across direct files and every ZIP in the batch. Pass the remaining byte allowance into ZIP central-directory preflight so over-budget archives are rejected before decompression; preserve atomic registry commit and the existing hard ZIP/parser limits.
 
 ### Remote upload
 - Remote upload is a provider adapter, not a browser-to-secret-bearing-storage shortcut.
