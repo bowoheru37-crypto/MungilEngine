@@ -606,7 +606,16 @@ export async function stageWorkshopAssetBatch(
     const lower = input.path.toLowerCase();
     if (input.isZip || lower.endsWith('.zip')) {
       try {
-        const archiveFiles = await parseZipArchive(input.bytes, options.zipLimits ?? {});
+        const remainingExpandedBytes = maxExpandedBatchBytes - expandedBytes;
+        if (remainingExpandedBytes < 1) return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+        const configuredZipLimits = options.zipLimits ?? {};
+        const configuredArchiveTotal = configuredZipLimits.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
+        // Let ZIP central-directory preflight reject over-budget archives before inflate allocates payloads.
+        const archiveLimits: ZipImportLimits = {
+          ...configuredZipLimits,
+          maxTotalBytes: Math.min(configuredArchiveTotal, remainingExpandedBytes),
+        };
+        const archiveFiles = await parseZipArchive(input.bytes, archiveLimits);
         let archiveExpandedBytes = 0;
         for (const entry of archiveFiles) {
           const entryBytes = entry.bytes.byteLength;
@@ -627,7 +636,10 @@ export async function stageWorkshopAssetBatch(
           expanded.push({ path: entry.path, bytes: entry.bytes });
         }
       } catch (err) {
-        return emptyFailure(err instanceof Error ? err.message : 'ZIP_ARCHIVE_INVALID');
+        const reason = err instanceof Error ? err.message : 'ZIP_ARCHIVE_INVALID';
+        return emptyFailure(reason === 'ZIP_TOTAL_UNCOMPRESSED_LIMIT'
+          ? 'ASSET_IMPORT_EXPANSION_LIMIT'
+          : reason);
       }
     } else {
       const entryBytes = input.bytes.byteLength;
