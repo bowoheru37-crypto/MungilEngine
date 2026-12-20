@@ -343,8 +343,12 @@ test('GIF decoder rejects missing trailer, unterminated image data, invalid mark
     oversizedFrame[index + 4] === 0x00
   );
   assert.ok(descriptor >= 0);
-  oversizedFrame[descriptor + 5] = 0xff;
-  oversizedFrame[descriptor + 6] = 0xff;
+  // Keep both dimensions within the per-axis limit (4096), while their
+  // product exceeds the aggregate pixel budget (4,194,304).
+  oversizedFrame[descriptor + 5] = 0x00;
+  oversizedFrame[descriptor + 6] = 0x10; // width = 4096
+  oversizedFrame[descriptor + 7] = 0x01;
+  oversizedFrame[descriptor + 8] = 0x04; // height = 1025
   const oversizedFrameResult = inspectAndDecodeGifBytes(oversizedFrame);
   assert.equal(oversizedFrameResult.ok, false);
   assert.equal(oversizedFrameResult.reason, 'GIF_FRAME_EXCEEDS_MAX_PIXELS');
