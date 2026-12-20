@@ -2,8 +2,8 @@
  * Reproducible Mungil Language artifact-size report.
  *
  * Run with: npx tsx scripts/mungillang-size-report.ts
- * Reports serialized/container, generated-source, and validated WebAssembly
- * binary sizes. Native executable sizes require a selected target toolchain.
+ * Reports serialized/container, generated-source, validated WebAssembly binary,
+ * and optional linked host-native executable sizes.
  */
 import wabtFactory from 'wabt';
 import { spawnSync } from 'node:child_process';
@@ -45,7 +45,7 @@ const compiler = process.env.CC || 'cc';
 const compilerProbe = spawnSync(compiler, ['--version'], { encoding: 'utf8' });
 const nativeCompilerAvailable = !compilerProbe.error && compilerProbe.status === 0;
 const nativeCompilerVersion = nativeCompilerAvailable
-  ? (compilerProbe.stdout || compilerProbe.stderr).split(/\\r?\\n/, 1)[0] || compiler
+  ? (compilerProbe.stdout || compilerProbe.stderr).split(String.fromCharCode(10), 1)[0] || compiler
   : null;
 const nativeCompilerFlags = [
   '-std=c99',
@@ -116,7 +116,7 @@ for (let index = 0; index < corpus.length; index += 1) {
         '  return status == MUNGIL_C99_TRAP_OK ? 0 : (int)status;',
         '}',
         '',
-      ].join('\\n');
+      ].join(String.fromCharCode(10));
       writeFileSync(sourcePath, native.cSource + harness, 'utf8');
       const build = spawnSync(compiler, [...nativeCompilerFlags, sourcePath, '-o', executablePath], {
         encoding: 'utf8',
