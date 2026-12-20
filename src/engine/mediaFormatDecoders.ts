@@ -10,7 +10,7 @@
  *  5) 3D Mesh Parsers for STL (binary + ASCII) and PLY (ASCII) into bounded Float32Arrays
  */
 
-import { clampByte, readU32BE } from './runtime/core.ts';
+import { readU32BE } from './runtime/core.ts';
 
 export const MAX_MEDIA_DECODE_BYTES = 16 * 1024 * 1024;
 export const MAX_DECODE_DIMENSION = 4096;
