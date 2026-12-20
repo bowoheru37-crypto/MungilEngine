@@ -192,6 +192,52 @@ test('decodes 24-bit BMP with row padding and hooks into browserMediaDecoder', a
   assert.equal(viaUnified.width, 2);
 });
 
+test('decodes BMP bitfields with channel scaling and ignores reserved BI_RGB alpha bytes', () => {
+  const makeBmp = (bpp: 16 | 32, dibSize: 40 | 56, masks: number[], pixel: number, compression = 3) => {
+    const pixelOffset = 14 + dibSize + (dibSize === 40 ? 12 : 0);
+    const rowBytes = Math.ceil(bpp / 32) * 4;
+    const bytes = new Uint8Array(pixelOffset + rowBytes);
+    const view = new DataView(bytes.buffer);
+    bytes[0] = 0x42;
+    bytes[1] = 0x4d;
+    view.setUint32(2, bytes.length, true);
+    view.setUint32(10, pixelOffset, true);
+    view.setUint32(14, dibSize, true);
+    view.setInt32(18, 1, true);
+    view.setInt32(22, 1, true);
+    view.setUint16(26, 1, true);
+    view.setUint16(28, bpp, true);
+    view.setUint32(30, compression, true);
+    masks.forEach((mask, index) => view.setUint32(54 + index * 4, mask, true));
+    if (bpp === 16) view.setUint16(pixelOffset, pixel, true);
+    else view.setUint32(pixelOffset, pixel >>> 0, true);
+    return bytes;
+  };
+
+  const red565 = decodeBmpToRgba(makeBmp(16, 40, [0xf800, 0x07e0, 0x001f], 0xf800));
+  assert.equal(red565.ok, true);
+  assert.equal(red565.bitsPerPixel, 16);
+  assert.deepEqual(Array.from(red565.rgba), [255, 0, 0, 255]);
+
+  const rgba = decodeBmpToRgba(makeBmp(32, 56, [
+    0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000,
+  ], 0x80112233));
+  assert.equal(rgba.ok, true);
+  assert.deepEqual(Array.from(rgba.rgba), [17, 34, 51, 128]);
+
+  const rgb = makeBmp(32, 40, [0x00ff0000, 0x0000ff00, 0x000000ff], 0x00112233, 3);
+  const decodedRgb = decodeBmpToRgba(rgb);
+  assert.equal(decodedRgb.ok, true);
+  assert.deepEqual(Array.from(decodedRgb.rgba), [17, 34, 51, 255]);
+
+  const invalidMasks = makeBmp(32, 56, [
+    0x00ff0000, 0x00ff0000, 0x000000ff, 0xff000000,
+  ], 0x80112233);
+  const rejected = decodeBmpToRgba(invalidMasks);
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.reason, 'BMP_INVALID_BITFIELDS_MASKS');
+});
+
 test('SVG sanitizer strips active script/event/external URI vectors while keeping clean geometry', () => {
   const maliciousSvg = `<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" onload="alert(1)">
