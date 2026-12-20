@@ -554,7 +554,7 @@ export function compileAssembly(source: string): CompiledAssemblyProgram {
   // Verify the completed instruction stream before exposing executable output.
   // Function declarations are hoisted, so the canonical ISA verifier is shared here.
   const candidateInstructions = errors.length === 0 ? new Uint32Array(words) : new Uint32Array(0);
-  if (errors.length === 0 && candidateInstructions.length > 0) {
+  if (errors.length === 0) {
     const verification = verifyAssemblyBytecode(candidateInstructions);
     if (!verification.valid) {
       errors.push(...verification.errors.map((error) => `Assembly verification: ${error}`));
