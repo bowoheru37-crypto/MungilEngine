@@ -61,7 +61,8 @@ MungilEngine is a multi-platform 2D, 2.5D and 3D game engine and creation studio
 | PR #553 | Merged, 75810e35ccf1a78add3bf43caf2d6abad784a46c | Reconciles README and asset roadmap after PRs #550–#552, documenting the current import transaction and deterministic archive guarantees. |
 | PR #554 | Merged, 70960069061252d82c74452ea774ba637ac3d5ec | Adds verified binary WASM sizes to the Mungil Language benchmark and reconciles the live checkpoint. |
 | PR #555 | Merged, 163a60817c97090854bcbb3c0e59902ba57c2d40 | Measures and executes linked host-native C99 corpus binaries; records compiler, flags and artifact bytes; updates CI schema validation. |
-| PR #556 | Merged, 9e74c7b9515256d98b74bf0d43a2612b837d716b | Reconciles README, roadmap and benchmark documentation with merged WASM/native C99 evidence and the Vercel security-checkpoint limitation. |\n| PR #557 | Merged, 7d93e9b93d4317516c36c0580545b3d05f34504e | Hardens SVG sanitization against nested multi-character reconstruction; adds regression coverage; CodeQL JavaScript/TypeScript scan reports zero findings on the exact PR head. |
+| PR #556 | Merged, 9e74c7b9515256d98b74bf0d43a2612b837d716b | Reconciles README, roadmap and benchmark documentation with merged WASM/native C99 evidence and the Vercel security-checkpoint limitation. |
+| PR #557 | Merged, 7d93e9b93d4317516c36c0580545b3d05f34504e | Hardens SVG sanitization against nested multi-character reconstruction; adds regression coverage; CodeQL JavaScript/TypeScript scan reports zero findings on the exact PR head. |
 
 Older milestones and detailed evidence are retained in [Roadmap and Live Repository Status](docs/ROADMAP_AND_STATUS.md) and [Continuation Audit](docs/CONTINUATION_AUDIT_2026-12-16.md).
 
