@@ -10,6 +10,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: [
+      { find: /^fs$/, replacement: path.resolve(ROOT_DIR, 'src/engine/wasm/browserFsStub.ts') },
       { find: /^react$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/index.js') },
       { find: /^react\/jsx-runtime$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/jsx-runtime.js') },
       { find: /^react\/jsx-dev-runtime$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/jsx-dev-runtime.js') },
