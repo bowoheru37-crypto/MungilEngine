@@ -353,3 +353,27 @@ test('GIF decoder rejects missing trailer, unterminated image data, invalid mark
   assert.equal(oversizedFrameResult.ok, false);
   assert.equal(oversizedFrameResult.reason, 'GIF_FRAME_EXCEEDS_MAX_PIXELS');
 });
+
+
+test('GIF decoder rejects malformed Graphic Control Extensions', () => {
+  const valid = buildMinimalAnimatedGif2x1();
+  const gceOffset = valid.findIndex((value, index) => value === 0x21 && valid[index + 1] === 0xf9);
+  assert.ok(gceOffset >= 0);
+
+  const invalidBlockSize = valid.slice();
+  invalidBlockSize[gceOffset + 2] = 3;
+  const invalidBlockSizeResult = inspectAndDecodeGifBytes(invalidBlockSize);
+  assert.equal(invalidBlockSizeResult.ok, false);
+  assert.equal(invalidBlockSizeResult.reason, 'GIF_INVALID_GCE_BLOCK_SIZE');
+
+  const missingTerminator = valid.slice();
+  missingTerminator[gceOffset + 7] = 0x3b;
+  const missingTerminatorResult = inspectAndDecodeGifBytes(missingTerminator);
+  assert.equal(missingTerminatorResult.ok, false);
+  assert.equal(missingTerminatorResult.reason, 'GIF_INVALID_GCE_TERMINATOR');
+
+  const truncatedGce = valid.slice(0, gceOffset + 7);
+  const truncatedGceResult = inspectAndDecodeGifBytes(truncatedGce);
+  assert.equal(truncatedGceResult.ok, false);
+  assert.equal(truncatedGceResult.reason, 'GIF_TRUNCATED_GCE');
+});

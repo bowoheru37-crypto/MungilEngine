@@ -247,26 +247,27 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       if (cursor >= bytes.length) return fail('GIF_TRUNCATED_EXTENSION');
       const label = bytes[cursor++]!;
       if (label === 0xf9) {
-        // Graphic Control Extension
-        if (cursor + 5 > bytes.length) return fail('GIF_TRUNCATED_GCE');
+        // Graphic Control Extension has one fixed four-byte data block and a
+        // mandatory zero terminator. Do not interpret malformed GCE bytes as
+        // a generic sub-block chain: doing so can silently desynchronize parsing.
+        if (cursor >= bytes.length) return fail('GIF_TRUNCATED_GCE');
         const blockSize = bytes[cursor++]!;
-        if (blockSize === 4) {
-          const gcePacked = bytes[cursor++]!;
-          const delayCs = readU16LE(bytes, cursor);
-          cursor += 2;
-          const transparentIdx = bytes[cursor++]!;
-          pendingDelayMs = delayCs > 0 ? delayCs * 10 : 100;
-          if ((gcePacked & 0x01) !== 0) {
-            pendingTransparentIndex = transparentIdx;
-            hasTransparency = true;
-          } else {
-            pendingTransparentIndex = -1;
-          }
-          // Skip terminator
-          if (cursor < bytes.length && bytes[cursor] === 0) cursor += 1;
+        if (blockSize !== 4) return fail('GIF_INVALID_GCE_BLOCK_SIZE');
+        if (cursor + blockSize + 1 > bytes.length) return fail('GIF_TRUNCATED_GCE');
+
+        const gcePacked = bytes[cursor++]!;
+        const delayCs = readU16LE(bytes, cursor);
+        cursor += 2;
+        const transparentIdx = bytes[cursor++]!;
+        const terminator = bytes[cursor++]!;
+        if (terminator !== 0) return fail('GIF_INVALID_GCE_TERMINATOR');
+
+        pendingDelayMs = delayCs > 0 ? delayCs * 10 : 100;
+        if ((gcePacked & 0x01) !== 0) {
+          pendingTransparentIndex = transparentIdx;
+          hasTransparency = true;
         } else {
-          cursor -= 1;
-          if (!skipSubBlocks()) return fail('GIF_TRUNCATED_GCE_SUBBLOCK');
+          pendingTransparentIndex = -1;
         }
       } else if (label === 0xff) {
         // Application Extension (check NETSCAPE2.0 loop count)
