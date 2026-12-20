@@ -566,3 +566,8 @@ PR #525 merged into main as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`.
 - The workflow's first main-push run was queued at this checkpoint. Do not claim the graph submission succeeded until that run completes successfully.
 - This workflow exposes the current graph; it does not remediate the AGP/Bouncy Castle toolchain advisory under #353.
 
+
+
+### PR #525 workflow verification — 20 December 2026
+
+The first main-push Gradle Dependency Submission run, `50579334400`, completed successfully on merge commit `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`. The dependency graph submission path is operational. This improves dependency visibility but does not remediate the AGP/Bouncy Castle advisory or the Gradle Wrapper 9.3.1 versus CI Gradle 9.9.3 version drift; issue #353 remains open.
