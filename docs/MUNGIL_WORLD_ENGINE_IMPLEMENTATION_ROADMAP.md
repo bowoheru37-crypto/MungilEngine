@@ -1,6 +1,6 @@
 # Mungil World Engine — Canonical Implementation Roadmap
 
-**Audit date:** 10 December 2026 (Asia/Jakarta)  
+**Audit date:** 20 December 2026 (Asia/Jakarta)  
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical production branch:** `main`  
 **Mobile floor:** Android 5.0 / API 21  
@@ -35,6 +35,20 @@ A feature is complete only when its required status gates are met. CI success is
 ## 3. Scope correction and system inventory
 
 The supplied numbering contains Layer 0 through Layer 10: **11 layers**, not 12. Counting the named systems yields **51 systems**, not 54. The 300+ modules figure is a future decomposition target, not an existing inventory. Keep this canonical count until a reviewed system registry changes it.
+
+## 3A. Mainline refresh — 20 December 2026
+
+**Audited main:** `e02f5df490f9a19955cbfdd43bd688175abe90ff`. Current implementation and candidate changes must be distinguished:
+
+- PR #512 is a Draft candidate for stricter MBIN2 v2 terminal-HALT validation, bounded verifier work, atomic assembler output and TypeScript/Kotlin parity. Its Web Node 22/24/26, CodeQL sub-scans, Dependency Review and Cloud Run image smoke pass. Android JVM tests did not run because Gradle could not resolve the baseline Firebase App Check reCAPTCHA artifact; instrumentation remains separate and API 21 compatibility was skipped. This is not yet cross-platform acceptance.
+- PR #513 is a Draft candidate for Android WebView pre-allocation intake checks and aggregate multi-ZIP expanded-byte budgets. The code-only head passed Web Node 22/24/26, CodeQL and Dependency Review; a later documentation change triggered another exact-head run. Android jobs are skipped by path scope.
+- PR #510 has a green Android/API 21/instrumentation matrix on its recorded head, but its Play Integrity provider requires Google Play services and its Firebase AI ThinkingLevel changes still need compatibility review. It is not yet an accepted GMS-less/low-end policy.
+- PR #511 provides partial Ollama SSRF and redirect hardening. DNS resolution/private-address rebinding still requires deployment egress enforcement; it does not close P0 issue #110.
+- PR #509 remains blocked by Android dependency/emulator workflow failures. PR #330 remains a large divergent Draft extraction workspace; do not merge it wholesale.
+
+The tracked issues #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #445 remain open at this checkpoint. The release remains **HOLD** under #110. Dependabot, Code Scanning and Secret Scanning alert dashboards were not readable through the available connector, so no “zero vulnerabilities” claim is made.
+
+Implementation status remains capability-tiered. The correct requested system inventory is **11 layers (0–10) and 51 named systems**; “300+ modules” remains a future decomposition target. Do not promote high-end targets such as 128 permanent threads, 16 GB mobile memory, 256K virtual textures, fully simulated crowds, ray tracing or 120 Hz authoritative netcode to API 21 requirements.
 
 ## 4. Mobile capability and resource policy
 
