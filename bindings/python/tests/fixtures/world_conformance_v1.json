@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "1.0.0",
+  "abiVersion": 1,
+  "scenario": "spawn-set-velocity-step-read-serialize-roundtrip",
+  "initial": {"x": 10, "y": -4, "vx": 3, "vy": 2},
+  "afterOneStep": {"x": 13, "y": -2, "vx": 3, "vy": 2},
+  "tickAfterOneStep": 1,
+  "activeCount": 1
+}
