@@ -95,6 +95,8 @@ CI is evidence for the tasks it actually executes. It does not prove all browser
 
 The C99 fuzz coverage includes world-save deserialization and RLE. That is not exhaustive coverage of project JSON, ZIPs, GLB, Android SAF, scripts or all importers; add dedicated targets when those parsers change.
 
+Mungil `.mg` source fuzzing is maintained in `src/game/mungilSourceFuzz.test.ts`: 10,000 fixed-seed source mutations exercise lexer/parser determinism, bounds, diagnostic spans, immutable AST publication and exception safety. The full compiler path is sampled every 128 mutations. Typed IR/WASM gas exhaustion parity and capability-denial checks remain in `src/game/mungilLang.test.ts`; this TypeScript campaign does not replace native libFuzzer/AFL++ or sanitizer coverage.
+
 ## 4. Security boundaries
 
 - Set exact MCP browser origins using MCP_ALLOWED_ORIGINS; never use wildcard or trust Host/X-Forwarded-Host headers.
