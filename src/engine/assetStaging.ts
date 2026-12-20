@@ -539,6 +539,8 @@ export interface StageBatchOptions {
   signal?: AbortSignal;
   maxBatchEntries?: number;
   maxSingleAssetBytes?: number;
+  /** Maximum total expanded bytes across every input and ZIP in this batch. */
+  maxExpandedBatchBytes?: number;
   maxRegistryBytes?: number;
   maxRegistryCount?: number;
   zipLimits?: ZipImportLimits;
@@ -561,6 +563,13 @@ export async function stageWorkshopAssetBatch(
   const maxSingleAssetBytes = options.maxSingleAssetBytes ?? DEFAULT_MAX_SINGLE_ASSET_BYTES;
   const maxRegistryBytes = options.maxRegistryBytes ?? DEFAULT_MAX_REGISTRY_BYTES;
   const maxRegistryCount = options.maxRegistryCount ?? DEFAULT_MAX_REGISTRY_COUNT;
+  const requestedExpandedBudget =
+    options.maxExpandedBatchBytes ?? options.zipLimits?.maxTotalBytes ?? ZIP_IMPORT_LIMITS.maxTotalBytes;
+  const maxExpandedBatchBytes =
+    Number.isSafeInteger(requestedExpandedBudget) && requestedExpandedBudget > 0 &&
+    requestedExpandedBudget <= ZIP_IMPORT_LIMITS.maxTotalBytes
+      ? requestedExpandedBudget
+      : 0;
 
   const emptyFailure = (error: string): StagedAssetBatch => ({
     ok: false,
@@ -578,8 +587,15 @@ export async function stageWorkshopAssetBatch(
   if (options.signal?.aborted) {
     return emptyFailure('IMPORT_ABORTED');
   }
+  if (maxExpandedBatchBytes === 0) {
+    return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT_CONFIG_INVALID');
+  }
+  if (!Number.isSafeInteger(maxBatchEntries) || maxBatchEntries < 1 || inputs.length > maxBatchEntries) {
+    return emptyFailure('ASSET_REGISTRY_BATCH_LIMIT');
+  }
 
   const expanded: Array<{ path: string; bytes: Uint8Array }> = [];
+  let expandedBytes = 0;
   const blockedFiles: string[] = [];
   const unsupportedFiles: UnsupportedAssetDiagnostic[] = [];
   const skippedConflicts: string[] = [];
@@ -591,6 +607,20 @@ export async function stageWorkshopAssetBatch(
     if (input.isZip || lower.endsWith('.zip')) {
       try {
         const archiveFiles = await parseZipArchive(input.bytes, options.zipLimits ?? {});
+        let archiveExpandedBytes = 0;
+        for (const entry of archiveFiles) {
+          const entryBytes = entry.bytes.byteLength;
+          if (!Number.isSafeInteger(entryBytes) || entryBytes < 0 ||
+              archiveExpandedBytes > maxExpandedBatchBytes - entryBytes) {
+            return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+          }
+          archiveExpandedBytes += entryBytes;
+        }
+        if (expanded.length + archiveFiles.length > maxBatchEntries ||
+            expandedBytes > maxExpandedBatchBytes - archiveExpandedBytes) {
+          return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+        }
+        expandedBytes += archiveExpandedBytes;
         for (const entry of archiveFiles) {
           expanded.push({ path: entry.path, bytes: entry.bytes });
         }
@@ -598,8 +628,13 @@ export async function stageWorkshopAssetBatch(
         return emptyFailure(err instanceof Error ? err.message : 'ZIP_ARCHIVE_INVALID');
       }
     } else {
+      const entryBytes = input.bytes.byteLength;
+      if (!Number.isSafeInteger(entryBytes) || entryBytes < 0 ||
+          expandedBytes > maxExpandedBatchBytes - entryBytes) {
+        return emptyFailure('ASSET_IMPORT_EXPANSION_LIMIT');
+      }
       const sanitized = sanitizeAssetPath(input.path);
-      const safePath = sanitized.valid ? sanitized.normalized : input.path.replace(/^\/+/, '').slice(0, 160);
+      const safePath = sanitized.valid ? sanitized.normalized : input.path.replace(/^\\/+/, '').slice(0, 160);
       if (!safePath || !sanitized.valid) {
         unsupportedFiles.push({
           path: input.path,
@@ -608,6 +643,8 @@ export async function stageWorkshopAssetBatch(
         });
         continue;
       }
+      if (expanded.length >= maxBatchEntries) return emptyFailure('ASSET_REGISTRY_BATCH_LIMIT');
+      expandedBytes += entryBytes;
       expanded.push({ path: safePath, bytes: input.bytes });
     }
   }
