@@ -4,7 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Archive, Download, FileAudio, FileImage, FileText, Film, Gamepad2, Layers3, LoaderCircle, RotateCcw, Trash2, TriangleAlert, Upload } from 'lucide-react';
 import {
   DEFAULT_MAX_BATCH_ENTRIES,
-  clearOfflineWorkshopQueue,
+  removeOfflineWorkshopQueueEntries,
   tryEnqueueOfflineWorkshopEntries,
   getWorkshopExtension,
   readOfflineWorkshopQueue,
@@ -913,10 +913,14 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           const records = await listRegisteredAssetMetadata();
           setAssets(records);
           setPersistedPaths(new Set(records.map((record) => record.path)));
-          setEphemeralAssets(new Map());
-          if (offlineQueueCount > 0) {
-            clearOfflineWorkshopQueue();
-            setOfflineQueueCount(0);
+          const committedPaths = new Set(staged.map((asset) => asset.path));
+          setEphemeralAssets((current) => new Map(
+            [...current].filter(([path]) => !committedPaths.has(path))
+          ));
+          const queueResult = removeOfflineWorkshopQueueEntries([...committedPaths]);
+          setOfflineQueueCount(queueResult.entries.length);
+          if (!queueResult.ok) {
+            sessionFallbackNotice = 'Assets were saved, but offline queue metadata could not be reconciled. Retry persistence to verify the remaining entries.';
           }
         },
         async (staged) => {
@@ -993,6 +997,89 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     }
   };
 
+  const retryEphemeralPersistence = async () => {
+    if (ephemeralAssets.size === 0) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const currentRegistry = await listRegisteredAssetMetadata();
+      const currentByPath = new Map(currentRegistry.map((record) => [record.path, record]));
+      const recordsToSave: Array<{
+        path: string;
+        category: WorkshopAsset['category'];
+        mime: string;
+        size: number;
+        bytes: Uint8Array;
+      }> = [];
+      const alreadyPersisted: string[] = [];
+      const conflicts: string[] = [];
+
+      for (const [path, bytes] of ephemeralAssets) {
+        const metadata = assets.find((asset) => asset.path === path);
+        if (!metadata || bytes.byteLength !== metadata.size) {
+          conflicts.push(path);
+          continue;
+        }
+        if (currentByPath.has(path)) {
+          const stored = await getRegisteredAssetBytes(path);
+          if (
+            stored &&
+            stored.byteLength === bytes.byteLength &&
+            stored.every((value, index) => value === bytes[index])
+          ) {
+            alreadyPersisted.push(path);
+          } else {
+            // Never overwrite a registry entry that appeared after the session fallback.
+            conflicts.push(path);
+          }
+          continue;
+        }
+        recordsToSave.push({
+          path,
+          category: metadata.category,
+          mime: metadata.mime,
+          size: bytes.byteLength,
+          bytes: bytes.slice(),
+        });
+      }
+
+      if (recordsToSave.length > 0) {
+        await saveRegisteredAssets(recordsToSave, { collisionPolicy: 'reject' });
+      }
+
+      const resolved = new Set([
+        ...alreadyPersisted,
+        ...recordsToSave.map((record) => record.path),
+      ]);
+      const refreshed = await listRegisteredAssetMetadata();
+      setAssets(refreshed);
+      setPersistedPaths(new Set(refreshed.map((record) => record.path)));
+      setEphemeralAssets((current) => new Map(
+        [...current].filter(([path]) => !resolved.has(path))
+      ));
+
+      const queueResult = removeOfflineWorkshopQueueEntries([...resolved]);
+      setOfflineQueueCount(queueResult.entries.length);
+      if (!queueResult.ok) {
+        setNotice(
+          'Persisted ' + String(resolved.size) + ' asset(s), but the offline queue could not be updated. Its metadata remains pending.'
+        );
+      } else if (conflicts.length > 0) {
+        setNotice(
+          'Persisted ' + String(resolved.size) + ' asset(s). ' + String(conflicts.length) + ' conflicting asset(s) were kept in memory and not overwritten.'
+        );
+      } else if (resolved.size > 0) {
+        setNotice('Persisted ' + String(resolved.size) + ' previously session-only asset(s) to the local Asset Registry.');
+      } else {
+        setNotice('No session-only asset could be reconciled. Existing registry data was left unchanged.');
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message.slice(0, 160) : 'OFFLINE_ASSET_RETRY_FAILED');
+    } finally {
+      setBusy(false);
+    }
+  };
   const handleApplySelectedToGameplay = async (jumpToPlay: boolean) => {
     if (!selectedAsset || !selectedAssetBytes) return;
     setError('');
@@ -1143,21 +1230,35 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           </div>
         </div>
 
-        {(error || notice) && (
+        {(error || notice || offlineQueueCount > 0 || ephemeralAssets.size > 0) && (
           <div
             role={error ? 'alert' : 'status'}
-            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
+            className={`flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-xs ${
               error
                 ? 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-200'
                 : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200'
             }`}
           >
             {error && <TriangleAlert className="h-4 w-4 shrink-0" />}
-            <span>{error || notice}</span>
-            {offlineQueueCount > 0 && !error && (
-              <span className="ml-auto font-mono text-[11px] opacity-80">
+            <span className="min-w-0 flex-1">
+              {error || notice || (ephemeralAssets.size > 0
+                ? 'Some asset bytes are retained only in this session until local persistence succeeds.'
+                : 'Offline queue metadata remains, but its original asset bytes are not available in this session.')}
+            </span>
+            {offlineQueueCount > 0 && (
+              <span className="font-mono text-[11px] opacity-80">
                 {offlineQueueCount} queued
               </span>
+            )}
+            {ephemeralAssets.size > 0 && (
+              <button
+                type="button"
+                onClick={retryEphemeralPersistence}
+                disabled={busy}
+                className="rounded-md border border-current/30 px-2.5 py-1 font-semibold disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {busy ? 'Saving…' : `Retry local persistence (${ephemeralAssets.size})`}
+              </button>
             )}
           </div>
         )}
