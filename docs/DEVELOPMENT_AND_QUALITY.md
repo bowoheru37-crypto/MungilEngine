@@ -23,14 +23,14 @@ Current documented toolchain:
 
 | Component | Version |
 |---|---:|
-| Gradle | 9.9.3 (pinned in CI) |
+| Gradle | 9.9.4 (pinned in Wrapper, Android CI and dependency graph submission) |
 | Android Gradle Plugin | 9.1.1 |
 | Kotlin Gradle Plugin | 2.2.21 |
 | JDK | 17 |
 | Android compile/target SDK | 36 |
 | Android minimum SDK | 21 |
 
-The repository includes checked-in Gradle Wrapper scripts and JAR. The wrapper configuration is currently pinned to Gradle 9.3.1, while Android CI and dependency graph submission explicitly use Gradle 9.9.3. This version drift is tracked for a separate checksum-verified wrapper alignment; do not describe the wrapper as absent. Required local tasks:
+The repository includes checked-in Gradle Wrapper scripts and JAR. The Wrapper, Android CI and Gradle dependency graph submission are aligned at Gradle 9.9.4, with the official distribution SHA-256 pinned in `gradle-wrapper.properties`. AGP 9.1.1 requires Gradle 9.3.1 or newer. The full Android/API 21 matrix must pass on this exact update before the alignment is considered accepted. Required local tasks:
 
     ./gradlew :app:testDebugUnitTest --no-daemon
     ./gradlew :app:assembleDebug --no-daemon
