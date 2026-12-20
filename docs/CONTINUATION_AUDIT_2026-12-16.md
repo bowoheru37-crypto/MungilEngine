@@ -571,3 +571,14 @@ PR #525 merged into main as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`.
 ### PR #525 workflow verification — 20 December 2026
 
 The first main-push Gradle Dependency Submission run, `50579334400`, completed successfully on merge commit `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`. The dependency graph submission path is operational. This improves dependency visibility but does not remediate the AGP/Bouncy Castle advisory or the Gradle Wrapper 9.3.1 versus CI Gradle 9.9.3 version drift; issue #353 remains open.
+
+
+## Pull-request reconciliation — 20 December 2026
+
+- PR #513 was closed as superseded because its aggregate intake-budget implementation and tests are already included in merged PR #523. It must not be merged a second time.
+- PR #525 merged as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`; first main-push Gradle dependency submission run `50579334400` succeeded.
+- PR #526 was returned to Draft after exact-head Dependency Review failed on existing high-severity Bouncy Castle 1.79 advisories. Web Node 22/24 and Cloud Run image smoke passed; Android app jobs were path-skipped. Do not suppress advisories or merge until #353 remediation and fresh Dependency Review pass.
+- PR #522 exact head `75c047eb8931aa608242dc69be70a4dca22ae70c`: Web CI passed; Android JVM/build and API 21 compatibility passed; GLES3 instrumentation remains in progress at this audit. Keep Draft pending instrumentation completion and the documented Play Integrity Google Play services policy / Firebase AI ThinkingLevel behavior review.
+- PR #511 remains ready for review but not merge-approved: URL validation and redirect blocking do not prevent DNS rebinding to private IPs without deployment-level egress enforcement.
+- PR #512 remains Draft because Android/Kotlin tests have not passed on the current dependency baseline. Re-run after #522 is accepted and merged.
+- PR #509 remains Draft until its MIME-aware Android export changes are rebased onto the accepted Firebase dependency baseline and exact-head Android instrumentation/API 21 checks pass.
