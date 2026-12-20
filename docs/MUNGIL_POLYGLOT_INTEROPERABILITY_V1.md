@@ -241,6 +241,6 @@ Implemented in the current PR branch:
 - Typed status/error mapping, opaque World ownership, context-manager cleanup and idempotent close.
 - Entity spawn/destroy/read/velocity, one-step advancement, tick/count and bounded snapshot serialization.
 - Shared world-operation fixture plus conformance, lifecycle, stale-handle, checksum and input-bound tests.
-- A Portable Core CI job that builds the shared ABI, runs native C regression tests, then runs the Python tests against that exact library.
+- A Portable Core CI job that builds the shared ABI in Release, runs native C regression tests with assertions explicitly kept active, then runs Python tests against that exact optimized library.
 
 The package remains experimental until the exact PR head passes this job and review. It is not yet evidence of support for every operating system or Python ABI. No module compiler, .mg loader, Typed IR API or MBIN2 VM interface is exposed by this SDK. Lua and Go work remains gated on Python acceptance.
