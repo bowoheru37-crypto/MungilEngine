@@ -187,40 +187,67 @@ function normalizeModelOutputText(raw: string): string {
   return trimmed;
 }
 
+/**
+ * Rejects IPv4 ranges that are not globally routable. This is deliberately
+ * conservative because Ollama endpoints are configured by deployment operators.
+ */
+function isBlockedOllamaIpv4(host: string): boolean {
+  const parts = host.split('.');
+  if (parts.length !== 4) return false;
+  const octets = parts.map(Number);
+  if (!octets.every((value, index) => parts[index] !== '' && Number.isInteger(value) && value >= 0 && value <= 255)) return false;
+  const [a, b, c] = octets as [number, number, number, number];
+  return (
+    a === 0 || a === 10 || a === 127 ||
+    (a === 100 && b! >= 64 && b! <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b! >= 16 && b! <= 31) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+    (a === 192 && b === 88 && c === 99) ||
+    (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+    (a === 203 && b === 0 && c === 113) ||
+    a >= 224
+  );
+}
+
+function isBlockedOllamaHostname(host: string): boolean {
+  const normalized = host.toLowerCase().replace(/^\\[|\\]$/g, '').replace(/\\.$/, '');
+  if (
+    normalized === 'localhost' || normalized.endsWith('.localhost') ||
+    normalized.endsWith('.local') || normalized.endsWith('.internal') ||
+    normalized === 'metadata' || normalized === 'metadata.google' ||
+    normalized === 'metadata.google.internal' || normalized === 'instance-data.ec2.internal'
+  ) return true;
+  // Reject IPv6 literals conservatively, including mapped and local ranges.
+  if (normalized.includes(':')) return true;
+  return isBlockedOllamaIpv4(normalized);
+}
+
+/**
+ * Validates an Ollama origin before it is used by the server-side router.
+ * HTTPS DNS names are allowed for remote deployments; deployment egress
+ * policy must additionally prevent DNS rebinding/private-address resolution.
+ */
 export function resolveSafeOllamaBaseUrl(rawUrl: string | undefined, vercelFlag?: string | undefined): string | null {
   const raw = rawUrl?.trim();
-  if (!raw) return null;
+  if (!raw || raw.length > 2_048) return null;
   try {
     const parsed = new URL(raw);
-    if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== '')) {
-      return null;
-    }
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-    const octets = host.split('.').map(Number);
-    const isPrivateIpv4 =
-      octets.length === 4 &&
-      octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
-      (octets[0] === 10 ||
-        (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-        (octets[0] === 192 && octets[1] === 168) ||
-        (octets[0] === 169 && octets[1] === 254) ||
-        octets[0] === 127 ||
-        octets[0] === 0);
-    const isPrivateHost =
-      host === 'localhost' ||
-      host === '::1' ||
-      host.endsWith('.localhost') ||
-      (host.includes(':') && (host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:'))) ||
-      isPrivateIpv4;
-    if (vercelFlag) {
-      if (parsed.protocol !== 'https:' || isPrivateHost) return null;
+    if (
+      parsed.username || parsed.password || parsed.search || parsed.hash ||
+      (parsed.pathname !== '/' && parsed.pathname !== '')
+    ) return null;
+    const host = parsed.hostname.toLowerCase().replace(/^\\[|\\]$/g, '');
+    const isVercel = ['1', 'true'].includes(vercelFlag?.trim().toLowerCase() ?? '');
+    const isLocalHttpHost = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '10.0.2.2';
+    if (isVercel) {
+      if (parsed.protocol !== 'https:' || isBlockedOllamaHostname(host)) return null;
     } else if (parsed.protocol === 'https:') {
-      if (isPrivateHost) return null;
-    } else {
-      if (parsed.protocol !== 'http:') return null;
-      const isAllowedLocalHttp = host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '10.0.2.2';
-      if (!isAllowedLocalHttp) return null;
-    }
+      if (isBlockedOllamaHostname(host)) return null;
+    } else if (parsed.protocol === 'http:') {
+      if (!isLocalHttpHost) return null;
+    } else return null;
     return parsed.origin;
   } catch {
     return null;
@@ -656,6 +683,7 @@ export async function generateStructuredPromptDetailed(
         method: 'POST',
         headers,
         signal: controller.signal,
+        redirect: 'error',
         body: bodyJson,
       });
 
@@ -680,6 +708,7 @@ export async function generateStructuredPromptDetailed(
               method: 'POST',
               headers,
               signal: controller.signal,
+        redirect: 'error',
               body: bodyJson,
             });
           }
@@ -727,6 +756,7 @@ export async function generateStructuredPromptDetailed(
             method: 'POST',
             headers,
             signal: controller.signal,
+        redirect: 'error',
             body: JSON.stringify(attempt.buildBody(buildRepairMessage(input, text, issues))),
           });
           if (repairRes.ok) {
