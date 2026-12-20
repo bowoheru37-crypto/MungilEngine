@@ -142,6 +142,17 @@ function buildMinimalMp4Bytes(): Uint8Array {
 
 test('decodes animated GIF89a LZW pixels, transparency, frame count, loop count, and hooks into browserMediaDecoder', async () => {
   const gifBytes = buildMinimalAnimatedGif2x1();
+  const missingLzwEndCode = gifBytes.slice();
+  const firstImageData = missingLzwEndCode.findIndex((value, index) =>
+    value === 0x02 && missingLzwEndCode[index + 1] === 0x02 &&
+    missingLzwEndCode[index + 2] === 0x44 && missingLzwEndCode[index + 3] === 0x0a
+  );
+  assert.ok(firstImageData >= 0);
+  missingLzwEndCode[firstImageData + 3] = 0x00; // Replace the EOI code with an extra pixel code.
+  const missingLzwEndCodeResult = inspectAndDecodeGifBytes(missingLzwEndCode);
+  assert.equal(missingLzwEndCodeResult.ok, false);
+  assert.equal(missingLzwEndCodeResult.reason, 'GIF_LZW_DECODE_FAILED');
+
   const res = inspectAndDecodeGifBytes(gifBytes);
   assert.equal(res.ok, true);
   assert.equal(res.version, 'GIF89a');
@@ -278,4 +289,48 @@ end_header
   // Fail closed on corrupt input
   assert.equal(parseStlBytesToMeshData(new Uint8Array([1, 2, 3])).ok, false);
   assert.equal(parsePlyBytesToMeshData(new TextEncoder().encode('not-a-ply-file')).ok, false);
+});
+
+test('GIF decoder rejects missing trailer, unterminated image data, invalid markers, and frame-limit overflow', () => {
+  const valid = buildMinimalAnimatedGif2x1();
+
+  const missingTrailer = valid.slice(0, -1);
+  const missingTrailerResult = inspectAndDecodeGifBytes(missingTrailer);
+  assert.equal(missingTrailerResult.ok, false);
+  assert.equal(missingTrailerResult.reason, 'GIF_MISSING_TRAILER');
+
+  const missingImageTerminator = valid.slice(0, -2);
+  const missingImageTerminatorResult = inspectAndDecodeGifBytes(missingImageTerminator);
+  assert.equal(missingImageTerminatorResult.ok, false);
+  assert.equal(missingImageTerminatorResult.reason, 'GIF_TRUNCATED_IMAGE_DATA');
+
+  const invalidMarker = valid.slice();
+  invalidMarker[invalidMarker.length - 1] = 0x7f;
+  const invalidMarkerResult = inspectAndDecodeGifBytes(invalidMarker);
+  assert.equal(invalidMarkerResult.ok, false);
+  assert.equal(invalidMarkerResult.reason, 'GIF_INVALID_BLOCK_MARKER');
+
+  // Repeated, valid 2x1 image descriptor + LZW payload. Header + global palette is 19 bytes.
+  const headerAndPalette = valid.slice(0, 19);
+  const oneFrame = new Uint8Array([
+    0x2c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01, 0x00, 0x00,
+    0x02, 0x02, 0x44, 0x0a, 0x00,
+  ]);
+  const buildFrameCountGif = (count: number): Uint8Array => {
+    const out = new Uint8Array(headerAndPalette.length + oneFrame.length * count + 1);
+    out.set(headerAndPalette, 0);
+    for (let i = 0; i < count; i += 1) {
+      out.set(oneFrame, headerAndPalette.length + i * oneFrame.length);
+    }
+    out[out.length - 1] = 0x3b;
+    return out;
+  };
+
+  const atLimit = inspectAndDecodeGifBytes(buildFrameCountGif(240));
+  assert.equal(atLimit.ok, true);
+  assert.equal(atLimit.frameCount, 240);
+
+  const overLimit = inspectAndDecodeGifBytes(buildFrameCountGif(241));
+  assert.equal(overLimit.ok, false);
+  assert.equal(overLimit.reason, 'GIF_EXCEEDS_MAX_FRAMES');
 });
