@@ -216,6 +216,18 @@ test('SVG sanitizer strips active script/event/external URI vectors while keepin
   assert.match(res.sanitizedText, /#10b981/);
 });
 
+test('SVG sanitizer removes nested script tags reconstructed by earlier replacements', () => {
+  const nestedSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">
+    <scrip<script>removed nested payload</script>t>alert(1)</script>
+    <rect width="16" height="16" onload="alert(2)" />
+  </svg>`;
+  const result = sanitizeSvgBytes(new TextEncoder().encode(nestedSvg));
+  assert.equal(result.ok, true);
+  assert.doesNotMatch(result.sanitizedText, /<\\s*script\\b/i);
+  assert.doesNotMatch(result.sanitizedText, /onload\\s*=/i);
+  assert.doesNotMatch(result.sanitizedText, /alert\\s*\\(/i);
+});
+
 test('inspects MP4 ISO BMFF and WebM EBML video containers safely', () => {
   const mp4 = inspectVideoContainerBytes(buildMinimalMp4Bytes());
   assert.equal(mp4.ok, true);
