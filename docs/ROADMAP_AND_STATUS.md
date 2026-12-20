@@ -1,60 +1,57 @@
-# Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #524)
+# Live repository status — 20 December 2026 (Asia/Jakarta)
 
-**Current checkpoint:** PR #523, PR #524 and PR #525 are merged. PR #521's prior checkpoint (post-#520) is historical and superseded by this section. This update intentionally does not infer a main HEAD SHA from a PR head SHA; the merge commit for #524 was not included in the issue snapshot used for this refresh.
+**Verified main checkpoint:** `648be448abc3ea0e5f05143fa78706dc7cf5e3e8` (PR #541 merge). This is the source baseline for the status below; older checkpoints after the separator are retained as historical evidence only.
 
-## Latest mainline changes
+## Latest verified mainline changes
 
-- **PR #523 — merged** as 561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79. Adds complete selection-count and aggregate input/expanded-byte preflight across direct files and ZIPs, conservative Android WebView intake limits, and preserves existing ZIP parser, Asset Registry, sidecar bundling and atomic staging. Exact-head Web Node 22/24/26, CodeQL language scans, Dependency Review and Cloud Run image/smoke passed. Android build/instrumentation/API 21 jobs were skipped by path filters; no physical-device certification is claimed.
-- **PR #524 — merged 20 December 2026.** Hardens the existing PNG intake classifier by validating the complete bounded chunk stream: IHDR constraints, chunk bounds and CRC-32, IDAT presence/contiguity, PLTE rules, IEND and trailing-byte rejection, critical chunk/reserved-bit rules and bounded chunk count. Reuses the existing ZIP CRC implementation; no new registry, decoder, bytecode or runtime. The PR body records corrected head e957357f9ccdbfd7d8f46e42f57435b3932ec7ff and merge at 04:01 UTC. The first exact-head run exposed an IHDR allow-list defect; the corrected PR was subsequently merged. Do not infer unrelated Android/device or production acceptance from this asset-only change.
-- **PR #521 — merged** as the preceding documentation checkpoint after #520. Its post-#520 status is retained below as historical context.
-- **PR #525 — merged** as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`. Adds a least-privilege, main-only/weekly/manual Gradle dependency graph submission workflow using JDK 17 and Gradle 9.9.3, plus corrected wrapper documentation. Its first main-push run 50579334400 completed successfully, confirming the dependency graph submission workflow is operational.
+- **PR #538 — merged:** bounded BMP structural validation in the existing `src/engine/assetIntake.ts` owner. It checks declared size, DIB/pixel offsets, planes, supported bit depths/compression, masks/palette, row alignment and complete pixel-array bounds. Malformed/truncated regression cases were added.
+- **PR #540 — merged:** extension-aware GIF intake structure validation for Graphic Control, Plain Text, Application and Comment extensions, including required terminators and reserved-bit checks.
+- **PR #541 — merged as `648be448abc3ea0e5f05143fa78706dc7cf5e3e8`:** bounded GIF decoder now requires the trailer, terminated image-data sub-blocks, LZW end-of-information, exact decoded pixel count and valid top-level markers; it enforces the configured 120-frame ceiling and rejects frame 121.
+- PR #540/#541 exact-head Web Node 22/24/26, CodeQL language/Actions scans, Dependency Review and Cloud Run image smoke checks passed. Android build/API 21/instrumentation were skipped by workflow path scope; no physical-device/API 21 acceptance is claimed. The current main checkpoint has successful Web/TypeScript, Android workflow and Cloud Run workflow runs, but workflow success does not replace device-level acceptance.
 
-## Open pull requests observed in this refresh
+## Asset I/O issue #328 — current status: OPEN / PARTIAL
 
-- **#509 — Draft:** MIME-aware Android document export and buffer cleanup; must be rebased onto the accepted Firebase dependency baseline and pass exact-head Android instrumentation/API 21.
-- **#510 — Draft:** earlier Firebase/App Check dependency correction; current-main successor #522 is the active candidate. Keep this open until #522 is accepted.
-- **#511 — Ready for review:** Ollama endpoint SSRF and redirect hardening. Source CI passed, but deployment-level DNS/egress controls are still required to prevent DNS rebinding to private addresses.
-- **#512 — Draft:** MBIN2 terminal-HALT and bounded verifier hardening; Android Kotlin tests remain blocked until the Firebase dependency baseline is integrated and exact-head checks rerun.
-- **#522 — Draft:** current-main Firebase App Check/API 21 dependency correction. Android build and API 21 pass on the refreshed run; GLES3 instrumentation is still running. Live Play Integrity/Firebase configuration and model-thinking behavior remain review items.
-- **#526 — Draft:** offline metadata-queue persistence failure reporting. Exact-head Web Node 22/24 and Cloud Run smoke passed; Android app jobs were path-skipped because no Android source changed. Dependency Review failed on existing high-severity Bouncy Castle 1.79 advisories (GHSA-qp49-qgx5-5m26, GHSA-p93r-85wp-75v3). Keep Draft until #353 resolves the toolchain dependency path; do not suppress the advisories.
-- **#330 — Draft:** divergent ecosystem/zero-GC integration workspace. Do not bulk-merge; reconcile issue-backed deltas against existing canonical owners.
+The canonical Asset Registry, intake, staging and preview owners remain authoritative. No second registry, parser, resolver or media runtime is warranted.
 
-## Asset I/O issue #328 — updated remaining scope
+### Implemented with regression evidence
 
-PRs #523 and #524 advance intake hardening, but issue #328 remains **OPEN / PARTIAL**. The following are not yet accepted as complete:
+- Portable path/name validation, signature-based intake and bounded media dimensions/pixel/frame limits.
+- Aggregate direct-file and multi-ZIP input/expanded-byte preflight, including conservative Android WebView limits and atomic staging.
+- PNG complete chunk-stream/CRC/order validation and BMP structural/pixel-array bounds.
+- GIF container/extension preflight plus strict first-frame decode termination, LZW EOI and exact pixel-count checks.
+- Package-local glTF companion resolution and OBJ/MTL dependency checks in the existing staging/preview path.
+- Offline queue metadata persistence/read-back/error reporting; this is metadata only, not durable offline asset-byte storage.
 
-1. Authenticated, backend-authorized resumable upload/download with checksum, idempotency, quotas, cancellation, progress and safe retry.
-2. Atomic project/scene import-export round trips with deterministic manifests and explicit unsupported-data/fidelity-loss reports.
-3. Durable offline transfer and conflict resolution. The current queue is metadata-only; PR #526 improves failure reporting but is still Draft.
-4. Complete preview/import contracts for animated GIF, GLB/glTF dependency graphs, OBJ/MTL sidecars and a safe FBX parser/loader decision. Signature recognition is not decoder or preview support.
-5. Native desktop file adapters and verified Windows/macOS/Linux behavior.
-6. Android API 21 / low-memory physical-device tests, WebView memory/thermal/soak checks and end-to-end security/lifecycle CI.
-7. KTX2 and other formats only where a concrete existing roadmap contract and safe decoder path justify implementation; do not add a parallel asset pipeline.
+### Still outstanding — do not mark complete
 
-## Ordered next work
+1. **Animated GIF:** compositing/disposal across frames, bounded incremental frame decode/playback, pause/step/reduced-motion controls and deterministic resource disposal on selection change/unmount/context loss. PR #541 validates and decodes the first frame only; later frame payloads are not fully decompressed/composited.
+2. **Remote transfer:** backend-authorized resumable upload/download, scoped short-lived authorization, checksum confirmation, idempotency, quotas, cancellation, bounded retries, progress and safe range-resume validation.
+3. **Project/scene interchange:** isolated parse, dependency-complete deterministic package export, atomic import/rollback, stable IDs and explicit fidelity/loss reports with round-trip invariants.
+4. **Offline sync:** durable asset-byte persistence, retry/reconciliation and conflict handling. Metadata queue persistence is not enough.
+5. **Format fidelity:** verified GLB/glTF extension coverage, OBJ/MTL material/texture preservation and a reviewed bounded FBX parser/preview boundary. Extension recognition is not preview/import support.
+6. **Platforms:** native Android API 21/low-memory validation and Windows/macOS/Linux filesystem adapters with atomic writes and lifecycle-aware cancellation.
+7. **Acceptance:** physical low-end device profiling, memory/thermal/soak tests, transfer/recovery/security tests and exact-head CI for each focused change.
 
-1. Resolve #353's compatible Android Gradle/AGP/Kotlin/compileSdk/CodeQL baseline without suppressing AAR metadata or weakening security analysis. Then rerun the same full Android, API 21, Web and CodeQL matrix on one commit.
-2. Revalidate PR #522 against current main; accept only after exact-head checks and Firebase App Check behavior are verified on a supported distribution and target device.
-3. Continue #328 with remote transfer protocol and atomic project round-trip acceptance; rebase/revalidate #526 after its exact-head checks.
-4. Finish #113/#114 golden fixtures and deterministic serialization/error parity across TypeScript, Kotlin, C99 and WASM while preserving MBIN2 v2 and Host ABI v1.
-5. Complete #121's Streamable HTTP, legacy session durability, cancellation, authorization and independent MCP interoperability acceptance.
-6. Complete #183's dependency-free LM Studio capability decision and only implement/test the approved REST/SSE subset.
-7. Re-audit #106/#110 production identity, Provider Vault migration, Redis/OAuth multi-instance persistence, tenant/project authorization, CSRF/edge protection, provider billing caps and authenticated smoke tests. GitHub issue #110 is **OPEN — PARTIAL implementation; production acceptance BLOCKED**. Its current acceptance checklist still requires live shared Redis validation across multiple application instances, a signed browser identity/session contract, tenant/project authorization, edge WAF/bot/DDoS protection, provider billing controls, hosting/TLS/secret-injection verification, Android cleartext-policy review, and authenticated/anonymous/CSRF/cross-tenant production smoke tests. Do not close the issue or infer release readiness until evidence is attached.
-8. Run low-end Android/API 21 profiling and sustained-load/thermal tests before making 60 FPS or zero-GC claims.
+## Ordered continuation
 
-## Release and evidence status
+1. Continue GIF animation lifecycle only through the existing decoder/preview owner; add frame-compositing/disposal fixtures and memory-bound tests before enabling animated playback.
+2. Implement the remote transfer protocol through existing backend authorization/storage boundaries; never expose storage credentials to browser or Android clients.
+3. Complete deterministic project/scene round-trip and loss reporting before broadening format claims.
+4. Close offline byte persistence/conflict gaps and native desktop/Android adapters.
+5. In parallel, resolve #353 Android toolchain, #110 security/release blocker, #113/#114 cross-target contracts and typed language, #121 MCP conformance, #183 dependency-free LM Studio REST/SSE parity, and #106 quality governance according to their issue acceptance criteria.
 
-**Production readiness is not established by this documentation update.** The latest #110 execution notes report that some production secrets were provisioned and a Vercel deployment reached READY, but readiness probes were intercepted by a Vercel Security Checkpoint and returned HTTP 429; live application readiness was therefore inconclusive. The same notes still list missing Gemini/OAuth configuration and unverified multi-instance, authorization, CSRF, edge and billing acceptance. Cloud Run image build/smoke is not an actual Cloud Run deployment. Treat production release as **HOLD pending a fresh secret-safe, authenticated runtime audit**.
+## Release and quality status
+
+**Production readiness remains HOLD.** Issue #110 is OPEN / PARTIAL. Live shared Redis/multi-instance behavior, signed identity/session contract, tenant/project authorization negatives, CSRF/edge protection, provider billing controls, secret injection/TLS, Android cleartext policy and authenticated production smoke still require evidence. A container image smoke test is not a deployment; CI is not physical-device certification.
 
 ## Guardrails
 
-- Android product minimum remains API 21; skipped CI and unresolved dependency jobs are not certification.
-- Preserve MBIN2 v2, Mungil Typed IR semantics and WASM Host ABI v1.
-- Extend existing canonical owners only; do not create parallel compiler, VM, parser, registry, runtime, asset resolver or orchestrator.
-- No claims of full asset interchange, four-target contract parity, sustained 60 FPS, process-wide zero-GC or production readiness without direct acceptance evidence.
-- Do not record credentials, tokens, private keys or secret values in README, issues or roadmap files.
+- Android product minimum remains API 21.
+- Preserve MBIN2 v2 and WASM Host ABI v1 unless an independently reviewed migration is approved.
+- Extend existing canonical owners; do not create parallel parsers, registries, runtimes, resolvers, compilers or orchestrators.
+- Do not claim full animated GIF, FBX, universal asset interchange, cross-target parity, zero-GC, sustained 60 FPS or production readiness without matching implementation, tests and measured evidence.
+- Never commit credentials, tokens, private keys or secret values.
 
----
 
 # Live repository status — 20 December 2026 (Asia/Jakarta, post-PR #520)
 
