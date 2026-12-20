@@ -6,7 +6,7 @@
 
 | PR | State at this checkpoint | Current scope / gate |
 |---|---|---|
-| #536 | Open, Draft; head `79fed8b7e14063107dbb4f00787c233613f5322a` | Python ctypes reference adapter over Portable Core C ABI v1; World/Entity and bounded serialization only. First Release CI exposed a World Scale normalization boundary defect. The overflow guard was removed only after proving the bounded operands sum safely within int64; normalized output remains checked against the safe-cell range. Exact-head CI is rerunning. |
+| #536 | Open, Draft; head `2b1dca588d3687703879fdb3ec9bbf11f6e04c4f` | Python ctypes reference adapter over Portable Core C ABI v1; World/Entity and bounded serialization only. First Release CI exposed a World Scale normalization boundary defect. The overflow guard was removed only after proving the bounded operands sum safely within int64; normalized output remains checked against the safe-cell range. Exact-head CI is rerunning. |
 | #535 | Open, Draft; head `055d121a54684b80524c0f5caabf9c8ddaf75c78` | Deterministic seeded RNG intrinsic; retain existing compiler/runtime owners and wait for exact-head checks. |
 | #534 | Open, Draft; head `0587d414dcfdb498cfccc3b113c212e980c3a731` | Android MIME-aware export and buffer lifecycle; require exact-head Android/API 21 acceptance. |
 | #533 | Open, Draft; head `638b0d41dbea47b0b106fad9976abb683857ca1c` | MBIN2 terminal-HALT and bounded verifier hardening; require full cross-target verification. |
@@ -17,8 +17,8 @@
 
 - Previous head `6cbbb98fcc108fa173c871c79fb2795be90c5597`: Cloud Run Backup Deployment and Web/TypeScript CI passed. Portable Core CI failed in `mungil_core_tests`, specifically `world_scale_contracts`: the normalizer rejected a large positive cell shift that cancels a negative input cell.
 - Root cause: an intermediate overflow guard rejected the shift before evaluating the bounded final cell. The accepted input bounds are `cell ∈ [-2^53, 2^53]` and `shift ∈ [-2·2^53, 2·2^53]`; their sum is safely inside int64. The corrected implementation computes the sum and validates the final safe-cell range, preserving fail-closed output validation.
-- Fix committed as `79fed8b7e14063107dbb4f00787c233613f5322a` in `portable-core/src/world_scale.c`. The first failing test is a regression test already present in `portable-core/tests/test_mungil.c`; no test was weakened or removed.
-- New exact-head runs: Portable Core CI `50590962327`, Web/TypeScript CI `50590962321`, Android CI `50590962319`, Cloud Run Backup Deployment `50590962314`, plus Portable Core CI `50590958091` and Gradle dependency submission `50590957108`. They were queued or in progress at the time of this checkpoint; none is reported as passed yet.
+- The attempted correction is committed in `portable-core/src/world_scale.c` at `79fed8b7e14063107dbb4f00787c233613f5322a`, but the subsequent exact-head Release run still reported the same boundary assertion failure. The test was split into separate cell and offset assertions in `portable-core/tests/test_mungil.c` at `2b1dca588d3687703879fdb3ec9bbf11f6e04c4f` to identify which output remains incorrect; no assertion was weakened or removed.
+- New exact-head Portable Core CI run `50591111612` is queued/in progress (GCC, Clang, WASM, fuzz, JSON fixtures and Python SDK jobs). It is not yet a pass. The earlier 79fed run IDs `50590962327` / `50590958091` still failed the combined boundary assertion. Web/TypeScript, Android and Cloud Run results for the newer exact head must also be checked before readiness.
 
 ## Documentation ownership and consolidation
 
