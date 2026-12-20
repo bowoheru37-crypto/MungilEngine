@@ -211,6 +211,11 @@ test('seeded differential fuzz across unoptimized IR, optimized IR, MBIN2 VM, an
 
 
 test('MBIN2 verifier requires the only HALT to be the final instruction', () => {
+  const empty = compileAssembly('; empty program');
+  assert.ok(empty.errors.some((error) => error.includes('Empty instruction stream')));
+  assert.equal(empty.instructions.length, 0);
+  assert.equal(empty.binaryBytes.length, 0);
+
   const valid = compileAssembly('NOP\nHALT');
   assert.deepEqual(valid.errors, []);
   const validVerification = verifyAssemblyBytecode(valid.instructions);
