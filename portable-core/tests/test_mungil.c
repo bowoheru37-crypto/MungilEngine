@@ -635,14 +635,12 @@ static void world_scale_contracts(void) {
     assert(point.offset_x == 500.0 && point.offset_y == 500.0 && point.offset_z == 0.0);
     assert(mungil_world_position_validate(&point) == MUNGIL_OK);
 
+    /* Use exactly representable meter/cell values: at ~2^64 meters,
+       double ULP exceeds one cell and cannot preserve a zero remainder. */
     assert(mungil_world_position_normalize(
-        -MUNGIL_WORLD_MAX_SAFE_CELL, 0, 0,
-        (2.0 * (double)MUNGIL_WORLD_MAX_SAFE_CELL - 2.0) * MUNGIL_WORLD_CELL_METERS,
-        0.0, 0.0, &moved) == MUNGIL_OK);
-    fprintf(stderr, "world-scale boundary: cell=%lld offset=%.17g expected_cell=%lld\\n",
-            (long long)moved.cell_x, moved.offset_x,
-            (long long)(MUNGIL_WORLD_MAX_SAFE_CELL - 2));
-    assert(moved.cell_x == MUNGIL_WORLD_MAX_SAFE_CELL - 2);
+        -INT64_C(1000000000000), 0, 0,
+        2000000000000000.0, 0.0, 0.0, &moved) == MUNGIL_OK);
+    assert(moved.cell_x == INT64_C(1000000000000));
     assert(moved.offset_x == 0.0);
 
     assert(mungil_world_position_from_meters(1400.0, -1500.0, 0.0, &origin) == MUNGIL_OK);
