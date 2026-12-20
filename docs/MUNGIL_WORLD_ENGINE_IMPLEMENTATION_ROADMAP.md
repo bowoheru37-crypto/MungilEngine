@@ -10,7 +10,7 @@ This document converts the requested world-engine specification into an implemen
 
 ## 1. Verified repository baseline
 
-At this refresh, canonical `main` is `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99` (PR #515 merged). Exact PR-head Web, Android and Cloud Run workflows passed for #515. This is source/CI evidence only; no current Vercel production health, Cloud Run production deployment or physical-device certification is inferred from the merge.
+At this refresh, canonical `main` is `71e050097ff38bc6ad84b79a0e88a65fdfba756b` (PRs #515 and #516 merged). Exact PR-head Web, Android and Cloud Run workflows passed for #515. This is source/CI evidence only; no current Vercel production health, Cloud Run production deployment or physical-device certification is inferred from the merge.
 
 The production domain is `https://mungil-engine.vercel.app`. The Vercel project is `mungil-engine`. Deployment READY is not equivalent to application health: production runtime access has previously been blocked by the Vercel Security Checkpoint, and the live request-log query in this audit returned no records. No claim of complete backend health is made.
 
@@ -38,7 +38,7 @@ The supplied numbering contains Layer 0 through Layer 10: **11 layers**, not 12.
 
 ## 3A. Mainline refresh — 20 December 2026
 
-**Audited main:** `11d0ba3be83bfd8b3d8e4400d7d9cf136da98c99`. PR #515 is merged. PR #516 is a WABT browser-build boundary candidate (51 focused local tests pass; exact-head CI not yet returned). Current implementation and candidate changes must be distinguished:
+**Audited main:** `71e050097ff38bc6ad84b79a0e88a65fdfba756b`. PRs #515 and #516 are merged. PR #516 passed exact-head Web, Android and Cloud Run workflows and a Chromium WAT-worker smoke test. Current implementation and candidate changes must be distinguished:
 
 - PR #512 is a Draft candidate for stricter MBIN2 v2 terminal-HALT validation, bounded verifier work, atomic assembler output and TypeScript/Kotlin parity. Its Web Node 22/24/26, CodeQL sub-scans, Dependency Review and Cloud Run image smoke pass. Both Android JVM and instrumentation jobs failed before Kotlin/app assertions because Gradle could not resolve the baseline `firebase-appcheck-recaptcha:18.0.0` artifact; API 21 compatibility was skipped. This is not yet cross-platform acceptance.
 - PR #513 is a Draft candidate for Android WebView pre-allocation intake checks and aggregate multi-ZIP expanded-byte budgets. Exact head `02504e7c927a51ce5df86459de6ab81109ce7ccf` passes Web Node 22/24/26, CodeQL language sub-scans, Dependency Review and Cloud Run image smoke; Android jobs are skipped by path scope.
