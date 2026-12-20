@@ -299,6 +299,21 @@ export function inspectAndDecodeGifBytes(bytes: Uint8Array): GifDecodeResult {
       const imgPacked = bytes[cursor + 8]!;
       cursor += 9;
 
+      // Bound each frame before allocating its LZW index buffer. The logical screen
+      // limit alone is insufficient because a corrupt descriptor can advertise a
+      // much larger rectangle than the canvas.
+      if (
+        imgW < 1 ||
+        imgH < 1 ||
+        imgW > MAX_DECODE_DIMENSION ||
+        imgH > MAX_DECODE_DIMENSION
+      ) {
+        return fail('GIF_INVALID_FRAME_DIMENSIONS');
+      }
+      if (imgW * imgH > MAX_DECODE_PIXELS) {
+        return fail('GIF_FRAME_EXCEEDS_MAX_PIXELS');
+      }
+
       const hasLct = (imgPacked & 0x80) !== 0;
       const interlaced = (imgPacked & 0x40) !== 0;
       const lctSize = hasLct ? 1 << ((imgPacked & 0x07) + 1) : 0;
