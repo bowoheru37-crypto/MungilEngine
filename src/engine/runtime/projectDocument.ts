@@ -262,6 +262,16 @@ export function validateAndMigrateProjectDocument(raw: unknown): {
     : [];
 
   const normalizedTilemap = rec.tilemap !== undefined ? validateAndNormalizeTilemap(rec.tilemap) : null;
+  // Validation and schema normalization are reads, not user edits. Preserve stable
+  // source timestamps so loading/exporting a project does not rewrite its revision.
+  const stableCreatedAt =
+    typeof rec.createdAt === 'string' && rec.createdAt.length > 0
+      ? rec.createdAt
+      : '1970-01-01T00:00:00.000Z';
+  const stableUpdatedAt =
+    typeof rec.updatedAt === 'string' && rec.updatedAt.length > 0
+      ? rec.updatedAt
+      : stableCreatedAt;
 
   const doc = createProjectDocument({
     projectId: typeof rec.projectId === 'string' ? rec.projectId : undefined,
@@ -275,8 +285,8 @@ export function validateAndMigrateProjectDocument(raw: unknown): {
     entities,
     eventRules,
     ...(normalizedTilemap ? { tilemap: normalizedTilemap } : {}),
-    createdAt: typeof rec.createdAt === 'string' ? rec.createdAt : undefined,
-    updatedAt: new Date().toISOString(),
+    createdAt: stableCreatedAt,
+    updatedAt: stableUpdatedAt,
   });
 
   return { ok: true, doc, migrated };

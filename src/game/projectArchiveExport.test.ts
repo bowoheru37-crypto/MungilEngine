@@ -653,3 +653,40 @@ test('project archive import is idempotent for byte-identical existing registry 
   assert.equal(saveCalls, 0);
   assert.deepEqual(registry.bytes.get(asset.path), asset.bytes);
 });
+
+
+test('default project ZIP export is byte-deterministic across asset and skipped-item order', async () => {
+  const doc = makeSampleProject();
+  const assets = [
+    { path: 'sprites/zeta.png', bytes: new Uint8Array([9, 8, 7]), mime: 'image/png', category: 'Image' },
+    { path: 'audio/alpha.wav', bytes: new Uint8Array([1, 2, 3, 4]), mime: 'audio/wav', category: 'Audio' },
+  ];
+  const skippedAssets = [
+    { path: 'textures/zeta.ktx', reason: 'UNSUPPORTED_FORMAT', size: 30 },
+    { path: 'models/alpha.fbx', reason: 'PARSER_NOT_AVAILABLE', size: 40 },
+  ];
+
+  const first = buildProjectZipBundle({ doc, assets, skippedAssets });
+  const second = buildProjectZipBundle({
+    doc,
+    assets: [...assets].reverse(),
+    skippedAssets: [...skippedAssets].reverse(),
+  });
+
+  assert.deepEqual(first.archiveBytes, second.archiveBytes);
+  assert.equal(first.manifest.exportedAt, doc.updatedAt);
+  assert.deepEqual(first.manifest.assets.map((asset) => asset.path), [
+    'assets/audio/alpha.wav',
+    'assets/sprites/zeta.png',
+  ]);
+  assert.deepEqual(first.manifest.skippedAssets.map((asset) => asset.path), [
+    'models/alpha.fbx',
+    'textures/zeta.ktx',
+  ]);
+
+  const entries = await parseZipArchive(first.archiveBytes);
+  const manifestEntry = entries.find((entry) => entry.path === 'manifest.json');
+  assert.ok(manifestEntry);
+  const manifest = JSON.parse(new TextDecoder().decode(manifestEntry.bytes)) as ProjectArchiveManifest;
+  assert.equal(manifest.exportedAt, doc.updatedAt);
+});
