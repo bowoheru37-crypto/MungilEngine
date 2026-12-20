@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  ASM_MAX_PROGRAM_WORDS,
   compileAssembly,
+  createRegisterVmScratch,
   decodeBinaryProgramMBIN2,
   disassembleAssemblyBytecode,
   encodeBinaryProgramMBIN2,
   runRegisterVm,
+  runRegisterVmReuse,
+  runRegisterVmWithDiagnostics,
+  verifyAssemblyBytecode,
+  type RegisterVmScratchState,
 } from '../engine/bytecode';
 import {
   compileMungilSource,
@@ -202,3 +208,86 @@ test('seeded differential fuzz across unoptimized IR, optimized IR, MBIN2 VM, an
   }
 });
 
+
+
+test('MBIN2 verifier requires the only HALT to be the final instruction', () => {
+  const empty = compileAssembly('; empty program');
+  assert.ok(empty.errors.some((error) => error.includes('Empty instruction stream')));
+  assert.equal(empty.instructions.length, 0);
+  assert.equal(empty.binaryBytes.length, 0);
+
+  const valid = compileAssembly('NOP\nHALT');
+  assert.deepEqual(valid.errors, []);
+  const validVerification = verifyAssemblyBytecode(valid.instructions);
+  assert.equal(validVerification.valid, true);
+  assert.equal(validVerification.hasTerminalEnd, true);
+
+  const earlyHalt = new Uint32Array([0x0f000000, 0x00000000, 0x0f000000]);
+  const earlyVerification = verifyAssemblyBytecode(earlyHalt);
+  assert.equal(earlyVerification.valid, false);
+  assert.ok(earlyVerification.errors.some((error) => error.includes('HALT must be the final instruction')));
+
+  const missingHalt = new Uint32Array([0x00000000]);
+  const missingVerification = verifyAssemblyBytecode(missingHalt);
+  assert.equal(missingVerification.valid, false);
+  assert.equal(missingVerification.hasTerminalEnd, false);
+  assert.equal(runRegisterVm(missingHalt, 64).trap, 'VERIFIER_BLOCKED');
+
+  const missingHaltAssembly = compileAssembly('NOP');
+  assert.ok(missingHaltAssembly.errors.some((error) => error.includes('Missing terminal HALT')));
+  assert.equal(missingHaltAssembly.instructions.length, 0);
+  assert.equal(missingHaltAssembly.binaryBytes.length, 0);
+
+  const earlyHaltAssembly = compileAssembly('HALT\nNOP');
+  assert.ok(earlyHaltAssembly.errors.some((error) => error.includes('HALT must be the final instruction')));
+  assert.equal(earlyHaltAssembly.instructions.length, 0);
+  assert.equal(earlyHaltAssembly.binaryBytes.length, 0);
+
+  const bypassedMissingHalt = runRegisterVmReuse(
+    missingHalt,
+    createRegisterVmScratch(),
+    64,
+    { skipVerify: true },
+  );
+  assert.equal(bypassedMissingHalt.trap, 'VERIFIER_BLOCKED');
+});
+
+test('MBIN2 verifier rejects oversized programs before VM checksum and execution', () => {
+  const oversized = new Uint32Array(ASM_MAX_PROGRAM_WORDS + 1);
+  oversized[oversized.length - 1] = 0x0f000000;
+
+  const verification = verifyAssemblyBytecode(oversized);
+  assert.equal(verification.valid, false);
+  assert.equal(verification.instructionCount, ASM_MAX_PROGRAM_WORDS + 1);
+  assert.ok(verification.errors.some((error) => error.includes('exceeds 512-instruction cap')));
+
+  const run = runRegisterVm(oversized, 64);
+  assert.equal(run.verified, false);
+  assert.equal(run.halted, false);
+  assert.equal(run.trap, 'VERIFIER_BLOCKED');
+  assert.equal(run.binaryChecksum, '');
+
+  const diagnosticRun = runRegisterVmWithDiagnostics(oversized, 64);
+  assert.equal(diagnosticRun.result.trap, 'VERIFIER_BLOCKED');
+  assert.equal(diagnosticRun.result.binaryChecksum, '');
+  assert.equal(diagnosticRun.diagnostics.gasUsed, 0);
+});
+
+test('Register VM rejects malformed caller-owned scratch buffers without throwing', () => {
+  const program = compileAssembly('NOP\nHALT').instructions;
+  const malformedScratch = {
+    regs: new Int32Array(1),
+    mem: new Int32Array(64),
+    log: [],
+    spawned3d: [],
+  } as unknown as RegisterVmScratchState;
+
+  const reused = runRegisterVmReuse(program, malformedScratch, 64);
+  assert.equal(reused.trap, 'VERIFIER_BLOCKED');
+  assert.equal(reused.verified, false);
+
+  const diagnosed = runRegisterVmWithDiagnostics(program, 64, { scratch: malformedScratch });
+  assert.equal(diagnosed.result.trap, 'VERIFIER_BLOCKED');
+  assert.equal(diagnosed.result.verified, false);
+  assert.equal(diagnosed.diagnostics.trapOpcode, 'VERIFIER_BLOCKED');
+});
