@@ -708,7 +708,7 @@ export async function generateStructuredPromptDetailed(
               method: 'POST',
               headers,
               signal: controller.signal,
-        redirect: 'error',
+              redirect: 'error',
               body: bodyJson,
             });
           }
@@ -756,7 +756,7 @@ export async function generateStructuredPromptDetailed(
             method: 'POST',
             headers,
             signal: controller.signal,
-        redirect: 'error',
+            redirect: 'error',
             body: JSON.stringify(attempt.buildBody(buildRepairMessage(input, text, issues))),
           });
           if (repairRes.ok) {
