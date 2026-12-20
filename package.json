@@ -16,7 +16,8 @@
     "assets:optimize": "node scripts/asset-pipeline.mjs --verify --out public/assets/optimized",
     "assets:import-kaykit": "python3 scripts/import_kaykit_animations.py",
     "verify:env": "node scripts/verify-env-contract.mjs",
-    "verify:no-zod": "node scripts/verify-no-zod.mjs"
+    "verify:no-zod": "node scripts/verify-no-zod.mjs",
+    "test:native-abi": "python3 scripts/test-mungil-native-abi.py"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
