@@ -223,9 +223,9 @@ test('SVG sanitizer removes nested script tags reconstructed by earlier replacem
   </svg>`;
   const result = sanitizeSvgBytes(new TextEncoder().encode(nestedSvg));
   assert.equal(result.ok, true);
-  assert.doesNotMatch(result.sanitizedText, /<\\s*script\\b/i);
-  assert.doesNotMatch(result.sanitizedText, /onload\\s*=/i);
-  assert.doesNotMatch(result.sanitizedText, /alert\\s*\\(/i);
+  assert.doesNotMatch(result.sanitizedText, /<\s*script\b/i);
+  assert.doesNotMatch(result.sanitizedText, /onload\s*=/i);
+  assert.doesNotMatch(result.sanitizedText, /alert\s*\(/i);
 });
 
 test('inspects MP4 ISO BMFF and WebM EBML video containers safely', () => {
