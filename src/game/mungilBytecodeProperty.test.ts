@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   ASM_MAX_PROGRAM_WORDS,
   compileAssembly,
+  createRegisterVmScratch,
   decodeBinaryProgramMBIN2,
   disassembleAssemblyBytecode,
   encodeBinaryProgramMBIN2,
@@ -226,6 +227,24 @@ test('MBIN2 verifier requires the only HALT to be the final instruction', () => 
   assert.equal(missingVerification.valid, false);
   assert.equal(missingVerification.hasTerminalEnd, false);
   assert.equal(runRegisterVm(missingHalt, 64).trap, 'VERIFIER_BLOCKED');
+
+  const missingHaltAssembly = compileAssembly('NOP');
+  assert.ok(missingHaltAssembly.errors.some((error) => error.includes('Missing terminal HALT')));
+  assert.equal(missingHaltAssembly.instructions.length, 0);
+  assert.equal(missingHaltAssembly.binaryBytes.length, 0);
+
+  const earlyHaltAssembly = compileAssembly('HALT\\nNOP');
+  assert.ok(earlyHaltAssembly.errors.some((error) => error.includes('HALT must be the final instruction')));
+  assert.equal(earlyHaltAssembly.instructions.length, 0);
+  assert.equal(earlyHaltAssembly.binaryBytes.length, 0);
+
+  const bypassedMissingHalt = runRegisterVmReuse(
+    missingHalt,
+    createRegisterVmScratch(),
+    64,
+    { skipVerify: true },
+  );
+  assert.equal(bypassedMissingHalt.trap, 'VERIFIER_BLOCKED');
 });
 
 test('MBIN2 verifier rejects oversized programs before VM checksum and execution', () => {
