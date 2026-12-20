@@ -554,3 +554,15 @@ Exact-head workflow results apply only to the tested commit. Path-filtered Andro
 - Existing registry, parser, runtime, compiler, VM and staging owners remain authoritative.
 - No bulk merge of divergent #330 and no speculative new subsystem.
 - No claims of complete asset interchange, full cross-target parity, sustained 60 FPS, universal zero-GC or production readiness without direct acceptance evidence.
+
+
+## Merge update — PR #525 — 20 December 2026
+
+PR #525 merged into main as `aa1d0b2fd3aa1c08a3fd0f436c9368ee7f53b3c2`.
+
+- Added `.github/workflows/gradle-dependency-submission.yml` to resolve and submit the Android Gradle dependency graph on relevant main pushes, weekly and manual dispatch.
+- Uses JDK 17, Gradle 9.9.3, `gradle/actions/dependency-submission@v6`, the basic cache provider and the narrowly scoped `contents: write` permission.
+- Corrected the quality docs to reflect that Gradle Wrapper scripts/JAR are checked in and wrapper properties currently pin Gradle 9.3.1, while CI explicitly uses Gradle 9.9.3.
+- The workflow's first main-push run was queued at this checkpoint. Do not claim the graph submission succeeded until that run completes successfully.
+- This workflow exposes the current graph; it does not remediate the AGP/Bouncy Castle toolchain advisory under #353.
+
