@@ -160,6 +160,8 @@ test('decodes animated GIF89a LZW pixels, transparency, frame count, loop count,
   assert.equal(res.height, 1);
   assert.equal(res.frameCount, 2);
   assert.equal(res.totalDurationMs, 200);
+  assert.deepEqual(res.frameDelaysMs, [120, 80]);
+  assert.deepEqual(res.frameDisposalMethods, [0, 0]);
   assert.equal(res.loopCount, 0);
   assert.equal(res.hasTransparency, true);
   // Pixel 0 = opaque red; Pixel 1 = transparent
@@ -423,4 +425,41 @@ test('GIF decoder enforces cumulative frame pixels and canvas rectangle bounds',
   const outOfBoundsResult = inspectAndDecodeGifBytes(outOfBounds);
   assert.equal(outOfBoundsResult.ok, false);
   assert.equal(outOfBoundsResult.reason, 'GIF_FRAME_OUT_OF_BOUNDS');
+});
+
+
+test('GIF decoder exposes frame delay and disposal metadata and rejects unsupported GCE flags', () => {
+  const valid = buildMinimalAnimatedGif2x1();
+  const gceOffset = valid.findIndex((value, index) => value === 0x21 && valid[index + 1] === 0xf9);
+  assert.ok(gceOffset >= 0);
+
+  const disposalBackground = valid.slice();
+  disposalBackground[gceOffset + 3] = 0x09; // transparency enabled, disposal method 2
+  const disposalResult = inspectAndDecodeGifBytes(disposalBackground);
+  assert.equal(disposalResult.ok, true);
+  assert.deepEqual(disposalResult.frameDelaysMs, [120, 80]);
+  assert.deepEqual(disposalResult.frameDisposalMethods, [2, 0]);
+
+  const reservedFlags = valid.slice();
+  reservedFlags[gceOffset + 3] = 0x21;
+  const reservedFlagsResult = inspectAndDecodeGifBytes(reservedFlags);
+  assert.equal(reservedFlagsResult.ok, false);
+  assert.equal(reservedFlagsResult.reason, 'GIF_INVALID_GCE_FLAGS');
+
+  const unsupportedDisposal = valid.slice();
+  unsupportedDisposal[gceOffset + 3] = 0x15;
+  const unsupportedDisposalResult = inspectAndDecodeGifBytes(unsupportedDisposal);
+  assert.equal(unsupportedDisposalResult.ok, false);
+  assert.equal(unsupportedDisposalResult.reason, 'GIF_UNSUPPORTED_DISPOSAL_METHOD');
+
+  const noGceFrame = new Uint8Array([
+    ...valid.slice(0, 19),
+    0x2c, 0, 0, 0, 0, 2, 0, 1, 0, 0,
+    0x02, 0x02, 0x44, 0x0a, 0,
+    0x3b,
+  ]);
+  const defaultTiming = inspectAndDecodeGifBytes(noGceFrame);
+  assert.equal(defaultTiming.ok, true);
+  assert.deepEqual(defaultTiming.frameDelaysMs, [100]);
+  assert.deepEqual(defaultTiming.frameDisposalMethods, [0]);
 });
