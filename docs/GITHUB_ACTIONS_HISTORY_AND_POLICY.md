@@ -1,7 +1,7 @@
 # GitHub Actions Development History and Canonical Workflow Policy
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Baseline reviewed:** `main` at `fa105235f409195f580531022fa79924d0317c64`  
+**Baseline reviewed:** `main` at `561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79`  
 **Review date:** 20 December 2026  
 **Purpose:** Preserve workflow decisions and verification evidence while removing duplicate execution. This file is the canonical narrative record; GitHub Actions run records remain the source of truth for individual run IDs, timestamps, logs and artifacts.
 
@@ -37,7 +37,7 @@ The reviewed `.github/workflows/` set contains eight active workflow files:
 
 The Android Gradle dependency graph was not available as a base snapshot for Dependency Review. The new `.github/workflows/gradle-dependency-submission.yml` resolves the full Gradle graph on main after Gradle input changes, weekly, and through manual dispatch. It uses JDK 17, Gradle 9.9.3 (the Android CI distribution), `gradle/actions/dependency-submission@v6`, the open-source basic cache provider, and only `contents: write`.
 
-The submitted snapshot makes the existing Android toolchain dependencies visible to GitHub Dependency Graph and Dependabot. It does **not** remediate the existing AGP/Bouncy Castle advisory tracked under issue #353; that finding must remain visible until a compatible toolchain fix is verified. The action runs on main, not on untrusted pull-request code, so its write permission is not granted to PR workflows.
+The submitted snapshot makes the existing Android toolchain dependencies visible to GitHub Dependency Graph and Dependabot. The workflow uses `dependency-graph: generate-and-submit` so it does not retain an additional graph-report artifact. It does **not** remediate the existing AGP/Bouncy Castle advisory tracked under issue #353; that finding must remain visible until a compatible toolchain fix is verified. The action runs on main, not on untrusted pull-request code, so its write permission is not granted to PR workflows.
 
 The repository has a checked-in Gradle Wrapper pinned at 9.3.1 while CI and graph submission explicitly use 9.9.3. Keep this discrepancy visible until a separate wrapper update includes a verified distribution checksum and passes the complete API 21/Android CI matrix.
 
