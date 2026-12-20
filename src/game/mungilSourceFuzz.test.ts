@@ -81,11 +81,15 @@ function assertDiagnosticSpans(
   }
 }
 
-test('seeded source mutation fuzz keeps lexer/parser deterministic, bounded and exception-safe', () => {
+test('10,000 seeded source mutations keep lexer/parser deterministic, bounded and exception-safe', () => {
   const next = createRandom(0x4d474c31);
   let parsedAstCount = 0;
 
-  for (let round = 0; round < 256; round += 1) {
+  // Keep the high-volume property campaign focused on lexing/parsing. The
+  // complete compiler path is sampled every 128 cases to exercise fail-closed
+  // behavior without making the regular cross-version CI suite unnecessarily
+  // expensive. The fixed PRNG seed makes every failure reproducible.
+  for (let round = 0; round < 10_000; round += 1) {
     const seed = SOURCE_SEEDS[next() % SOURCE_SEEDS.length]!;
     let source = seed;
     const mutationCount = round === 0 ? 0 : 1 + (next() % 3);
@@ -116,7 +120,7 @@ test('seeded source mutation fuzz keeps lexer/parser deterministic, bounded and 
 
     // Exercise the full compile path on a bounded subset while checking the
     // fail-closed, no-partial-executable contract on every attempted compile.
-    if (round % 8 === 0) {
+    if (round % 128 === 0) {
       const firstCompile = compileMungilSource(source);
       const secondCompile = compileMungilSource(source);
       assert.equal(firstCompile.ok, secondCompile.ok);
