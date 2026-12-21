@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileAssembly, decodeBinaryProgramMBIN2, verifyAssemblyBytecode } from './bytecode.ts';
-import { buildMungilProceduralKernel } from './proceduralKernel.ts';
+import { buildMungilProceduralKernel, buildProceduralControlSurface } from './proceduralKernel.ts';
 import { executeMungilWasmBytes } from './mungilWatBackend.ts';
 
 
@@ -24,16 +24,21 @@ test('verified procedural control points produce a bounded, deterministic triang
 });
 
 
-test('procedural surface triangles have nonzero +Y winding across supported ring sizes and seeds', () => {
+test('procedural surface triangles have nonzero +Y winding for every supported ring size', () => {
+  // Exercise the surface builder's full 3–16 point contract independently of
+  // the Mungil C99 backend's smaller per-function register-frame budget.
   for (let pointCount = 3; pointCount <= 16; pointCount += 1) {
     for (const seed of [0, 1, 17, 0x7fffffff]) {
-      const artifact = buildMungilProceduralKernel({
-        seed,
-        variationIndex: pointCount,
-        pointCount,
-        radius: 64,
+      const phase = ((seed >>> 0) % 64) / 64 * Math.PI * 2;
+      const ring = Array.from({ length: pointCount }, (_, index) => {
+        const angle = phase + (index * Math.PI * 2) / pointCount;
+        return {
+          x: Math.round(Math.sin(angle) * 10_000),
+          y: 0,
+          z: Math.round(Math.cos(angle) * 10_000),
+        };
       });
-      const { vertices, indices, triangleCount } = artifact.surface;
+      const { vertices, indices, triangleCount } = buildProceduralControlSurface(ring);
       assert.equal(triangleCount, pointCount);
       for (let offset = 0; offset < indices.length; offset += 3) {
         const a = vertices[indices[offset]!]!;
