@@ -20,6 +20,16 @@ export interface ProceduralKernelPoint {
   readonly z: number;
 }
 
+export interface ProceduralKernelSurface {
+  /** Vertex zero is the fan center; remaining vertices preserve VM point order. */
+  readonly vertices: readonly ProceduralKernelPoint[];
+  /** Counter-clockwise triangle fan, with +Y-facing winding. */
+  readonly indices: readonly number[];
+  /** Flat +Y normals; this stage intentionally emits a planar control surface. */
+  readonly normals: readonly ProceduralKernelPoint[];
+  readonly triangleCount: number;
+}
+
 export interface ProceduralKernelArtifact {
   readonly schemaVersion: 1;
   readonly source: string;
@@ -30,6 +40,7 @@ export interface ProceduralKernelArtifact {
   readonly irVersion: 'mungil-ir-v1';
   readonly wasmHostAbiVersion: 1;
   readonly points: readonly ProceduralKernelPoint[];
+  readonly surface: ProceduralKernelSurface;
   readonly diagnostics: readonly MungilDiagnostic[];
   readonly instructionCount: number;
   readonly gasUsed: number;
@@ -52,6 +63,63 @@ function assertBoundedInteger(value: number, name: string, min: number, max: num
 }
 
 const fnv1a = fnv1a32BytesHex;
+
+/**
+ * Converts verified VM control points into a bounded planar triangle fan.
+ * This is a CPU-side surface construction stage, not a claim of arbitrary
+ * topology generation, UV unwrapping, rigging or watertight 3D meshing.
+ */
+export function buildProceduralControlSurface(
+  points: readonly ProceduralKernelPoint[],
+): ProceduralKernelSurface {
+  if (!Array.isArray(points) || points.length < 3 || points.length > 16) {
+    throw new RangeError('PROCEDURAL_SURFACE_POINT_COUNT_OUT_OF_RANGE');
+  }
+  const seen = new Set<string>();
+  let sumX = 0;
+  let sumY = 0;
+  let sumZ = 0;
+  for (const point of points) {
+    if (!point || !Number.isSafeInteger(point.x) || !Number.isSafeInteger(point.y) ||
+        !Number.isSafeInteger(point.z)) {
+      throw new RangeError('PROCEDURAL_SURFACE_POINT_MUST_BE_FINITE_INTEGER');
+    }
+    const key = point.x + ',' + point.y + ',' + point.z;
+    if (seen.has(key)) throw new RangeError('PROCEDURAL_SURFACE_DUPLICATE_POINT');
+    seen.add(key);
+    sumX += point.x;
+    sumY += point.y;
+    sumZ += point.z;
+  }
+  const center = {
+    x: Math.round(sumX / points.length),
+    y: Math.round(sumY / points.length),
+    z: Math.round(sumZ / points.length),
+  };
+  const vertices = [center, ...points.map((point) => ({ x: point.x, y: point.y, z: point.z }))];
+  const indices: number[] = [];
+  for (let index = 0; index < points.length; index += 1) {
+    const current = vertices[index + 1]!;
+    const next = vertices[((index + 1) % points.length) + 1]!;
+    const ax = current.x - center.x;
+    const az = current.z - center.z;
+    const bx = next.x - center.x;
+    const bz = next.z - center.z;
+    // For an XZ-plane fan, this is the signed Y component of the cross product.
+    const signedArea2 = az * bx - ax * bz;
+    if (!Number.isSafeInteger(signedArea2) || signedArea2 <= 0) {
+      throw new RangeError('PROCEDURAL_SURFACE_DEGENERATE_OR_REVERSED_TRIANGLE');
+    }
+    indices.push(0, index + 1, ((index + 1) % points.length) + 1);
+  }
+  const normal = { x: 0, y: 1, z: 0 };
+  return {
+    vertices,
+    indices,
+    normals: vertices.map(() => normal),
+    triangleCount: points.length,
+  };
+}
 
 /**
  * Compiles and executes a bounded 3D control-ring kernel.
@@ -149,6 +217,7 @@ export function buildMungilProceduralKernel(options: ProceduralKernelOptions): P
     irVersion: executed.compile.ir.irVersion,
     wasmHostAbiVersion: MUNGIL_WASM_HOST_ABI_VERSION,
     points: vmPoints.map((point) => ({ x: point.x, y: point.y, z: point.z })),
+    surface: buildProceduralControlSurface(vmPoints),
     diagnostics: [...executed.compile.diagnostics, ...wat.diagnostics],
     instructionCount: executed.compile.assembly.instructions.length,
     gasUsed: executed.vm.steps,
