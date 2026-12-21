@@ -843,9 +843,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         rowOffset: index * LIVE_DIRECTIONAL_SPRITE_ORDER.length,
         frameDurationMs: Math.max(16, Math.min(1000,
           entry.state.key === 'attack'
-            ? BOWO_PLAYER_ATTACK_ANIMATION_SECONDS * 1000 / 7
+            ? BOWO_PLAYER_ATTACK_ANIMATION_SECONDS * 1000 / 8
             : entry.state.key === 'jump'
-              ? BOWO_PLAYER_JUMP_FLIGHT_SECONDS * 1000 / 7
+              ? BOWO_PLAYER_JUMP_FLIGHT_SECONDS * 1000 / 8
               : entry.clip!.duration * 1000 / 8)),
         loop: entry.state.loop,
       }));
