@@ -384,3 +384,10 @@ The existing directional atlas compositor now supports a bounded multi-action la
 The existing 2D `GameViewport` maps its current gameplay state to an action key (attack timer, jump phase, movement, idle), and the existing sprite resolver selects the row/frame from state, velocity/facing and elapsed time. The v1 single-animation slot contract remains accepted; v2 metadata is validated against exact 512×2048 dimensions, 64px cells, 32 rows, four unique ordered actions, row offsets, durations and loop flags. The canonical sprite byte ceiling still gates binding; atlas export remains available when the compressed result exceeds it, but gameplay binding is refused.
 
 This covers the current 2D Hero simulation's idle/walk/jump/attack states. It does not imply all GameSpec genres, enemies/companions, other scene runtimes, production DAG outputs or 3D animation state machines use this atlas. Visual pixel review and physical low-end Android acceptance remain separate requirements.
+
+
+## Four-state atlas action-clock correction — 22 December 2026
+
+The four-state 2D Hero atlas uses action-local clocks for one-shot clips. Jump elapsed time is derived from the existing fixed-step player's vertical velocity and the same canonical gravity/launch constants used by stepBowoWorld; Attack elapsed time is derived from the existing slash countdown. The shared constants also determine each one-shot state's eight-frame playback interval. The live viewport therefore restarts Jump/Attack at frame zero when the simulation action begins, even if the atlas was bound long before. Idle/Walk remain loops using the established binding-relative clock.
+
+This is deliberately scoped to the current Bowo 2D gameplay simulation; other scenes or game genres must supply their own authoritative action-progress signal rather than inheriting Bowo timings. Tests exercise start, midpoint, terminal progress, clamping and restart. This correction does not establish general 3D state-machine integration or complete prompt-to-playable delivery.
