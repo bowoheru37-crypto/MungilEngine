@@ -1,6 +1,7 @@
 import type { MungilAudioBus } from './audio.ts';
 import {
   buildUnifiedAssetContract,
+  UNIFIED_ASSET_BYTE_CEILINGS,
   type UnifiedAssetClass,
   type UnifiedAssetContract,
 } from './canonicalContracts.ts';
@@ -482,7 +483,9 @@ export class BoundedLiveAssetBridge {
         ...(typeof candidate.triangleCount === 'number' && Number.isFinite(candidate.triangleCount)
           ? { triangleCount: candidate.triangleCount }
           : {}),
-        ...(validateLiveDirectionalSpriteSheet(candidate.directionalSpriteSheet, candidate.width, candidate.height)
+        ...((key === '2d_hero' || key === '2d_enemy' || key === '2d_companion') &&
+          (candidate.mime === 'image/png' || candidate.mime === 'image/webp') &&
+          validateLiveDirectionalSpriteSheet(candidate.directionalSpriteSheet, candidate.width, candidate.height)
           ? { directionalSpriteSheet: candidate.directionalSpriteSheet }
           : {}),
         assignedAt: candidate.assignedAt,
@@ -843,8 +846,12 @@ export class BoundedLiveAssetBridge {
     if (input.directionalSpriteSheet !== undefined) {
       const isSpriteSlot = resolvedSlot === '2d_hero' || resolvedSlot === '2d_enemy' || resolvedSlot === '2d_companion';
       if (!isSpriteSlot || assetMeta.kind !== 'image' ||
+          (assetMeta.mime !== 'image/png' && assetMeta.mime !== 'image/webp') ||
           !validateLiveDirectionalSpriteSheet(input.directionalSpriteSheet, assetMeta.width, assetMeta.height)) {
         return { ok: false, error: 'DIRECTIONAL_SPRITE_SHEET_CONTRACT_INVALID' };
+      }
+      if (runtimeBytes.byteLength > UNIFIED_ASSET_BYTE_CEILINGS.sprite) {
+        return { ok: false, error: 'DIRECTIONAL_SPRITE_SHEET_EXCEEDS_MOBILE_BYTE_BUDGET' };
       }
     }
 
@@ -908,6 +915,7 @@ export class BoundedLiveAssetBridge {
         checksum: assetMeta.checksum,
         width: assetMeta.width,
         height: assetMeta.height,
+        ...(input.directionalSpriteSheet ? { directionalSpriteSheet: input.directionalSpriteSheet } : {}),
         assignedAt: new Date().toISOString(),
       };
       this.persistBindings();
