@@ -1284,3 +1284,15 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Branch audit: several stale/diverged candidates have unique commit counts but are far behind main. BMP/GIF branches are older snapshots; current main has more extensive intake/decoder tests and must remain authoritative unless a focused diff proves a missing fix. Go SDK source files inspected on the Go ABI branch are byte-identical to main. No branch deletion or bulk merge was performed.
 - Next work: reconcile unique branch diffs for Mungil Language/portable ABI, zero-GC, Asset I/O, GIF/BMP and provider-vault security against the exact main tree and live issue acceptance criteria. Keep #330 as a historical integration workspace only; do not merge it wholesale.
 - Release disposition remains HOLD until #110 production security evidence, exact API 21/device acceptance, complete asset round-trip and cross-target parity are demonstrated.
+
+
+## MCP legacy-session audit correction — 21 December 2026
+
+- Canonical main before this documentation update: `9bce6672bff536296c2695fb9d99254005027cc4`; code parent: `fe19aa7099d1e0726d963b9098f19528b4be56b6`.
+- Issue #121 source re-audit confirms `src/engine/mcpHttpSecurity.ts` still uses a process-local `Map` for legacy `Mcp-Session-Id` records (default 256 entries, 30-minute idle TTL). `server.ts` creates this store inside `createApp`, then performs synchronous local validation, initialization and deletion. Legacy sessions are not shared across instances and do not survive restarts.
+- Modern MCP `2026-07-28` is separately stateless in `src/engine/mcpModernProtocol.ts` and rejects `Mcp-Session-Id`. Do not conflate modern stateless request handling with legacy session continuity.
+- Production OAuth already has its own `UpstashMcpOAuthStore` and fail-closed configuration. It is not the legacy protocol session store; do not reuse OAuth keyspace or assume OAuth persistence solves MCP protocol-session persistence.
+- Existing `src/game/mcpHttpSecurity.test.ts` covers Origin/version negotiation, not shared sessions. Two-instance/restart/TTL-touch/termination/fail-closed integration acceptance remains outstanding.
+- Issue #121 updated with the precise source-level blocker and a bounded implementation plan: async session-store contract; separate versioned Upstash key namespace; opaque random IDs with hashed keys; server TTL; strict schema/size checks; bounded timeout and fail-closed production behavior; deterministic two-instance tests; separate non-production Redis staging verification.
+- Exact-main workflows for `9bce667`: Web/TypeScript run `50802562176` passed Node 22/24/26, configured CodeQL and Dependency Review. Android run `50802562072` passed scope validation but skipped Android build, instrumentation and API 21 jobs because the commit was documentation-only. Do not claim new Android acceptance.
+- Production release remains HOLD under issue #110. No Redis namespace, secret, production environment or application source was modified in this checkpoint.
