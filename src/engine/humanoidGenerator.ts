@@ -1228,6 +1228,154 @@ export async function renderHumanoidDirectionalViews(
   }
 }
 
+
+export interface HumanoidAnimationDirectionalRenderOptions extends HumanoidDirectionalRenderOptions {
+  /** Exact clip names to render. Between one and four clips are accepted per export. */
+  clipNames: readonly string[];
+  /** Samples per clip and direction, bounded to keep atlas/frame exports mobile-safe. */
+  frameCount?: number;
+  /** Explicitly choose looping or one-shot time sampling for all requested clips. */
+  loop?: boolean;
+}
+
+export interface HumanoidAnimationDirectionalRenderedArtifact extends HumanoidDirectionalRenderedArtifact {
+  animationName: string;
+  frameIndex: number;
+  frameCount: number;
+  sampleTimeSec: number;
+  looped: boolean;
+}
+
+/**
+ * Renders byte-verified animation frames for every one of the eight subject-facing
+ * directions. Uses the same caller-owned renderer and artifact verifier as the
+ * neutral-pose export. Frames are returned individually so the canonical importer
+ * can build atlases or timeline sequences without a second rendering implementation.
+ *
+ * Looping clips sample [0,duration) without duplicating the seam frame; one-shot clips
+ * include both endpoints. The caller owns the output package and any atlas layout.
+ */
+export async function renderHumanoidAnimationDirectionalViews(
+  asset: HumanoidAsset,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  options: HumanoidAnimationDirectionalRenderOptions,
+): Promise<HumanoidAnimationDirectionalRenderedArtifact[]> {
+  if (!options || !Array.isArray(options.clipNames) || options.clipNames.length < 1 ||
+      options.clipNames.length > 4 || options.clipNames.some((name) => typeof name !== 'string' || !name.trim() || name.length > 96) ||
+      new Set(options.clipNames).size !== options.clipNames.length) {
+    throw new TypeError('HUMANOID_ANIMATION_CLIP_SELECTION_INVALID');
+  }
+  const frameCount = options.frameCount ?? 8;
+  if (!Number.isSafeInteger(frameCount) || frameCount < 2 || frameCount > 8) {
+    throw new RangeError('HUMANOID_ANIMATION_FRAME_COUNT_OUT_OF_RANGE');
+  }
+  const looped = options.loop ?? true;
+  if (typeof looped !== 'boolean') throw new TypeError('HUMANOID_ANIMATION_LOOP_FLAG_INVALID');
+  const maxTotalBytes = options.maxTotalBytes ?? 32 * 1024 * 1024;
+  const maxBytesPerView = options.maxBytesPerView ?? 2 * 1024 * 1024;
+  if (!Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < maxBytesPerView || maxTotalBytes > 64 * 1024 * 1024) {
+    throw new RangeError('HUMANOID_ANIMATION_TOTAL_BYTE_BUDGET_OUT_OF_RANGE');
+  }
+  if (!Number.isSafeInteger(maxBytesPerView) || maxBytesPerView < 1024 || maxBytesPerView > 8 * 1024 * 1024) {
+    throw new RangeError('HUMANOID_ANIMATION_FRAME_BYTE_BUDGET_OUT_OF_RANGE');
+  }
+  if (!asset?.animations?.length) throw new Error('HUMANOID_ANIMATION_CLIPS_UNAVAILABLE');
+
+  const selectedClips = options.clipNames.map((name) => {
+    const matches = asset.animations.filter((clip) => clip.name === name);
+    if (matches.length !== 1) throw new Error('HUMANOID_ANIMATION_CLIP_NOT_FOUND_OR_AMBIGUOUS:' + name);
+    const clip = matches[0]!;
+    if (!Number.isFinite(clip.duration) || clip.duration <= 0 || clip.tracks.length === 0) {
+      throw new Error('HUMANOID_ANIMATION_CLIP_INVALID:' + name);
+    }
+    return clip;
+  });
+  const width = options.width ?? 256;
+  const height = options.height ?? 256;
+  const renderOptions: HumanoidDirectionalRenderOptions = {
+    ...options,
+    width,
+    height,
+    maxBytesPerView,
+  };
+  const mixer = new THREE.AnimationMixer(asset.root);
+  const boneSnapshots = asset.skeleton.bones.map((bone) => ({
+    bone,
+    position: bone.position.clone(),
+    quaternion: bone.quaternion.clone(),
+    scale: bone.scale.clone(),
+  }));
+  const rootQuaternion = asset.root.quaternion.clone();
+  const output: HumanoidAnimationDirectionalRenderedArtifact[] = [];
+  let totalBytes = 0;
+  try {
+    for (const clip of selectedClips) {
+      mixer.stopAllAction();
+      for (const snapshot of boneSnapshots) {
+        snapshot.bone.position.copy(snapshot.position);
+        snapshot.bone.quaternion.copy(snapshot.quaternion);
+        snapshot.bone.scale.copy(snapshot.scale);
+      }
+      mixer.setTime(0);
+      asset.root.updateMatrixWorld(true);
+      const action = mixer.clipAction(clip);
+      action.reset();
+      action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
+      action.clampWhenFinished = !looped;
+      action.play();
+
+      for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+        const sampleTimeSec = looped
+          ? (clip.duration * frameIndex) / frameCount
+          : (clip.duration * frameIndex) / (frameCount - 1);
+        mixer.setTime(sampleTimeSec);
+        asset.root.updateMatrixWorld(true);
+        const remainingBytes = maxTotalBytes - totalBytes;
+        if (remainingBytes < maxBytesPerView) {
+          throw new Error('HUMANOID_ANIMATION_TOTAL_BYTE_BUDGET_EXCEEDED');
+        }
+        const directional = await renderHumanoidDirectionalViews(asset, renderer, scene, {
+          ...renderOptions,
+          maxTotalBytes: remainingBytes,
+        });
+        const clipSlug = clip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'animation';
+        for (const frame of directional) {
+          totalBytes += frame.byteLength;
+          if (totalBytes > maxTotalBytes) {
+            throw new Error('HUMANOID_ANIMATION_TOTAL_BYTE_BUDGET_EXCEEDED');
+          }
+          output.push({
+            ...frame,
+            artifactId: `humanoid-${asset.seed}-${clipSlug}-f${frameIndex}-${frame.direction}`,
+            animationName: clip.name,
+            frameIndex,
+            frameCount,
+            sampleTimeSec,
+            looped,
+          });
+        }
+      }
+    }
+    const expectedCount = selectedClips.length * frameCount * HUMANOID_DIRECTIONS.length;
+    if (output.length !== expectedCount ||
+        new Set(output.map((artifact) => artifact.artifactId)).size !== expectedCount) {
+      throw new Error('HUMANOID_ANIMATION_DIRECTIONAL_ARTIFACT_SET_INCOMPLETE');
+    }
+    return output;
+  } finally {
+    mixer.stopAllAction();
+    mixer.uncacheRoot(asset.root);
+    for (const snapshot of boneSnapshots) {
+      snapshot.bone.position.copy(snapshot.position);
+      snapshot.bone.quaternion.copy(snapshot.quaternion);
+      snapshot.bone.scale.copy(snapshot.scale);
+    }
+    asset.root.quaternion.copy(rootQuaternion);
+    asset.root.updateMatrixWorld(true);
+  }
+}
+
 /** Creates compatible high/medium/low topology variants with an identical humanoid bone contract. */
 export function generateHumanoidLodSet(options: HumanoidGenerationOptions): HumanoidLodSet {
   const common = { ...options };
