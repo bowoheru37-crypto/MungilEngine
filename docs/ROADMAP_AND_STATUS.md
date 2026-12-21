@@ -1183,3 +1183,36 @@ This checkpoint re-reads the canonical GitHub repository and canonical Vercel pr
 - Exact PR-head Web Node 22/24/26, Dependency Review, CodeQL (JavaScript/TypeScript, C/C++, Python and Actions), repository security checks, production build, failover smoke and Cloud Run container build/start/health/frontend smoke passed.
 - Android scope classification passed; Android build, instrumentation and API 21 compatibility jobs were skipped for this web-only change. No physical Android/Itel A70 acceptance is claimed.
 - Issue #328 remains OPEN/PARTIAL. Authenticated resumable Storage transfer, durable cross-session bytes, complete scene/project round-trip and fidelity reports, FBX adapter conformance, native Android/desktop adapters and physical low-end-device validation remain separate acceptance gates.
+
+
+## Canonical repository continuation — 21 December 2026 (live verification)
+
+### Mainline and completed work
+
+- Canonical main checkpoint: `6d6e3440ee7da1e0418170b9945118d44ef5aa5c`.
+- PR #568 (`fix(go): validate Native ABI metadata and reconcile SDK status`) is merged. Its exact head `255dec1bd37d11de1e9f4d196facfcf9c68d3fbe` has successful MUNGIL Android CI, Portable Core CI and Web/TypeScript CI.
+- PR #569 (`chore(android): align Gradle Wrapper and CI at 9.9.4`) is merged as the canonical main checkpoint. Post-merge Web/TypeScript, Android and Gradle Dependency Submission workflows succeeded. Android checks include JVM tests, debug/release APK assembly, API 21 emulator install/launch and GLES3 API 36 instrumentation.
+- Gradle Wrapper, Android CI and Gradle dependency submission are aligned at 9.9.4 with the distribution SHA-256 pinned.
+- Default-branch Gradle dependency submission run `50700381743` succeeded and its log confirms that repository dependency results were updated. This supersedes the earlier non-default-branch snapshot limitation.
+- The Netty diagnostic artifact found no `io.netty` path in app debug/release runtime classpaths or inspected root/app Gradle build environments. This is scoped evidence only; reconcile the refreshed GitHub dependency inventory and packaged APK/SBOM before declaring advisories resolved.
+- PR #330 was closed without merge on 20 December 2026. Its historical branch is divergent and superseded; useful changes were extracted into focused PRs or already exist on main. Do not reopen, bulk-merge or repeat its stale implementation.
+
+### Still open — do not mark complete without evidence
+
+- #110 production security and release acceptance: authenticated live readiness, multi-instance Redis/OAuth, tenant/resource authorization negatives, CSRF/edge controls, billing caps, secret/runtime verification and authenticated production smoke. Production remains HOLD; Vercel Security Checkpoint 429 previously prevented application-handler verification.
+- #106 quality governance: remaining security, reliability, resource bounds, platform and performance acceptance.
+- #113 canonical contracts and deterministic subsystem integration.
+- #114 typed Mungil language: aggregate types, deterministic RNG, full common-subset cross-target differential fixtures and broader semantic/resource guarantees. Go/Python/LuaJIT adapters remain Native C ABI v1 World/Entity bindings, not `.mg` compilers or MBIN2 module runners.
+- #121 MCP transport and official conformance; current JSON-RPC dispatch is not proof of complete Streamable HTTP support.
+- #134 safe cross-engine/optical-media analysis and reversible mapping.
+- #183 dependency-free LM Studio capability parity after SDK retirement.
+- #265 domain standard library and Android API 21 platform coverage beyond current emulator checks.
+- #328 authenticated resumable remote asset transfer, durable cross-session offline bytes, full scene/project round trips, format fidelity, native adapters and physical-device validation.
+- #353 Android toolchain/dependency inventory reconciliation; the Gradle alignment is complete, but GitHub dependency/Dependabot/SBOM applicability must be reconciled.
+- #382 prompt-to-artifact and prompt-to-playable provider acceptance.
+- #386 evidence-driven durable multi-agent execution, cancellation, idempotency and safe resume.
+- #445 Google AI Studio push governance against canonical main.
+
+### Execution rule
+
+Do not repeat already merged and tested work (#567, #568, #569 and prior focused merges). Continue with source-level gap analysis and exact acceptance evidence for the remaining issue owners. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1, Android API 21 and the existing canonical parser/compiler/runtime/asset registry/provider router/orchestrator. Optimize incrementally only after the affected functional and security acceptance gates pass; record before/after benchmarks and regression checks. No broad PR #330 merge, speculative branch cleanup, branch-protection mutation or production release approval is authorized by this checkpoint.
