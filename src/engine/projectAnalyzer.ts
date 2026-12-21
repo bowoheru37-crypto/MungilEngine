@@ -164,7 +164,9 @@ function extractGodotRefs(text: string): string[] {
 }
 
 function normalizeEnginePath(value: string): string {
-  return value.replace(/\\/g, '/').replace(/^res:\/\//i, '').replace(/^\.\/+/, '').replace(/^\/+/, '');
+  const normalized = value.replace(/\\/g, '/').replace(/^res:\/\//i, '').replace(/^\.\/+/, '').replace(/^\/+/, '');
+  const safe = sanitizeAssetPath(normalized);
+  return safe.valid && safe.normalized === normalized ? safe.normalized : '';
 }
 
 function chooseEngineDescriptor(files: ZipAssetFile[]): { engine: DetectedGameEngine; file: ZipAssetFile | null } {
@@ -177,19 +179,19 @@ function chooseEngineDescriptor(files: ZipAssetFile[]): { engine: DetectedGameEn
     }
     if (p.endsWith('.uproject')) candidates.push({ engine: 'unreal', file, priority: 2 });
   }
-  candidates.sort((a, b) => a.priority - b.priority || a.file.path.split('/').length - b.file.path.split('/').length || a.file.path.localeCompare(b.file.path));
+  candidates.sort((a, b) => a.priority - b.priority || a.file.path.split('/').length - b.file.path.split('/').length || (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : 0));
   return candidates.length ? { engine: candidates[0]!.engine, file: candidates[0]!.file } : { engine: 'unknown', file: null };
 }
 
 export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promise<ProjectAnalysisReport> {
+  if (!Array.isArray(input)) fail('PROJECT_INPUT_INVALID');
   if (input.length < 1 || input.length > PROJECT_ANALYSIS_LIMITS.maxFiles) fail('PROJECT_FILE_COUNT_LIMIT');
   let totalBytes = 0;
   const seen = new Set<string>();
-  if (!Array.isArray(input)) fail('PROJECT_INPUT_INVALID');
   for (const file of input) {
     if (!file || typeof file.path !== 'string' || !(file.bytes instanceof Uint8Array)) fail('PROJECT_INPUT_INVALID');
   }
-  const files = [...input].sort((a, b) => a.path.localeCompare(b.path));
+  const files = [...input].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   for (const file of files) {
     if (!file || !(file.bytes instanceof Uint8Array) || typeof file.path !== 'string') fail('PROJECT_INPUT_INVALID');
     const safe = sanitizeAssetPath(file.path);
@@ -337,6 +339,10 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
       const text = boundedText(buildSettings, PROJECT_ANALYSIS_LIMITS.maxTextFileBytes);
       for (const match of (text ?? '').matchAll(/^\s*path:\s*(Assets\/[^\r\n]+)$/gim)) {
         const target = normalizeEnginePath(match[1]!.trim());
+        if (!target) {
+          warnings.push('UNITY_BUILD_SCENE_PATH_UNSAFE');
+          continue;
+        }
         const fullPath = root ? root + '/' + target : target;
         if (scenes.length < PROJECT_ANALYSIS_LIMITS.maxScenes && !scenes.includes(fullPath)) scenes.push(fullPath);
         const resolved = fileSet.has(lower(target));
