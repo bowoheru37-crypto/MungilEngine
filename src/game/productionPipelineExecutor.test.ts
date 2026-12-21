@@ -347,7 +347,7 @@ test('default offline production DAG verifies actual raster and WAV bytes before
     format: string;
     bytes: number;
     sha256: string;
-    metrics: Record<string, unknown>;
+    metrics: unknown;
   }> = [];
   const report = await executeProductionPipeline(compiled, {
     runId: 'run_offline_raster_audio_e2e',
