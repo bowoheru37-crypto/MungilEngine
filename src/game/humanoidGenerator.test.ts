@@ -20,6 +20,8 @@ import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibra
 import { createProceduralTextureResources } from '../engine/proceduralSurfaceMaterials';
 
 import { Buffer } from 'node:buffer';
+import { deflateSync } from 'node:zlib';
+import { crc32 } from '../engine/zipArchive';
 
 class NodeFileReaderPolyfill {
   result: string | ArrayBuffer | null = null;
@@ -192,12 +194,36 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   scene.add(asset.root);
   const originalQuaternion = asset.root.quaternion.clone().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.17);
   asset.root.quaternion.copy(originalQuaternion);
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const makePng = (pngWidth: number, pngHeight: number) => {
+    const chunk = (name: string, data: Buffer) => {
+      const typeAndData = Buffer.concat([Buffer.from(name, 'ascii'), data]);
+      const result = Buffer.alloc(12 + data.length);
+      result.writeUInt32BE(data.length, 0);
+      typeAndData.copy(result, 4);
+      result.writeUInt32BE(crc32(typeAndData), 8 + data.length);
+      return result;
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(pngWidth, 0);
+    ihdr.writeUInt32BE(pngHeight, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 6;
+    const scanlines = Buffer.alloc((pngWidth * 4 + 1) * pngHeight);
+    const compressed = deflateSync(scanlines);
+    return Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      chunk('IHDR', ihdr),
+      chunk('IDAT', compressed),
+      chunk('IEND', Buffer.alloc(0)),
+    ]);
+  };
+  const png = makePng(256, 256);
   const canvas = {
     width: 320,
     height: 200,
     toBlob(callback: (blob: Blob | null) => void, type?: string) {
-      callback(new Blob([png], { type: type ?? 'image/png' }));
+      const bytes = canvas.width === 256 && canvas.height === 256 ? png : makePng(canvas.width, canvas.height);
+      callback(new Blob([bytes], { type: type ?? 'image/png' }));
     },
   };
   let width = 320;
