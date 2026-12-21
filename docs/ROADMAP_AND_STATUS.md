@@ -1216,3 +1216,10 @@ This checkpoint re-reads the canonical GitHub repository and canonical Vercel pr
 ### Execution rule
 
 Do not repeat already merged and tested work (#567, #568, #569 and prior focused merges). Continue with source-level gap analysis and exact acceptance evidence for the remaining issue owners. Preserve MBIN2 v2, Typed IR/WASM Host ABI v1, C99 ABI v1, Android API 21 and the existing canonical parser/compiler/runtime/asset registry/provider router/orchestrator. Optimize incrementally only after the affected functional and security acceptance gates pass; record before/after benchmarks and regression checks. No broad PR #330 merge, speculative branch cleanup, branch-protection mutation or production release approval is authorized by this checkpoint.
+
+
+### Exact-main CI poll — 21 December 2026
+
+- On `657d565e3816f6edb4fdeb576941125f5b4a1f5a`, Mungil Web & TypeScript CI run `50729011633` completed successfully. Node 22, 24 and 26 jobs passed; Dependency Review passed; CodeQL JavaScript/TypeScript, Python, Actions and C/C++ jobs passed; production build, unit tests, TypeScript, lint, Firestore rules lint, repository security scan and cross-platform static analysis passed.
+- MUNGIL Android CI run `50729011628` remains PENDING with no jobs started at the latest poll. Do not mark this exact-main checkpoint fully green until Android completes. Prior Android API 21 evidence belongs to the earlier PR #569 merge SHA and is not a substitute for the latest exact-main run.
+- This is a documentation-only commit; no source/runtime behavior changed.
