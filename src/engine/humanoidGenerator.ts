@@ -6,6 +6,7 @@ import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceMapSet } from './proceduralSurfaceMaterials';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing';
+import { computeBytesSha256Hex, verifyAndInspectGenerationArtifact } from './generationContracts';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
@@ -987,6 +988,138 @@ export function buildHumanoidDirectionalCameraSet(
       target: target.clone(),
     };
   });
+}
+
+export interface HumanoidDirectionalRenderOptions extends HumanoidDirectionalCameraOptions {
+  width?: number;
+  height?: number;
+  mimeType?: 'image/png' | 'image/webp';
+  quality?: number;
+  maxBytesPerView?: number;
+}
+
+export interface HumanoidDirectionalRenderedArtifact {
+  artifactId: string;
+  direction: HumanoidFacingDirection;
+  subjectFacingYawDeg: number;
+  projection: 'perspective' | 'orthographic';
+  width: number;
+  height: number;
+  mimeType: 'image/png' | 'image/webp';
+  byteLength: number;
+  sha256: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * Renders and verifies eight real directional image artifacts using a caller-owned
+ * scene and WebGL renderer. The caller supplies scene lighting/material environment;
+ * this function only owns temporary cameras, subject yaw, output bounds and byte QA.
+ */
+export async function renderHumanoidDirectionalViews(
+  asset: HumanoidAsset,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  options: HumanoidDirectionalRenderOptions = {},
+): Promise<HumanoidDirectionalRenderedArtifact[]> {
+  if (!asset?.root || !asset.mesh || !renderer?.domElement || !scene?.isScene) {
+    throw new TypeError('HUMANOID_DIRECTIONAL_RENDER_CONTEXT_REQUIRED');
+  }
+  let attached = asset.root as THREE.Object3D | null;
+  while (attached && attached !== scene) attached = attached.parent;
+  if (attached !== scene) throw new Error('HUMANOID_DIRECTIONAL_ASSET_NOT_IN_RENDER_SCENE');
+
+  const width = options.width ?? 512;
+  const height = options.height ?? 512;
+  const mimeType = options.mimeType ?? 'image/png';
+  const quality = options.quality ?? 0.92;
+  const maxBytesPerView = options.maxBytesPerView ?? 16 * 1024 * 1024;
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 64 || height < 64 ||
+      width > 2048 || height > 2048 || width * height > 4_194_304) {
+    throw new RangeError('HUMANOID_DIRECTIONAL_RENDER_DIMENSIONS_OUT_OF_RANGE');
+  }
+  if (mimeType !== 'image/png' && mimeType !== 'image/webp') {
+    throw new RangeError('HUMANOID_DIRECTIONAL_RENDER_MIME_UNSUPPORTED');
+  }
+  if (!Number.isFinite(quality) || quality < 0.1 || quality > 1) {
+    throw new RangeError('HUMANOID_DIRECTIONAL_RENDER_QUALITY_OUT_OF_RANGE');
+  }
+  if (!Number.isSafeInteger(maxBytesPerView) || maxBytesPerView < 1024 || maxBytesPerView > 32 * 1024 * 1024) {
+    throw new RangeError('HUMANOID_DIRECTIONAL_RENDER_BYTE_BUDGET_OUT_OF_RANGE');
+  }
+  if (typeof renderer.domElement.toBlob !== 'function') {
+    throw new Error('HUMANOID_DIRECTIONAL_CANVAS_ENCODING_UNAVAILABLE');
+  }
+
+  const previousSize = renderer.getSize(new THREE.Vector2());
+  const previousPixelRatio = renderer.getPixelRatio();
+  const previousQuaternion = asset.root.quaternion.clone();
+  const views = buildHumanoidDirectionalCameraSet(asset, { ...options, aspectRatio: width / height });
+  const artifacts: HumanoidDirectionalRenderedArtifact[] = [];
+  const canvas = renderer.domElement;
+  const encodeCanvas = () => new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) reject(new Error('HUMANOID_DIRECTIONAL_CANVAS_ENCODING_FAILED'));
+      else resolve(blob);
+    }, mimeType, quality);
+  });
+
+  try {
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    for (const view of views) {
+      asset.root.quaternion.copy(previousQuaternion).multiply(view.subjectRotation);
+      asset.root.updateMatrixWorld(true);
+      scene.add(view.camera);
+      try {
+        renderer.render(scene, view.camera);
+        const blob = await encodeCanvas();
+        if (blob.type !== mimeType || blob.size < 16 || blob.size > maxBytesPerView) {
+          throw new Error('HUMANOID_DIRECTIONAL_ARTIFACT_BUDGET_OR_MIME_INVALID:' + view.direction);
+        }
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const format: 'png' | 'webp' = mimeType === 'image/png' ? 'png' : 'webp';
+        const sha256 = await computeBytesSha256Hex(bytes);
+        if (!sha256) throw new Error('HUMANOID_DIRECTIONAL_ARTIFACT_HASH_FAILED:' + view.direction);
+        const descriptor = {
+          artifactId: `humanoid-${asset.seed}-${view.direction}`,
+          target: 'image' as const,
+          format,
+          byteLength: bytes.byteLength,
+          sha256,
+          status: 'pending' as const,
+        };
+        const verification = await verifyAndInspectGenerationArtifact(descriptor, bytes);
+        if (!verification.ok) {
+          throw new Error(`HUMANOID_DIRECTIONAL_ARTIFACT_INVALID:${view.direction}:${verification.error}`);
+        }
+        artifacts.push({
+          artifactId: descriptor.artifactId,
+          direction: view.direction,
+          subjectFacingYawDeg: view.subjectFacingYawDeg,
+          projection: view.projection,
+          width,
+          height,
+          mimeType,
+          byteLength: bytes.byteLength,
+          sha256,
+          bytes,
+        });
+      } finally {
+        view.camera.removeFromParent();
+      }
+    }
+    if (artifacts.length !== HUMANOID_DIRECTIONS.length ||
+        new Set(artifacts.map((artifact) => artifact.direction)).size !== HUMANOID_DIRECTIONS.length) {
+      throw new Error('HUMANOID_DIRECTIONAL_ARTIFACT_SET_INCOMPLETE');
+    }
+    return artifacts;
+  } finally {
+    asset.root.quaternion.copy(previousQuaternion);
+    asset.root.updateMatrixWorld(true);
+    renderer.setPixelRatio(previousPixelRatio);
+    renderer.setSize(previousSize.x, previousSize.y, false);
+  }
 }
 
 /** Creates compatible high/medium/low topology variants with an identical humanoid bone contract. */
