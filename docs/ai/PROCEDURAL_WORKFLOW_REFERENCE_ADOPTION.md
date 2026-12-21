@@ -260,3 +260,12 @@ The canonical `buildConstructiveDrawingPlan` now emits an additive `photorealism
 The profile reports `evidenceBoundary: 'planner-constraints-only'`. It is a structured instruction/evaluation contract, not a claim that the current rasterizer or 3D generator implements every stage. Non-photoreal requests remain `target: 'stylized'`; photoreal profile activation is limited to humanoid, animal and creature categories. Tests cover activation, category landmarks, views, optics, artifact round-trip gate and the evidence boundary.
 
 Next implementation work must consume this contract in the existing generator orchestration and attach stage evidence to actual artifacts. Do not create a parallel planner or imply that planner tests prove rendered photorealism.
+
+
+### 9.9 Eight-direction pose and camera contract
+
+The photorealism planner profile now defines eight canonical subject-facing directions at 45-degree increments: front (0°), front-right (45°), right (90°), back-right (135°), back (180°), back-left (225°), left (270°) and front-left (315°). It also defines three camera orbit elevation presets (10°, 25°, 45°), a 50 mm perspective focal-length default, perspective and orthographic projection modes, shared subject bounds/ground contact, and locked subject scale across directional views.
+
+The contract deliberately separates subject-facing yaw from camera orbit. This is required to avoid confusing a rotating character with a rotating camera and to preserve the same rig, identity, bind pose and world scale across the eight output views. Pose consistency gates include near/far limb overlap, left/right landmark identity, rear-view texture handedness, ground contact and fixed orthographic sprite framing.
+
+For game-asset production, the eight directions are a directional coverage contract, not a claim that eight images or animations have already been generated. Downstream generators must attach actual view artifacts and verify them. Perspective output must record focal length, sensor fit and clipping planes; orthographic sprite sheets must preserve scale and framing. Gameplay-specific animation clips, such as idle, walk, run, attack, hit, jump and death, remain separate from the eight facing directions and must be sampled at matching frame/timing conventions.
