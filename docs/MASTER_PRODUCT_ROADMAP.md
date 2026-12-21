@@ -5,15 +5,9 @@
 > **Change rule:** Keep acceptance criteria and architectural sequencing here; record implementation evidence and changing completion state in the canonical live status file or the corresponding GitHub issue/PR. Do not append another dated live-status snapshot to this roadmap.
 
 
-> **Historical snapshot — retained for provenance only.** The following dated roadmap section is not current status; use [Roadmap and Status](ROADMAP_AND_STATUS.md) for current PR, issue and CI state; this paragraph is retained only as historical provenance. Web Studio/runtime/API/assets have been restored alongside Android by `ff1adf63f774a6879843a2bc1dc6eb17fb2d1cd2`; current main Web CI passed on that exact main SHA. Open draft PRs are #330 (divergent integration workspace) and #426 (stale-base Web recovery duplicate); do not bulk-merge either. Open engineering issues are #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386 and #425. Release remains **HOLD**.
->
-> **Security/dependency correction:** Current main Web `package.json` and `bun.lock` no longer contain `@lmstudio/sdk` or Zod; Web CI runs `verify:no-zod`. This is SDK retirement, not a feature-parity REST replacement. Android retains a separate Kotlin LM Studio HTTP provider. Issue #183 remains open pending Android/provider acceptance and a documented Web capability decision. Do not use historical snapshots below as current dependency evidence.
->
-> **Android compatibility:** Product target remains API 21+, but `app/build.gradle.kts` currently declares `minSdk = 24`. This mismatch is unresolved; do not lower minSdk until the full Gradle dependency/manifest/API-call audit and API 21 emulator acceptance pass. Physical Itel A70 performance targets are unverified until measured on device.
->
-> **Production security:** #110 remains a release blocker. In particular, MCP OAuth state/client/code/token/session/revocation/signing-key data in `src/engine/mcpOAuthServer.ts` is still process-local; the separate production-run journal is not an OAuth transactional store. Live shared Redis, identity/CSRF, tenant authorization, edge controls, billing limits, secrets and production smoke evidence remain outstanding.
->
-> Use [Roadmap and Live Repository Status](ROADMAP_AND_STATUS.md) and the [17 December continuation audit](CONTINUATION_AUDIT_2026-12-16.md#live-continuation-audit--17-december-2026-asiajakarta) for the current inventory and execution order. The dated sections below are retained as historical planning records, not current-state assertions.
+> **Current architecture correction — 21 December 2026.** The dated implementation records below are historical planning evidence; use [Roadmap and Status](ROADMAP_AND_STATUS.md) for current repository state. The current Android app declares `minSdk = 21`; API 21 emulator acceptance is recorded, while physical Itel A70 performance/thermal/long-session results remain unverified. MCP OAuth now has an asynchronous `McpOAuthStore` contract, an Upstash Redis adapter, and a fail-closed production factory in `src/engine/mcpOAuthServer.ts`; this supersedes historical process-local-only descriptions. Production acceptance is still HOLD because live secret injection, two-instance Redis/revocation, tenant authorization, CSRF/edge controls, provider billing limits and authenticated production health are not fully verified. The production-run stack has a canonical reducer, an in-process bounded executor and a separate Upstash Redis Stream append/replay adapter; the adapter is **not yet wired into the executor/server run owner**, so distributed durable orchestration is not claimed. Preserve the existing compiler, task graph, journal, provider router and asset owners; do not merge stale branches wholesale.
+
+> **Historical implementation snapshots:** Sections below retain prior planning/status snapshots for provenance. Their branch/PR counts, main SHAs, platform declarations and open/closed states must not be treated as current. The live status file and GitHub issues/PRs are authoritative.
 
 ---
 
@@ -30,7 +24,7 @@ MungilEngine should become a mobile-first, AI-assisted game creation and runtime
 
 Competitive references are capability benchmarks, not implementation mandates: Unity (production/editor ecosystem), Unreal Engine (3D tooling/rendering), Godot (small modular engine), GDevelop (accessible no-code creation), Roblox Studio (creator distribution), and PlayCanvas (browser-first 3D). Prefer small compatible capabilities over imitation or feature-count competition.
 
-## Current verified baseline
+## Historical verified baseline — retained for provenance
 
 - Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`.
 - Current main SHA: `6b62e1017c98c137aaec250b00299d47ae33532e`.
