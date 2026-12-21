@@ -880,7 +880,11 @@ export class BoundedLiveAssetBridge {
 
     if (assetMeta.kind === 'image') this.invalidateAssetCachesForReplacement(assetMeta.id);
     this.cacheBytes(assetMeta.id, runtimeBytes);
-    await localAssetVault.put(assetMeta, runtimeBytes, false);
+    const vaultWrite = await localAssetVault.put(assetMeta, runtimeBytes, false);
+    if (input.directionalSpriteSheet && !vaultWrite.ok) {
+      this.evictBytesEntry(assetMeta.id);
+      return { ok: false, error: 'DIRECTIONAL_SPRITE_ATLAS_PERSIST_FAILED:' + (vaultWrite.error ?? 'UNKNOWN') };
+    }
 
     if (isAssetRegistryAvailable()) {
       const category: AssetRegistryCategory =
