@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   exportHumanoidGlb,
   buildHumanoidDirectionalCameraSet,
+  renderHumanoidDirectionalViews,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
   generateHumanoidLodSet,
@@ -182,6 +183,72 @@ test('exports eight directional camera nodes in a validated GLB without changing
   assert.ok(orthographicCameras.every((camera) => camera.matrixWorld.elements.every(Number.isFinite)));
   assert.equal(asset.mesh.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
   disposeThreeTree(orthographicParsed.scene);
+  asset.dispose();
+});
+
+test('renders and byte-verifies eight directional PNG artifacts while restoring renderer and subject state', async () => {
+  const asset = generateHumanoidAsset({ prompt: 'Directional sprite test guardian', seed: 901, qualityTier: 'mobile' });
+  const scene = new THREE.Scene();
+  scene.add(asset.root);
+  const originalQuaternion = asset.root.quaternion.clone().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.17);
+  asset.root.quaternion.copy(originalQuaternion);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+  const canvas = {
+    width: 320,
+    height: 200,
+    toBlob(callback: (blob: Blob | null) => void, type?: string) {
+      callback(new Blob([png], { type: type ?? 'image/png' }));
+    },
+  };
+  let width = 320;
+  let height = 200;
+  let pixelRatio = 1.5;
+  const renderedCameras: THREE.Camera[] = [];
+  const renderer = {
+    domElement: canvas,
+    getSize(target: THREE.Vector2) { return target.set(width, height); },
+    getPixelRatio() { return pixelRatio; },
+    setPixelRatio(value: number) { pixelRatio = value; },
+    setSize(nextWidth: number, nextHeight: number) { width = nextWidth; height = nextHeight; canvas.width = nextWidth; canvas.height = nextHeight; },
+    render(_scene: THREE.Scene, camera: THREE.Camera) { renderedCameras.push(camera); },
+  } as unknown as THREE.WebGLRenderer;
+
+  const artifacts = await renderHumanoidDirectionalViews(asset, renderer, scene, {
+    width: 256,
+    height: 256,
+    projection: 'orthographic',
+    elevationDeg: 10,
+    cameraOrbitMode: 'fixed',
+  });
+  assert.equal(artifacts.length, 8);
+  assert.deepEqual(artifacts.map((item) => item.direction), [
+    'front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left',
+  ]);
+  assert.equal(new Set(artifacts.map((item) => item.sha256)).size, 1, 'same fixture bytes must produce the same verified digest');
+  assert.ok(artifacts.every((item) => item.byteLength === png.byteLength && item.mimeType === 'image/png'));
+  assert.equal(renderedCameras.length, 8);
+  assert.ok(renderedCameras.every((camera) => camera instanceof THREE.OrthographicCamera));
+  assert.ok(renderedCameras.every((camera) => camera.matrixWorld.elements.every(Number.isFinite)));
+  assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12), 'subject orientation must be restored');
+  assert.equal(width, 320);
+  assert.equal(height, 200);
+  assert.equal(pixelRatio, 1.5);
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0, 'temporary cameras must be removed');
+
+  const perspectiveArtifacts = await renderHumanoidDirectionalViews(asset, renderer, scene, {
+    width: 128,
+    height: 64,
+    projection: 'perspective',
+    verticalFovDeg: 45,
+    cameraOrbitMode: 'per-direction',
+    elevationDeg: 25,
+  });
+  assert.equal(perspectiveArtifacts.length, 8);
+  assert.ok(perspectiveArtifacts.every((item) => item.projection === 'perspective'));
+  assert.ok(renderedCameras.slice(8).every((camera) => camera instanceof THREE.PerspectiveCamera));
+  assert.ok(renderedCameras.slice(8).every((camera) => Math.abs((camera as unknown as THREE.PerspectiveCamera).aspect - 2) < 1e-9));
+  assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12));
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
   asset.dispose();
 });
 
