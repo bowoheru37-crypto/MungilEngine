@@ -144,6 +144,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   }, []);
 
   const generate = () => {
+    setPreparedDirectionalAtlas(null);
     try {
       const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType, rootMotion });
       setAsset(next);
@@ -560,6 +561,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       return;
     }
     setBusy(true);
+    setPreparedDirectionalAtlas(null);
     exportingDirectionsRef.current = true;
     setStatus(`Rendering and verifying 8 directions × 8 ${selectedAnimation} frames…`);
     mixerRef.current?.stopAllAction();
@@ -922,7 +924,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               aria-label="Animation clip"
               value={selectedAnimation}
               disabled={busy}
-              onChange={(event) => setSelectedAnimation(event.target.value)}
+              onChange={(event) => { setSelectedAnimation(event.target.value); setPreparedDirectionalAtlas(null); }}
               className="min-h-10 min-w-[160px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
             >
               {asset.animations.map((clip) => (
@@ -939,7 +941,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               <span>{animationPlaying ? 'Pause' : 'Play'}</span>
             </button>
             <label className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={animationLoop} disabled={busy} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-amber-500" />
+              <input type="checkbox" checked={animationLoop} disabled={busy} onChange={(event) => { setAnimationLoop(event.target.checked); setPreparedDirectionalAtlas(null); }} className="accent-amber-500" />
               Loop
             </label>
           </div>
