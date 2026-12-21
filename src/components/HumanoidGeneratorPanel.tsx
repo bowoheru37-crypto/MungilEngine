@@ -16,6 +16,10 @@ import { disposeThreeTree } from '../engine/glbRuntime';
 import { createZipArchive } from '../engine/zipArchive';
 import { computeBytesSha256Hex } from '../engine/generationContracts';
 import { UNIFIED_ASSET_BYTE_CEILINGS } from '../engine/canonicalContracts';
+import {
+  BOWO_PLAYER_ATTACK_ANIMATION_SECONDS,
+  BOWO_PLAYER_JUMP_FLIGHT_SECONDS,
+} from '../game/bowoSim';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -104,9 +108,16 @@ type PreparedDirectionalAtlas = {
   fileName: string;
   checksum: string;
   mobileBudgetPassed: boolean;
-  sourceAnimationName: string;
+  sourceAnimationNames: readonly string[];
   spriteSheet: LiveDirectionalSpriteSheet;
 };
+
+const GAMEPLAY_DIRECTIONAL_ANIMATION_STATES = [
+  { key: 'idle', clipName: 'Idle', loop: true },
+  { key: 'walk', clipName: 'Walk', loop: true },
+  { key: 'jump', clipName: 'Jump', loop: false },
+  { key: 'attack', clipName: 'Attack', loop: false },
+] as const;
 
 function assertSafeEmbeddedGlb(bytes: Uint8Array, code: string): void {
   const report = preflightGltf(bytes, { requireEmbeddedResources: true });
@@ -714,7 +725,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         fileName: `${baseName}_${clipSlug}_directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`,
         checksum: atlasChecksum,
         mobileBudgetPassed,
-        sourceAnimationName: selectedAnimation,
+        sourceAnimationNames: [selectedAnimation],
         spriteSheet,
       };
       if (mountedRef.current) {
@@ -745,6 +756,215 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
   };
 
+  const exportGameplayStateDirectionalAtlas = async () => {
+    if (!asset || busy) return;
+    const scene = sceneRef.current;
+    const previewRoot = previewRootRef.current;
+    const renderer = rendererRef.current;
+    if (!scene || !previewRoot || !renderer) {
+      setStatus('HUMANOID_GAMEPLAY_STATE_PREVIEW_SCENE_UNAVAILABLE');
+      return;
+    }
+    const clips = GAMEPLAY_DIRECTIONAL_ANIMATION_STATES.map((state) => ({
+      state,
+      clip: asset.animations.find((item) => item.name === state.clipName),
+    }));
+    const missing = clips.find((entry) => !entry.clip);
+    if (missing) {
+      setStatus('HUMANOID_GAMEPLAY_STATE_CLIP_MISSING:' + missing.state.clipName);
+      return;
+    }
+    const clipNames = clips.map((entry) => entry.clip!.name);
+    const clipLoopPolicies = Object.fromEntries(clips.map((entry) => [entry.clip!.name, entry.state.loop]));
+    setBusy(true);
+    setPreparedDirectionalAtlas(null);
+    exportingDirectionsRef.current = true;
+    setStatus('Rendering Idle, Walk, Jump and Attack across eight directions…');
+    mixerRef.current?.stopAllAction();
+    const previousPreviewRotation = previewRoot.rotation.clone();
+    const previousSceneBackground = scene.background;
+    const previousClearColor = renderer.getClearColor(new THREE.Color()).clone();
+    const previousClearAlpha = renderer.getClearAlpha();
+    const previewFloor = scene.getObjectByName('HumanoidPreviewFloor');
+    const previousFloorVisibility = previewFloor?.visible;
+    try {
+      resetHumanoidRestPose(asset);
+      previewRoot.rotation.set(0, 0, 0);
+      scene.background = null;
+      if (previewFloor) previewFloor.visible = false;
+      previewRoot.updateMatrixWorld(true);
+      renderer.setClearColor(0x000000, 0);
+      const artifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+        clipNames,
+        frameCount: 8,
+        loopByClip: clipLoopPolicies,
+        width: 256,
+        height: 256,
+        projection: 'orthographic',
+        cameraOrbitMode: 'fixed',
+        elevationDeg: 10,
+        framingPadding: 1.28,
+        mimeType: 'image/png',
+        maxBytesPerView: 2 * 1024 * 1024,
+        maxTotalBytes: 32 * 1024 * 1024,
+      });
+      const safeAnimationNames = clips.map((entry) =>
+        entry.clip!.name.replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 48) || 'Animation');
+      const baseName = safeFilename(prompt);
+      const stateSlug = 'idle-walk-jump-attack';
+      const packedAtlas = await composeDirectionalAnimationAtlasRgba(
+        artifacts,
+        LIVE_DIRECTIONAL_SPRITE_ORDER,
+        {
+          outputFrameSize: 64,
+          maxSourceBytes: 32 * 1024 * 1024,
+          maxOutputPixelBytes: 8 * 1024 * 1024,
+          animationNames: clipNames,
+        },
+      );
+      const encodedAtlas = await encodeDirectionalAtlasRgba(packedAtlas.width, packedAtlas.height, packedAtlas.rgba);
+      const atlasPath = `animations/${stateSlug}/directional_state_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`;
+      const atlasReadback = await decodeImageBytesToRgba(encodedAtlas.bytes, {
+        fileName: atlasPath,
+        maxDimension: 2048,
+      });
+      if (atlasReadback.mime !== encodedAtlas.mime ||
+          atlasReadback.width !== packedAtlas.width ||
+          atlasReadback.height !== packedAtlas.height ||
+          atlasReadback.rgba.byteLength !== packedAtlas.width * packedAtlas.height * 4) {
+        throw new Error('DIRECTIONAL_STATE_ATLAS_ENCODED_BYTES_READBACK_MISMATCH');
+      }
+      const atlasChecksum = await computeBytesSha256Hex(encodedAtlas.bytes);
+      if (!atlasChecksum) throw new Error('DIRECTIONAL_STATE_ATLAS_SHA256_FAILED');
+      const mobileBudgetPassed = encodedAtlas.bytes.byteLength <= UNIFIED_ASSET_BYTE_CEILINGS.sprite;
+      const animationStates = clips.map((entry, index) => ({
+        key: entry.state.key,
+        animationName: safeAnimationNames[index]!,
+        rowOffset: index * LIVE_DIRECTIONAL_SPRITE_ORDER.length,
+        frameDurationMs: Math.max(16, Math.min(1000,
+          entry.state.key === 'attack'
+            ? BOWO_PLAYER_ATTACK_ANIMATION_SECONDS * 1000 / 8
+            : entry.state.key === 'jump'
+              ? BOWO_PLAYER_JUMP_FLIGHT_SECONDS * 1000 / 8
+              : entry.clip!.duration * 1000 / 8)),
+        loop: entry.state.loop,
+      }));
+      const idleState = animationStates[0]!;
+      const spriteSheet: LiveDirectionalSpriteSheet = {
+        schemaVersion: 2,
+        layout: 'animation-frame-columns-direction-rows',
+        frameWidth: 64,
+        frameHeight: 64,
+        columns: 8,
+        rows: 32,
+        frameCount: 8,
+        frameDurationMs: idleState.frameDurationMs,
+        loop: idleState.loop,
+        animationName: idleState.animationName,
+        directionOrder: LIVE_DIRECTIONAL_SPRITE_ORDER,
+        animationStates,
+      };
+      const files = artifacts.map((item) => ({
+        path: `animations/${item.animationName.toLowerCase()}/f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`,
+        bytes: item.bytes,
+      }));
+      files.push({ path: atlasPath, bytes: encodedAtlas.bytes });
+      const manifest = {
+        schemaVersion: 2,
+        generator: 'MUNGIL_HUMANOID_FOUR_STATE_DIRECTIONAL_V1',
+        promptFingerprintSeed: asset.seed,
+        qualityTier: asset.qualityTier,
+        artStyle: asset.artStyle,
+        animationStates,
+        directions: artifacts.slice(0, 8).map((item) => ({
+          direction: item.direction,
+          subjectFacingYawDeg: item.subjectFacingYawDeg,
+        })),
+        sourceDimensions: { width: 256, height: 256 },
+        projection: 'orthographic',
+        cameraOrbitMode: 'fixed',
+        elevationDeg: 10,
+        mimeType: 'image/png',
+        frameOrder: 'animation state ascending, frame ascending, then direction order',
+        spriteAtlas: {
+          path: atlasPath,
+          layout: packedAtlas.layout,
+          columns: packedAtlas.columns,
+          rows: packedAtlas.rows,
+          frameCount: packedAtlas.frameCount,
+          animationNames: packedAtlas.animationNames,
+          directionOrder: packedAtlas.directionOrder,
+          frameWidth: packedAtlas.frameWidth,
+          frameHeight: packedAtlas.frameHeight,
+          width: packedAtlas.width,
+          height: packedAtlas.height,
+          mimeType: encodedAtlas.mime,
+          byteLength: encodedAtlas.bytes.byteLength,
+          sha256: atlasChecksum,
+          quality: encodedAtlas.quality,
+          mobileSpriteByteCeiling: UNIFIED_ASSET_BYTE_CEILINGS.sprite,
+          passesMobileSpriteByteCeiling: mobileBudgetPassed,
+          liveSlotContract: mobileBudgetPassed ? spriteSheet : null,
+        },
+        artifacts: artifacts.map((item, index) => ({
+          artifactId: item.artifactId,
+          animationName: item.animationName,
+          frameIndex: item.frameIndex,
+          frameCount: item.frameCount,
+          sampleTimeSec: item.sampleTimeSec,
+          looped: item.looped,
+          direction: item.direction,
+          subjectFacingYawDeg: item.subjectFacingYawDeg,
+          width: item.width,
+          height: item.height,
+          mimeType: item.mimeType,
+          byteLength: item.byteLength,
+          sha256: item.sha256,
+          path: files[index]!.path,
+        })),
+        artifactCount: artifacts.length,
+        spriteAtlasArtifactCount: 1,
+        totalByteLength: artifacts.reduce((total, item) => total + item.byteLength, encodedAtlas.bytes.byteLength),
+      };
+      files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
+      const archive = createZipArchive(files, 40 * 1024 * 1024);
+      const preparedAtlas: PreparedDirectionalAtlas = {
+        bytes: encodedAtlas.bytes,
+        mime: encodedAtlas.mime,
+        fileName: `${baseName}_${stateSlug}_directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`,
+        checksum: atlasChecksum,
+        mobileBudgetPassed,
+        sourceAnimationNames: clipNames,
+        spriteSheet,
+      };
+      if (mountedRef.current) {
+        setPreparedDirectionalAtlas(preparedAtlas);
+        setStatus(`Exported ${artifacts.length} verified PNG frames · 4 actions × 8 directions × 8 frames · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · ${(encodedAtlas.bytes.byteLength / 1024).toFixed(0)} KB atlas ${mobileBudgetPassed ? '(mobile-ready)' : '(above canonical sprite budget)'}`);
+      }
+      triggerBlobDownload(`${baseName}_${stateSlug}_8-direction-animation.zip`, toArrayBuffer(archive), 'application/zip', 1500);
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_GAMEPLAY_STATE_ATLAS_EXPORT_FAILED');
+    } finally {
+      renderer.setClearColor(previousClearColor, previousClearAlpha);
+      previewRoot.rotation.copy(previousPreviewRotation);
+      scene.background = previousSceneBackground;
+      if (previewFloor && previousFloorVisibility !== undefined) previewFloor.visible = previousFloorVisibility;
+      previewRoot.updateMatrixWorld(true);
+      exportingDirectionsRef.current = false;
+      if (mountedRef.current && asset) {
+        resetHumanoidRestPose(asset);
+        const selectedClip = asset.animations.find((item) => item.name === selectedAnimation) ?? asset.animations[0];
+        if (selectedClip && animationPlaying) {
+          const action = mixerRef.current?.clipAction(selectedClip);
+          action?.reset();
+          action?.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+          action?.play();
+        }
+      }
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const bindDirectionalAtlasToHero = async () => {
     const prepared = preparedDirectionalAtlas;
     if (!prepared || busy) return;
@@ -752,7 +972,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       setStatus('DIRECTIONAL_ATLAS_EXCEEDS_512_KIB_MOBILE_SPRITE_BUDGET');
       return;
     }
-    if (prepared.sourceAnimationName !== selectedAnimation || prepared.spriteSheet.loop !== animationLoop) {
+    const sourceClipsStillExist = prepared.sourceAnimationNames.every((name) =>
+      asset?.animations.some((clip) => clip.name === name));
+    const singleClipSettingsMatch = prepared.spriteSheet.schemaVersion === 1
+      ? prepared.sourceAnimationNames[0] === selectedAnimation && prepared.spriteSheet.loop === animationLoop
+      : true;
+    if (!sourceClipsStillExist || !singleClipSettingsMatch) {
       setStatus('DIRECTIONAL_ATLAS_STALE_REEXPORT_REQUIRED');
       return;
     }
@@ -913,15 +1138,27 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           >
             8-dir animation frames
           </button>
+          <button
+            type="button"
+            onClick={exportGameplayStateDirectionalAtlas}
+            disabled={!asset || busy || !GAMEPLAY_DIRECTIONAL_ANIMATION_STATES.every((state) =>
+              asset.animations.some((clip) => clip.name === state.clipName))}
+            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+            title="Export Idle, Walk, Jump and Attack in one eight-direction atlas"
+          >
+            4-state gameplay atlas
+          </button>
           {preparedDirectionalAtlas && (
             <button
               type="button"
               onClick={bindDirectionalAtlasToHero}
               disabled={!preparedDirectionalAtlas.mobileBudgetPassed || busy ||
-                preparedDirectionalAtlas.sourceAnimationName !== selectedAnimation ||
-                preparedDirectionalAtlas.spriteSheet.loop !== animationLoop}
+                !preparedDirectionalAtlas.sourceAnimationNames.every((name) => asset?.animations.some((clip) => clip.name === name)) ||
+                (preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 &&
+                  (preparedDirectionalAtlas.sourceAnimationNames[0] !== selectedAnimation ||
+                   preparedDirectionalAtlas.spriteSheet.loop !== animationLoop))}
               className="min-h-9 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
-              title="Explicitly replace the active 2D Hero slot with the generated 8-direction atlas"
+              title="Explicitly replace the active 2D Hero slot with the generated eight-direction atlas"
             >
               Bind atlas to 2D Hero
             </button>

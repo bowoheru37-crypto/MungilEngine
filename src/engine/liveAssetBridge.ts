@@ -84,18 +84,31 @@ export const LIVE_DIRECTIONAL_SPRITE_ORDER = Object.freeze([
   'back', 'back-left', 'left', 'front-left',
 ] as const);
 
+export type LiveDirectionalAnimationKey = 'idle' | 'walk' | 'jump' | 'attack';
+
+export interface LiveDirectionalAnimationState {
+  key: LiveDirectionalAnimationKey;
+  animationName: string;
+  rowOffset: number;
+  frameDurationMs: number;
+  loop: boolean;
+}
+
 export interface LiveDirectionalSpriteSheet {
-  schemaVersion: 1;
-  layout: 'frame-columns-direction-rows';
-  frameWidth: 128;
-  frameHeight: 128;
+  schemaVersion: 1 | 2;
+  layout: 'frame-columns-direction-rows' | 'animation-frame-columns-direction-rows';
+  frameWidth: 64 | 128;
+  frameHeight: 64 | 128;
   columns: 8;
-  rows: 8;
+  rows: 8 | 32;
   frameCount: 8;
+  /** Compatibility/default action fields; v2 uses per-state values in animationStates. */
   frameDurationMs: number;
   loop: boolean;
   animationName: string;
   directionOrder: typeof LIVE_DIRECTIONAL_SPRITE_ORDER;
+  /** Present only in schema v2; each action owns eight contiguous direction rows. */
+  animationStates?: readonly LiveDirectionalAnimationState[];
 }
 
 export interface LiveDirectionalSpriteFrameRect {
@@ -115,24 +128,60 @@ export function validateLiveDirectionalSpriteSheet(
 ): value is LiveDirectionalSpriteSheet {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const sheet = value as Record<string, unknown>;
-  if (sheet.schemaVersion !== 1 ||
-      sheet.layout !== 'frame-columns-direction-rows' ||
-      sheet.frameWidth !== 128 || sheet.frameHeight !== 128 ||
-      sheet.columns !== 8 || sheet.rows !== 8 || sheet.frameCount !== 8 ||
-      typeof sheet.frameDurationMs !== 'number' || !Number.isFinite(sheet.frameDurationMs) ||
-      sheet.frameDurationMs < 16 || sheet.frameDurationMs > 1000 ||
-      typeof sheet.loop !== 'boolean' ||
-      typeof sheet.animationName !== 'string' ||
-      !/^[A-Za-z0-9 _-]{1,48}$/.test(sheet.animationName) ||
-      !Array.isArray(sheet.directionOrder) ||
-      sheet.directionOrder.length !== LIVE_DIRECTIONAL_SPRITE_ORDER.length ||
-      !sheet.directionOrder.every((entry, index) => entry === LIVE_DIRECTIONAL_SPRITE_ORDER[index])) {
+  const validDirectionOrder = Array.isArray(sheet.directionOrder) &&
+    sheet.directionOrder.length === LIVE_DIRECTIONAL_SPRITE_ORDER.length &&
+    sheet.directionOrder.every((entry, index) => entry === LIVE_DIRECTIONAL_SPRITE_ORDER[index]);
+  const validAnimationName = (name: unknown) =>
+    typeof name === 'string' && /^[A-Za-z0-9 _-]{1,48}$/.test(name);
+  const validFrameDuration = (duration: unknown) =>
+    typeof duration === 'number' && Number.isFinite(duration) && duration >= 16 && duration <= 1000;
+  if (sheet.columns !== 8 || sheet.frameCount !== 8 ||
+      typeof sheet.loop !== 'boolean' || !validAnimationName(sheet.animationName) ||
+      !validFrameDuration(sheet.frameDurationMs) || !validDirectionOrder) return false;
+
+  let expectedWidth: number;
+  let expectedHeight: number;
+  if (sheet.schemaVersion === 1) {
+    if (sheet.layout !== 'frame-columns-direction-rows' ||
+        sheet.frameWidth !== 128 || sheet.frameHeight !== 128 || sheet.rows !== 8 ||
+        sheet.animationStates !== undefined) return false;
+    expectedWidth = 1024;
+    expectedHeight = 1024;
+  } else if (sheet.schemaVersion === 2) {
+    if (sheet.layout !== 'animation-frame-columns-direction-rows' ||
+        sheet.frameWidth !== 64 || sheet.frameHeight !== 64 || sheet.rows !== 32 ||
+        !Array.isArray(sheet.animationStates) || sheet.animationStates.length !== 4) return false;
+    const keys: LiveDirectionalAnimationKey[] = ['idle', 'walk', 'jump', 'attack'];
+    const states = sheet.animationStates as unknown[];
+    for (let index = 0; index < keys.length; index++) {
+      const state = states[index];
+      if (!state || typeof state !== 'object' || Array.isArray(state)) return false;
+      const entry = state as Record<string, unknown>;
+      if (entry.key !== keys[index] || entry.rowOffset !== index * 8 ||
+          !validAnimationName(entry.animationName) ||
+          !validFrameDuration(entry.frameDurationMs) || typeof entry.loop !== 'boolean') return false;
+    }
+    const idle = states[0] as Record<string, unknown>;
+    if (idle.animationName !== sheet.animationName || idle.frameDurationMs !== sheet.frameDurationMs ||
+        idle.loop !== sheet.loop) return false;
+    expectedWidth = 512;
+    expectedHeight = 2048;
+  } else {
     return false;
   }
-  const width = sheet.frameWidth * sheet.columns;
-  const height = sheet.frameHeight * sheet.rows;
-  return (imageWidth === undefined || imageWidth === width) &&
-    (imageHeight === undefined || imageHeight === height);
+  return (imageWidth === undefined || imageWidth === expectedWidth) &&
+    (imageHeight === undefined || imageHeight === expectedHeight);
+}
+
+export interface LiveDirectionalSpriteFrameRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  frameIndex: number;
+  directionIndex: number;
+  direction: typeof LIVE_DIRECTIONAL_SPRITE_ORDER[number];
+  animationKey: LiveDirectionalAnimationKey;
 }
 
 export function resolveLiveDirectionalSpriteFrame(
@@ -141,9 +190,11 @@ export function resolveLiveDirectionalSpriteFrame(
   velocityY: number,
   facing: number,
   elapsedMs: number,
+  animationKey: LiveDirectionalAnimationKey = 'idle',
 ): LiveDirectionalSpriteFrameRect | null {
   if (!validateLiveDirectionalSpriteSheet(sheet) ||
-      ![velocityX, velocityY, facing, elapsedMs].every(Number.isFinite)) return null;
+      ![velocityX, velocityY, facing, elapsedMs].every(Number.isFinite) ||
+      !['idle', 'walk', 'jump', 'attack'].includes(animationKey)) return null;
   let directionIndex: number;
   if (Math.hypot(velocityX, velocityY) < 1e-3) {
     directionIndex = facing < 0 ? 6 : 2;
@@ -151,19 +202,26 @@ export function resolveLiveDirectionalSpriteFrame(
     const yawDeg = (Math.atan2(velocityX, velocityY) * 180 / Math.PI + 360) % 360;
     directionIndex = Math.round(yawDeg / 45) % 8;
   }
+  const state = sheet.schemaVersion === 2
+    ? sheet.animationStates?.find((entry) => entry.key === animationKey) ?? sheet.animationStates?.[0]
+    : undefined;
+  const frameDurationMs = state?.frameDurationMs ?? sheet.frameDurationMs;
+  const loop = state?.loop ?? sheet.loop;
+  const rowOffset = state?.rowOffset ?? 0;
   const elapsed = Math.max(0, elapsedMs);
-  const elapsedFrames = Math.floor(elapsed / sheet.frameDurationMs);
-  const frameIndex = sheet.loop
+  const elapsedFrames = Math.floor(elapsed / frameDurationMs);
+  const frameIndex = loop
     ? elapsedFrames % sheet.frameCount
     : Math.min(sheet.frameCount - 1, elapsedFrames);
   return {
     x: frameIndex * sheet.frameWidth,
-    y: directionIndex * sheet.frameHeight,
+    y: (rowOffset + directionIndex) * sheet.frameHeight,
     width: sheet.frameWidth,
     height: sheet.frameHeight,
     frameIndex,
     directionIndex,
     direction: LIVE_DIRECTIONAL_SPRITE_ORDER[directionIndex]!,
+    animationKey: state?.key ?? 'idle',
   };
 }
 

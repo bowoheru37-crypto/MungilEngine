@@ -1240,8 +1240,10 @@ export interface HumanoidAnimationDirectionalRenderOptions extends HumanoidDirec
   clipNames: readonly string[];
   /** Samples per clip and direction, bounded to keep atlas/frame exports mobile-safe. */
   frameCount?: number;
-  /** Explicitly choose looping or one-shot time sampling for all requested clips. */
+  /** Default loop policy for clips not explicitly overridden. */
   loop?: boolean;
+  /** Per-clip loop policy, allowing idle/walk loops alongside one-shot jump/attack clips. */
+  loopByClip?: Readonly<Record<string, boolean>>;
 }
 
 export interface HumanoidAnimationDirectionalRenderedArtifact extends HumanoidDirectionalRenderedArtifact {
@@ -1276,8 +1278,19 @@ export async function renderHumanoidAnimationDirectionalViews(
   if (!Number.isSafeInteger(frameCount) || frameCount < 2 || frameCount > 8) {
     throw new RangeError('HUMANOID_ANIMATION_FRAME_COUNT_OUT_OF_RANGE');
   }
-  const looped = options.loop ?? true;
-  if (typeof looped !== 'boolean') throw new TypeError('HUMANOID_ANIMATION_LOOP_FLAG_INVALID');
+  const defaultLooped = options.loop ?? true;
+  const loopByClip = options.loopByClip;
+  if (typeof defaultLooped !== 'boolean' || (loopByClip !== undefined &&
+      (loopByClip === null || typeof loopByClip !== 'object' || Array.isArray(loopByClip) ||
+       (Object.getPrototypeOf(loopByClip) !== Object.prototype && Object.getPrototypeOf(loopByClip) !== null) ||
+       Object.entries(loopByClip).some(([name, value]) =>
+         !options.clipNames.includes(name) || typeof value !== 'boolean')))) {
+    throw new TypeError('HUMANOID_ANIMATION_LOOP_FLAG_INVALID');
+  }
+  const isLooped = (clipName: string) =>
+    loopByClip && Object.prototype.hasOwnProperty.call(loopByClip, clipName)
+      ? loopByClip[clipName]!
+      : defaultLooped;
   const maxTotalBytes = options.maxTotalBytes ?? 32 * 1024 * 1024;
   const maxBytesPerView = options.maxBytesPerView ?? 2 * 1024 * 1024;
   if (!Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < maxBytesPerView || maxTotalBytes > 64 * 1024 * 1024) {
@@ -1336,16 +1349,17 @@ export async function renderHumanoidAnimationDirectionalViews(
     const sharedFramingBounds = new THREE.Box3().makeEmpty();
     const directions = HUMANOID_DIRECTIONS;
     for (const clip of selectedClips) {
+      const clipLooped = isLooped(clip.name);
       mixer.stopAllAction();
       restoreRigPose();
       mixer.setTime(0);
       const action = mixer.clipAction(clip);
       action.reset();
-      action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
-      action.clampWhenFinished = !looped;
+      action.setLoop(clipLooped ? THREE.LoopRepeat : THREE.LoopOnce, clipLooped ? Infinity : 1);
+      action.clampWhenFinished = !clipLooped;
       action.play();
       for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
-        const sampleTimeSec = looped
+        const sampleTimeSec = clipLooped
           ? (clip.duration * frameIndex) / frameCount
           : (clip.duration * frameIndex) / (frameCount - 1);
         asset.root.quaternion.copy(rootQuaternion);
@@ -1381,17 +1395,18 @@ export async function renderHumanoidAnimationDirectionalViews(
     restoreRigPose();
     mixer.setTime(0);
     for (const clip of selectedClips) {
+      const clipLooped = isLooped(clip.name);
       mixer.stopAllAction();
       restoreRigPose();
       mixer.setTime(0);
       const action = mixer.clipAction(clip);
       action.reset();
-      action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
-      action.clampWhenFinished = !looped;
+      action.setLoop(clipLooped ? THREE.LoopRepeat : THREE.LoopOnce, clipLooped ? Infinity : 1);
+      action.clampWhenFinished = !clipLooped;
       action.play();
 
       for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
-        const sampleTimeSec = looped
+        const sampleTimeSec = clipLooped
           ? (clip.duration * frameIndex) / frameCount
           : (clip.duration * frameIndex) / (frameCount - 1);
         asset.root.quaternion.copy(rootQuaternion);
@@ -1423,7 +1438,7 @@ export async function renderHumanoidAnimationDirectionalViews(
             frameIndex,
             frameCount,
             sampleTimeSec,
-            looped,
+            looped: clipLooped,
           });
         }
       }

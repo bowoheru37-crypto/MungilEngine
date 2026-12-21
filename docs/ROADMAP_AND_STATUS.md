@@ -1451,3 +1451,21 @@ Production/release remains HOLD. PR #382 and #386 are not closed by these change
 - Added an explicit `Bind atlas to 2D Hero` action using the existing `BoundedLiveAssetBridge` and `2d_hero` slot. Metadata is validated and persisted with the slot binding; bridge rejects unsupported formats, incorrect atlas dimensions/layout or sprite byte budget excess before persistence, and requires a successful vault write before reporting success. Same-ID image replacement invalidates cached images and stale in-flight reads/decode results. Slot replacement requires confirmation.
 - Existing 2D `GameViewport` selects frame and direction rectangles from player velocity/facing and elapsed time; directional sprites are not mirrored. Unit coverage tests layout, alpha-safe downsampling, input rejection, all eight movement directions, frame timing, loop and one-shot behavior.
 - Scope is one selected animation clip for the existing 2D Hero slot. Full multi-action state routing, enemy/companion bindings, automatic GameSpec/production-DAG raster nodes, artist-grade visual QA and physical Android API 21 profiling remain open. Issue #382 remains OPEN.
+
+
+## Four-state humanoid directional gameplay atlas — 22 December 2026
+
+- Extended the existing atlas compositor to accept 1–4 named action sets with exact direction×frame completeness, deterministic row offsets and collision detection. Single-action schema v1 remains supported.
+- Added a schema-v2 512×2048 atlas with 64×64 cells for four canonical action states: Idle, Walk, Jump, Attack. It contains eight frame columns and 32 rows (eight facing directions per action), with individual action name, rowOffset, duration and loop metadata.
+- Added per-clip loop policy to the existing animation renderer so Idle/Walk loop and Jump/Attack include one-shot endpoint sampling in the same export; camera framing remains shared across all actions/times/directions.
+- Existing GameViewport maps its 2D hero gameplay state (attack, jump, moving, idle) to the corresponding atlas action key; the existing directional resolver computes eight-way facing plus frame-time crop. The canonical sprite byte ceiling still gates live binding.
+- This is one four-action 2D Hero atlas; it does not represent all game genres, enemy/companion slots, other scene runtimes, production-DAG raster delivery or 3D animation systems. Photoreal anatomy review and physical Android API 21/device profiling remain open. Issue #382 remains OPEN.
+
+
+## Four-state atlas action-clock correction — 22 December 2026
+
+- PR #592 now derives Jump and Attack playback progress from the canonical Bowo fixed-step simulation (jumpVz, slashAnimSec) rather than elapsed wall-clock time since the asset was assigned. This prevents a late action from starting at the terminal one-shot frame.
+- The shared simulation exports the jump initial velocity, gravity, attack-animation duration and derived jump-flight duration. The same values drive atlas frame duration; eight-frame one-shot playback leaves a visible interval for the terminal frame instead of only reaching it at the instant the action expires.
+- GameViewport enters Jump from the simulation grounded state, so the first action tick is not lost to an arbitrary pixel-height threshold. Idle/Walk remain cyclic and use the existing binding-relative clock.
+- Deterministic tests cover attack/jump start, midpoint/end, clamping, fixed-step advancement and action restart. The runtime timing remains Bowo 2D gameplay-specific; other games must provide their own simulation action-progress contract.
+- This correction is part of PR #592 and awaits exact-head Web/TypeScript, build, security, dependency and applicable integration checks. Android path-filtered jobs are not device profiling. Issue #382 remains OPEN.
