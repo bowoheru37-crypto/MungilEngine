@@ -154,3 +154,10 @@ Persist run/task checkpoints only through existing canonical storage/diagnostics
 
 **QA integrity rule:** never change a reported estimate or pass flag to manufacture a gate pass. Repair the underlying scene/build input and recompute or measure the post-repair result. A generation run is complete only when every required task's acceptance predicate passes; otherwise report partial/blocked/failed accurately.
 
+## Execution evidence update — 22 December 2026
+
+The existing productionPipelineExecutor now has a focused offline DAG regression test for real raster and WAV byte payloads produced by its deterministic local fallback. The test compiles an Android/2D prompt, runs the canonical DAG, independently recomputes each raw artifact SHA-256, re-inspects the PNG/SVG and WAV structure, checks media metadata and verifies that task records only succeed with verified artifacts. It uses an in-memory test persistence callback; it does not claim a cloud/IndexedDB durable write or a live provider response.
+
+Keep this evidence separate from generatorQa's golden corpus: that suite intentionally reports synthetic-contract-descriptors-only and mediaArtifactBytesVerified: false. Neither offline fallback test nor descriptor QA proves external provider byte retrieval, provider selection/failover, commercial asset licensing, full semantic decoding, browser rendering, or playable scene binding. Those gates require adapter-specific tests and real imported output.
+
+The canonical production DAG currently has verified end-to-end GLB output for the humanoid path, plus raw offline raster and WAV fallback paths. Animation/video and generic model tasks remain descriptor-only in the offline executor unless a concrete canonical adapter supplies actual bytes; they must not be described as completed media outputs.
