@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
-import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidDirectionalViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidDirectionalViews, renderHumanoidAnimationDirectionalViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { preflightGltf } from '../engine/gltfPreflight';
@@ -488,6 +488,125 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
   };
 
+
+  const exportAnimationDirectionalFrames = async () => {
+    if (!asset || busy) return;
+    const scene = sceneRef.current;
+    const previewRoot = previewRootRef.current;
+    const renderer = rendererRef.current;
+    if (!scene || !previewRoot || !renderer) {
+      setStatus('HUMANOID_ANIMATION_DIRECTIONAL_PREVIEW_SCENE_UNAVAILABLE');
+      return;
+    }
+    setBusy(true);
+    exportingDirectionsRef.current = true;
+    setStatus(`Rendering and verifying 8 directions × 8 ${selectedAnimation} frames…`);
+    mixerRef.current?.stopAllAction();
+    const previousPreviewRotation = previewRoot.rotation.clone();
+    const previousSceneBackground = scene.background;
+    const previousClearColor = renderer.getClearColor(new THREE.Color()).clone();
+    const previousClearAlpha = renderer.getClearAlpha();
+    const previewFloor = scene.getObjectByName('HumanoidPreviewFloor');
+    const previousFloorVisibility = previewFloor?.visible;
+    try {
+      resetHumanoidRestPose(asset);
+      previewRoot.rotation.set(0, 0, 0);
+      scene.background = null;
+      if (previewFloor) previewFloor.visible = false;
+      previewRoot.updateMatrixWorld(true);
+      renderer.setClearColor(0x000000, 0);
+      const artifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+        clipNames: [selectedAnimation],
+        frameCount: 8,
+        loop: animationLoop,
+        width: 256,
+        height: 256,
+        projection: 'orthographic',
+        cameraOrbitMode: 'fixed',
+        elevationDeg: 10,
+        framingPadding: 1.28,
+        mimeType: 'image/png',
+        maxBytesPerView: 2 * 1024 * 1024,
+        maxTotalBytes: 32 * 1024 * 1024,
+      });
+      const clip = asset.animations.find((item) => item.name === selectedAnimation);
+      if (!clip) throw new Error('HUMANOID_ANIMATION_CLIP_NOT_FOUND:' + selectedAnimation);
+      const clipSlug = safeFilename(selectedAnimation);
+      const baseName = safeFilename(prompt);
+      const files = artifacts.map((item) => ({
+        path: `animations/${clipSlug}/f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`,
+        bytes: item.bytes,
+      }));
+      const manifest = {
+        schemaVersion: 1,
+        generator: 'MUNGIL_HUMANOID_ANIMATION_DIRECTIONAL_V1',
+        promptFingerprintSeed: asset.seed,
+        qualityTier: asset.qualityTier,
+        artStyle: asset.artStyle,
+        animation: {
+          name: clip.name,
+          durationSec: clip.duration,
+          loop: animationLoop,
+          frameCount: 8,
+          samplePolicy: animationLoop ? 'uniform-loop-excluding-duplicate-seam' : 'uniform-one-shot-including-endpoints',
+        },
+        directions: artifacts.slice(0, 8).map((item) => ({
+          direction: item.direction,
+          subjectFacingYawDeg: item.subjectFacingYawDeg,
+        })),
+        dimensions: { width: 256, height: 256 },
+        projection: 'orthographic',
+        cameraOrbitMode: 'fixed',
+        elevationDeg: 10,
+        mimeType: 'image/png',
+        frameOrder: 'animation frame ascending, then direction order',
+        artifacts: artifacts.map((item, index) => ({
+          artifactId: item.artifactId,
+          animationName: item.animationName,
+          frameIndex: item.frameIndex,
+          frameCount: item.frameCount,
+          sampleTimeSec: item.sampleTimeSec,
+          direction: item.direction,
+          subjectFacingYawDeg: item.subjectFacingYawDeg,
+          width: item.width,
+          height: item.height,
+          mimeType: item.mimeType,
+          byteLength: item.byteLength,
+          sha256: item.sha256,
+          path: files[index]!.path,
+        })),
+        artifactCount: artifacts.length,
+        totalByteLength: artifacts.reduce((total, item) => total + item.byteLength, 0),
+      };
+      files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
+      const archive = createZipArchive(files, 40 * 1024 * 1024);
+      triggerBlobDownload(`${baseName}_${clipSlug}_8-direction-animation.zip`, toArrayBuffer(archive), 'application/zip', 1500);
+      if (mountedRef.current) {
+        setStatus(`Exported ${artifacts.length} verified animation PNGs · 8 directions × 8 frames · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP`);
+      }
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_ANIMATION_DIRECTIONAL_RENDER_FAILED');
+    } finally {
+      renderer.setClearColor(previousClearColor, previousClearAlpha);
+      previewRoot.rotation.copy(previousPreviewRotation);
+      scene.background = previousSceneBackground;
+      if (previewFloor && previousFloorVisibility !== undefined) previewFloor.visible = previousFloorVisibility;
+      previewRoot.updateMatrixWorld(true);
+      exportingDirectionsRef.current = false;
+      if (mountedRef.current && asset) {
+        resetHumanoidRestPose(asset);
+        const selectedClip = asset.animations.find((item) => item.name === selectedAnimation) ?? asset.animations[0];
+        if (selectedClip && animationPlaying) {
+          const action = mixerRef.current?.clipAction(selectedClip);
+          action?.reset();
+          action?.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+          action?.play();
+        }
+      }
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const inputCls = 'mt-1 w-full min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white';
 
   return (
@@ -499,6 +618,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             {conceptDraft && (conceptDraft.intent === 'character' || conceptDraft.intent === 'hybrid') && (
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => {
                   const options = toHumanoidGenerationOptions(conceptDraft, seed);
                   setPrompt(options.prompt);
@@ -513,6 +633,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             )}
             <button
               type="button"
+              disabled={busy}
               onClick={generate}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
             >
@@ -526,6 +647,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           Character prompt
           <textarea
             value={prompt}
+            disabled={busy}
             onChange={(event) => setPrompt(event.target.value)}
             rows={3}
             maxLength={4000}
@@ -536,25 +658,25 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         <div className="grid grid-cols-2 gap-2.5">
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Quality
-            <select value={qualityTier} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className={inputCls}>
+            <select value={qualityTier} disabled={busy} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className={inputCls}>
               {QUALITY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Style
-            <select value={artStyle} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className={inputCls}>
+            <select value={artStyle} disabled={busy} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className={inputCls}>
               {STYLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Proportions
-            <select value={bodyType} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className={inputCls}>
+            <select value={bodyType} disabled={busy} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className={inputCls}>
               {BODY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Slot
-            <select value={slot} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className={inputCls}>
+            <select value={slot} disabled={busy} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className={inputCls}>
               <option value="3d_hero">3D Hero</option>
               <option value="3d_npc">3D NPC / Boss</option>
             </select>
@@ -563,11 +685,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
-            <input type="checkbox" checked={rootMotion} onChange={(event) => setRootMotion(event.target.checked)} className="accent-amber-500" />
+            <input type="checkbox" checked={rootMotion} disabled={busy} onChange={(event) => setRootMotion(event.target.checked)} className="accent-amber-500" />
             Root motion
           </label>
           <button
             type="button"
+            disabled={busy}
             onClick={() => setSeed((value) => value + 1)}
             className="min-h-9 rounded-lg border border-slate-200 px-2.5 font-mono text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300 cursor-pointer"
           >
@@ -609,6 +732,14 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           >
             8-direction PNGs
           </button>
+          <button
+            type="button"
+            onClick={exportAnimationDirectionalFrames}
+            disabled={!asset || busy}
+            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            8-dir animation frames
+          </button>
         </div>
 
         {status && <p role="status" className="font-mono text-xs text-slate-500 dark:text-slate-400">{status}</p>}
@@ -629,6 +760,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             <select
               aria-label="Animation clip"
               value={selectedAnimation}
+              disabled={busy}
               onChange={(event) => setSelectedAnimation(event.target.value)}
               className="min-h-10 min-w-[160px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
             >
@@ -638,6 +770,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             </select>
             <button
               type="button"
+              disabled={busy}
               onClick={() => setAnimationPlaying((value) => !value)}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
             >
@@ -645,7 +778,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               <span>{animationPlaying ? 'Pause' : 'Play'}</span>
             </button>
             <label className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={animationLoop} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-amber-500" />
+              <input type="checkbox" checked={animationLoop} disabled={busy} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-amber-500" />
               Loop
             </label>
           </div>

@@ -5,6 +5,7 @@ import {
   buildHumanoidDirectionalCameraSet,
   buildHumanoidCameraCoverageSet,
   renderHumanoidDirectionalViews,
+  renderHumanoidAnimationDirectionalViews,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
   generateHumanoidLodSet,
@@ -237,6 +238,8 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   const priorRenderTarget = { name: 'editor-preview-target' } as unknown as THREE.WebGLRenderTarget;
   let activeRenderTarget: THREE.WebGLRenderTarget | null = priorRenderTarget;
   const renderedCameras: THREE.Camera[] = [];
+  const renderedLegPoses: number[][] = [];
+  const renderedCameraBounds: string[] = [];
   const renderer = {
     domElement: canvas,
     getSize(target: THREE.Vector2) { return target.set(width, height); },
@@ -261,6 +264,8 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
       assert.deepEqual(activeScissor.toArray(), [0, 0, width, height], 'capture must use full-canvas scissor bounds');
       assert.equal(activeScissorTest, false, 'capture must not inherit editor clipping');
       renderedCameras.push(camera);
+      renderedLegPoses.push(asset.bones.get('LeftUpperLeg')!.quaternion.toArray());
+      renderedCameraBounds.push(JSON.stringify(camera.userData.worldBounds));
     },
   } as unknown as THREE.WebGLRenderer;
 
@@ -303,6 +308,162 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.ok(renderedCameras.slice(8).every((camera) => camera instanceof THREE.PerspectiveCamera));
   assert.ok(renderedCameras.slice(8).every((camera) => Math.abs((camera as unknown as THREE.PerspectiveCamera).aspect - 2) < 1e-9));
   assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12));
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
+
+  const previousMeshBoundsReference = asset.mesh.boundingBox;
+  const previousMeshSphereReference = asset.mesh.boundingSphere;
+  const previousMeshBounds = previousMeshBoundsReference?.clone() ?? null;
+  const previousMeshSphere = previousMeshSphereReference?.clone() ?? null;
+  const previousBonePose = asset.skeleton.bones.map((bone) => ({
+    position: bone.position.toArray(),
+    quaternion: bone.quaternion.toArray(),
+    scale: bone.scale.toArray(),
+  }));
+  const assertBonePoseRestored = (context: string) => {
+    assert.equal(asset.skeleton.bones.length, previousBonePose.length, context);
+    asset.skeleton.bones.forEach((bone, index) => {
+      const previous = previousBonePose[index]!;
+      assert.deepEqual(bone.position.toArray(), previous.position, context + ': position ' + bone.name);
+      assert.deepEqual(bone.quaternion.toArray(), previous.quaternion, context + ': quaternion ' + bone.name);
+      assert.deepEqual(bone.scale.toArray(), previous.scale, context + ': scale ' + bone.name);
+    });
+  };
+  const leftLeg = asset.bones.get('LeftUpperLeg')!;
+  const leftLegBeforeAnimation = leftLeg.quaternion.clone();
+  const animationRenderStart = renderedLegPoses.length;
+  const animationBoundsStart = renderedCameraBounds.length;
+  const animationArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+    clipNames: ['Walk'],
+    frameCount: 2,
+    loop: true,
+    width: 128,
+    height: 128,
+    projection: 'orthographic',
+    cameraOrbitMode: 'fixed',
+    elevationDeg: 10,
+    maxBytesPerView: 2 * 1024 * 1024,
+    maxTotalBytes: 4 * 1024 * 1024,
+  });
+  assert.equal(animationArtifacts.length, 16);
+  assert.deepEqual([...new Set(animationArtifacts.map((item) => item.frameIndex))], [0, 1]);
+  assert.deepEqual([...new Set(animationArtifacts.map((item) => item.direction))], [
+    'front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left',
+  ]);
+  assert.ok(animationArtifacts.every((item) => item.animationName === 'Walk' && item.frameCount === 2 && item.looped));
+  assert.deepEqual([...new Set(animationArtifacts.map((item) => item.sampleTimeSec))], [0, 0.5]);
+  assert.equal(new Set(animationArtifacts.map((item) => item.artifactId)).size, 16);
+  assert.ok(animationArtifacts.every((item) => item.sha256.length === 64 && item.byteLength > 0));
+  const animationBounds = renderedCameraBounds.slice(animationBoundsStart, animationBoundsStart + 16);
+  assert.equal(animationBounds.length, 16);
+  assert.equal(new Set(animationBounds).size, 1, 'all directions and timestamps must share one deformation-aware world framing box');
+  const oneShotArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+    clipNames: ['Attack'],
+    frameCount: 2,
+    loop: false,
+    width: 128,
+    height: 128,
+    projection: 'orthographic',
+    cameraOrbitMode: 'fixed',
+    elevationDeg: 10,
+    maxBytesPerView: 2 * 1024 * 1024,
+    maxTotalBytes: 4 * 1024 * 1024,
+  });
+  assert.equal(oneShotArtifacts.length, 16);
+  assert.deepEqual([...new Set(oneShotArtifacts.map((item) => item.sampleTimeSec))], [0, 0.72]);
+  assert.ok(oneShotArtifacts.every((item) => !item.looped));
+  assert.ok(oneShotArtifacts.every((item) => item.animationName === 'Attack' && item.frameCount === 2));
+
+  const multiClipArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+    clipNames: ['Walk', 'Attack'],
+    frameCount: 2,
+    loop: true,
+    width: 64,
+    height: 64,
+    projection: 'orthographic',
+    cameraOrbitMode: 'fixed',
+    elevationDeg: 10,
+    maxBytesPerView: 2 * 1024 * 1024,
+    maxTotalBytes: 4 * 1024 * 1024,
+  });
+  assert.equal(multiClipArtifacts.length, 32);
+  assert.deepEqual([...new Set(multiClipArtifacts.map((item) => item.animationName))], ['Walk', 'Attack']);
+  assert.equal(new Set(multiClipArtifacts.map((item) => item.artifactId)).size, 32);
+  assert.equal(new Set(renderedCameraBounds.slice(-32)).size, 1,
+    'selected clips must share a stable framing box across all sampled poses and directions');
+  assert.deepEqual(asset.mesh.boundingBox?.min.toArray() ?? null, previousMeshBounds?.min.toArray() ?? null,
+    'the pre-export skinned-mesh bounding box cache must be restored');
+  assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
+  assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
+  assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
+  assert.strictEqual(asset.mesh.boundingBox, previousMeshBoundsReference, 'the previous bounding box cache object must be preserved');
+  assert.strictEqual(asset.mesh.boundingSphere, previousMeshSphereReference, 'the previous bounding sphere cache object must be preserved');
+  assertBonePoseRestored('all bone transforms must be restored after successful multi-clip export');
+
+  const firstFramePose = renderedLegPoses[animationRenderStart]!;
+  const secondFramePose = renderedLegPoses[animationRenderStart + 8]!;
+  assert.ok(firstFramePose.some((value, index) => Math.abs(value - secondFramePose[index]!) > 1e-4),
+    'different Walk frame times must render different skeletal poses');
+  assert.ok(leftLeg.quaternion.toArray().every((value, index) => Math.abs(value - leftLegBeforeAnimation.toArray()[index]!) < 1e-12),
+    'the original skeletal pose must be restored after animation sprite rendering');
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
+
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: [],
+      frameCount: 2,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_CLIP_SELECTION_INVALID' },
+  );
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['MissingClip'],
+      frameCount: 2,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    /HUMANOID_ANIMATION_CLIP_NOT_FOUND_OR_AMBIGUOUS/,
+  );
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 9,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_FRAME_COUNT_OUT_OF_RANGE' },
+  );
+
+  const legBeforeFailedAnimation = leftLeg.quaternion.clone();
+  corruptDimensions = true;
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 2,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    /HUMANOID_DIRECTIONAL_ARTIFACT_DIMENSIONS_MISMATCH/,
+  );
+  corruptDimensions = false;
+  assert.ok(leftLeg.quaternion.toArray().every((value, index) => Math.abs(value - legBeforeFailedAnimation.toArray()[index]!) < 1e-12),
+    'skeletal pose must be restored when animated frame verification fails');
+  assert.deepEqual(asset.mesh.boundingBox?.min.toArray() ?? null, previousMeshBounds?.min.toArray() ?? null);
+  assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
+  assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
+  assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
+  assert.strictEqual(asset.mesh.boundingBox, previousMeshBoundsReference, 'the previous bounding box cache object must survive failure');
+  assert.strictEqual(asset.mesh.boundingSphere, previousMeshSphereReference, 'the previous bounding sphere cache object must survive failure');
+  assertBonePoseRestored('all bone transforms must be restored after failed animation export');
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
   corruptDimensions = true;
