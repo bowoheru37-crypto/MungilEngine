@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compileGameProductionRequest } from '../engine/gameProductionCompiler.ts';
+import {
+  computeBytesSha256Hex,
+  inspectGenerationArtifactStructureSync,
+} from '../engine/generationContracts.ts';
 import { buildPromptDirectorPackageFallback } from '../engine/promptDirector.ts';
 import {
   executeProductionPipeline,
@@ -315,4 +319,89 @@ test('handles NaN numeric options, approval callback errors, and malformed verif
   assert.equal(badMetaReport.ok, false);
   assert.equal(badMetaReport.replayVerified, true);
   assert.equal(badMetaReport.records[0]?.lastErrorCode, 'INVALID_VERIFIED_ARTIFACT_METADATA');
+});
+
+test('default offline production DAG verifies actual raster and WAV bytes before asset persistence', async () => {
+  const compiled = compileGameProductionRequest({
+    prompt: '2D pixel art platformer for Android with a playable hero, enemies, layered forest backgrounds, looping music and jump and attack sound effects',
+    seed: 20261222,
+    platform: 'android',
+    adaptiveOptions: {
+      platform: 'android',
+      preferredDimension: '2D',
+      preferredCamera: 'side_scrolling',
+      preferredArtStyle: 'pixel_art',
+      targetFps: 30,
+      offlineRequired: true,
+      scope: 'vertical_slice',
+    },
+  });
+
+  const plannedKinds = new Set(compiled.promptTasks.map((task) => task.kind));
+  assert.ok(plannedKinds.has('sprite') || plannedKinds.has('image'), 'the 2D plan must contain raster work');
+  assert.ok(plannedKinds.has('audio'), 'the 2D plan must contain audio work');
+
+  const verifiedMedia: Array<{
+    taskKind: string;
+    target: string;
+    format: string;
+    bytes: number;
+    sha256: string;
+    metrics: Record<string, unknown>;
+  }> = [];
+  const report = await executeProductionPipeline(compiled, {
+    runId: 'run_offline_raster_audio_e2e',
+    maxAttempts: 2,
+    persistArtifact: async ({ task, artifact, bytes, idempotencyKey }) => {
+      assert.equal(bytes.byteLength, artifact.byteLength, 'persisted bytes must match verified byte length');
+      assert.match(artifact.sha256, /^[a-f0-9]{64}$/);
+      const digest = await computeBytesSha256Hex(bytes);
+      assert.equal(digest, artifact.sha256, 'the executor must pass bytes matching its recomputed SHA-256');
+      const inspected = inspectGenerationArtifactStructureSync(artifact.format, bytes, digest ?? undefined);
+      assert.equal(inspected.ok, true, inspected.ok ? undefined : inspected.error);
+
+      if (task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx') {
+        assert.ok(['png', 'svg'].includes(artifact.format), `unexpected raster output format: ${artifact.format}`);
+        assert.ok(inspected.ok && inspected.metrics.width && inspected.metrics.width > 0);
+        assert.ok(inspected.ok && inspected.metrics.height && inspected.metrics.height > 0);
+        verifiedMedia.push({
+          taskKind: task.kind, target: task.target, format: artifact.format,
+          bytes: artifact.byteLength, sha256: artifact.sha256,
+          metrics: inspected.ok ? inspected.metrics : {},
+        });
+      } else if (task.kind === 'audio' || task.kind === 'voice') {
+        assert.equal(artifact.format, 'wav', 'offline audio/voice fallback must produce a real WAV container');
+        assert.ok(inspected.ok && (inspected.metrics.sampleRateHz ?? 0) > 0);
+        assert.ok(inspected.ok && (inspected.metrics.channels ?? 0) > 0);
+        assert.ok(inspected.ok && (inspected.metrics.bitsPerSample ?? 0) > 0);
+        assert.ok(inspected.ok && (inspected.metrics.durationSec ?? 0) > 0);
+        verifiedMedia.push({
+          taskKind: task.kind, target: task.target, format: artifact.format,
+          bytes: artifact.byteLength, sha256: artifact.sha256,
+          metrics: inspected.ok ? inspected.metrics : {},
+        });
+      }
+      // The test callback records verified bytes in memory; it does not impersonate
+      // a durable IndexedDB/cloud store or a live external provider.
+      return `test-memory:${task.id}:${artifact.sha256.slice(0, 16)}:${idempotencyKey.slice(0, 12)}`;
+    },
+  });
+
+  assert.equal(report.ok, true, JSON.stringify({
+    error: report.error,
+    failureCategory: report.failureCategory,
+    failed: report.records.filter((record) => record.status === 'failed')
+      .map((record) => ({ target: record.target, error: record.lastErrorCode })),
+  }));
+  assert.equal(report.replayVerified, true);
+  assert.equal(report.failedCount, 0);
+  assert.ok(verifiedMedia.some((item) => item.taskKind === 'sprite' || item.taskKind === 'image'),
+    'at least one real raster byte payload must pass structure and hash validation');
+  assert.ok(verifiedMedia.some((item) => item.taskKind === 'audio'),
+    'at least one real WAV payload must pass container and metadata validation');
+  assert.ok(verifiedMedia.every((item) => item.bytes > 0 && /^[a-f0-9]{64}$/.test(item.sha256)));
+  for (const record of report.records) {
+    assert.equal(record.status, 'succeeded', `task ${record.target} did not complete`);
+    assert.ok(record.verifiedArtifacts.length > 0, `task ${record.target} has no verified raw artifact`);
+  }
 });
