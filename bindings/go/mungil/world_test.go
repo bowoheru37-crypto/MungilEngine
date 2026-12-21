@@ -6,6 +6,52 @@ import (
 	"testing"
 )
 
+func TestNativeABIMetadataMatchesSDKContract(t *testing.T) {
+	version, maxSerializedBytes := nativeABIMetadata()
+	if err := validateABIMetadata(version, maxSerializedBytes); err != nil {
+		t.Fatalf("native ABI metadata does not match Go SDK contract: %v", err)
+	}
+}
+
+func TestWorldEnforcesNativeSerializationMaximum(t *testing.T) {
+	world, err := NewWorld()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer world.Close()
+
+	_, nativeMaximum := nativeABIMetadata()
+	if world.maxSerializedBytes != nativeMaximum {
+		t.Fatalf("world maximum=%d, native maximum=%d", world.maxSerializedBytes, nativeMaximum)
+	}
+	if nativeMaximum >= uint32(MaxSerializedSize) {
+		t.Skip("native maximum currently equals the SDK ceiling; no stricter boundary to exercise")
+	}
+	oversized := make([]byte, int(nativeMaximum)+1)
+	if err := world.Deserialize(oversized); err == nil {
+		t.Fatal("expected data above the native ABI maximum to be rejected")
+	}
+}
+
+func TestRejectsIncompatibleABIMetadata(t *testing.T) {
+	tests := []struct {
+		name               string
+		version            uint32
+		maxSerializedBytes uint32
+	}{
+		{name: "version mismatch", version: ABIVersion + 1, maxSerializedBytes: uint32(MaxSerializedSize)},
+		{name: "zero serialization limit", version: ABIVersion, maxSerializedBytes: 0},
+		{name: "serialization limit exceeds SDK ceiling", version: ABIVersion, maxSerializedBytes: uint32(MaxSerializedSize) + 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := validateABIMetadata(test.version, test.maxSerializedBytes); !errors.Is(err, ErrABI) {
+				t.Fatalf("expected ErrABI, got %v", err)
+			}
+		})
+	}
+}
+
 func TestWorldLifecycleAndSerialization(t *testing.T) {
 	world, err := NewWorld()
 	if err != nil { t.Fatal(err) }

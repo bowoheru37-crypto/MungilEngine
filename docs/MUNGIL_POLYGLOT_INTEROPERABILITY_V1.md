@@ -1,6 +1,15 @@
 # Mungil Polyglot Interoperability v1
 
-**Status:** architecture contract and implementation roadmap. Native portable-core C ABI v1 is implemented for world/entity operations. The initial Python ctypes adapter and native-backed tests are present in PR #536; its CI is pending, so it is not yet a released/supported SDK. This ABI is not a Mungil module invocation ABI. Lua, Go, Rust, C++, C#, Java and Swift SDKs are not yet shipped.
+**Status:** architecture contract and implementation roadmap. Native Portable Core C ABI v1 is implemented for World/Entity operations and bounded serialization. Python (`ctypes`), LuaJIT (`ffi`) and Go (`cgo`) adapters are thin bindings to that same ABI; none is a `.mg` compiler or MBIN2 VM SDK, and the ABI does not invoke verified Mungil modules. PR #568 is open/Draft; its exact-head Portable Core, Web/CodeQL, Android build, GLES3 instrumentation and API 21 compatibility workflows passed. Dependency Review did not find a dependency snapshot for the exact head and is therefore inconclusive. Rust, C++, C# and Swift bindings remain planned; Java/Kotlin retains existing Android host integration but common SDK parity is pending.
+
+### Verified SDK checkpoint — 21 December 2026
+
+- Canonical main: `6d6e3440ee7da1e0418170b9945118d44ef5aa5c` (PR #569 merged).
+- PR #567 merged as `0110b6f01d8c6ec8b7dca0a3f790f979d03152e4`; it adds the Go/cgo adapter over Native C ABI v1.
+- PR #568 latest branch head: `e59a9d87aa2db4311369ee36ff3e60d3be07d4d4` (Draft). Source/test head `97837f5572b0bd5c32e22d2397e67f08437237e0` passed Portable Core CI, including Go SDK tests, Python, LuaJIT, GCC/Clang, WASM, fuzz and conformance; Web Node 22/24/26 and configured CodeQL analyzers passed. Its Android build passed, while API 21 compatibility and GLES3 API 36 instrumentation were still running. Later commits only refreshed README/roadmap/interoperability documentation; exact-head workflows for `e59a9d8` were queued/pending at the latest poll.
+- Dependency Review on the source/test head reported no dependency snapshot for the head SHA. Its green job is **INCONCLUSIVE**, not evidence of a clean dependency graph.
+- PR #569 merged as `6d6e3440ee7da1e0418170b9945118d44ef5aa5c`, aligning Gradle Wrapper, Android CI and dependency submission at 9.9.4. Post-merge main Web/TypeScript, Android and Gradle Dependency Submission workflows passed; Android JVM, debug/release APK, API 21 install/launch and GLES3 API 36 instrumentation checks passed.
+- Python, LuaJIT and Go adapters expose only ABI v1 World/Entity operations and bounded serialization. They do not execute `.mg` source, Typed IR or MBIN2 bytecode. Keep WASM as the isolated path for untrusted modules and keep module invocation as a separate future ABI contract.
 
 ## 1. Goal
 
@@ -44,11 +53,11 @@ Mungil is the portable deterministic logic layer. A host language remains respon
 
 | Host language | Preferred binding | Intended use | Status |
 |---|---|---|---|
-| Python | `ctypes` over C ABI; WASM runtime for untrusted modules | QA, scientific tools, batch processing, application embedding | Initial implementation in PR #536; CI pending |
-| Lua | Lua C module or LuaJIT FFI over C ABI; WASM for untrusted scripts | Embedded game/application scripting | Planned |
-| Go | cgo over C ABI; WASM runtime for isolation | Server, build workers, tools and services | Planned |
+| Python | `ctypes` over C ABI; WASM runtime for untrusted modules | QA, scientific tools, batch processing, application embedding | Implemented on `main`: ABI v1 World/Entity and bounded serialization; native-backed tests run in Portable Core CI |
+| Lua | LuaJIT FFI over C ABI; WASM for untrusted scripts | Embedded game/application scripting | Implemented on `main` for LuaJIT 2.1; portable Lua C module remains planned |
+| Go | cgo over C ABI; WASM runtime for isolation | Server, build workers, tools and services | Implemented on `main`: ABI v1 wrapper with mutex-serialized World access, idempotent Close and race-enabled tests; cross-compilation is not claimed |
 | Rust | generated C declarations or direct WASM host integration | Native systems integration and safe wrappers | Planned |
-| C | direct C ABI | Native and embedded integration | Core backend exists; stable shared runtime ABI still to be frozen |
+| C | direct Portable Core C ABI v1 | Native and embedded integration | Implemented for World/Entity and bounded serialization; verified Mungil module invocation remains a separate unimplemented ABI |
 | C++ | C ABI plus RAII wrappers | Engine/plugin integration | Planned |
 | Java / Kotlin | JNI over C ABI or a WASM runtime | JVM services and Android host | Existing Kotlin host/VM integration; common SDK parity pending |
 | C# / .NET | P/Invoke over C ABI or WASM | Desktop/server applications | Planned |
@@ -176,14 +185,14 @@ A language becomes `implemented` only after its package, examples, API docs, CI 
 1. Freeze shared semantics and the existing WASM Host ABI/MBIN2 v2/C99 scalar boundaries.
 2. Extend the implemented portable-core C ABI with native sanitizer/fuzz evidence and cross-platform ABI checks.
 3. Specify a separate verified-module invocation ABI only when typed call/value semantics are frozen.
-4. Complete review and CI for the Python ctypes reference binding in PR #536, then run and maintain the shared core corpus.
-5. Build Lua module and LuaJIT optional fast path over the same C ABI.
-6. Build Go cgo wrapper and benchmark against WASM hosting.
+4. Maintain the merged Python ctypes adapter and shared core corpus; keep its scope explicitly limited to ABI v1 World/Entity operations until a module-invocation contract exists.
+5. Maintain the merged LuaJIT FFI adapter and its conformance tests. Add a portable Lua C module only if a supported non-LuaJIT target and CI matrix justify it.
+6. Extend validation of the merged Go cgo adapter to supported operating systems and benchmark bridge overhead against the existing WASM host; do not claim cross-compilation until tested.
 7. Build Rust safe wrapper, then C++ RAII wrapper.
 8. Extend JNI/Java/Kotlin, C# and Swift only after their ownership/threading rules and CI targets are available.
 9. Add Godot/GDScript host adapter as a separate engine integration, not a source transpiler.
 
-Do not build all SDKs in parallel before ABI v1 is stable. A single correct C ABI plus WASM host ABI prevents every language wrapper from becoming a separate runtime implementation.
+The Native World/Entity C ABI v1 now has Python, LuaJIT and Go adapters. Do not start separate language SDKs for Mungil program invocation until the distinct verified-module call ABI, typed value layout, ownership and capability semantics are frozen. Keep every wrapper thin and backed by the same canonical contracts.
 
 ## 11. Non-goals
 
