@@ -52,6 +52,15 @@ test('Unreal descriptor is identified and opaque package binaries are never dese
   assert.equal(report.unsupportedFiles.length, 2);
 });
 
+test('project analyzer rejects unsafe engine dependency paths without emitting import targets', async () => {
+  const report = await analyzeGameProject([
+    asset('Unsafe/project.godot', '[application]\\nconfig/name="Unsafe"\\nrun/main_scene="res://../outside.tscn"'),
+    asset('Unsafe/Scenes/Main.tscn', '[gd_scene]'),
+  ]);
+  assert.equal(report.dependencies.length, 0);
+  assert.ok(report.warnings.includes('ENGINE_DESCRIPTOR_NOT_FOUND') === false);
+});
+
 test('project analyzer rejects unsafe, duplicate and excessive file collections', async () => {
   await assert.rejects(analyzeGameProject([asset('../escape.png', 'x')]), /PROJECT_PATH_UNSAFE/);
   await assert.rejects(analyzeGameProject([asset('a.png', 'x'), asset('A.png', 'y')]), /PROJECT_DUPLICATE_PATH/);
