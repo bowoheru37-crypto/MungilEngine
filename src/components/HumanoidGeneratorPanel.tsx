@@ -390,7 +390,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         elevationDeg: 10,
         framingPadding: 1.28,
         mimeType: 'image/png',
-        maxBytesPerView: 8 * 1024 * 1024,
+        maxBytesPerView: 4 * 1024 * 1024,
+        maxTotalBytes: 24 * 1024 * 1024,
       });
       const baseName = safeFilename(prompt);
       const cameraRigBytes = await exportHumanoidGlb(asset, {
@@ -445,7 +446,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const files = artifacts.map((item) => ({ path: `views/${item.direction}.png`, bytes: item.bytes }));
       files.push({ path: 'character-directional-camera-rig.glb', bytes: cameraRigBytes });
       files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
-      const archive = createZipArchive(files, 64 * 1024 * 1024);
+      const archive = createZipArchive(files, 32 * 1024 * 1024);
       triggerBlobDownload(`${baseName}_8-direction-assets.zip`, toArrayBuffer(archive), 'application/zip', 1500);
       if (mountedRef.current) {
         setStatus(`Exported 8 verified PNG views · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · SHA-256 manifest included`);
