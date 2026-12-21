@@ -374,11 +374,10 @@ test('Bowo action-local animation clocks restart one-shot clips and follow fixed
   );
 
   const world = createInitialBowoWorld({ status: 'playing', level: 1 });
-  world.player.attackCd = 0;
   stepBowoWorld(world, 0.016, idleInput({ attackPressed: true }));
   assert.ok(world.player.slashAnimSec > 0);
   const firstAttackProgress = getBowoActionAnimationElapsedMs(world.player, 'attack');
-  assert.ok(firstAttackProgress > 0 && firstAttackProgress < 32);
+  assert.equal(firstAttackProgress, 0, 'a newly triggered attack starts at its first frame');
   stepBowoWorld(world, 0.016, idleInput());
   assert.ok(getBowoActionAnimationElapsedMs(world.player, 'attack') > firstAttackProgress);
 
