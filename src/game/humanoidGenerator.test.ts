@@ -312,6 +312,20 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
 
   const previousMeshBounds = asset.mesh.boundingBox?.clone() ?? null;
   const previousMeshSphere = asset.mesh.boundingSphere?.clone() ?? null;
+  const previousBonePose = asset.skeleton.bones.map((bone) => ({
+    position: bone.position.toArray(),
+    quaternion: bone.quaternion.toArray(),
+    scale: bone.scale.toArray(),
+  }));
+  const assertBonePoseRestored = (context: string) => {
+    assert.equal(asset.skeleton.bones.length, previousBonePose.length, context);
+    asset.skeleton.bones.forEach((bone, index) => {
+      const previous = previousBonePose[index]!;
+      assert.deepEqual(bone.position.toArray(), previous.position, context + ': position ' + bone.name);
+      assert.deepEqual(bone.quaternion.toArray(), previous.quaternion, context + ': quaternion ' + bone.name);
+      assert.deepEqual(bone.scale.toArray(), previous.scale, context + ': scale ' + bone.name);
+    });
+  };
   const leftLeg = asset.bones.get('LeftUpperLeg')!;
   const leftLegBeforeAnimation = leftLeg.quaternion.clone();
   const animationRenderStart = renderedLegPoses.length;
@@ -379,6 +393,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
   assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
   assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
+  assertBonePoseRestored('all bone transforms must be restored after successful multi-clip export');
 
   const firstFramePose = renderedLegPoses[animationRenderStart]!;
   const secondFramePose = renderedLegPoses[animationRenderStart + 8]!;
@@ -442,6 +457,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
   assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
   assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
+  assertBonePoseRestored('all bone transforms must be restored after failed animation export');
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
   corruptDimensions = true;
