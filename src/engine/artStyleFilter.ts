@@ -615,6 +615,7 @@ export function renderProceduralScene(input: ProceduralSceneRenderOptions): Proc
   const rgba = new Uint8ClampedArray(width * height * 4);
   const seed = input.scene.seed | 0;
   const pixelStep = input.style === 'pixel' ? 3 : 1;
+  const pixelPalette = input.style === 'pixel' ? parsePaletteRgbs(getStyleSpec('pixel').palette) : undefined;
   const sample = (u: number, v: number): [number, number, number] => {
     if (input.style === 'painterly') {
       const warp = sceneFbm(u * 9, v * 9, seed + 151, 3) - 0.5;
@@ -663,7 +664,7 @@ export function renderProceduralScene(input: ProceduralSceneRenderOptions): Proc
         g *= flatShade;
         b *= flatShade;
       } else {
-        const quantized = nearestPaletteColor(r, g, b, parsePaletteRgbs(getStyleSpec('pixel').palette));
+        const quantized = nearestPaletteColor(r, g, b, pixelPalette!);
         r = quantized[0];
         g = quantized[1];
         b = quantized[2];
