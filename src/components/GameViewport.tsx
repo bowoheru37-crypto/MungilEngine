@@ -29,6 +29,7 @@ import {
   WORLD_WIDTH,
   clearBowoEvents,
   createInitialBowoWorld,
+  getBowoActionAnimationElapsedMs,
   stepBowoWorld,
   type BowoInputState,
   type BowoWorldState,
@@ -785,7 +786,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           }
           if (customHeroImg && customHeroDirectionalSheet && customHeroBinding) {
             const assignedAtMs = Date.parse(customHeroBinding.assignedAt);
-            const elapsedMs = Number.isFinite(assignedAtMs) ? Math.max(0, Date.now() - assignedAtMs) : 0;
+            const bindingElapsedMs = Number.isFinite(assignedAtMs) ? Math.max(0, Date.now() - assignedAtMs) : 0;
             const moving = Math.abs(p.vx) + Math.abs(p.vy) > 12;
             const animationKey = p.slashAnimSec > 0
               ? 'attack'
@@ -794,6 +795,9 @@ export const GameViewport: React.FC<GameViewportProps> = ({
                 : moving
                   ? 'walk'
                   : 'idle';
+            const elapsedMs = animationKey === 'attack' || animationKey === 'jump'
+              ? getBowoActionAnimationElapsedMs(p, animationKey)
+              : bindingElapsedMs;
             const source = resolveLiveDirectionalSpriteFrame(
               customHeroDirectionalSheet,
               p.vx,
