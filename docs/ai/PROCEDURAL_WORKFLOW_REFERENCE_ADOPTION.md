@@ -322,7 +322,7 @@ Regression coverage exercises both successful capture and a rejected artifact wh
 
 ## Humanoid camera coverage matrix — 22 December 2026
 
-The canonical humanoid camera builder now has an opt-in `buildHumanoidCameraCoverageSet` API. Its bounded default matrix contains 96 real Three.js camera descriptors: eight subject-facing directions (0–315° in 45° steps) × three supported camera elevations (10°, 25°, 45°) × two projections (orthographic and perspective) × two independent camera-orbit modes (fixed and per-direction). Each descriptor has a stable coverage ID and camera `userData` containing facing yaw, camera orbit, elevation, projection, FOV/sensor model or orthographic framing, target and measured bounds.
+The canonical humanoid camera builder now has an opt-in `buildHumanoidCameraCoverageSet` API. Its bounded default matrix contains 96 real Three.js camera descriptors: eight subject-facing directions (0–315° in 45° steps) × three supported camera elevations (10°, 25°, 45°) × two projections (orthographic and perspective) × two independent camera-orbit modes (fixed and per-direction). Each descriptor has a stable coverage ID keyed by direction, elevation, projection, orbit mode and actual camera-orbit azimuth; camera `userData` also records facing yaw, FOV/sensor model or orthographic framing, target and measured bounds.
 
 The existing `buildHumanoidDirectionalCameraSet` and default eight-camera GLB export remain unchanged. The Humanoid Generator ZIP export opts into the 96-camera coverage GLB and records the matrix in its manifest; the eight 512×512 orthographic PNGs remain the actual raster sprite artifacts. The perspective 50 mm / 24 mm sensor camera configuration remains explicitly represented in the matrix.
 
