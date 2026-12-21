@@ -132,6 +132,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [bodyType, setBodyType] = useState<HumanoidBodyType>('athletic');
   const [rootMotion, setRootMotion] = useState(false);
   const [selectedAnimation, setSelectedAnimation] = useState('Idle');
+  const [selectedExportAnimations, setSelectedExportAnimations] = useState<string[]>(['Idle', 'Walk', 'Run', 'Attack']);
+  const [exportLoopPolicies, setExportLoopPolicies] = useState<Record<string, boolean>>({
+    Idle: true, Walk: true, Run: true, Jump: false, Attack: false, HitReact: false, Death: false, Interact: false,
+  });
   const [animationLoop, setAnimationLoop] = useState(true);
   const [animationPlaying, setAnimationPlaying] = useState(true);
   const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
@@ -561,8 +565,28 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   };
 
 
+  const setDirectionalExportAction = (name: string, selected: boolean) => {
+    setSelectedExportAnimations((current) => {
+      if (selected) {
+        if (current.includes(name) || current.length >= 4) return current;
+        return [...current, name];
+      }
+      return current.filter((item) => item !== name);
+    });
+    setPreparedDirectionalAtlas(null);
+  };
+
+  const setDirectionalExportLoop = (name: string, loop: boolean) => {
+    setExportLoopPolicies((current) => ({ ...current, [name]: loop }));
+    setPreparedDirectionalAtlas(null);
+  };
+
   const exportAnimationDirectionalFrames = async () => {
     if (!asset || busy) return;
+    if (selectedExportAnimations.length < 1 || selectedExportAnimations.length > 4) {
+      setStatus('HUMANOID_ANIMATION_EXPORT_REQUIRES_ONE_TO_FOUR_ACTIONS');
+      return;
+    }
     const scene = sceneRef.current;
     const previewRoot = previewRootRef.current;
     const renderer = rendererRef.current;
@@ -570,10 +594,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       setStatus('HUMANOID_ANIMATION_DIRECTIONAL_PREVIEW_SCENE_UNAVAILABLE');
       return;
     }
+    const chosenActions = [...selectedExportAnimations];
+    const loopPolicies = Object.fromEntries(chosenActions.map((name) => [name, exportLoopPolicies[name] ?? true]));
     setBusy(true);
     setPreparedDirectionalAtlas(null);
     exportingDirectionsRef.current = true;
-    setStatus(`Rendering and verifying 8 directions × 8 ${selectedAnimation} frames…`);
+    setStatus(`Rendering ${chosenActions.length} actions × 8 directions × 8 frames; verifying bytes…`);
     mixerRef.current?.stopAllAction();
     const previousPreviewRotation = previewRoot.rotation.clone();
     const previousSceneBackground = scene.background;
@@ -589,9 +615,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       previewRoot.updateMatrixWorld(true);
       renderer.setClearColor(0x000000, 0);
       const artifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
-        clipNames: [selectedAnimation],
+        clipNames: chosenActions,
         frameCount: 8,
-        loop: animationLoop,
+        loop: true,
+        loopByClip: loopPolicies,
         width: 256,
         height: 256,
         projection: 'orthographic',
@@ -602,126 +629,158 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         maxBytesPerView: 2 * 1024 * 1024,
         maxTotalBytes: 32 * 1024 * 1024,
       });
-      const clip = asset.animations.find((item) => item.name === selectedAnimation);
-      if (!clip) throw new Error('HUMANOID_ANIMATION_CLIP_NOT_FOUND:' + selectedAnimation);
-      const clipSlug = safeFilename(selectedAnimation);
       const baseName = safeFilename(prompt);
-      const packedAtlas = await composeDirectionalAnimationAtlasRgba(
-        artifacts,
-        LIVE_DIRECTIONAL_SPRITE_ORDER,
-        { outputFrameSize: 128, maxSourceBytes: 32 * 1024 * 1024, maxOutputPixelBytes: 8 * 1024 * 1024 },
-      );
-      const encodedAtlas = await encodeDirectionalAtlasRgba(packedAtlas.width, packedAtlas.height, packedAtlas.rgba);
-      const atlasPath = `animations/${clipSlug}/directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`;
-      const atlasReadback = await decodeImageBytesToRgba(encodedAtlas.bytes, {
-        fileName: atlasPath,
-        maxDimension: 1024,
-      });
-      if (atlasReadback.mime !== encodedAtlas.mime ||
-          atlasReadback.width !== packedAtlas.width ||
-          atlasReadback.height !== packedAtlas.height ||
-          atlasReadback.rgba.byteLength !== packedAtlas.width * packedAtlas.height * 4) {
-        throw new Error('DIRECTIONAL_ATLAS_ENCODED_BYTES_READBACK_MISMATCH');
+      const files: Array<{ path: string; bytes: Uint8Array }> = [];
+      const actionManifests: Array<Record<string, unknown>> = [];
+      let preparedSingleAction: PreparedDirectionalAtlas | null = null;
+      let atlasPayloadBytes = 0;
+
+      for (const actionName of chosenActions) {
+        const clip = asset.animations.find((item) => item.name === actionName);
+        if (!clip) throw new Error('HUMANOID_ANIMATION_CLIP_NOT_FOUND:' + actionName);
+        const clipFrames = artifacts.filter((item) => item.animationName === actionName);
+        if (clipFrames.length !== 64) {
+          throw new Error('HUMANOID_ANIMATION_DIRECTIONAL_FRAME_SET_INCOMPLETE:' + actionName);
+        }
+        const clipSlug = safeFilename(actionName);
+        const packedAtlas = await composeDirectionalAnimationAtlasRgba(
+          clipFrames,
+          LIVE_DIRECTIONAL_SPRITE_ORDER,
+          { outputFrameSize: 128, maxSourceBytes: 32 * 1024 * 1024, maxOutputPixelBytes: 8 * 1024 * 1024 },
+        );
+        const encodedAtlas = await encodeDirectionalAtlasRgba(packedAtlas.width, packedAtlas.height, packedAtlas.rgba);
+        if (!encodedAtlas.bytes.byteLength || encodedAtlas.bytes.byteLength > 8 * 1024 * 1024) {
+          throw new Error('HUMANOID_ANIMATION_ATLAS_BYTE_BUDGET_EXCEEDED:' + actionName);
+        }
+        const atlasPath = `animations/${clipSlug}/directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`;
+        const atlasReadback = await decodeImageBytesToRgba(encodedAtlas.bytes, {
+          fileName: atlasPath,
+          maxDimension: 1024,
+        });
+        if (atlasReadback.mime !== encodedAtlas.mime ||
+            atlasReadback.width !== packedAtlas.width ||
+            atlasReadback.height !== packedAtlas.height ||
+            atlasReadback.rgba.byteLength !== packedAtlas.width * packedAtlas.height * 4) {
+          throw new Error('DIRECTIONAL_ATLAS_ENCODED_BYTES_READBACK_MISMATCH:' + actionName);
+        }
+        const atlasChecksum = await computeBytesSha256Hex(encodedAtlas.bytes);
+        if (!atlasChecksum) throw new Error('DIRECTIONAL_ATLAS_SHA256_FAILED:' + actionName);
+        atlasPayloadBytes += encodedAtlas.bytes.byteLength;
+        const loop = loopPolicies[actionName]!;
+        const safeAnimationName = clip.name.replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 48) || 'Animation';
+        const spriteSheet: LiveDirectionalSpriteSheet = {
+          schemaVersion: 1,
+          layout: 'frame-columns-direction-rows',
+          frameWidth: 128,
+          frameHeight: 128,
+          columns: 8,
+          rows: 8,
+          frameCount: 8,
+          frameDurationMs: Math.max(16, Math.min(1000, clip.duration * 1000 / (loop ? 8 : 7))),
+          loop,
+          animationName: safeAnimationName,
+          directionOrder: LIVE_DIRECTIONAL_SPRITE_ORDER,
+        };
+        const actionFiles = clipFrames.map((item) => ({
+          path: `animations/${clipSlug}/f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`,
+          bytes: item.bytes,
+        }));
+        files.push(...actionFiles, { path: atlasPath, bytes: encodedAtlas.bytes });
+        actionManifests.push({
+          name: clip.name,
+          durationSec: clip.duration,
+          loop,
+          frameCount: 8,
+          samplePolicy: loop ? 'uniform-loop-excluding-duplicate-seam' : 'uniform-one-shot-including-endpoints',
+          frameDurationMs: spriteSheet.frameDurationMs,
+          dimensions: { width: 256, height: 256 },
+          projection: 'orthographic',
+          cameraOrbitMode: 'fixed',
+          elevationDeg: 10,
+          sourceMimeType: 'image/png',
+          spriteSheet,
+          spriteAtlas: {
+            path: atlasPath,
+            layout: packedAtlas.layout,
+            columns: packedAtlas.columns,
+            rows: packedAtlas.rows,
+            directionOrder: packedAtlas.directionOrder,
+            frameWidth: packedAtlas.frameWidth,
+            frameHeight: packedAtlas.frameHeight,
+            width: packedAtlas.width,
+            height: packedAtlas.height,
+            mimeType: encodedAtlas.mime,
+            byteLength: encodedAtlas.bytes.byteLength,
+            sha256: atlasChecksum,
+            quality: encodedAtlas.quality,
+            mobileSpriteByteCeiling: UNIFIED_ASSET_BYTE_CEILINGS.sprite,
+            passesMobileSpriteByteCeiling: encodedAtlas.bytes.byteLength <= UNIFIED_ASSET_BYTE_CEILINGS.sprite,
+          },
+          artifacts: clipFrames.map((item) => ({
+            artifactId: item.artifactId,
+            animationName: item.animationName,
+            frameIndex: item.frameIndex,
+            frameCount: item.frameCount,
+            sampleTimeSec: item.sampleTimeSec,
+            looped: item.looped,
+            direction: item.direction,
+            subjectFacingYawDeg: item.subjectFacingYawDeg,
+            width: item.width,
+            height: item.height,
+            mimeType: item.mimeType,
+            byteLength: item.byteLength,
+            sha256: item.sha256,
+            path: actionFiles.find((file) => file.path.endsWith(`f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`))?.path,
+          })),
+          artifactCount: clipFrames.length,
+        });
+        if (chosenActions.length === 1) {
+          preparedSingleAction = {
+            bytes: encodedAtlas.bytes,
+            mime: encodedAtlas.mime,
+            fileName: `${baseName}_${clipSlug}_directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`,
+            checksum: atlasChecksum,
+            mobileBudgetPassed: encodedAtlas.bytes.byteLength <= UNIFIED_ASSET_BYTE_CEILINGS.sprite,
+            sourceAnimationName: actionName,
+            spriteSheet,
+          };
+        }
       }
-      const atlasChecksum = await computeBytesSha256Hex(encodedAtlas.bytes);
-      if (!atlasChecksum) throw new Error('DIRECTIONAL_ATLAS_SHA256_FAILED');
-      const mobileBudgetPassed = encodedAtlas.bytes.byteLength <= UNIFIED_ASSET_BYTE_CEILINGS.sprite;
-      const safeAnimationName = clip.name.replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 48) || 'Animation';
-      const spriteSheet: LiveDirectionalSpriteSheet = {
-        schemaVersion: 1,
-        layout: 'frame-columns-direction-rows',
-        frameWidth: 128,
-        frameHeight: 128,
-        columns: 8,
-        rows: 8,
-        frameCount: 8,
-        frameDurationMs: Math.max(16, Math.min(1000, clip.duration * 1000 / (animationLoop ? 8 : 7))),
-        loop: animationLoop,
-        animationName: safeAnimationName,
-        directionOrder: LIVE_DIRECTIONAL_SPRITE_ORDER,
-      };
-      const files = artifacts.map((item) => ({
-        path: `animations/${clipSlug}/f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`,
-        bytes: item.bytes,
-      }));
-      files.push({ path: atlasPath, bytes: encodedAtlas.bytes });
+
+      const sourceFrameBytes = artifacts.reduce((total, item) => total + item.byteLength, 0);
+      const payloadBytes = sourceFrameBytes + atlasPayloadBytes;
+      if (payloadBytes > 40 * 1024 * 1024) {
+        throw new Error('HUMANOID_MULTI_ACTION_ARCHIVE_BYTE_BUDGET_EXCEEDED');
+      }
       const manifest = {
         schemaVersion: 1,
-        generator: 'MUNGIL_HUMANOID_ANIMATION_DIRECTIONAL_V1',
+        generator: 'MUNGIL_HUMANOID_MULTI_ACTION_DIRECTIONAL_V1',
         promptFingerprintSeed: asset.seed,
         qualityTier: asset.qualityTier,
         artStyle: asset.artStyle,
-        animation: {
-          name: clip.name,
-          durationSec: clip.duration,
-          loop: animationLoop,
-          frameCount: 8,
-          samplePolicy: animationLoop ? 'uniform-loop-excluding-duplicate-seam' : 'uniform-one-shot-including-endpoints',
-        },
-        directions: artifacts.slice(0, 8).map((item) => ({
-          direction: item.direction,
-          subjectFacingYawDeg: item.subjectFacingYawDeg,
-        })),
-        dimensions: { width: 256, height: 256 },
-        projection: 'orthographic',
-        cameraOrbitMode: 'fixed',
-        elevationDeg: 10,
-        mimeType: 'image/png',
-        frameOrder: 'animation frame ascending, then direction order',
-        spriteAtlas: {
-          path: atlasPath,
-          layout: packedAtlas.layout,
-          columns: packedAtlas.columns,
-          rows: packedAtlas.rows,
-          frameCount: packedAtlas.frameCount,
-          directionOrder: packedAtlas.directionOrder,
-          frameWidth: packedAtlas.frameWidth,
-          frameHeight: packedAtlas.frameHeight,
-          width: packedAtlas.width,
-          height: packedAtlas.height,
-          mimeType: encodedAtlas.mime,
-          byteLength: encodedAtlas.bytes.byteLength,
-          sha256: atlasChecksum,
-          quality: encodedAtlas.quality,
-          mobileSpriteByteCeiling: UNIFIED_ASSET_BYTE_CEILINGS.sprite,
-          passesMobileSpriteByteCeiling: mobileBudgetPassed,
-          liveSlotContract: mobileBudgetPassed ? spriteSheet : null,
-        },
-        artifacts: artifacts.map((item, index) => ({
-          artifactId: item.artifactId,
-          animationName: item.animationName,
-          frameIndex: item.frameIndex,
-          frameCount: item.frameCount,
-          sampleTimeSec: item.sampleTimeSec,
-          direction: item.direction,
-          subjectFacingYawDeg: item.subjectFacingYawDeg,
-          width: item.width,
-          height: item.height,
-          mimeType: item.mimeType,
-          byteLength: item.byteLength,
-          sha256: item.sha256,
-          path: files[index]!.path,
-        })),
+        actionCount: actionManifests.length,
+        directionOrder: LIVE_DIRECTIONAL_SPRITE_ORDER,
+        frameOrder: 'animation action, then frame ascending, then canonical direction order',
+        actions: actionManifests,
         artifactCount: artifacts.length,
-        spriteAtlasArtifactCount: 1,
-        totalByteLength: artifacts.reduce((total, item) => total + item.byteLength, encodedAtlas.bytes.byteLength),
+        spriteAtlasArtifactCount: actionManifests.length,
+        sourceFrameByteLength: sourceFrameBytes,
+        atlasByteLength: atlasPayloadBytes,
+        totalByteLength: payloadBytes,
       };
       files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
       const archive = createZipArchive(files, 40 * 1024 * 1024);
-      const preparedAtlas: PreparedDirectionalAtlas = {
-        bytes: encodedAtlas.bytes,
-        mime: encodedAtlas.mime,
-        fileName: `${baseName}_${clipSlug}_directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`,
-        checksum: atlasChecksum,
-        mobileBudgetPassed,
-        sourceAnimationName: selectedAnimation,
-        spriteSheet,
-      };
       if (mountedRef.current) {
-        setPreparedDirectionalAtlas(preparedAtlas);
-        setStatus(`Exported ${artifacts.length} verified animation PNGs + ${packedAtlas.columns}×${packedAtlas.rows} atlas · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · ${(encodedAtlas.bytes.byteLength / 1024).toFixed(0)} KB atlas ${mobileBudgetPassed ? '(mobile-ready)' : '(above 512 KiB sprite budget)'}`);
+        setPreparedDirectionalAtlas(preparedSingleAction);
+        const bindNote = preparedSingleAction
+          ? (preparedSingleAction.mobileBudgetPassed ? 'single-action atlas can be bound to 2D Hero' : 'atlas exceeds 512 KiB 2D mobile binding budget')
+          : 'multi-action package exported; 2D Hero binding remains single-action';
+        setStatus(`Exported ${actionManifests.length} action atlases · ${artifacts.length} verified PNG frames · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · ${bindNote}`);
       }
-      triggerBlobDownload(`${baseName}_${clipSlug}_8-direction-animation.zip`, toArrayBuffer(archive), 'application/zip', 1500);
+      const archiveName = chosenActions.length === 1
+        ? `${baseName}_${safeFilename(chosenActions[0]!)}_8-direction-animation.zip`
+        : `${baseName}_multi-action_8-direction-animation.zip`;
+      triggerBlobDownload(archiveName, toArrayBuffer(archive), 'application/zip', 1500);
     } catch (error) {
       if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_ANIMATION_DIRECTIONAL_RENDER_FAILED');
     } finally {
@@ -733,7 +792,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       exportingDirectionsRef.current = false;
       if (mountedRef.current && asset) {
         resetHumanoidRestPose(asset);
-        const selectedClip = asset.animations.find((item) => item.name === selectedAnimation) ?? asset.animations[0];
+        const selectedClip = asset.animations.find((clip) => clip.name === selectedAnimation) ?? asset.animations[0];
         if (selectedClip && animationPlaying) {
           const action = mixerRef.current?.clipAction(selectedClip);
           action?.reset();
@@ -744,7 +803,6 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       if (mountedRef.current) setBusy(false);
     }
   };
-
   const bindDirectionalAtlasToHero = async () => {
     const prepared = preparedDirectionalAtlas;
     if (!prepared || busy) return;
@@ -752,7 +810,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       setStatus('DIRECTIONAL_ATLAS_EXCEEDS_512_KIB_MOBILE_SPRITE_BUDGET');
       return;
     }
-    if (prepared.sourceAnimationName !== selectedAnimation || prepared.spriteSheet.loop !== animationLoop) {
+    if (!selectedExportAnimations.includes(prepared.sourceAnimationName) ||
+        prepared.spriteSheet.loop !== (exportLoopPolicies[prepared.sourceAnimationName] ?? true)) {
       setStatus('DIRECTIONAL_ATLAS_STALE_REEXPORT_REQUIRED');
       return;
     }
@@ -965,9 +1024,50 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             </button>
             <label className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
               <input type="checkbox" checked={animationLoop} disabled={busy} onChange={(event) => { setAnimationLoop(event.target.checked); setPreparedDirectionalAtlas(null); }} className="accent-amber-500" />
-              Loop
+              Preview loop
             </label>
           </div>
+        )}
+        {asset && (
+          <section className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800" aria-label="Directional animation export actions">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">Export actions</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">{selectedExportAnimations.length}/4 selected</span>
+            </div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-4">
+              {['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'Interact']
+                .filter((name) => asset.animations.some((clip) => clip.name === name))
+                .map((name) => (
+                  <label key={name} className="flex min-h-8 items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={selectedExportAnimations.includes(name)}
+                      disabled={busy || (!selectedExportAnimations.includes(name) && selectedExportAnimations.length >= 4)}
+                      onChange={(event) => setDirectionalExportAction(name, event.target.checked)}
+                      className="accent-amber-500"
+                    />
+                    {name}
+                  </label>
+                ))}
+            </div>
+            {selectedExportAnimations.length > 0 && (
+              <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-2 dark:border-slate-800">
+                {selectedExportAnimations.map((name) => (
+                  <label key={name} className="flex min-h-7 items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    <input
+                      type="checkbox"
+                      checked={exportLoopPolicies[name] ?? true}
+                      disabled={busy}
+                      onChange={(event) => setDirectionalExportLoop(name, event.target.checked)}
+                      className="accent-amber-500"
+                    />
+                    {name} loop
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="text-[10px] leading-4 text-slate-400">Each selected action gets its own 8-direction × 8-frame atlas. Looping is configured per action. Multi-action packages export as ZIP; the current 2D Hero binding accepts one action at a time.</p>
+          </section>
         )}
         {previewError && <p className="text-xs text-amber-600 dark:text-amber-300">{previewError}</p>}
       </div>
