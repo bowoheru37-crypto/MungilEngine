@@ -58,7 +58,7 @@ test('project analyzer rejects unsafe engine dependency paths without emitting i
     asset('Unsafe/Scenes/Main.tscn', '[gd_scene]'),
   ]);
   assert.equal(report.dependencies.length, 0);
-  assert.ok(report.warnings.includes('ENGINE_DESCRIPTOR_NOT_FOUND') === false);
+  assert.deepEqual(report.missingReferences, []);
 });
 
 test('project analyzer rejects unsafe, duplicate and excessive file collections', async () => {
