@@ -1373,3 +1373,12 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - The default gameplay sprite export is deliberately orthographic/fixed-orbit for scale consistency. The underlying renderer also supports perspective output and per-direction camera orbit for review/turntable workflows.
 - Automated evidence currently covers renderer orchestration with a deterministic canvas fixture, PNG byte verification, both projection classes, eight-direction ordering, finite camera matrices, cleanup and restoration. Browser/WebGL visual QA on actual rendered pixels and physical Android API 21 performance are not claimed by the unit fixture; they remain acceptance gates.
 - This increment materializes the directional output path but does not upgrade the underlying smooth-metaball humanoid into proven artist-grade photoreal anatomy. Loomis and the other atelier methods remain planning/geometry constraints until real visual output passes independent landmark, silhouette, deformation, material and multi-view review.
+
+
+
+## PR #581 merge reconciliation — 22 December 2026
+
+- PR #581 is MERGED to canonical `main` as `694aa11b435ab14b3acfa3f54ab5352ea80fd2e6` (exact merged head `91b13b61582b8b6ba73bf5b4c4dc60f7d12b92e0`).
+- The earlier Draft/open PR #581 status entries in this file are historical and superseded by the merged state above.
+- Its eight-direction pose/camera contract, opt-in camera-bearing GLB export, bounded procedural triangle-fan surface, explicit descriptor-only QA evidence boundary and Bun 1.4.5 lockfile reconciliation are now on main.
+- The rasterized eight-direction image path is a separate follow-up in PR #583; it must pass exact-head CI and review before merge.
