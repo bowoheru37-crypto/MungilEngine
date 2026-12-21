@@ -1240,8 +1240,10 @@ export interface HumanoidAnimationDirectionalRenderOptions extends HumanoidDirec
   clipNames: readonly string[];
   /** Samples per clip and direction, bounded to keep atlas/frame exports mobile-safe. */
   frameCount?: number;
-  /** Explicitly choose looping or one-shot time sampling for all requested clips. */
+  /** Default loop policy, used when a clip has no explicit loopByClip entry. */
   loop?: boolean;
+  /** Per-clip loop policy, allowing locomotion to loop while attacks/death remain one-shot. */
+  loopByClip?: Readonly<Record<string, boolean>>;
 }
 
 export interface HumanoidAnimationDirectionalRenderedArtifact extends HumanoidDirectionalRenderedArtifact {
@@ -1297,6 +1299,20 @@ export async function renderHumanoidAnimationDirectionalViews(
     }
     return clip;
   });
+
+  const loopByClip = options.loopByClip;
+  if (loopByClip !== undefined) {
+    if (loopByClip === null || typeof loopByClip !== 'object' || Array.isArray(loopByClip) ||
+        (Object.getPrototypeOf(loopByClip) !== Object.prototype && Object.getPrototypeOf(loopByClip) !== null)) {
+      throw new TypeError('HUMANOID_ANIMATION_LOOP_MAP_INVALID');
+    }
+    for (const [name, loopValue] of Object.entries(loopByClip)) {
+      if (!options.clipNames.includes(name) || typeof loopValue !== 'boolean') {
+        throw new TypeError('HUMANOID_ANIMATION_LOOP_MAP_INVALID');
+      }
+    }
+  }
+  const shouldLoopClip = (clip: THREE.AnimationClip) => loopByClip?.[clip.name] ?? looped;
   const width = options.width ?? 256;
   const height = options.height ?? 256;
   const renderOptions: HumanoidDirectionalRenderOptions = {
@@ -1341,11 +1357,13 @@ export async function renderHumanoidAnimationDirectionalViews(
       mixer.setTime(0);
       const action = mixer.clipAction(clip);
       action.reset();
-      action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
-      action.clampWhenFinished = !looped;
+      const clipLooped = shouldLoopClip(clip);
+      action.setLoop(clipLooped ? THREE.LoopRepeat : THREE.LoopOnce, clipLooped ? Infinity : 1);
+      action.clampWhenFinished = !clipLooped;
       action.play();
       for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
-        const sampleTimeSec = looped
+        const clipLooped = shouldLoopClip(clip);
+        const sampleTimeSec = clipLooped
           ? (clip.duration * frameIndex) / frameCount
           : (clip.duration * frameIndex) / (frameCount - 1);
         asset.root.quaternion.copy(rootQuaternion);
@@ -1386,12 +1404,14 @@ export async function renderHumanoidAnimationDirectionalViews(
       mixer.setTime(0);
       const action = mixer.clipAction(clip);
       action.reset();
-      action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
-      action.clampWhenFinished = !looped;
+      const clipLooped = shouldLoopClip(clip);
+      action.setLoop(clipLooped ? THREE.LoopRepeat : THREE.LoopOnce, clipLooped ? Infinity : 1);
+      action.clampWhenFinished = !clipLooped;
       action.play();
 
       for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
-        const sampleTimeSec = looped
+        const clipLooped = shouldLoopClip(clip);
+        const sampleTimeSec = clipLooped
           ? (clip.duration * frameIndex) / frameCount
           : (clip.duration * frameIndex) / (frameCount - 1);
         asset.root.quaternion.copy(rootQuaternion);
@@ -1423,7 +1443,7 @@ export async function renderHumanoidAnimationDirectionalViews(
             frameIndex,
             frameCount,
             sampleTimeSec,
-            looped,
+            looped: clipLooped,
           });
         }
       }
