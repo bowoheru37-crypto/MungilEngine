@@ -403,6 +403,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         sensorHeightMm: 24,
         framingPadding: 1.28,
       } as const;
+      const cameraCoverageViewCount = 8 *
+        cameraCoverage.elevationsDeg.length *
+        cameraCoverage.projections.length *
+        cameraCoverage.cameraOrbitModes.length;
       const cameraRigBytes = await exportHumanoidGlb(asset, {
         includeDirectionalCameras: true,
         cameraCoverage,
@@ -427,7 +431,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           elevationDeg: 25,
           focalLengthMm: 50,
           sensorHeightMm: 24,
-          coverageId: 'front:e25:perspective:per-direction',
+          coverageId: 'front:e25:perspective:per-direction:o0.0000',
           byteLength: cameraRigBytes.byteLength,
           sha256: cameraRigSha256,
           path: 'character-directional-camera-rig.glb',
@@ -437,8 +441,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           elevationsDeg: cameraCoverage.elevationsDeg,
           projections: cameraCoverage.projections,
           cameraOrbitModes: cameraCoverage.cameraOrbitModes,
-          cameraCount: 96,
-          coverageKeyFormat: 'direction:elevation:projection:cameraOrbitMode',
+          cameraCount: cameraCoverageViewCount,
+          coverageKeyFormat: 'direction:elevation:projection:cameraOrbitMode:cameraOrbitAzimuthDeg',
         },
         views: artifacts.map((item) => ({
           artifactId: item.artifactId,
@@ -459,7 +463,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const archive = createZipArchive(files, 32 * 1024 * 1024);
       triggerBlobDownload(`${baseName}_8-direction-assets.zip`, toArrayBuffer(archive), 'application/zip', 1500);
       if (mountedRef.current) {
-        setStatus(`Exported 8 verified PNG views · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · SHA-256 manifest included`);
+        setStatus(`Exported 8 verified PNG views + ${cameraCoverageViewCount} camera views · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · SHA-256 manifest included`);
       }
     } catch (error) {
       if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_DIRECTIONAL_RENDER_FAILED');
