@@ -1315,6 +1315,16 @@ export async function renderHumanoidAnimationDirectionalViews(
   const rootQuaternion = asset.root.quaternion.clone();
   const output: HumanoidAnimationDirectionalRenderedArtifact[] = [];
   let totalBytes = 0;
+  const restoreRigPose = () => {
+    for (const snapshot of boneSnapshots) {
+      snapshot.bone.position.copy(snapshot.position);
+      snapshot.bone.quaternion.copy(snapshot.quaternion);
+      snapshot.bone.scale.copy(snapshot.scale);
+    }
+    asset.root.quaternion.copy(rootQuaternion);
+    asset.root.updateMatrixWorld(true);
+    asset.mesh.skeleton.update();
+  };
   try {
     // A single fixed world-space framing box is computed across every requested
     // clip/time sample and all eight subject-facing yaws. SkinnedMesh.computeBoundingBox
@@ -1323,11 +1333,8 @@ export async function renderHumanoidAnimationDirectionalViews(
     const directions = HUMANOID_DIRECTIONS;
     for (const clip of selectedClips) {
       mixer.stopAllAction();
-      for (const snapshot of boneSnapshots) {
-        snapshot.bone.position.copy(snapshot.position);
-        snapshot.bone.quaternion.copy(snapshot.quaternion);
-        snapshot.bone.scale.copy(snapshot.scale);
-      }
+      restoreRigPose();
+      mixer.setTime(0);
       const action = mixer.clipAction(clip);
       action.reset();
       action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
@@ -1337,6 +1344,8 @@ export async function renderHumanoidAnimationDirectionalViews(
         const sampleTimeSec = looped
           ? (clip.duration * frameIndex) / frameCount
           : (clip.duration * frameIndex) / (frameCount - 1);
+        asset.root.quaternion.copy(rootQuaternion);
+        asset.root.updateMatrixWorld(true);
         mixer.setTime(sampleTimeSec);
         asset.root.updateMatrixWorld(true);
         asset.mesh.skeleton.update();
@@ -1365,15 +1374,12 @@ export async function renderHumanoidAnimationDirectionalViews(
 
     // Reset after the bounds prepass; all camera views reuse one fixed world-space box.
     mixer.stopAllAction();
-    for (const snapshot of boneSnapshots) {
-      snapshot.bone.position.copy(snapshot.position);
-      snapshot.bone.quaternion.copy(snapshot.quaternion);
-      snapshot.bone.scale.copy(snapshot.scale);
-    }
-    asset.root.quaternion.copy(rootQuaternion);
-    asset.root.updateMatrixWorld(true);
+    restoreRigPose();
+    mixer.setTime(0);
     for (const clip of selectedClips) {
       mixer.stopAllAction();
+      restoreRigPose();
+      mixer.setTime(0);
       const action = mixer.clipAction(clip);
       action.reset();
       action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
@@ -1384,6 +1390,8 @@ export async function renderHumanoidAnimationDirectionalViews(
         const sampleTimeSec = looped
           ? (clip.duration * frameIndex) / frameCount
           : (clip.duration * frameIndex) / (frameCount - 1);
+        asset.root.quaternion.copy(rootQuaternion);
+        asset.root.updateMatrixWorld(true);
         mixer.setTime(sampleTimeSec);
         asset.root.updateMatrixWorld(true);
         const remainingBytes = maxTotalBytes - totalBytes;
@@ -1425,13 +1433,7 @@ export async function renderHumanoidAnimationDirectionalViews(
   } finally {
     mixer.stopAllAction();
     mixer.uncacheRoot(asset.root);
-    for (const snapshot of boneSnapshots) {
-      snapshot.bone.position.copy(snapshot.position);
-      snapshot.bone.quaternion.copy(snapshot.quaternion);
-      snapshot.bone.scale.copy(snapshot.scale);
-    }
-    asset.root.quaternion.copy(rootQuaternion);
-    asset.root.updateMatrixWorld(true);
+    restoreRigPose();
   }
 }
 
