@@ -430,3 +430,255 @@ export function synthesizeSceneThumbnailRgba(
   }
   return { width: w, height: h, rgba };
 }
+
+
+/** A content description independent from the renderer used to depict it. */
+export interface ProceduralSceneSpec {
+  readonly subject: 'landscape' | 'mountain' | 'forest' | 'beach' | 'abstract';
+  readonly seed: number;
+  readonly mood?: 'warm' | 'cool' | 'neutral' | 'dramatic';
+  readonly horizon?: number;
+}
+
+/** A renderer choice; pixel is deliberately one option, not the shared scene representation. */
+export type ProceduralStyleProfile =
+  | 'vector'
+  | 'painterly'
+  | 'watercolor'
+  | 'realistic-nature'
+  | 'pixel';
+
+export interface ProceduralSceneRenderOptions {
+  readonly width?: number;
+  readonly height?: number;
+  readonly scene: ProceduralSceneSpec;
+  readonly style: ProceduralStyleProfile;
+}
+
+export interface ProceduralSceneRenderResult {
+  readonly width: number;
+  readonly height: number;
+  readonly rgba: Uint8ClampedArray;
+  readonly style: ProceduralStyleProfile;
+  readonly sceneSeed: number;
+  readonly colorField: 'continuous-v1';
+}
+
+const SCENE_MAX_DIMENSION = 768;
+const SCENE_MAX_PIXELS = 589_824;
+
+function sceneClamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function sceneMix(a: number, b: number, amount: number): number {
+  const t = sceneClamp01(amount);
+  return a + (b - a) * t;
+}
+
+function sceneHash(x: number, y: number, seed: number): number {
+  let value = Math.imul(x | 0, 0x1f123bb5) ^ Math.imul(y | 0, 0x5f356495) ^ (seed | 0);
+  value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
+  value = Math.imul(value ^ (value >>> 16), 0x45d9f3b);
+  value ^= value >>> 16;
+  return (value >>> 0) / 0x1_0000_0000;
+}
+
+function sceneValueNoise(x: number, y: number, seed: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = sceneHash(ix, iy, seed);
+  const b = sceneHash(ix + 1, iy, seed);
+  const c = sceneHash(ix, iy + 1, seed);
+  const d = sceneHash(ix + 1, iy + 1, seed);
+  return sceneMix(sceneMix(a, b, sx), sceneMix(c, d, sx), sy);
+}
+
+function sceneFbm(x: number, y: number, seed: number, octaves = 4): number {
+  let sum = 0;
+  let amplitude = 0.5;
+  let frequency = 1;
+  let normalizer = 0;
+  for (let octave = 0; octave < octaves; octave += 1) {
+    sum += sceneValueNoise(x * frequency, y * frequency, seed + octave * 1013) * amplitude;
+    normalizer += amplitude;
+    frequency *= 2.03;
+    amplitude *= 0.5;
+  }
+  return normalizer > 0 ? sum / normalizer : 0;
+}
+
+function landscapeColorField(u: number, v: number, scene: ProceduralSceneSpec): [number, number, number] {
+  const seed = scene.seed | 0;
+  const horizon = sceneClamp01(scene.horizon ?? 0.58);
+  const warm = scene.mood === 'warm' ? 1 : scene.mood === 'cool' ? -1 : scene.mood === 'dramatic' ? 0.35 : 0;
+  const skyTop: [number, number, number] = warm > 0 ? [57, 91, 143] : warm < 0 ? [35, 75, 124] : [48, 96, 151];
+  const skyBottom: [number, number, number] = warm > 0 ? [250, 174, 120] : warm < 0 ? [112, 151, 190] : [191, 202, 211];
+  const skyT = sceneClamp01(v / Math.max(0.08, horizon));
+  let r = sceneMix(skyTop[0], skyBottom[0], skyT);
+  let g = sceneMix(skyTop[1], skyBottom[1], skyT);
+  let b = sceneMix(skyTop[2], skyBottom[2], skyT);
+
+  const sunU = 0.73;
+  const sunV = horizon * 0.48;
+  const sunDistance = Math.hypot(u - sunU, (v - sunV) * 1.25);
+  const glow = Math.pow(sceneClamp01(1 - sunDistance * 2.5), 2);
+  r = sceneMix(r, 255, glow * 0.58);
+  g = sceneMix(g, warm < 0 ? 218 : 225, glow * 0.52);
+  b = sceneMix(b, warm < 0 ? 230 : 178, glow * 0.4);
+
+  const farRidge = horizon - 0.09 + (sceneFbm(u * 3.2, 0.7, seed + 11, 4) - 0.5) * 0.19;
+  const nearRidge = horizon + 0.055 + (sceneFbm(u * 4.8, 2.3, seed + 29, 4) - 0.5) * 0.22;
+  if (v >= farRidge) {
+    const shade = sceneClamp01((v - farRidge) * 2.2);
+    const snow = sceneClamp01((sceneFbm(u * 15, v * 12, seed + 37, 3) - 0.67) * 3);
+    r = sceneMix(93, 48, shade);
+    g = sceneMix(111, 69, shade);
+    b = sceneMix(132, 98, shade);
+    r = sceneMix(r, 231, snow * 0.55);
+    g = sceneMix(g, 238, snow * 0.55);
+    b = sceneMix(b, 245, snow * 0.55);
+  }
+  if (v >= nearRidge) {
+    const detail = sceneFbm(u * 26, v * 23, seed + 53, 4);
+    const variation = sceneFbm(u * 7, v * 9, seed + 67, 3);
+    r = sceneMix(27, 112, detail * 0.75 + variation * 0.25);
+    g = sceneMix(62, 139, detail * 0.75 + variation * 0.25);
+    b = sceneMix(43, 76, detail * 0.75 + variation * 0.25);
+    const light = sceneClamp01((u - 0.35) * 0.5 + (horizon - v) * 0.6);
+    r *= 0.78 + light * 0.32;
+    g *= 0.78 + light * 0.32;
+    b *= 0.78 + light * 0.32;
+  }
+  if (v < farRidge) {
+    const cloud = sceneFbm(u * 5.4 + seed * 0.0001, v * 10.5, seed + 83, 4);
+    const cloudMask = sceneClamp01((cloud - 0.57) * 3.8);
+    r = sceneMix(r, 249, cloudMask * 0.62);
+    g = sceneMix(g, 249, cloudMask * 0.62);
+    b = sceneMix(b, 247, cloudMask * 0.62);
+  }
+  if (scene.subject === 'forest' && v > horizon) {
+    const canopy = sceneFbm(u * 38, v * 28, seed + 97, 3);
+    const forestMask = sceneClamp01((canopy - 0.38) * 2.1);
+    r = sceneMix(r, 20 + canopy * 40, forestMask * 0.8);
+    g = sceneMix(g, 54 + canopy * 65, forestMask * 0.8);
+    b = sceneMix(b, 34 + canopy * 22, forestMask * 0.8);
+  } else if (scene.subject === 'beach' && v > horizon) {
+    const wave = Math.sin(u * 36 + sceneFbm(u * 8, v * 9, seed + 109, 3) * 5);
+    const shore = sceneClamp01((wave - 0.25) * 0.7);
+    r = sceneMix(43, 211, shore);
+    g = sceneMix(112, 190, shore);
+    b = sceneMix(142, 139, shore);
+  } else if (scene.subject === 'abstract') {
+    const flow = sceneFbm(u * 5 + v * 2, v * 5 - u, seed + 127, 5);
+    r = sceneMix(r, 211, flow * 0.35);
+    g = sceneMix(g, 91, flow * 0.3);
+    b = sceneMix(b, 177, flow * 0.45);
+  }
+  return [sceneClamp01(r / 255) * 255, sceneClamp01(g / 255) * 255, sceneClamp01(b / 255) * 255];
+}
+
+/**
+ * Renders a continuous procedural scene field through independent style samplers.
+ * Non-pixel profiles never quantize to the ART_STYLES palette or use nearest-neighbor enlargement.
+ * This bounded CPU renderer is intended for still-image generation and previews, not a diffusion replacement.
+ */
+export function renderProceduralScene(input: ProceduralSceneRenderOptions): ProceduralSceneRenderResult {
+  if (!input || !input.scene || !Number.isSafeInteger(input.scene.seed)) {
+    throw new TypeError('PROCEDURAL_SCENE_REQUIRES_SAFE_INTEGER_SEED');
+  }
+  if (!['landscape', 'mountain', 'forest', 'beach', 'abstract'].includes(input.scene.subject)) {
+    throw new RangeError('PROCEDURAL_SCENE_SUBJECT_UNSUPPORTED');
+  }
+  if (!['vector', 'painterly', 'watercolor', 'realistic-nature', 'pixel'].includes(input.style)) {
+    throw new RangeError('PROCEDURAL_STYLE_UNSUPPORTED');
+  }
+  const width = input.width ?? 512;
+  const height = input.height ?? 512;
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+      width < 16 || height < 16 || width > SCENE_MAX_DIMENSION || height > SCENE_MAX_DIMENSION ||
+      width * height > SCENE_MAX_PIXELS) {
+    throw new RangeError('PROCEDURAL_SCENE_DIMENSIONS_OUT_OF_RANGE');
+  }
+  if (input.scene.horizon !== undefined &&
+      (!Number.isFinite(input.scene.horizon) || input.scene.horizon < 0.25 || input.scene.horizon > 0.82)) {
+    throw new RangeError('PROCEDURAL_SCENE_HORIZON_OUT_OF_RANGE');
+  }
+  if (input.scene.mood !== undefined && !['warm', 'cool', 'neutral', 'dramatic'].includes(input.scene.mood)) {
+    throw new RangeError('PROCEDURAL_SCENE_MOOD_UNSUPPORTED');
+  }
+
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const seed = input.scene.seed | 0;
+  const pixelStep = input.style === 'pixel' ? 3 : 1;
+  const sample = (u: number, v: number): [number, number, number] => {
+    if (input.style === 'painterly') {
+      const warp = sceneFbm(u * 9, v * 9, seed + 151, 3) - 0.5;
+      return landscapeColorField(sceneClamp01(u + warp * 0.018), sceneClamp01(v - warp * 0.014), input.scene);
+    }
+    if (input.style === 'watercolor') {
+      const warp = sceneFbm(u * 13, v * 13, seed + 173, 3) - 0.5;
+      const base = landscapeColorField(sceneClamp01(u + warp * 0.025), sceneClamp01(v + warp * 0.02), input.scene);
+      const wash = sceneFbm(u * 31, v * 31, seed + 191, 2);
+      return [sceneMix(base[0], 248, 0.12 + wash * 0.08), sceneMix(base[1], 241, 0.12 + wash * 0.08), sceneMix(base[2], 230, 0.12 + wash * 0.08)];
+    }
+    return landscapeColorField(u, v, input.scene);
+  };
+
+  for (let y = 0; y < height; y += pixelStep) {
+    for (let x = 0; x < width; x += pixelStep) {
+      const u = (x + 0.5) / width;
+      const v = (y + 0.5) / height;
+      const base = sample(u, v);
+      const detail = input.style === 'realistic-nature' ? sceneFbm(u * 48, v * 48, seed + 211, 3) : 0.5;
+      const grain = input.style === 'realistic-nature' ? (sceneHash(x, y, seed + 223) - 0.5) * 5 : 0;
+      const stroke = input.style === 'painterly' ? sceneFbm(u * 19, v * 19, seed + 239, 2) : 0.5;
+      const watercolorEdge = input.style === 'watercolor' ? Math.abs(sceneFbm(u * 22, v * 22, seed + 251, 2) - 0.5) : 0;
+      let r = base[0];
+      let g = base[1];
+      let b = base[2];
+      if (input.style === 'realistic-nature') {
+        const lighting = 0.91 + detail * 0.2;
+        r = r * lighting + grain;
+        g = g * lighting + grain;
+        b = b * lighting + grain;
+      } else if (input.style === 'painterly') {
+        const variation = (stroke - 0.5) * 18;
+        r += variation;
+        g += variation * 0.82;
+        b += variation * 0.64;
+      } else if (input.style === 'watercolor') {
+        const edgePigment = watercolorEdge * 15;
+        r -= edgePigment;
+        g -= edgePigment * 0.8;
+        b -= edgePigment * 0.5;
+      } else if (input.style === 'vector') {
+        const edge = sceneFbm(u * 10, v * 10, seed + 263, 2);
+        const flatShade = edge > 0.58 ? 0.94 : edge < 0.32 ? 1.035 : 1;
+        r *= flatShade;
+        g *= flatShade;
+        b *= flatShade;
+      } else {
+        const quantized = nearestPaletteColor(r, g, b, parsePaletteRgbs(getStyleSpec('pixel').palette));
+        r = quantized[0];
+        g = quantized[1];
+        b = quantized[2];
+      }
+      const value = [clampByte(r), clampByte(g), clampByte(b), 255] as const;
+      for (let dy = 0; dy < pixelStep && y + dy < height; dy += 1) {
+        for (let dx = 0; dx < pixelStep && x + dx < width; dx += 1) {
+          const index = ((y + dy) * width + x + dx) * 4;
+          rgba[index] = value[0];
+          rgba[index + 1] = value[1];
+          rgba[index + 2] = value[2];
+          rgba[index + 3] = 255;
+        }
+      }
+    }
+  }
+  return { width, height, rgba, style: input.style, sceneSeed: input.scene.seed, colorField: 'continuous-v1' };
+}
