@@ -6,7 +6,10 @@ import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceMapSet } from './proceduralSurfaceMaterials';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan, type LoomisAtelierMetrics } from './constructiveDrawing';
-import { buildCraniofacialConstruction } from './humanoidAnatomy';
+import {
+  buildCraniofacialConstruction,
+  type MediaPipeFaceReferenceInput,
+} from './humanoidAnatomy';
 import { computeBytesSha256Hex, verifyAndInspectGenerationArtifact } from './generationContracts';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
@@ -23,6 +26,11 @@ export interface HumanoidGenerationOptions {
   includeCape?: boolean;
   /** Adds explicit Root translation tracks to supported locomotion clips. Defaults to in-place. */
   rootMotion?: boolean;
+  /**
+   * Optional, consented MediaPipe Face Landmarker geometry input.
+   * Raw source landmarks are consumed in memory and are not retained on the asset.
+   */
+  faceLandmarkReference?: MediaPipeFaceReferenceInput;
 }
 
 export interface HumanoidQualityReport {
@@ -524,6 +532,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     jawWedgeRatio: loomis.jawWedgeRatio,
     cranialYawDeg: loomis.cranialYawDeg,
     cranialPitchDeg: loomis.cranialPitchDeg,
+    referenceFace: options.faceLandmarkReference,
   });
   // Gentle bounded shoulder/width modulation derived from Loomis/shape-language metrics (preserves rig height & LOD invariants)
   const loomisWidthFactor = Math.max(0.96, Math.min(1.04, 1 + (loomis.shoulderToPelvisRatio - 1.25) * 0.12));

@@ -95,7 +95,9 @@ test('humanoid model, sprite and animation prompts carry a bounded eight-directi
     assert.match(prompt, /eight subject-facing directions at 0\/45\/90\/135\/180\/225\/270\/315/i, profile);
     assert.match(prompt, /camera elevations 10\/25\/45/i, profile);
     assert.match(prompt, /50mm perspective/i, profile);
-    assert.match(prompt, /do not identify a person or infer identity/i, profile);
+    assert.match(prompt, /MediaPipe Face Landmarker/i, profile);
+    assert.match(prompt, /468\/478 normalized 3D landmarks/i, profile);
+    assert.match(prompt, /do not identify a person, compare identities/i, profile);
     assert.match(prompt, /not evidence that the mesh or image has passed visual QA/i, profile);
   }
   const prop = buildMungilProductionPrompt('model3d', { brief: 'A low-poly brass observatory automaton.' });

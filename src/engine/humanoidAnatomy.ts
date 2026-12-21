@@ -5,11 +5,37 @@
  * photorealistic reconstruction. Coordinates are in the generator's canonical
  * humanoid space; all outputs are bounded and serializable for QA evidence.
  */
+export interface MediaPipeNormalizedFaceLandmark {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+/** Dependency-free boundary for MediaPipe Face Landmarker normalized output. */
+export interface MediaPipeFaceReferenceInput {
+  readonly landmarks: readonly MediaPipeNormalizedFaceLandmark[];
+  readonly imageWidth: number;
+  readonly imageHeight: number;
+  /** True when the input frame was mirrored before inference. */
+  readonly mirrored?: boolean;
+}
+
+/** Non-biometric provenance only; raw reference landmarks are deliberately not retained. */
+export interface CraniofacialReferenceFit {
+  readonly provider: 'mediapipe-face-landmarker';
+  readonly sourceLandmarkCount: 468 | 478;
+  readonly fittedLandmarkCount: number;
+  readonly canonicalFaceWidth: 0.29;
+  readonly mirrored: boolean;
+}
+
 export interface CraniofacialMetricInput {
   headUnits: number;
   jawWedgeRatio: number;
   cranialYawDeg: number;
   cranialPitchDeg: number;
+  /** Optional, user-supplied geometric reference; never used for identity matching. */
+  referenceFace?: MediaPipeFaceReferenceInput;
 }
 
 export interface CraniofacialMass {
@@ -34,6 +60,7 @@ export interface CraniofacialConstruction {
   jawWidth: number;
   masses: readonly CraniofacialMass[];
   landmarks: readonly CraniofacialLandmark[];
+  referenceFit?: CraniofacialReferenceFit;
   limitations: readonly string[];
 }
 
@@ -43,6 +70,119 @@ const clamp = (value: number, min: number, max: number): number =>
 function finiteMetric(name: string, value: number): number {
   if (!Number.isFinite(value)) throw new RangeError(`CRANIOFACIAL_${name.toUpperCase()}_MUST_BE_FINITE`);
   return value;
+}
+
+type FacePoint = readonly [number, number, number];
+
+interface MediaPipeFaceFit {
+  readonly anchors: Readonly<Record<string, FacePoint>>;
+  readonly metadata: CraniofacialReferenceFit;
+}
+
+/**
+ * Adapts stable Face Mesh landmark indices to Mungil's local frontal-face space.
+ * This is bounded geometry fitting, not biometric identification or identity matching.
+ */
+function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPipeFaceFit {
+  if (!input || !Array.isArray(input.landmarks) ||
+      (input.landmarks.length !== 468 && input.landmarks.length !== 478)) {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
+  }
+  if (!Number.isSafeInteger(input.imageWidth) || !Number.isSafeInteger(input.imageHeight) ||
+      input.imageWidth < 32 || input.imageHeight < 32 ||
+      input.imageWidth > 8192 || input.imageHeight > 8192) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_IMAGE_DIMENSIONS_INVALID');
+  }
+  if (input.mirrored !== undefined && typeof input.mirrored !== 'boolean') {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_MIRROR_FLAG_INVALID');
+  }
+  for (const point of input.landmarks) {
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z) ||
+        point.x < -0.05 || point.x > 1.05 || point.y < -0.05 || point.y > 1.05 ||
+        Math.abs(point.z) > 2) {
+      throw new RangeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID');
+    }
+  }
+
+  const get = (index: number): MediaPipeNormalizedFaceLandmark => {
+    const point = input.landmarks[index];
+    if (!point) throw new RangeError('CRANIOFACIAL_MEDIAPIPE_REQUIRED_LANDMARK_MISSING:' + index);
+    return point;
+  };
+  const average = (indices: readonly number[]): MediaPipeNormalizedFaceLandmark => {
+    let x = 0, y = 0, z = 0;
+    for (const index of indices) {
+      const point = get(index);
+      x += point.x; y += point.y; z += point.z;
+    }
+    return { x: x / indices.length, y: y / indices.length, z: z / indices.length };
+  };
+
+  // 234/454 are lateral face anchors; 33/133 and 362/263 are eye corners.
+  const faceA = get(234);
+  const faceB = get(454);
+  const faceWidthPx = Math.abs(faceB.x - faceA.x) * input.imageWidth;
+  if (!Number.isFinite(faceWidthPx) || faceWidthPx < input.imageWidth * 0.08 ||
+      faceWidthPx > input.imageWidth * 0.95) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_FACE_WIDTH_INVALID');
+  }
+  const eyeA = average([33, 133]);
+  const eyeB = average([362, 263]);
+  const eyeSpanPx = Math.abs(eyeB.x - eyeA.x) * input.imageWidth;
+  if (eyeSpanPx < faceWidthPx * 0.12 || eyeSpanPx > faceWidthPx * 0.9) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_EYE_SPAN_INVALID');
+  }
+
+  const eyeCenter = average([33, 133, 362, 263]);
+  const scale = 0.29 / faceWidthPx;
+  const mirrorSign = input.mirrored ? -1 : 1;
+  const toLocal = (point: MediaPipeNormalizedFaceLandmark): FacePoint => {
+    const px = point.x * input.imageWidth;
+    const py = point.y * input.imageHeight;
+    const pz = point.z * input.imageWidth;
+    const eyeX = eyeCenter.x * input.imageWidth;
+    const eyeY = eyeCenter.y * input.imageHeight;
+    const eyeZ = eyeCenter.z * input.imageWidth;
+    return [
+      clamp((px - eyeX) * scale * mirrorSign, -0.18, 0.18),
+      clamp((eyeY - py) * scale + 0.025, -0.22, 0.14),
+      clamp(0.145 - (pz - eyeZ) * scale, 0, 0.30),
+    ];
+  };
+  const byX = (points: readonly FacePoint[]) => [...points].sort((a, b) => a[0] - b[0]);
+  const eyes = byX([toLocal(eyeA), toLocal(eyeB)]);
+  const mouthCorners = byX([toLocal(get(61)), toLocal(get(291))]);
+  const jaw = byX([toLocal(get(172)), toLocal(get(397))]);
+  const zygion = byX([toLocal(faceA), toLocal(faceB)]);
+  const mouthCenter = toLocal(average([61, 291]));
+
+  const anchors: Record<string, FacePoint> = {
+    'left-eye-center': eyes[0]!,
+    'right-eye-center': eyes[1]!,
+    'brow-center': toLocal(get(9)),
+    'nose-bridge': toLocal(get(6)),
+    'nose-tip': toLocal(get(4)),
+    'mouth-center': mouthCenter,
+    'chin': toLocal(get(152)),
+    'left-jaw-angle': jaw[0]!,
+    'right-jaw-angle': jaw[1]!,
+    'left-zygion': zygion[0]!,
+    'right-zygion': zygion[1]!,
+    'upper-lip-center': toLocal(get(13)),
+    'lower-lip-center': toLocal(get(14)),
+    'left-mouth-corner': mouthCorners[0]!,
+    'right-mouth-corner': mouthCorners[1]!,
+  };
+  return {
+    anchors,
+    metadata: {
+      provider: 'mediapipe-face-landmarker',
+      sourceLandmarkCount: input.landmarks.length as 468 | 478,
+      fittedLandmarkCount: Object.keys(anchors).length,
+      canonicalFaceWidth: 0.29,
+      mirrored: Boolean(input.mirrored),
+    },
+  };
 }
 
 /**
@@ -141,21 +281,71 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
     { name: 'right-tragion', position: at(0.15, -0.005, 0.005) },
   ];
 
+  const baseLandmarkByName = new Map(landmarks.map((landmark) => [landmark.name, landmark.position]));
+  const referenceFit = input.referenceFace ? fitMediaPipeFaceLandmarks(input.referenceFace) : undefined;
+  const fittedAnchorByName = new Map<string, FacePoint>();
+  if (referenceFit) {
+    for (const [name, point] of Object.entries(referenceFit.anchors)) {
+      fittedAnchorByName.set(name, at(point[0], point[1], point[2]));
+    }
+  }
+  const finalLandmarks = landmarks.map((landmark) => {
+    const fitted = fittedAnchorByName.get(landmark.name);
+    return fitted ? { ...landmark, position: fitted } : landmark;
+  });
+  const massAnchorNames: Readonly<Record<string, string>> = {
+    'jaw-wedge-left': 'left-jaw-angle',
+    'jaw-wedge-right': 'right-jaw-angle',
+    'chin-plane': 'chin',
+    'cheek-plane-left': 'left-zygion',
+    'cheek-plane-right': 'right-zygion',
+    'brow-ridge-left': 'left-eye-center',
+    'brow-ridge-right': 'right-eye-center',
+    'nose-bridge': 'nose-bridge',
+    'nose-tip': 'nose-tip',
+    'mouth-muzzle': 'mouth-center',
+    'zygomatic-left': 'left-zygion',
+    'zygomatic-right': 'right-zygion',
+    'orbit-rim-left': 'left-eye-center',
+    'orbit-rim-right': 'right-eye-center',
+    'alar-left': 'nose-tip',
+    'alar-right': 'nose-tip',
+    'philtrum': 'mouth-center',
+    'upper-lip': 'upper-lip-center',
+    'lower-lip': 'lower-lip-center',
+    'mouth-corner-left': 'left-mouth-corner',
+    'mouth-corner-right': 'right-mouth-corner',
+    'mandibular-body-left': 'left-jaw-angle',
+    'mandibular-body-right': 'right-jaw-angle',
+  };
+  const finalMasses = masses.map((mass) => {
+    const [baseX, baseY, baseZ] = transformPoint(mass.x, mass.y, mass.z);
+    const anchorName = massAnchorNames[mass.name];
+    const baseAnchor = anchorName ? baseLandmarkByName.get(anchorName) : undefined;
+    const fittedAnchor = anchorName ? fittedAnchorByName.get(anchorName) : undefined;
+    if (!baseAnchor || !fittedAnchor) return { ...mass, x: baseX, y: baseY, z: baseZ };
+    // Bound displacement so imperfect/oblique reference captures cannot explode the isosurface.
+    const dx = clamp(fittedAnchor[0] - baseAnchor[0], -0.12, 0.12);
+    const dy = clamp(fittedAnchor[1] - baseAnchor[1], -0.12, 0.12);
+    const dz = clamp(fittedAnchor[2] - baseAnchor[2], -0.12, 0.12);
+    return { ...mass, x: baseX + dx, y: baseY + dy, z: baseZ + dz };
+  });
+
   return {
     schemaVersion: 2,
     coordinateSpace: 'mungil-humanoid-local',
     method: 'loomis-cranium-jaw-wedge-asaro-reilly',
     headUnits,
     jawWidth: jawWidth * scale,
-    masses: masses.map((mass) => {
-      const [x, y, z] = transformPoint(mass.x, mass.y, mass.z);
-      return { ...mass, x, y, z };
-    }),
-    landmarks,
+    masses: finalMasses,
+    landmarks: finalLandmarks,
+    ...(referenceFit ? { referenceFit: referenceFit.metadata } : {}),
     limitations: [
-      'Procedural proportion scaffold only; not identity recognition.',
-      'Landmarks are geometric guides and are not fitted to a reference image.',
-      'Photorealistic facial detail requires validated topology, UVs, materials and perceptual review.',
+      'Procedural proportion scaffold only; not identity recognition or identity matching.',
+      referenceFit
+        ? 'MediaPipe facial landmarks adjust a bounded subset of geometric masses; raw landmarks and source images are not retained.'
+        : 'Landmarks are geometric guides and are not fitted to a reference image.',
+      'Photorealistic facial detail still requires production topology, UVs, textures, hair, skin shading and perceptual review.',
     ],
   };
 }
