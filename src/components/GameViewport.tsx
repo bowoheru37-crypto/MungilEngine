@@ -790,7 +790,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             const moving = Math.abs(p.vx) + Math.abs(p.vy) > 12;
             const animationKey = p.slashAnimSec > 0
               ? 'attack'
-              : jumpOffset > 2
+              : !p.grounded
                 ? 'jump'
                 : moving
                   ? 'walk'
