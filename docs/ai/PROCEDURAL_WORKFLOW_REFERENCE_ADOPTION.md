@@ -143,3 +143,105 @@ Documentation alone does not complete a phase.
 - OpenWOP: https://github.com/openwop/openwop
 - OpenGame: https://github.com/silentlamp/opengame
 - DSPy: https://github.com/stanfordnlp/dspy
+
+
+## 9. Visual construction, photorealism and reference-repository assessment
+
+This section extends the existing procedural workflow contract. It does not create another prompt pipeline, renderer, mesh owner or provider registry. The canonical drawing planner remains `src/engine/constructiveDrawing.ts`; its reference library remains `docs/ai/CONSTRUCTIVE_DRAWING_REFERENCE.md`; actual raster, mesh, rig, material and rendering owners must prove their own output quality.
+
+### 9.1 Ten mature reference repositories — selective study, not mass import
+
+Selection is by relevance, ecosystem maturity, documented workflows and reusable engineering concepts; it is not a universal quality ranking. Repository stars are not a quality or production-readiness metric. Verify the exact commit, current license, model/weight terms, asset provenance, transitive dependencies and target-platform compatibility before any code or data reuse.
+
+| Repository | Domain and mechanisms worth studying | License / adoption boundary |
+|---|---|---|
+| [Blender](https://github.com/blender/blender) | End-to-end DCC reference: mesh topology, modifiers, Geometry Nodes, rigging, animation, material graphs, rendering, compositing and asset interchange. | GPL-3.0 for Blender as a whole; study architecture and workflows first. Do not transplant GPL code into a differently licensed distribution without an explicit compatibility decision. |
+| [ComfyUI](https://github.com/Comfy-Org/ComfyUI) | Typed node-graph execution, explicit workflow graphs, model loading, async execution and API-oriented image/video/audio/3D generation pipelines. | GPL-3.0. Treat as an optional external adapter/workflow target, not code to embed into the Mungil runtime. |
+| [ControlNet](https://github.com/lllyasviel/ControlNet) | Spatial conditioning from pose, edges, depth and segmentation; preserve composition and structural intent during diffusion generation. | Apache-2.0 repository implementation; independently verify each model/checkpoint and annotator asset license. |
+| [InvokeAI](https://github.com/invoke-ai/InvokeAI) | Professional image workflow, canvas, model management, node packs, low-VRAM configuration and multi-user deployment concepts. | Apache-2.0 source; model and extension terms remain separate. Candidate external adapter only. |
+| [MakeHuman](https://github.com/makehumancommunity/makehuman) | Parametric human base mesh, morph targets, anatomical proportions, clothing proxies, skin assets and reproducible character configuration. | Split licensing: AGPL source code; bundled graphical assets are CC0 per its license documentation. Preserve this distinction and asset provenance. |
+| [Sverchok](https://github.com/nortikin/sverchok) | Parametric node-based geometry, vector/edge/polygon data, curves, surfaces, fields, transformations and procedural modeling patterns. | GPL-3.0 Blender add-on; study node/data semantics, do not copy implementation into a differently licensed core without review. |
+| [trimesh](https://github.com/mikedh/trimesh) | Mesh import/export, adjacency, winding and normal repair, watertightness checks, bounds, mass properties, slicing and GLB/GLTF interchange. | MIT; a strong candidate for isolated algorithm comparisons or optional offline validation tooling after dependency and runtime review. |
+| [three.js](https://github.com/mrdoob/three.js) | Browser renderer, scene graph, camera/material abstractions, glTF loading, animation and WebGL/WebGPU portability patterns. | MIT; retain the existing Three.js integration and adapt only missing capabilities. |
+| [MuJoCo](https://github.com/google-deepmind/mujoco) | Articulated-body simulation, contact dynamics, preallocated data, deterministic numerical workflows and WebAssembly demonstration patterns. | Apache-2.0; use as a physics/rig validation reference, not a second game runtime. |
+| [Remotion](https://github.com/remotion-dev/remotion) | Declarative timeline, frame-accurate composition, repeatable video rendering, asset orchestration and render-farm concepts. | Special free/company license; check current eligibility and commercial terms before use. Keep any integration behind a video adapter. |
+
+Supplemental geometry references already identified in this document (Temporal, LangGraph, Promptfoo, Ajv, OpenTelemetry and DSPy) remain scoped to orchestration, validation and evaluation; they are not procedural graphics dependencies.
+
+### 9.2 Classical drawing and construction methods: executable coverage map
+
+The planner should select and combine methods by subject, view, pose and intended rendering style. Methods are constraints and measuring tools, not fixed body templates and not a request to imitate a named living artist.
+
+| Method family | Required reusable principles | Observable validation |
+|---|---|---|
+| Andrew Loomis | Cranium sphere + jaw mass, center/brow cross, head-unit proportions, independent skull/ribcage/pelvis orientation. | Landmark ratios, view-dependent axes, facial plane alignment and perspective consistency. |
+| Glenn Vilppu | Gesture-first line of action, C/S/I rhythms, compression/extension and mass flow. | Pose reads in a silhouette/gesture-only pass; balance and force direction are coherent. |
+| George Bridgman | Interlocking blocks/wedges, joint construction, hands/feet, foreshortened volumes and force transfer. | Major volumes overlap in 3D; joints connect and limb axes do not break under foreshortening. |
+| Burne Hogarth | Dynamic muscle groups wrapping around the skeleton, directional anatomy and controlled exaggeration. | Muscle forms follow attachment and movement logic rather than surface decoration. |
+| Reilly rhythms | Facial landmark rhythm, contour flow and proportional relationships. | Facial feature placement remains coherent across yaw, pitch and expression changes. |
+| Asaro planes | Simplified head planes and plane-dependent light transitions. | Plane normals and value groups respond consistently to the light direction. |
+| Notan / chiaroscuro | Two-value silhouette test, grouped light/shadow masses and focal value hierarchy. | Thumbnail readability and stable separation of cast/form shadows. |
+| Gurney / color scripting | Limited gamut, warm/cool temperature relationships, atmospheric perspective and controlled saturation. | Palette remains coherent under lighting and depth changes. |
+| Perspective / descriptive geometry | Horizon, vanishing points, orthographic views, cross-contours, camera projection and measured scale. | Multi-view landmarks and projected geometry agree within declared tolerances. |
+| Material / optics studies | BRDF/PBR response, roughness, metalness, Fresnel, transmission, subsurface scattering and texture scale. | Material response changes plausibly under multiple lighting probes; no baked-lighting substitution for material maps. |
+
+Current code already exposes classical method names, Loomis metrics, subject-specific construction guides, Notan/value, optics/material and specialist prompt passes. This is evidence of planner coverage only. It does not prove that a rasterizer, mesh generator, rig, shader or image provider executes those principles correctly. Do not mark a method fully implemented merely because its name appears in `masterMethods` or `promptGuidance`.
+
+### 9.3 Photorealistic human/creature generation pipeline
+
+A high-fidelity result must pass staged construction and evaluation. The canonical graph should express these as task dependencies and evidence, not as one enormous prompt.
+
+1. **Reference and identity intake:** preserve approved reference images, subject identity anchors, age range when explicitly supplied, body proportions, distinctive features, expression, pose, wardrobe, cultural context and exclusions. Record provenance and usage rights. Never infer sensitive identity attributes from an image.
+2. **Gesture and pose:** create line of action, support polygon, center of mass, joint landmarks, near/far limb ordering and camera-relative foreshortening. Reject impossible or self-intersecting joint chains.
+3. **Anatomical blockout:** build cranium/jaw, ribcage, pelvis, spine, shoulder girdle, limb segments, hands and feet as separate articulated masses. Use subject-specific anatomy and proportion ranges; do not force a single idealized body.
+4. **Landmark and surface fitting:** fit facial landmarks, eye sockets, nose/mouth planes, ears, hands, feet and muscle groups. Keep geometry, texture and identity constraints separate so one stage cannot silently overwrite another.
+5. **Topology and deformation:** require manifold/winding/degenerate-face checks where applicable, stable edge flow around joints and facial deformation zones, UV coverage, skinning weights and bind-pose validation. State clearly when a generated mesh is only a static sculpt or blockout.
+6. **Clothing, hair and accessories:** use body-aware garment proxies, collision/penetration checks, thickness, seams, folds, fabric tension and hair growth direction. Avoid relying on texture painting to conceal broken geometry.
+7. **Materials and texture:** distinguish base color, roughness, metalness, normal, displacement/height, opacity and subsurface data. Track color space, resolution, channel packing, texture dimensions and actual byte hashes.
+8. **Lighting and camera:** validate focal length, sensor/camera model, exposure, white balance, key/fill/rim ratios, environment lighting, shadow softness, depth of field and scale. Keep lighting metadata distinct from baked pixels.
+9. **Render and review:** compare front/side/three-quarter views, neutral lighting, silhouette, grayscale/Notan, material balls and target-scene lighting. Evaluate anatomy, identity consistency, perspective, material plausibility, artifacts and temporal stability.
+10. **Export and engine acceptance:** validate GLB/glTF structure, buffers, accessors, indices, materials, textures, skeleton, inverse bind matrices, animation channels, bounds and target runtime import. Reopen the exported bytes in the canonical importer and render a preview from the imported artifact, not the pre-export scene.
+
+### 9.4 Procedural geometry maturity gates
+
+The triangle-fan surface in PR #581 is a narrow planar convex-ring primitive. It must not be promoted as general mesh generation. Subsequent increments should be separate, testable stages:
+
+- **G1 topology primitives:** indexed vertices/edges/faces, explicit winding, stable IDs, bounds and typed attributes.
+- **G2 polygon triangulation:** validated simple polygons, concave input, holes where supported, robust predicates, degeneracy detection and deterministic output. Use ear clipping or another documented algorithm only with fixtures and complexity bounds.
+- **G3 surface construction:** grid/loft/extrusion/revolution/sweep/lathe and subdivision primitives, with watertightness and manifold checks where required.
+- **G4 attribute generation:** normals, tangents, UVs, vertex colors, material regions, smoothing groups and seam policy.
+- **G5 optimization:** vertex deduplication, cache/fetch locality, index width selection, quantization, mesh simplification and LOD with measured quality error.
+- **G6 procedural subjects:** humanoid/creature blockout, skeletal hierarchy, skinning weights, clothing proxies, terrain, vegetation and architecture as separate subject generators over shared geometry contracts.
+- **G7 interchange/runtime:** GLB/glTF validation, import/export round trips, renderer preview, collider extraction and target runtime acceptance.
+- **G8 portability/performance:** deterministic seed replay, integer/fixed-point Mungil source where feasible, MBIN2 bounds, WASM/C99 parity, bounded allocation and low-end Android budgets.
+
+Each gate requires golden fixtures, invalid-input/property tests, deterministic replay, memory/time budgets and artifact-level evidence. A gate remains pending until its implementation and tests exist.
+
+### 9.5 Prompt and evaluation contract for realism
+
+Prompt compilation should emit structured, independently inspectable constraints: subject identity, anatomy landmarks, gesture, pose, camera, perspective, lighting, material, environment, style, output modality, target format, quality budget and negative constraints. Keep the original brief verbatim and preserve explicit user priorities. Resolve contradictions explicitly; do not silently discard an explicit instruction.
+
+Evaluation must use a held-out corpus across varied body types, ages where explicitly specified, poses, camera angles, lighting, clothing, skin/material types, animals and stylized/photoreal targets. Do not train prompt optimization against the same fixtures used for release acceptance. Separate:
+- planner correctness (did the plan encode intent?);
+- generator correctness (did the adapter produce the requested modality?);
+- artifact integrity (were actual bytes retrieved, hashed and decoded?);
+- visual quality (landmarks, anatomy, silhouette, materials, lighting and artifacts);
+- temporal quality (identity, geometry and motion continuity across frames);
+- engine acceptance (did the canonical importer/runtime load and render it?).
+
+Use human art review for subjective realism; automated scores are triage signals, not proof of photorealism. Record evaluator version, reference-set provenance, model/provider, settings, seed, artifact hashes and confidence. Never claim an objective “photorealistic” pass from prompt text or metadata alone.
+
+### 9.6 Mobile-first execution boundaries
+
+Keep expensive diffusion, high-resolution texture synthesis, retopology, rig fitting and offline video rendering on a capable server/GPU or an explicitly connected provider. The mobile app should submit bounded jobs, display progress, cancel safely, cache compact previews and download validated outputs on demand. Local deterministic Mungil generation should remain useful offline for lightweight geometry, blockouts, sprites and small procedural assets.
+
+For low-end Android targets, measure peak memory, allocation count, generation latency, preview frame time, thermal behavior, texture residency and download size. Use progressive LOD and preview resolution. Do not load full-resolution source textures or high-poly meshes merely to show a thumbnail.
+
+### 9.7 Adoption decision
+
+- Adopt principles and interface patterns from the repositories above; do not merge repositories wholesale or create duplicate runtimes.
+- Prefer MIT/Apache/BSD-compatible isolated algorithms for direct reuse, subject to exact-file notices and dependency review.
+- GPL/AGPL repositories are valuable architecture and workflow references but require a deliberate distribution/licensing review before code reuse.
+- Model weights, datasets, sample assets, plugins and generated outputs can have licenses different from the repository source.
+- Record every adopted algorithm with source URL, exact commit, file path, license, modifications, tests, owner and removal/upgrade strategy.
+- Preserve Mungil Language → Typed IR → MBIN2/WASM/C99 and existing canonical asset/provider/runtime owners as the implementation backbone.
