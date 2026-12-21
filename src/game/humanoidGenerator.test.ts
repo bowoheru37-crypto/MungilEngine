@@ -239,6 +239,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   let activeRenderTarget: THREE.WebGLRenderTarget | null = priorRenderTarget;
   const renderedCameras: THREE.Camera[] = [];
   const renderedLegPoses: number[][] = [];
+  const renderedCameraBounds: string[] = [];
   const renderer = {
     domElement: canvas,
     getSize(target: THREE.Vector2) { return target.set(width, height); },
@@ -264,6 +265,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
       assert.equal(activeScissorTest, false, 'capture must not inherit editor clipping');
       renderedCameras.push(camera);
       renderedLegPoses.push(asset.bones.get('LeftUpperLeg')!.quaternion.toArray());
+      renderedCameraBounds.push(JSON.stringify(camera.userData.worldBounds));
     },
   } as unknown as THREE.WebGLRenderer;
 
@@ -311,6 +313,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   const leftLeg = asset.bones.get('LeftUpperLeg')!;
   const leftLegBeforeAnimation = leftLeg.quaternion.clone();
   const animationRenderStart = renderedLegPoses.length;
+  const animationBoundsStart = renderedCameraBounds.length;
   const animationArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
     clipNames: ['Walk'],
     frameCount: 2,
@@ -332,6 +335,9 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual([...new Set(animationArtifacts.map((item) => item.sampleTimeSec))], [0, 0.5]);
   assert.equal(new Set(animationArtifacts.map((item) => item.artifactId)).size, 16);
   assert.ok(animationArtifacts.every((item) => item.sha256.length === 64 && item.byteLength > 0));
+  const animationBounds = renderedCameraBounds.slice(animationBoundsStart, animationBoundsStart + 16);
+  assert.equal(animationBounds.length, 16);
+  assert.equal(new Set(animationBounds).size, 1, 'all directions and timestamps must share one deformation-aware world framing box');
   const oneShotArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
     clipNames: ['Attack'],
     frameCount: 2,
