@@ -15,7 +15,7 @@
 
 The goal is practical: make it easier to move from a game idea to a structured project, inspectable assets, and an executable experience—while keeping the underlying systems understandable, testable, and adaptable.
 
-> **Repository checkpoint — 21 December 2026.** This README describes canonical `main` at `0eb23d3dee3d8852586854b43e46ab48791d45dc` (PR #561 merged). It distinguishes implemented foundations from roadmap work. A successful source build or CI run is not proof of production readiness, full platform parity, or physical-device performance.
+> **Repository checkpoint — 21 December 2026.** This README describes canonical `main` at `6d6e3440ee7da1e0418170b9945118d44ef5aa5c` (PR #569 merged; Gradle Wrapper/Android CI/dependency submission aligned at 9.9.4). PR #568 remains Draft while its exact-head Android jobs finish; its Go adapter validates the native ABI serialization ceiling and does not add `.mg`/MBIN2 execution. The Netty dependency audit found no path in the inspected Gradle runtime/build classpaths, but GitHub dependency-snapshot reconciliation and APK/SBOM review remain open. A successful source build or CI run is not proof of production readiness, full platform parity, or physical-device performance.
 
 ---
 
