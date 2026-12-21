@@ -1418,3 +1418,10 @@ Production/release remains HOLD. PR #382 and #386 are not closed by these change
 - The contract specifies eight subject-facing azimuths, 10/25/45-degree review elevations, orthographic gameplay scale locking, perspective review metadata, and explicit view/anatomy failure conditions. It distinguishes local facial-landmark fitting from real-person identification and does not claim a MediaPipe integration.
 - Regression tests verify all three profiles, landmark/camera requirements, privacy boundary, and non-humanoid exclusion. Focused prompt/constructive/humanoid tests: 50 passed. Full suite: 992 total, 986 passed, 0 failed, 6 skipped. TypeScript, production build, dependency policy and diff checks passed.
 - This is prompt-contract refinement only. It does not add facial landmark extraction, new anatomical geometry, artist-grade visual evidence, raster sprite DAG delivery, or Android device acceptance. Issue #382 remains OPEN.
+
+
+## Humanoid directional renderer state isolation — 22 December 2026
+
+- Hardened the existing eight-direction raster renderer so it snapshots and restores the caller's active WebGL render target, viewport, scissor rectangle, scissor-test state, render size and pixel ratio. Capture explicitly uses the canvas/default framebuffer, full output viewport/scissor bounds, and no inherited scissor clipping.
+- Added regression assertions for successful and artifact-rejection paths using a non-default editor render target and clipping configuration. Exact-head CI is required before this change is considered integrated.
+- Scope is renderer isolation and capture reliability. It does not close the remaining humanoid source-geometry, facial/anatomical fidelity, texture/UV/deformation, sprite-atlas, animation-state matrix, production-DAG raster binding, playable-scene, or physical Android API 21 acceptance gates. Issue #382 remains OPEN.
