@@ -786,12 +786,21 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           if (customHeroImg && customHeroDirectionalSheet && customHeroBinding) {
             const assignedAtMs = Date.parse(customHeroBinding.assignedAt);
             const elapsedMs = Number.isFinite(assignedAtMs) ? Math.max(0, Date.now() - assignedAtMs) : 0;
+            const moving = Math.abs(p.vx) + Math.abs(p.vy) > 12;
+            const animationKey = p.slashAnimSec > 0
+              ? 'attack'
+              : jumpOffset > 2
+                ? 'jump'
+                : moving
+                  ? 'walk'
+                  : 'idle';
             const source = resolveLiveDirectionalSpriteFrame(
               customHeroDirectionalSheet,
               p.vx,
               p.vy,
               p.facing,
               elapsedMs,
+              animationKey,
             );
             ctx.imageSmoothingEnabled = true;
             if (source) {
