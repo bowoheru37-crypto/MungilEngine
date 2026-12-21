@@ -8,6 +8,7 @@ import {
   renderHumanoidAnimationDirectionalViews,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
+  sampleHumanoidGestureCenterline,
   generateHumanoidLodSet,
   inferHumanoidBoneNameMap,
   retargetHumanoidClip,
@@ -1041,5 +1042,68 @@ test('attaches deterministic Loomis and constructive atelier metadata to generat
     assert.ok(hero.constructionPlan.masterMethods.some((m) => /Notan/i.test(m)));
   } finally {
     hero.dispose();
+  }
+});
+
+test('bounded Loomis/Vilppu centerline samples are finite, deterministic and clamped', () => {
+  const metrics = {
+    ribcageTiltDeg: 9,
+    pelvisCounterTiltDeg: -7,
+    lineOfActionKind: 'S' as const,
+  };
+  const heights = Array.from({ length: 81 }, (_, index) => -0.2 + index * 0.03);
+  const first = heights.map((height) => sampleHumanoidGestureCenterline(metrics, 1234, height));
+  const replay = heights.map((height) => sampleHumanoidGestureCenterline(metrics, 1234, height));
+  assert.deepEqual(first, replay);
+  assert.ok(first.every((value) => Number.isFinite(value) && Math.abs(value) <= 0.06));
+  assert.equal(sampleHumanoidGestureCenterline(metrics, 1234, 0.1), 0, 'offset must be zero outside the torso envelope');
+  assert.notEqual(
+    sampleHumanoidGestureCenterline({ ...metrics, lineOfActionKind: 'C' }, 1234, 1.1),
+    sampleHumanoidGestureCenterline({ ...metrics, lineOfActionKind: 'S' }, 1234, 1.1),
+  );
+  assert.throws(
+    () => sampleHumanoidGestureCenterline(metrics, 1, Number.NaN),
+    /HUMANOID_GESTURE_HEIGHT_MUST_BE_FINITE/,
+  );
+  assert.throws(
+    () => sampleHumanoidGestureCenterline({ ...metrics, ribcageTiltDeg: 40 }, 1, 1.1),
+    /HUMANOID_GESTURE_METRICS_OUT_OF_RANGE/,
+  );
+});
+
+test('humanoid generator applies matching bounded gesture centerline offsets to the mesh and canonical rig', () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Dynamic running guardian with an S-curve line of action and opposing contrapposto',
+    seed: 731,
+    qualityTier: 'mobile',
+  });
+  try {
+    const pose = asset.root.userData.proceduralConstructionPose as {
+      schemaVersion: number;
+      method: string;
+      applied: boolean;
+      lineOfActionKind: 'C' | 'S' | 'I';
+      adjustedBoneCount: number;
+      maxAbsRigWorldOffset: number;
+      maxAbsInputOffsetX: number;
+      centerlineSamples: Array<{ inputY: number; offsetX: number }>;
+    };
+    assert.equal(pose.schemaVersion, 1);
+    assert.equal(pose.method, 'bounded-loomis-vilppu-centerline-offset');
+    assert.equal(pose.applied, true);
+    assert.ok(['C', 'S'].includes(pose.lineOfActionKind));
+    assert.ok(pose.adjustedBoneCount > 0);
+    assert.ok(Number.isFinite(pose.maxAbsRigWorldOffset) && pose.maxAbsRigWorldOffset <= 0.06);
+    assert.ok(Number.isFinite(pose.maxAbsInputOffsetX) && pose.maxAbsInputOffsetX <= 0.06);
+    assert.equal(pose.centerlineSamples.length, 8);
+    assert.ok(pose.centerlineSamples.every((sample) =>
+      Number.isFinite(sample.inputY) && Number.isFinite(sample.offsetX) && Math.abs(sample.offsetX) <= 0.06
+    ));
+    assert.ok(asset.bones.get('Spine')!.position.toArray().every(Number.isFinite));
+    assert.ok(asset.bones.get('Chest')!.position.toArray().every(Number.isFinite));
+    assert.equal(asset.skeleton.bones.length, 29);
+    assert.equal(validateHumanoidAsset(asset).valid, true);
+  } finally {
+    asset.dispose();
   }
 });
