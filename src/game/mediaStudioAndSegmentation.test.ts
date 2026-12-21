@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   decodeBase64DataUrlToBytes,
   decodeImageBytesToRgba,
+  composeDirectionalAnimationAtlasRgba,
   encodeRgbaToPngBytes,
   encodeRgbaToPngDataUrl,
   generateAutoCharacterSpriteSheet,
@@ -54,6 +55,72 @@ test('PNG encode & native/browser decode round-trips exact RGBA dimensions and p
   });
   assert.equal(webpDecoded.width, 4);
   assert.equal(webpDecoded.decoder, 'custom_hook');
+});
+
+test('directional animation atlas packs exact frame columns and direction rows with alpha-safe downsampling', async () => {
+  const directionOrder = ['front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left'] as const;
+  const frames: Array<{
+    direction: string;
+    frameIndex: number;
+    frameCount: number;
+    width: number;
+    height: number;
+    bytes: Uint8Array;
+  }> = [];
+  for (let directionIndex = 0; directionIndex < directionOrder.length; directionIndex++) {
+    for (let frameIndex = 0; frameIndex < 8; frameIndex++) {
+      const rgba = new Uint8ClampedArray(32 * 32 * 4);
+      for (let pixel = 0; pixel < 32 * 32; pixel++) {
+        const offset = pixel * 4;
+        rgba[offset] = directionIndex * 20;
+        rgba[offset + 1] = frameIndex * 20;
+        rgba[offset + 2] = 33;
+        rgba[offset + 3] = directionIndex === 0 && frameIndex === 0 ? 0 : 255;
+      }
+      frames.push({
+        direction: directionOrder[directionIndex]!,
+        frameIndex,
+        frameCount: 8,
+        width: 32,
+        height: 32,
+        bytes: encodeRgbaToPngBytes(32, 32, rgba),
+      });
+    }
+  }
+
+  const atlas = await composeDirectionalAnimationAtlasRgba(frames, directionOrder, { outputFrameSize: 16 });
+  assert.equal(atlas.layout, 'frame-columns-direction-rows');
+  assert.equal(atlas.width, 128);
+  assert.equal(atlas.height, 128);
+  assert.equal(atlas.columns, 8);
+  assert.equal(atlas.rows, 8);
+  assert.deepEqual(atlas.directionOrder, directionOrder);
+  const framePixel = (frameIndex: number, directionIndex: number) => {
+    const offset = ((directionIndex * 16 + 4) * atlas.width + frameIndex * 16 + 4) * 4;
+    return Array.from(atlas.rgba.subarray(offset, offset + 4));
+  };
+  assert.deepEqual(framePixel(6, 7), [140, 120, 33, 255]);
+  assert.deepEqual(framePixel(2, 3), [60, 40, 33, 255]);
+  assert.deepEqual(framePixel(0, 0), [0, 0, 0, 0], 'fully transparent input must not retain colored RGB halos');
+
+  await assert.rejects(
+    composeDirectionalAnimationAtlasRgba(frames.slice(1), directionOrder, { outputFrameSize: 16 }),
+    { message: 'DIRECTIONAL_ATLAS_FRAME_SET_INCOMPLETE' },
+  );
+  const duplicateFrames = frames.slice();
+  duplicateFrames[1] = { ...duplicateFrames[0]!, direction: directionOrder[0]!, frameIndex: 0 };
+  await assert.rejects(
+    composeDirectionalAnimationAtlasRgba(duplicateFrames, directionOrder, { outputFrameSize: 16 }),
+    /DIRECTIONAL_ATLAS_DUPLICATE_FRAME/,
+  );
+  await assert.rejects(
+    composeDirectionalAnimationAtlasRgba(frames, ['front', 'front', ...directionOrder.slice(2)], { outputFrameSize: 16 }),
+    { message: 'DIRECTIONAL_ATLAS_DIRECTION_ORDER_INVALID' },
+  );
+  await assert.rejects(
+    composeDirectionalAnimationAtlasRgba(frames, directionOrder, { outputFrameSize: 256 }),
+    { message: 'DIRECTIONAL_ATLAS_BUDGET_INVALID' },
+  );
 });
 
 test('removeImageBackgroundRgba isolates subject cleanly and segmentImageObjects extracts separate object cutouts', () => {
