@@ -1469,3 +1469,30 @@ Production/release remains HOLD. PR #382 and #386 are not closed by these change
 - GameViewport enters Jump from the simulation grounded state, so the first action tick is not lost to an arbitrary pixel-height threshold. Idle/Walk remain cyclic and use the existing binding-relative clock.
 - Deterministic tests cover attack/jump start, midpoint/end, clamping, fixed-step advancement and action restart. The runtime timing remains Bowo 2D gameplay-specific; other games must provide their own simulation action-progress contract.
 - This correction is part of PR #592 and awaits exact-head Web/TypeScript, build, security, dependency and applicable integration checks. Android path-filtered jobs are not device profiling. Issue #382 remains OPEN.
+
+## Prompt, procedural humanoid and media-pipeline status — 22 December 2026
+
+### Merged implementation
+
+- [PR #594](https://github.com/bowoheru37-crypto/MungilEngine/pull/594) merged as `7acb013c248bae787d75863c1ce11ffe5270f222`: introduced bounded Loomis-derived craniofacial construction into the existing smooth-metaball/MarchingCubes humanoid mesh owner, with finite metric validation and geometry-guide metadata.
+- [PR #595](https://github.com/bowoheru37-crypto/MungilEngine/pull/595) merged as `96bf23fde75b8d9608c03e984826afdba4a32bd0`: extended the scaffold to 34 named craniofacial landmarks and 25 bounded masses, aligned the humanoid atelier prompt's facial-landmark vocabulary, and tested bilateral symmetry plus the existing eight-azimuth/three-elevation/projection planner contract.
+- [PR #596](https://github.com/bowoheru37-crypto/MungilEngine/pull/596) merged as `4115aade42c5c06fdecf03f0818662479effc13c`: applied one deterministic bounded Loomis/Vilppu centerline sampler to the existing mesh-mass placement and the existing 29-bone rig's rest-pose X translations. Animation quaternion tracks, mesh ownership and GLB export contracts were retained.
+- [PR #597](https://github.com/bowoheru37-crypto/MungilEngine/pull/597) merged as `b411fbc7be6078b34147b911c93fa60717d72f0e`: added a production-DAG integration test for actual offline PNG/SVG and WAV bytes, recomputed SHA-256, structural inspection, image/audio metadata and verified task records. The test uses a test-memory persistence callback; it does not prove a live external provider or durable cloud write.
+
+Exact PR-head Web Node 22/24/26, type-check/build, Dependency Review, all applicable CodeQL analyzers and Cloud Run container/HTTP smoke checks passed for these focused increments. The post-merge workflow for #597 had JavaScript/TypeScript CodeQL still running at the time of this addendum; this must be checked before treating the merge SHA's workflow set as fully complete. Android/API 21/instrumentation jobs were skipped by path filters on the TypeScript/test-only increments. No physical low-end Android device acceptance is established by those skipped checks.
+
+### Existing directional game-asset implementation
+
+The canonical humanoid renderer and panel already support eight facing directions, per-clip 2–8 frame sampling, fixed deformation-aware framing, byte/dimension/hash verification, and four-action schema-v2 atlas output (Idle/Walk/Jump/Attack; 8 frame columns × 32 rows; 64×64 cells; 512×2048). The live bridge validates the exact schema and mobile byte ceiling, persists the atlas before claiming a successful binding, and the existing Bowo 2D GameViewport maps idle/walk/jump/attack simulation signals into direction/frame rectangles. This is a proven integration for the current 2D Hero path, not universal support for every game genre, enemy/companion slot, scene runtime or 3D animation state machine. The separate 8×3×2×2 camera-coverage contract describes 96 camera nodes; it is not a rendered 96-view image dataset.
+
+### Remaining acceptance and non-claims
+
+- The humanoid mesh owner remains a smooth-metaball/MarchingCubes construction. Thirty-four guide landmarks and twenty-five masses do not constitute an artist-grade facial mesh, anatomical retopology, UV/deformation topology, complete eyes/ears/teeth, expression rig or photoreal reconstruction.
+- Loomis/Vilppu-derived metrics now affect bounded head/face construction and a limited rest-pose centerline. Bridgman/Hogarth/Reilly/Asaro/Bargue/Gurney prompt/raster constraints are not equivalent to fully solved anatomical construction/deformation for all body types and poses.
+- No facial identity recognition, biometric identity matching or biometric-template persistence is implemented. The documented target remains optional local facial-landmark geometry/expression fitting from user-approved reference images, with consent and no identity inference. A MediaPipe/other landmark-model adapter is not implemented.
+- Offline PNG/SVG/WAV fallback bytes and GLB export evidence do not prove external-provider byte retrieval, live failover, provider licensing, video encoding, animation export for all target modalities, browser rendering of every result, or universal prompt-to-playable scene binding. The golden generator QA corpus remains deliberately descriptor-only.
+- Actual mobile acceptance remains open: Android API 21 device install/launch, memory/GPU profiling and sustained frame-rate measurements on a low-end device must be executed rather than inferred from skipped path-filtered jobs.
+
+### Issue-state correction
+
+GitHub currently reports issue #382 as **CLOSED**. The close event was recorded on 21 December 2026 at 21:40 UTC, before the focused merges above; it was not closed by PRs #594–#597. The issue body and several earlier roadmap entries still carry historical “OPEN” wording and acceptance checklists. Treat those checklists as outstanding engineering evidence, not as a claim that closure proves completion; do not reopen or alter the issue state without the repository owner's direction. Issue #386 remains **OPEN** for durable, resumable, evidence-driven multi-agent execution and its listed acceptance criteria.
