@@ -297,3 +297,43 @@ test('recordSettingsUpdate sanitizes, checkpoints, and syncs player settings off
     manager.dispose();
   });
 });
+
+
+test('stale cloud snapshots and errors from a previous account are ignored after account switch', async () => {
+  await withMockBrowserEnv(async () => {
+    const subscriptions = new Map<string, { onRecords: (records: CloudSaveRecord[]) => void; onError: (message: string) => void }>();
+    const transport: CloudSaveRemoteTransport = {
+      isConfigured: () => true,
+      fetchSaves: async () => [],
+      pushSave: async () => {},
+      subscribeSaves: (uid, onRecords, onError) => {
+        subscriptions.set(uid, { onRecords, onError });
+        return () => {};
+      },
+    };
+    const manager = new OfflineFirstCloudSaveManager(transport);
+    manager.setUser({ uid: 'account_a', displayName: 'A', photoUrl: null });
+    const oldAccountSubscription = subscriptions.get('account_a');
+    assert.ok(oldAccountSubscription);
+
+    manager.setUser({ uid: 'account_b', displayName: 'B', photoUrl: null });
+    manager.recordGameplayProgress({ mode: 'story', score: 222, level: 2 });
+    const accountBChecksum = manager.getSnapshot().record.checksum;
+
+    // Simulate Firestore delivering an already-queued callback after unsubscribe.
+    oldAccountSubscription!.onRecords([sanitizeCloudSaveRecord({
+      ...createDefaultCloudSaveRecord(),
+      highScore: 999_999,
+      bestScoreStory: 999_999,
+      syncVersion: 50,
+      pendingSync: false,
+    })]);
+    oldAccountSubscription!.onError('stale account A error');
+
+    assert.equal(manager.getSnapshot().user?.uid, 'account_b');
+    assert.equal(manager.getSnapshot().record.checksum, accountBChecksum);
+    assert.equal(manager.getSnapshot().record.bestScoreStory, 222);
+    assert.notEqual(manager.getSnapshot().lastError, 'stale account A error');
+    manager.dispose();
+  });
+});
