@@ -446,6 +446,31 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
     { message: 'HUMANOID_ANIMATION_FRAME_COUNT_OUT_OF_RANGE' },
   );
 
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 2,
+      loopByClip: { Attack: false },
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_LOOP_FLAG_INVALID' },
+  );
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 2,
+      loopByClip: { Walk: 'yes' as unknown as boolean },
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_LOOP_FLAG_INVALID' },
+  );
+
   const legBeforeFailedAnimation = leftLeg.quaternion.clone();
   corruptDimensions = true;
   await assert.rejects(
