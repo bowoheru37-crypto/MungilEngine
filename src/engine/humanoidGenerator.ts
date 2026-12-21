@@ -996,6 +996,7 @@ export interface HumanoidDirectionalRenderOptions extends HumanoidDirectionalCam
   mimeType?: 'image/png' | 'image/webp';
   quality?: number;
   maxBytesPerView?: number;
+  maxTotalBytes?: number;
 }
 
 export interface HumanoidDirectionalRenderedArtifact {
@@ -1033,7 +1034,8 @@ export async function renderHumanoidDirectionalViews(
   const height = options.height ?? 512;
   const mimeType = options.mimeType ?? 'image/png';
   const quality = options.quality ?? 0.92;
-  const maxBytesPerView = options.maxBytesPerView ?? 16 * 1024 * 1024;
+  const maxBytesPerView = options.maxBytesPerView ?? 4 * 1024 * 1024;
+  const maxTotalBytes = options.maxTotalBytes ?? 24 * 1024 * 1024;
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 64 || height < 64 ||
       width > 2048 || height > 2048 || width * height > 4_194_304) {
     throw new RangeError('HUMANOID_DIRECTIONAL_RENDER_DIMENSIONS_OUT_OF_RANGE');
@@ -1044,7 +1046,8 @@ export async function renderHumanoidDirectionalViews(
   if (!Number.isFinite(quality) || quality < 0.1 || quality > 1) {
     throw new RangeError('HUMANOID_DIRECTIONAL_RENDER_QUALITY_OUT_OF_RANGE');
   }
-  if (!Number.isSafeInteger(maxBytesPerView) || maxBytesPerView < 1024 || maxBytesPerView > 32 * 1024 * 1024) {
+  if (!Number.isSafeInteger(maxBytesPerView) || maxBytesPerView < 1024 || maxBytesPerView > 8 * 1024 * 1024 ||
+      !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < maxBytesPerView || maxTotalBytes > 64 * 1024 * 1024) {
     throw new RangeError('HUMANOID_DIRECTIONAL_RENDER_BYTE_BUDGET_OUT_OF_RANGE');
   }
   if (typeof renderer.domElement.toBlob !== 'function') {
@@ -1092,6 +1095,10 @@ export async function renderHumanoidDirectionalViews(
         const verification = await verifyAndInspectGenerationArtifact(descriptor, bytes);
         if (!verification.ok) {
           throw new Error(`HUMANOID_DIRECTIONAL_ARTIFACT_INVALID:${view.direction}:${verification.error}`);
+        }
+        const totalBytes = artifacts.reduce((total, artifact) => total + artifact.byteLength, 0) + bytes.byteLength;
+        if (totalBytes > maxTotalBytes) {
+          throw new Error('HUMANOID_DIRECTIONAL_TOTAL_BYTE_BUDGET_EXCEEDED');
         }
         artifacts.push({
           artifactId: descriptor.artifactId,
