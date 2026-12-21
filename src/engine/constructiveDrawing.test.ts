@@ -249,3 +249,27 @@ test('explicit creative overrides remain locked and invalid variation inputs fai
   assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: -1 }), /CREATIVE_VARIATION_INDEX_MUST_BE_A_NON_NEGATIVE_SAFE_INTEGER/);
   assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: 0, styleId: 'unknown' as never }), /CREATIVE_STYLE_ID_UNSUPPORTED/);
 });
+ 
+test('photoreal humanoid planner exposes detailed facial landmarks and honest eight-direction camera gates', () => {
+  const plan = buildConstructiveDrawingPlan('Photorealistic full-body humanoid portrait, front view', 2026);
+  const profile = plan.photorealismProfile;
+  assert.equal(profile.enabled, true);
+  assert.equal(profile.evidenceBoundary, 'planner-constraints-only');
+  const requiredLandmarks = [
+    'glabella', 'nasion', 'left-inner-canthus', 'right-inner-canthus',
+    'left-outer-canthus', 'right-outer-canthus', 'left-zygion', 'right-zygion',
+    'left-alare', 'right-alare', 'subnasale', 'philtrum', 'upper-lip-center',
+    'stomion', 'lower-lip-center', 'left-mouth-corner', 'right-mouth-corner',
+    'menton', 'left-gonion', 'right-gonion', 'left-tragion', 'right-tragion',
+  ];
+  for (const landmark of requiredLandmarks) {
+    assert.ok(profile.anatomyLandmarks.includes(landmark), `missing planned landmark: ${landmark}`);
+  }
+  assert.deepEqual(
+    profile.directionalViews.map((view) => view.azimuthDeg),
+    [0, 45, 90, 135, 180, 225, 270, 315],
+  );
+  assert.deepEqual(profile.cameraSystem.orbitElevationDeg, [10, 25, 45]);
+  assert.deepEqual(profile.cameraSystem.supportedProjectionModes, ['perspective', 'orthographic']);
+  assert.equal(profile.cameraSystem.lockSubjectScaleAcrossDirections, true);
+});
