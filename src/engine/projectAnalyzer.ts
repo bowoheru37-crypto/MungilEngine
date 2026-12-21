@@ -281,15 +281,21 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
   const unrealProject = selected.engine === 'unreal';
 
   if (godotProject) {
+    let scannedBytes = 0;
     for (const file of scoped) {
       const ext = extension(file.path);
       if (ext === 'tscn' && scenes.length < PROJECT_ANALYSIS_LIMITS.maxScenes) scenes.push(file.path);
       if (!['tscn', 'tres', 'godot'].includes(ext)) continue;
+      if (scannedBytes + file.bytes.byteLength > PROJECT_ANALYSIS_LIMITS.maxScannedTextBytes) {
+        warnings.push('TEXT_SCAN_BUDGET_REACHED');
+        break;
+      }
       const text = boundedText(file, PROJECT_ANALYSIS_LIMITS.maxTextFileBytes);
       if (text === null) {
         warnings.push('TEXT_SCAN_SKIPPED:' + file.path);
         continue;
       }
+      scannedBytes += file.bytes.byteLength;
       for (const targetRaw of extractGodotRefs(text)) {
         if (dependencyList.length >= PROJECT_ANALYSIS_LIMITS.maxReferences) break;
         const target = normalizeEnginePath(targetRaw);
@@ -297,6 +303,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
         dependencyList.push({ sourcePath: file.path, targetPath: target, kind: 'scene-resource', resolved });
         if (!resolved) missing.add(target);
       }
+      if (dependencyList.length >= PROJECT_ANALYSIS_LIMITS.maxReferences) break;
     }
   }
 
@@ -337,7 +344,11 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
     const buildSettings = findPath(scoped, buildPath);
     if (buildSettings) {
       const text = boundedText(buildSettings, PROJECT_ANALYSIS_LIMITS.maxTextFileBytes);
-      for (const match of (text ?? '').matchAll(/^\s*path:\s*(Assets\/[^\r\n]+)$/gim)) {
+      for (const match of (text ?? '').matchAll(
+        if (dependencyList.length >= PROJECT_ANALYSIS_LIMITS.maxReferences) {
+          warnings.push('PROJECT_REFERENCE_BUDGET_REACHED');
+          break;
+        }/^\s*path:\s*(Assets\/[^\r\n]+)$/gim)) {
         const target = normalizeEnginePath(match[1]!.trim());
         if (!target) {
           warnings.push('UNITY_BUILD_SCENE_PATH_UNSAFE');
