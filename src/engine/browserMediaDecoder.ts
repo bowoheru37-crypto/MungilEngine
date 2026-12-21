@@ -880,9 +880,9 @@ export async function composeDirectionalAnimationAtlasRgba(
         decoded.rgba.byteLength !== frame.width * frame.height * 4) {
       throw new Error('DIRECTIONAL_ATLAS_FRAME_DECODE_MISMATCH:' + animationName + ':' + frame.direction + ':' + frame.frameIndex);
     }
-    const row = animationIndex.get(animationName)! * directionOrder.length + directionIndex.get(frame.direction)!;
-    const xOffset = frame.frameIndex * outputFrameSize;
-    const yOffset = row * outputFrameSize;
+    const row: number = animationIndex.get(animationName)! * directionOrder.length + directionIndex.get(frame.direction)!;
+    const xOffset: number = frame.frameIndex * outputFrameSize;
+    const yOffset: number = row * outputFrameSize;
     const scaleX = frame.width / outputFrameSize;
     const scaleY = frame.height / outputFrameSize;
     for (let y = 0; y < outputFrameSize; y++) {
