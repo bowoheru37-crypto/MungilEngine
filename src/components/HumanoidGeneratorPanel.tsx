@@ -119,6 +119,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     fill.position.set(-4, 2, -3);
     scene.add(fill);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshStandardMaterial({ color: 0x263347, roughness: 0.95 }));
+    floor.name = 'HumanoidPreviewFloor';
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.015;
     scene.add(floor);
@@ -365,19 +366,25 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     setStatus('Rendering and verifying eight directional PNG views…');
     mixerRef.current?.stopAllAction();
     const previousPreviewRotation = previewRoot.rotation.clone();
+    const previousSceneBackground = scene.background;
+    const previewFloor = scene.getObjectByName('HumanoidPreviewFloor');
+    const previousFloorVisibility = previewFloor?.visible;
     let renderer: THREE.WebGLRenderer | null = null;
     try {
       previewRoot.rotation.set(0, 0, 0);
+      scene.background = null;
+      if (previewFloor) previewFloor.visible = false;
       previewRoot.updateMatrixWorld(true);
       const canvas = document.createElement('canvas');
       renderer = new THREE.WebGLRenderer({
         canvas,
         antialias: true,
-        alpha: false,
+        alpha: true,
         preserveDrawingBuffer: true,
         powerPreference: 'low-power',
       });
       renderer.setPixelRatio(1);
+      renderer.setClearColor(0x000000, 0);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.shadowMap.enabled = true;
@@ -416,6 +423,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         qualityTier: asset.qualityTier,
         artStyle: asset.artStyle,
         dimensions: { width: 512, height: 512 },
+        background: 'transparent',
         spriteProjection: 'orthographic',
         spriteCameraOrbitMode: 'fixed',
         spriteElevationDeg: 10,
@@ -456,6 +464,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     } finally {
       renderer?.dispose();
       previewRoot.rotation.copy(previousPreviewRotation);
+      scene.background = previousSceneBackground;
+      if (previewFloor && previousFloorVisibility !== undefined) previewFloor.visible = previousFloorVisibility;
       previewRoot.updateMatrixWorld(true);
       exportingDirectionsRef.current = false;
       if (mountedRef.current && asset) {
