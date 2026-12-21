@@ -27,7 +27,7 @@ export interface CraniofacialLandmark {
 }
 
 export interface CraniofacialConstruction {
-  schemaVersion: 1;
+  schemaVersion: 2;
   coordinateSpace: 'mungil-humanoid-local';
   method: 'loomis-cranium-jaw-wedge-asaro-reilly';
   headUnits: number;
@@ -89,6 +89,19 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
     { name: 'mouth-muzzle', x: 0, y: -0.095, z: 0.125, strength: 0.045, region: 'skin' },
     { name: 'ear-left', x: -0.145, y: -0.005, z: 0.005, strength: 0.065, region: 'skin' },
     { name: 'ear-right', x: 0.145, y: -0.005, z: 0.005, strength: 0.065, region: 'skin' },
+    { name: 'zygomatic-left', x: -0.115, y: -0.02, z: 0.065, strength: 0.055, region: 'skin' },
+    { name: 'zygomatic-right', x: 0.115, y: -0.02, z: 0.065, strength: 0.055, region: 'skin' },
+    { name: 'orbit-rim-left', x: -0.066, y: 0.028, z: 0.12, strength: 0.04, region: 'skin' },
+    { name: 'orbit-rim-right', x: 0.066, y: 0.028, z: 0.12, strength: 0.04, region: 'skin' },
+    { name: 'alar-left', x: -0.034, y: -0.058, z: 0.142, strength: 0.035, region: 'skin' },
+    { name: 'alar-right', x: 0.034, y: -0.058, z: 0.142, strength: 0.035, region: 'skin' },
+    { name: 'philtrum', x: 0, y: -0.087, z: 0.137, strength: 0.02, region: 'skin' },
+    { name: 'upper-lip', x: 0, y: -0.109, z: 0.137, strength: 0.033, region: 'skin' },
+    { name: 'lower-lip', x: 0, y: -0.134, z: 0.125, strength: 0.03, region: 'skin' },
+    { name: 'mouth-corner-left', x: -0.044, y: -0.112, z: 0.121, strength: 0.018, region: 'skin' },
+    { name: 'mouth-corner-right', x: 0.044, y: -0.112, z: 0.121, strength: 0.018, region: 'skin' },
+    { name: 'mandibular-body-left', x: -jawWidth * 0.5, y: -0.14, z: 0.06, strength: 0.05, region: 'skin' },
+    { name: 'mandibular-body-right', x: jawWidth * 0.5, y: -0.14, z: 0.06, strength: 0.05, region: 'skin' },
   ];
 
   const landmarks: CraniofacialLandmark[] = [
@@ -104,10 +117,32 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
     { name: 'right-jaw-angle', position: at(jawWidth * 0.62, -0.105, 0.045) },
     { name: 'left-ear-attachment', position: at(-0.145, -0.005, 0.005) },
     { name: 'right-ear-attachment', position: at(0.145, -0.005, 0.005) },
+    { name: 'glabella', position: at(0, 0.04, 0.12) },
+    { name: 'nasion', position: at(0, 0.018, 0.137) },
+    { name: 'left-inner-canthus', position: at(-0.027, 0.025, 0.145) },
+    { name: 'left-outer-canthus', position: at(-0.078, 0.025, 0.137) },
+    { name: 'right-inner-canthus', position: at(0.027, 0.025, 0.145) },
+    { name: 'right-outer-canthus', position: at(0.078, 0.025, 0.137) },
+    { name: 'left-zygion', position: at(-0.13, -0.025, 0.06) },
+    { name: 'right-zygion', position: at(0.13, -0.025, 0.06) },
+    { name: 'left-alare', position: at(-0.037, -0.057, 0.141) },
+    { name: 'right-alare', position: at(0.037, -0.057, 0.141) },
+    { name: 'subnasale', position: at(0, -0.073, 0.151) },
+    { name: 'philtrum', position: at(0, -0.087, 0.137) },
+    { name: 'upper-lip-center', position: at(0, -0.109, 0.137) },
+    { name: 'stomion', position: at(0, -0.122, 0.135) },
+    { name: 'lower-lip-center', position: at(0, -0.134, 0.125) },
+    { name: 'left-mouth-corner', position: at(-0.044, -0.112, 0.121) },
+    { name: 'right-mouth-corner', position: at(0.044, -0.112, 0.121) },
+    { name: 'menton', position: at(0, -0.18, 0.075) },
+    { name: 'left-gonion', position: at(-jawWidth * 0.62, -0.105, 0.045) },
+    { name: 'right-gonion', position: at(jawWidth * 0.62, -0.105, 0.045) },
+    { name: 'left-tragion', position: at(-0.15, -0.005, 0.005) },
+    { name: 'right-tragion', position: at(0.15, -0.005, 0.005) },
   ];
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     coordinateSpace: 'mungil-humanoid-local',
     method: 'loomis-cranium-jaw-wedge-asaro-reilly',
     headUnits,
