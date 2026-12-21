@@ -1342,6 +1342,7 @@ export async function renderHumanoidAnimationDirectionalViews(
           maxTotalBytes: remainingBytes,
         });
         const clipSlug = clip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'animation';
+        const clipKey = hashSeed(clip.name, asset.seed).toString(16).padStart(8, '0');
         for (const frame of directional) {
           totalBytes += frame.byteLength;
           if (totalBytes > maxTotalBytes) {
@@ -1349,7 +1350,7 @@ export async function renderHumanoidAnimationDirectionalViews(
           }
           output.push({
             ...frame,
-            artifactId: `humanoid-${asset.seed}-${clipSlug}-f${frameIndex}-${frame.direction}`,
+            artifactId: `humanoid-${asset.seed}-${clipSlug}-${clipKey}-f${frameIndex}-${frame.direction}`,
             animationName: clip.name,
             frameIndex,
             frameCount,
