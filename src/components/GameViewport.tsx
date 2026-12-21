@@ -784,7 +784,8 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             ctx.globalAlpha = 0.55;
           }
           if (customHeroImg && customHeroDirectionalSheet && customHeroBinding) {
-            const elapsedMs = Math.max(0, Date.now() - Date.parse(customHeroBinding.assignedAt));
+            const assignedAtMs = Date.parse(customHeroBinding.assignedAt);
+            const elapsedMs = Number.isFinite(assignedAtMs) ? Math.max(0, Date.now() - assignedAtMs) : 0;
             const source = resolveLiveDirectionalSpriteFrame(
               customHeroDirectionalSheet,
               p.vx,
