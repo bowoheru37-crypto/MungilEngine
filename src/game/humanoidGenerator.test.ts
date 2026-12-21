@@ -230,6 +230,11 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   let width = 320;
   let height = 200;
   let pixelRatio = 1.5;
+  let activeViewport = new THREE.Vector4(11, 12, 300, 190);
+  let activeScissor = new THREE.Vector4(3, 4, 80, 70);
+  let activeScissorTest = true;
+  const priorRenderTarget = { name: 'editor-preview-target' } as unknown as THREE.WebGLRenderTarget;
+  let activeRenderTarget: THREE.WebGLRenderTarget | null = priorRenderTarget;
   const renderedCameras: THREE.Camera[] = [];
   const renderer = {
     domElement: canvas,
@@ -237,7 +242,25 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
     getPixelRatio() { return pixelRatio; },
     setPixelRatio(value: number) { pixelRatio = value; },
     setSize(nextWidth: number, nextHeight: number) { width = nextWidth; height = nextHeight; canvas.width = nextWidth; canvas.height = nextHeight; },
-    render(_scene: THREE.Scene, camera: THREE.Camera) { renderedCameras.push(camera); },
+    getViewport(target: THREE.Vector4) { return target.copy(activeViewport); },
+    setViewport(x: number | THREE.Vector4, y?: number, viewportWidth?: number, viewportHeight?: number) {
+      activeViewport = x instanceof THREE.Vector4 ? x.clone() : new THREE.Vector4(x, y ?? 0, viewportWidth ?? 0, viewportHeight ?? 0);
+    },
+    getScissor(target: THREE.Vector4) { return target.copy(activeScissor); },
+    setScissor(x: number | THREE.Vector4, y?: number, scissorWidth?: number, scissorHeight?: number) {
+      activeScissor = x instanceof THREE.Vector4 ? x.clone() : new THREE.Vector4(x, y ?? 0, scissorWidth ?? 0, scissorHeight ?? 0);
+    },
+    getScissorTest() { return activeScissorTest; },
+    setScissorTest(enabled: boolean) { activeScissorTest = enabled; },
+    getRenderTarget() { return activeRenderTarget; },
+    setRenderTarget(target: THREE.WebGLRenderTarget | null) { activeRenderTarget = target; },
+    render(_scene: THREE.Scene, camera: THREE.Camera) {
+      assert.equal(activeRenderTarget, null, 'directional capture must render into the canvas framebuffer');
+      assert.deepEqual(activeViewport.toArray(), [0, 0, width, height], 'capture must not inherit the editor viewport');
+      assert.deepEqual(activeScissor.toArray(), [0, 0, width, height], 'capture must use full-canvas scissor bounds');
+      assert.equal(activeScissorTest, false, 'capture must not inherit editor clipping');
+      renderedCameras.push(camera);
+    },
   } as unknown as THREE.WebGLRenderer;
 
   const artifacts = await renderHumanoidDirectionalViews(asset, renderer, scene, {
@@ -260,6 +283,10 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.equal(width, 320);
   assert.equal(height, 200);
   assert.equal(pixelRatio, 1.5);
+  assert.equal(activeRenderTarget, priorRenderTarget, 'the editor render target must be restored');
+  assert.deepEqual(activeViewport.toArray(), [11, 12, 300, 190], 'the editor viewport must be restored');
+  assert.deepEqual(activeScissor.toArray(), [3, 4, 80, 70], 'the editor scissor rectangle must be restored');
+  assert.equal(activeScissorTest, true, 'the editor scissor test must be restored');
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0, 'temporary cameras must be removed');
 
   const perspectiveArtifacts = await renderHumanoidDirectionalViews(asset, renderer, scene, {
@@ -291,6 +318,10 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.equal(width, 320, 'renderer width must be restored after artifact verification failure');
   assert.equal(height, 200, 'renderer height must be restored after artifact verification failure');
   assert.equal(pixelRatio, 1.5, 'pixel ratio must be restored after artifact verification failure');
+  assert.equal(activeRenderTarget, priorRenderTarget, 'render target must be restored after artifact verification failure');
+  assert.deepEqual(activeViewport.toArray(), [11, 12, 300, 190], 'viewport must be restored after artifact verification failure');
+  assert.deepEqual(activeScissor.toArray(), [3, 4, 80, 70], 'scissor must be restored after artifact verification failure');
+  assert.equal(activeScissorTest, true, 'scissor test must be restored after artifact verification failure');
   assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12));
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0, 'camera nodes must be removed after artifact verification failure');
   asset.dispose();
