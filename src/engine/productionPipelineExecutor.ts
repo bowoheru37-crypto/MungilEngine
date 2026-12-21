@@ -73,12 +73,29 @@ export type ProductionTaskExecutorFn = (
   }
 ) => Promise<ProductionTaskAttemptOutcome> | ProductionTaskAttemptOutcome;
 
+export interface PersistProductionArtifactInput {
+  readonly runId: string;
+  readonly task: ProductionPromptTask;
+  readonly attempt: number;
+  /** Stable across retry attempts for the same verified artifact content. */
+  readonly idempotencyKey: string;
+  readonly artifact: VerifiedPipelineArtifact;
+  /** Verified bytes; persistence adapters must not mutate this buffer. */
+  readonly bytes: Uint8Array;
+}
+
+export type PersistProductionArtifactFn = (
+  input: PersistProductionArtifactInput
+) => Promise<string | null> | string | null;
+
 export interface ExecuteProductionPipelineOptions {
   readonly runId?: string;
   readonly maxAttempts?: number;
   readonly signal?: AbortSignal;
   readonly nowMs?: () => number;
   readonly taskExecutor?: ProductionTaskExecutorFn;
+  /** Overrides the browser AssetRegistry adapter. Return null when no durable store is available. */
+  readonly persistArtifact?: PersistProductionArtifactFn;
   readonly onSnapshot?: (snapshot: ProductionRunSnapshot, latestEvent: ProductionRunJournalEvent) => void;
   readonly previousReport?: ProductionPipelineRunReport;
   readonly maxDurationMs?: number;
@@ -279,11 +296,116 @@ export function orderProductionTasksDeterministically(
   return ordered;
 }
 
-function defaultOfflineTaskExecutor(
+function extractHumanoidGenerationBrief(prompt: string): string {
+  const marker = 'ORIGINAL USER BRIEF (preserve meaning and distinctive details):';
+  const markerIndex = prompt.indexOf(marker);
+  if (markerIndex < 0) return prompt.trim().slice(0, 500);
+  const escapedNewline = String.fromCharCode(92) + 'n';
+  let remainder = prompt.slice(markerIndex + marker.length).trim();
+  while (remainder.startsWith(escapedNewline)) remainder = remainder.slice(escapedNewline.length).trimStart();
+  const escapedSeparator = escapedNewline + escapedNewline;
+  const actualSeparator = String.fromCharCode(10).repeat(2);
+  const escapedIndex = remainder.indexOf(escapedSeparator);
+  const actualIndex = remainder.indexOf(actualSeparator);
+  const sectionEnd = escapedIndex < 0 ? actualIndex : actualIndex < 0 ? escapedIndex : Math.min(escapedIndex, actualIndex);
+  return (sectionEnd >= 0 ? remainder.slice(0, sectionEnd) : remainder).trim().slice(0, 500);
+}
+
+function normalizeHumanoidPrompt(prompt: string): string {
+  return prompt.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/ +/g, ' ');
+}
+
+function promptContainsAny(normalizedPrompt: string, phrases: readonly string[]): boolean {
+  const tokens = normalizedPrompt.split(' ');
+  return phrases.some((phrase) => {
+    if (!phrase.includes(' ')) return tokens.includes(phrase);
+    return normalizedPrompt.includes(phrase);
+  });
+}
+
+function inferHumanoidArtStyle(prompt: string): 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic' {
+  const normalized = normalizeHumanoidPrompt(prompt);
+  if (normalized.includes('semi realistic')) return 'semi_realistic';
+  if (promptContainsAny(normalized, ['anime', 'manga'])) return 'anime';
+  if (promptContainsAny(normalized, ['low poly', 'lowpoly', 'faceted'])) return 'lowpoly';
+  if (promptContainsAny(normalized, ['cyberpunk', 'neon noir'])) return 'cyberpunk';
+  if (promptContainsAny(normalized, ['photoreal', 'photorealistic', 'photo real', 'realistic', 'physically based', 'pbr'])) return 'realistic';
+  return 'stylized';
+}
+
+async function defaultOfflineTaskExecutor(
   task: ProductionPromptTask,
-  context: { runId: string; attempt: number; idempotencyKey: string }
-): ProductionTaskAttemptOutcome {
-  const seed = Number.parseInt(computeChecksum(`${task.id}|${task.target}|${context.attempt}`), 16) || 2026;
+  context: { runId: string; attempt: number; idempotencyKey: string; signal?: AbortSignal }
+): Promise<ProductionTaskAttemptOutcome> {
+  const seed = Number.parseInt(computeChecksum(task.id + '|' + task.target + '|' + computeChecksum(task.prompt)), 16) || 2026;
+
+  if (task.kind === 'model' && task.target === '3d_humanoid') {
+    if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+    let asset: import('./humanoidGenerator.ts').HumanoidAsset | null = null;
+    try {
+      const { generateHumanoidAsset, exportHumanoidGlb } = await import('./humanoidGenerator.ts');
+      const generationSeed = Number.parseInt(
+        computeChecksum(task.id + '|' + task.target + '|' + computeChecksum(task.prompt)),
+        16
+      ) >>> 0;
+      const generationPrompt = extractHumanoidGenerationBrief(task.prompt);
+      const artStyle = inferHumanoidArtStyle(task.prompt);
+      const normalizedTaskPrompt = normalizeHumanoidPrompt(task.prompt);
+      const headlessTextureFallback = typeof document === 'undefined';
+      asset = generateHumanoidAsset({
+        prompt: generationPrompt || task.target,
+        seed: generationSeed,
+        qualityTier: 'mobile',
+        artStyle,
+        includeArmor: promptContainsAny(normalizedTaskPrompt, ['armor', 'armour', 'armored', 'armoured', 'plate armor', 'knight']),
+        includeCape: promptContainsAny(normalizedTaskPrompt, ['cape', 'cloak', 'mantle']),
+      });
+      if (!asset.report.valid) {
+        return { ok: false, errorCode: 'HUMANOID_GENERATOR_QUALITY_GATE_FAILED', retryable: false };
+      }
+      if (asset.report.triangleCount > 32_000 || asset.report.boneCount > ENGINE_GENERATION_LIMITS.maxBones) {
+        return { ok: false, errorCode: 'HUMANOID_MOBILE_BUDGET_EXCEEDED', retryable: false };
+      }
+      if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+      const bytes = await exportHumanoidGlb(asset, {
+        includeDirectionalCameras: true,
+        cameraOptions: {
+          projection: promptContainsAny(normalizedTaskPrompt, ['first person', 'third person', 'perspective', 'over the shoulder'])
+            ? 'perspective'
+            : 'orthographic',
+          cameraOrbitMode: 'fixed',
+          aspectRatio: 16 / 9,
+        },
+      });
+      if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+      if (bytes.byteLength === 0 || bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+        return { ok: false, errorCode: 'HUMANOID_GLB_BYTE_BUDGET_EXCEEDED', retryable: false };
+      }
+      const ref = sanitizeJournalToken(
+        'asset:glb:humanoid:' + task.id + ':' + computeChecksum(task.prompt),
+        'asset:glb:humanoid:' + task.id,
+        160
+      );
+      return {
+        ok: true,
+        artifactRefs: [ref],
+        rawArtifactBytes: [{ artifactRef: ref, format: 'glb', bytes }],
+        summary: 'Generated mobile humanoid GLB (' + asset.report.triangleCount + ' triangles, ' +
+          asset.report.boneCount + ' bones, ' + artStyle +
+          ' profile) with eight directional camera nodes. Raster sprite rendering is a separate stage.' +
+          (headlessTextureFallback
+            ? ' Headless export omitted raster PBR maps because no Canvas encoder is available; the GLB carries scalar PBR materials, not the generated texture maps.'
+            : ''),
+      };
+    } catch (error) {
+      const errorCode = error instanceof Error
+        ? sanitizeJournalToken(error.message, 'HUMANOID_GENERATION_FAILED', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength)
+        : 'HUMANOID_GENERATION_FAILED';
+      return { ok: false, errorCode, retryable: false };
+    } finally {
+      asset?.dispose();
+    }
+  }
 
   if (task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx') {
     const forged = createForgedImageFromPrompt({
@@ -436,9 +558,146 @@ async function verifyOutcomeArtifacts(
   return { ok: true, verifiedArtifacts: [], addedBytes: 0 };
 }
 
+const ASSET_REGISTRY_MAX_SINGLE_BYTES = 24 * 1024 * 1024;
+
+function artifactStorageDescriptor(format: EngineArtifactFormat): {
+  extension: string;
+  category: '3D' | 'Image' | 'Audio' | 'Other';
+  mime: string;
+} {
+  switch (format) {
+    case 'glb': return { extension: 'glb', category: '3D', mime: 'model/gltf-binary' };
+    case 'png': return { extension: 'png', category: 'Image', mime: 'image/png' };
+    case 'webp': return { extension: 'webp', category: 'Image', mime: 'image/webp' };
+    case 'svg': return { extension: 'svg', category: 'Image', mime: 'image/svg+xml' };
+    case 'wav': return { extension: 'wav', category: 'Audio', mime: 'audio/wav' };
+    case 'ogg': return { extension: 'ogg', category: 'Audio', mime: 'audio/ogg' };
+    case 'json': return { extension: 'json', category: 'Other', mime: 'application/json' };
+    case 'mg': return { extension: 'mg', category: 'Other', mime: 'text/plain' };
+    case 'mpak7': return { extension: 'mpak7', category: 'Other', mime: 'application/octet-stream' };
+  }
+}
+
+/** Persists verified binary output to the existing bounded IndexedDB AssetRegistry. */
+export async function persistProductionArtifactToAssetRegistry(
+  input: PersistProductionArtifactInput
+): Promise<string | null> {
+  if (
+    !input ||
+    !input.artifact ||
+    !/^[a-f0-9]{64}$/i.test(input.artifact.sha256) ||
+    !(input.bytes instanceof Uint8Array) ||
+    input.bytes.byteLength !== input.artifact.byteLength
+  ) {
+    throw new Error('ARTIFACT_PERSISTENCE_INPUT_INVALID');
+  }
+  if (input.bytes.byteLength > ASSET_REGISTRY_MAX_SINGLE_BYTES) {
+    throw new Error('ASSET_REGISTRY_SINGLE_ARTIFACT_LIMIT');
+  }
+
+  const { isAssetRegistryAvailable, saveRegisteredAssets, getRegisteredAssetBytes } =
+    await import('./runtime/assetRegistry.ts');
+  if (!isAssetRegistryAvailable()) return null;
+
+  const descriptor = artifactStorageDescriptor(input.artifact.format);
+  const safeSegment = (value: string): string =>
+    sanitizeJournalToken(value, 'item', 64).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+  const path = [
+    'generated',
+    safeSegment(input.runId),
+    safeSegment(input.task.id),
+    input.artifact.sha256.slice(0, 16),
+    descriptor.extension,
+  ].join('-');
+  await saveRegisteredAssets([{
+    path,
+    category: descriptor.category,
+    mime: descriptor.mime,
+    size: input.bytes.byteLength,
+    bytes: input.bytes,
+  }], { collisionPolicy: 'replace' });
+
+  const storedBytes = await getRegisteredAssetBytes(path);
+  if (!storedBytes || storedBytes.byteLength !== input.artifact.byteLength) {
+    throw new Error('ASSET_REGISTRY_READBACK_LENGTH_MISMATCH');
+  }
+  const storedSha256 = await computeBytesSha256Hex(storedBytes);
+  if (!storedSha256 || storedSha256 !== input.artifact.sha256.toLowerCase()) {
+    throw new Error('ASSET_REGISTRY_READBACK_HASH_MISMATCH');
+  }
+  return path;
+}
+
+async function persistVerifiedOutcomeArtifacts(
+  outcome: Extract<ProductionTaskAttemptOutcome, { ok: true }>,
+  verification: { verifiedArtifacts: VerifiedPipelineArtifact[] },
+  task: ProductionPromptTask,
+  context: { runId: string; attempt: number; idempotencyKey: string },
+  persistArtifact: PersistProductionArtifactFn
+): Promise<
+  | { ok: true; verifiedArtifacts: VerifiedPipelineArtifact[]; artifactRefs: string[]; storageUnavailable: boolean }
+  | { ok: false; errorCode: string }
+> {
+  if (!outcome.rawArtifactBytes || outcome.rawArtifactBytes.length === 0) {
+    return {
+      ok: true,
+      verifiedArtifacts: verification.verifiedArtifacts,
+      artifactRefs: verification.verifiedArtifacts.map((artifact) => artifact.artifactRef),
+      storageUnavailable: false,
+    };
+  }
+  if (outcome.rawArtifactBytes.length !== verification.verifiedArtifacts.length) {
+    return { ok: false, errorCode: 'ARTIFACT_PERSISTENCE_ALIGNMENT_FAILED' };
+  }
+
+  const verifiedArtifacts: VerifiedPipelineArtifact[] = [];
+  const artifactRefs: string[] = [];
+  let storageUnavailable = false;
+  try {
+    for (let index = 0; index < outcome.rawArtifactBytes.length; index += 1) {
+      const raw = outcome.rawArtifactBytes[index]!;
+      const artifact = verification.verifiedArtifacts[index]!;
+      const stableIdempotencyKey = sanitizeJournalToken(
+        'persist:' + context.runId + ':' + task.id + ':' + artifact.sha256,
+        'persist:' + task.id + ':' + artifact.sha256,
+        PRODUCTION_RUN_JOURNAL_LIMITS.maxIdempotencyKeyLength
+      );
+      const persistedRef = await persistArtifact({
+        runId: context.runId,
+        task,
+        attempt: context.attempt,
+        idempotencyKey: stableIdempotencyKey,
+        artifact,
+        bytes: raw.bytes,
+      });
+      if (persistedRef !== null && (typeof persistedRef !== 'string' || !persistedRef.trim())) {
+        return { ok: false, errorCode: 'ARTIFACT_PERSISTENCE_REFERENCE_INVALID' };
+      }
+      if (persistedRef === null) storageUnavailable = true;
+      const artifactRef = persistedRef === null
+        ? artifact.artifactRef
+        : persistedRef.trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,511}$/.test(artifactRef)) {
+        return { ok: false, errorCode: 'ARTIFACT_PERSISTENCE_REFERENCE_INVALID' };
+      }
+      verifiedArtifacts.push({ ...artifact, artifactRef });
+      artifactRefs.push(artifactRef);
+    }
+  } catch {
+    return { ok: false, errorCode: 'ARTIFACT_PERSISTENCE_FAILED' };
+  }
+
+  return {
+    ok: true,
+    verifiedArtifacts,
+    artifactRefs: Array.from(new Set(artifactRefs)),
+    storageUnavailable,
+  };
+}
+
 /**
- * Executes a compiled Game Production plan through the canonical `ProductionRunJournal`
- * reducer with bounded retries, optional repair, budgets, incremental resume, and replay verification.
+ * Executes a compiled Game Production plan through the canonical ProductionRunJournal
+ * reducer with bounded retries, optional repair, budgets, artifact persistence, and replay verification.
  */
 export async function executeProductionPipeline(
   compiled: GameProductionCompileResult,
@@ -496,6 +755,7 @@ export async function executeProductionPipeline(
     : undefined;
   const nowFn = options.nowMs ?? (() => Date.now());
   const executor = options.taskExecutor ?? defaultOfflineTaskExecutor;
+  const persistArtifact = options.persistArtifact ?? persistProductionArtifactToAssetRegistry;
   const startedAtMs = Math.max(1, Math.floor(nowFn()));
   let lastTimestamp = startedAtMs;
   const nextTimestamp = (): number => {
@@ -814,7 +1074,7 @@ export async function executeProductionPipeline(
       }
 
       if (outcome.ok) {
-        const refs = Array.from(
+        let refs = Array.from(
           new Set(
             outcome.artifactRefs
               .map((ref, idx) => sanitizeJournalToken(ref, `artifact_${jTaskId}_${idx}`, 512))
@@ -887,8 +1147,62 @@ export async function executeProductionPipeline(
           break;
         }
 
-        if (outcome.summary) summaries.set(jTaskId, outcome.summary);
-        verifiedByTaskId.set(jTaskId, verification.verifiedArtifacts);
+        const persistence = await persistVerifiedOutcomeArtifacts(
+          outcome,
+          verification,
+          currentTask,
+          { runId, attempt, idempotencyKey },
+          persistArtifact
+        );
+        if (!persistence.ok) {
+          const canRetry = attempt < maxAttempts;
+          sequence += 1;
+          appendEvent({
+            journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
+            runId,
+            eventId: 'evt_' + sequence,
+            sequence,
+            occurredAtMs: nextTimestamp(),
+            type: 'task_failed',
+            taskId: jTaskId,
+            attempt,
+            errorCode: sanitizeJournalToken(
+              persistence.errorCode,
+              'ARTIFACT_PERSISTENCE_FAILED',
+              PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength
+            ),
+            retryable: canRetry,
+          });
+          if (!canRetry) failedDepIds.add(baseTask.id);
+          continue;
+        }
+        if (options.signal?.aborted) {
+          requestCancelIfNeeded('ABORT_SIGNAL');
+          sequence += 1;
+          appendEvent({
+            journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
+            runId,
+            eventId: 'evt_' + sequence,
+            sequence,
+            occurredAtMs: nextTimestamp(),
+            type: 'task_cancelled',
+            taskId: jTaskId,
+            attempt,
+            reasonCode: 'ABORT_SIGNAL',
+          });
+          break;
+        }
+        if (persistence.artifactRefs.length > 0) refs = persistence.artifactRefs;
+
+        if (outcome.summary) {
+          summaries.set(
+            jTaskId,
+            persistence.storageUnavailable
+              ? outcome.summary + ' Artifact bytes verified in memory; no durable store was available in this runtime.'
+              : outcome.summary
+          );
+        }
+        verifiedByTaskId.set(jTaskId, persistence.verifiedArtifacts);
         taskBytesByTaskId.set(jTaskId, verification.addedBytes);
         totalVerifiedBytes += verification.addedBytes;
 

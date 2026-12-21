@@ -1446,8 +1446,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       seed: conceptSeed,
       variationSalt: conceptSalt,
       platform: 'web',
+      adaptiveOptions: {
+        platform: 'web',
+        preferredDimension: conceptDim,
+        preferredArtStyle: conceptStyle,
+        scope: 'vertical_slice',
+      },
     });
-  }, [conceptPrompt, conceptSeed, conceptSalt]);
+  }, [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle]);
 
   const handleRunConceptPipeline = async () => {
     if (conceptPipelineBusy) return;
@@ -1463,7 +1469,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       setConceptPipelineReport(report);
       setConceptFeedback(
         report.ok
-          ? `Pipeline verified: ${report.completedCount}/${report.records.length} tasks synthesized · replay OK (${report.events.length} journal events)`
+          ? `Pipeline completed: ${report.completedCount}/${report.records.length} tasks · journal replay OK (${report.events.length} journal events)`
           : `Pipeline stopped: ${report.error ?? 'CANCELLED'}`
       );
     } finally {
@@ -3179,6 +3185,23 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               {conceptFeedback && (
                 <p role="status" aria-live="polite" className="text-[11px] text-slate-500 dark:text-slate-400">{conceptFeedback}</p>
               )}
+              {conceptPipelineReport?.records
+                .filter((record) => record.kind === 'model' && record.target === '3d_humanoid')
+                .map((record) => (
+                  <div key={record.taskId} className="min-w-0 rounded-lg border border-slate-200 bg-white/70 px-3 py-2 text-[11px] dark:border-slate-800 dark:bg-[#101725]/70" aria-live="polite">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <strong className={record.status === 'succeeded' ? 'text-emerald-600 dark:text-emerald-400' : record.status === 'failed' ? 'text-rose-500' : 'text-slate-600 dark:text-slate-300'}>
+                        Humanoid GLB · {record.status}
+                      </strong>
+                      {record.verifiedArtifacts.map((artifact) => (
+                        <span key={artifact.sha256} className="min-w-0 break-all font-mono text-slate-500 dark:text-slate-400">
+                          {artifact.format.toUpperCase()} · {(artifact.byteLength / 1024).toFixed(1)} KiB · SHA-256 {artifact.sha256.slice(0, 16)} · {artifact.artifactRef}
+                        </span>
+                      ))}
+                    </div>
+                    {record.summary && <p className="mt-1 break-words text-slate-500 dark:text-slate-400">{record.summary}</p>}
+                  </div>
+                ))}
               <div className="flex justify-end pt-2">
                 <button
                   type="button"

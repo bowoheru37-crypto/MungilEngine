@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compileGameProductionRequest } from '../engine/gameProductionCompiler.ts';
+import { buildPromptDirectorPackageFallback } from '../engine/promptDirector.ts';
 import {
   executeProductionPipeline,
   recoverProductionPipelineFromEvents,
@@ -29,6 +30,144 @@ test('executes compiled game production DAG deterministically with verified Prod
   assert.equal(recovered.ok, true);
   assert.equal(recovered.snapshot?.status, 'completed');
   assert.equal(recovered.recoverableTaskIds.length, 0);
+});
+
+test('adaptive 3D concept plans classify the playable model as the humanoid runtime asset', () => {
+  const compiled = compileGameProductionRequest({
+    prompt: '3D third-person action RPG with a playable humanoid guardian and combat movement',
+    seed: 73,
+    platform: 'web',
+    adaptiveOptions: {
+      platform: 'web',
+      preferredDimension: '3D',
+      preferredCamera: 'third_person',
+      preferredArtStyle: 'semi_realistic_pbr',
+      scope: 'vertical_slice',
+    },
+  });
+  const heroTask = compiled.promptTasks.find((task) => task.kind === 'model' && task.target === '3d_humanoid');
+  assert.ok(heroTask, 'the adaptive concept pipeline must plan the 3D humanoid output');
+  const heroNode = compiled.assetGraph.nodes.find((node) => node.id === heroTask.outputNodeId);
+  assert.equal(heroNode?.assetClass, 'humanoid');
+  assert.equal(heroNode?.targetSlot, '3d_humanoid');
+});
+
+test('routes a prompt-director 3D hero to the humanoid slot and produces a validated eight-camera GLB', async () => {
+  const prompt = 'Build a semi-realistic third-person 3D exploration game with a playable humanoid guardian, bronze armor, a travel cloak, and a misty island temple.';
+  const director = buildPromptDirectorPackageFallback(prompt, {
+    DimensionMode: '3D',
+    CameraPerspective: 'third_person',
+    ArtStyle: 'semi_realistic_pbr',
+    SkillMovement: 'dash_slash',
+    BehavioralStyle: 'heroic_guardian',
+    DressStyle: 'layered bronze armor with a practical travel cloak',
+    HairStyle: 'short tied-back hair',
+    ColorMood: 'weathered bronze and deep teal',
+  });
+  const compiled = compileGameProductionRequest({
+    prompt,
+    seed: 2026,
+    platform: 'android',
+    adaptiveOptions: {
+      platform: 'android',
+      preferredDimension: '3D',
+      preferredCamera: 'third_person',
+      preferredArtStyle: 'semi_realistic_pbr',
+      scope: 'vertical_slice',
+    },
+    promptDirector: director,
+  });
+
+  const humanoidTask = compiled.promptTasks.find((task) => task.kind === 'model' && task.target === '3d_humanoid');
+  assert.ok(humanoidTask, '3D player hero must target the canonical 3d_humanoid slot');
+  const graphNode = compiled.assetGraph.nodes.find((node) => node.id === humanoidTask?.outputNodeId);
+  assert.equal(graphNode?.assetClass, 'humanoid');
+  assert.equal(graphNode?.targetSlot, '3d_humanoid');
+
+  const persisted: Array<{ artifactRef: string; idempotencyKey: string; bytes: number }> = [];
+  const persistenceAttempts: Array<{ sha256: string; idempotencyKey: string }> = [];
+  const report = await executeProductionPipeline(compiled, {
+    runId: 'run_3d_humanoid_e2e',
+    maxAttempts: 2,
+    persistArtifact: async ({ task, artifact, bytes, idempotencyKey }) => {
+      if (task.target !== '3d_humanoid') return null;
+      assert.equal(task.kind, 'model');
+      assert.equal(artifact.format, 'glb');
+      assert.equal(bytes.byteLength, artifact.byteLength);
+      assert.ok(/^[a-f0-9]{64}$/.test(artifact.sha256));
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      assert.equal(view.getUint32(0, true), 0x46546c67, 'GLB magic');
+      assert.equal(view.getUint32(4, true), 2, 'GLB 2.0 version');
+      const jsonLength = view.getUint32(12, true);
+      assert.equal(view.getUint32(16, true), 0x4e4f534a, 'GLB JSON chunk');
+      const json = JSON.parse(new TextDecoder('utf-8', { fatal: true })
+        .decode(bytes.subarray(20, 20 + jsonLength)).trim()) as {
+          cameras?: unknown[];
+          nodes?: Array<{ camera?: number; mesh?: number; extras?: Record<string, unknown> }>;
+        };
+      assert.equal(json.cameras?.length, 8);
+      const cameraNodes = (json.nodes ?? []).filter((node) => Number.isInteger(node.camera));
+      const meshNode = (json.nodes ?? []).find((node) => typeof node.mesh === 'number');
+      assert.equal(meshNode?.extras?.headlessTextureMapsOmitted, true, 'headless export must disclose omitted raster PBR maps');
+      assert.equal(cameraNodes.length, 8);
+      assert.deepEqual(
+        cameraNodes.map((node) => node.extras?.direction).sort(),
+        ['back', 'back-left', 'back-right', 'front', 'front-left', 'front-right', 'left', 'right'].sort(),
+      );
+      persistenceAttempts.push({ sha256: artifact.sha256, idempotencyKey });
+      if (persistenceAttempts.length === 1) throw new Error('TEMPORARY_ASSET_STORE_UNAVAILABLE');
+      const persistedRef = 'generated-test-' + artifact.sha256.slice(0, 16) + '.glb';
+      persisted.push({ artifactRef: persistedRef, idempotencyKey, bytes: bytes.byteLength });
+      return persistedRef;
+    },
+  });
+
+  assert.equal(report.ok, true, JSON.stringify({
+    error: report.error,
+    failureCategory: report.failureCategory,
+    failed: report.records.filter((record) => record.status === 'failed')
+      .map((record) => ({ target: record.target, lastErrorCode: record.lastErrorCode })),
+  }));
+  assert.equal(report.replayVerified, true);
+  const humanoidRecord = report.records.find((record) => record.target === '3d_humanoid');
+  assert.equal(humanoidRecord?.status, 'succeeded');
+  assert.equal(humanoidRecord?.attempts, 2, 'transient persistence failure must retry the task');
+  assert.equal(persistenceAttempts.length, 2);
+  assert.equal(persistenceAttempts[0]?.sha256, persistenceAttempts[1]?.sha256, 'deterministic generation must preserve the artifact hash across retry');
+  assert.equal(persistenceAttempts[0]?.idempotencyKey, persistenceAttempts[1]?.idempotencyKey, 'persistence idempotency key must remain stable across retry attempts');
+  assert.equal(humanoidRecord?.verifiedArtifacts[0]?.format, 'glb');
+  assert.ok((humanoidRecord?.verifiedArtifacts[0]?.byteLength ?? 0) > 0);
+  assert.equal(humanoidRecord?.verifiedArtifacts[0]?.artifactRef, persisted[0]?.artifactRef);
+  assert.equal(persisted.length, 1);
+  assert.ok(persisted[0]?.idempotencyKey.startsWith('persist:run_3d_humanoid_e2e:'));
+  assert.match(humanoidRecord?.summary ?? '', /eight directional camera nodes/);
+  assert.match(humanoidRecord?.summary ?? '', /semi_realistic/);
+  assert.match(humanoidRecord?.summary ?? '', /Headless export omitted raster PBR maps/);
+});
+
+test('reports in-memory verification without claiming durable storage when IndexedDB is unavailable', async () => {
+  if (typeof indexedDB !== 'undefined') return;
+  const compiled = compileGameProductionRequest({
+    prompt: '3D third-person role playing game with a playable humanoid explorer',
+    seed: 991,
+    platform: 'web',
+    adaptiveOptions: {
+      platform: 'web',
+      preferredDimension: '3D',
+      preferredCamera: 'third_person',
+      preferredArtStyle: 'stylized',
+      scope: 'vertical_slice',
+    },
+  });
+  const report = await executeProductionPipeline(compiled, {
+    runId: 'run_3d_humanoid_ephemeral',
+    maxAttempts: 1,
+  });
+  assert.equal(report.ok, true, report.error ?? 'pipeline failed');
+  const humanoid = report.records.find((record) => record.target === '3d_humanoid');
+  assert.equal(humanoid?.status, 'succeeded');
+  assert.ok((humanoid?.verifiedArtifacts[0]?.byteLength ?? 0) > 0);
+  assert.match(humanoid?.summary ?? '', /Artifact bytes verified in memory; no durable store was available/);
 });
 
 test('retries transient task failures up to maxAttempts and succeeds cleanly', async () => {
