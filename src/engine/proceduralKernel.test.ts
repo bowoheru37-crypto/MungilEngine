@@ -8,6 +8,35 @@ import { compileAssembly, decodeBinaryProgramMBIN2, verifyAssemblyBytecode } fro
 import { buildMungilProceduralKernel } from './proceduralKernel.ts';
 import { executeMungilWasmBytes } from './mungilWatBackend.ts';
 
+
+test('verified procedural control points produce a bounded, deterministic triangle-fan surface', () => {
+  const artifact = buildMungilProceduralKernel({ seed: 2468, variationIndex: 4, pointCount: 10 });
+  const replay = buildMungilProceduralKernel({ seed: 2468, variationIndex: 4, pointCount: 10 });
+  assert.deepEqual(artifact.surface, replay.surface);
+  assert.equal(artifact.surface.vertices.length, 11);
+  assert.equal(artifact.surface.indices.length, 30);
+  assert.equal(artifact.surface.triangleCount, 10);
+  assert.equal(artifact.surface.normals.length, artifact.surface.vertices.length);
+  assert.deepEqual(artifact.surface.normals[0], { x: 0, y: 1, z: 0 });
+  assert.ok(artifact.surface.indices.every((index) =>
+    Number.isInteger(index) && index >= 0 && index < artifact.surface.vertices.length
+  ));
+});
+
+test('procedural surface builder rejects duplicate, non-integer and undersized control rings', async () => {
+  const { buildProceduralControlSurface } = await import('./proceduralKernel.ts');
+  assert.throws(() => buildProceduralControlSurface([]), /POINT_COUNT_OUT_OF_RANGE/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 1 },
+  ]), /DUPLICATE_POINT/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0.5, y: 0, z: 0 }, { x: 1, y: 0, z: 1 }, { x: 2, y: 0, z: 0 },
+  ]), /FINITE_INTEGER/);
+  assert.doesNotThrow(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 3 }, { x: 3, y: 0, z: 0 },
+  ]));
+});
+
 test('Mungil procedural kernel compiles to verified MBIN2 and WAT with deterministic 3D output', () => {
   const first = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });
   const replay = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });
