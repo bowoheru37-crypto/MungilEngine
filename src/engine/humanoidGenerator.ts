@@ -1313,8 +1313,10 @@ export async function renderHumanoidAnimationDirectionalViews(
     scale: bone.scale.clone(),
   }));
   const rootQuaternion = asset.root.quaternion.clone();
-  const previousMeshBounds = asset.mesh.boundingBox?.clone() ?? null;
-  const previousMeshSphere = asset.mesh.boundingSphere?.clone() ?? null;
+  const previousMeshBounds = asset.mesh.boundingBox;
+  const previousMeshBoundsSnapshot = previousMeshBounds?.clone() ?? null;
+  const previousMeshSphere = asset.mesh.boundingSphere;
+  const previousMeshSphereSnapshot = previousMeshSphere?.clone() ?? null;
   const output: HumanoidAnimationDirectionalRenderedArtifact[] = [];
   let totalBytes = 0;
   const restoreRigPose = () => {
@@ -1436,6 +1438,8 @@ export async function renderHumanoidAnimationDirectionalViews(
     mixer.stopAllAction();
     mixer.uncacheRoot(asset.root);
     restoreRigPose();
+    if (previousMeshBounds && previousMeshBoundsSnapshot) previousMeshBounds.copy(previousMeshBoundsSnapshot);
+    if (previousMeshSphere && previousMeshSphereSnapshot) previousMeshSphere.copy(previousMeshSphereSnapshot);
     asset.mesh.boundingBox = previousMeshBounds;
     asset.mesh.boundingSphere = previousMeshSphere;
   }
