@@ -720,6 +720,41 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
   };
 
+  const bindDirectionalAtlasToHero = async () => {
+    const prepared = preparedDirectionalAtlas;
+    if (!prepared || busy) return;
+    if (!prepared.mobileBudgetPassed) {
+      setStatus('DIRECTIONAL_ATLAS_EXCEEDS_512_KIB_MOBILE_SPRITE_BUDGET');
+      return;
+    }
+    if (prepared.spriteSheet.animationName !== selectedAnimation || prepared.spriteSheet.loop !== animationLoop) {
+      setStatus('DIRECTIONAL_ATLAS_STALE_REEXPORT_REQUIRED');
+      return;
+    }
+    const existing = liveAssetBridge.getBinding('2d_hero');
+    if (existing && typeof window !== 'undefined' && typeof window.confirm === 'function' &&
+        !window.confirm('Replace the currently bound 2D Hero asset with this directional animation atlas?')) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await liveAssetBridge.importBytesAndBind({
+        bytes: prepared.bytes,
+        fileName: prepared.fileName,
+        targetSlot: '2d_hero',
+        directionalSpriteSheet: prepared.spriteSheet,
+      });
+      if (!result.ok) throw new Error(result.error || 'DIRECTIONAL_ATLAS_BIND_FAILED');
+      if (mountedRef.current) {
+        setStatus(`Bound ${prepared.spriteSheet.animationName} atlas to 2D Hero · 8 directions × 8 frames · ${(prepared.bytes.byteLength / 1024).toFixed(0)} KB · SHA-256 ${prepared.checksum.slice(0, 12)}…`);
+      }
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'DIRECTIONAL_ATLAS_BIND_FAILED');
+    } finally {
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const inputCls = 'mt-1 w-full min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white';
 
   return (
@@ -853,6 +888,19 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           >
             8-dir animation frames
           </button>
+          {preparedDirectionalAtlas && (
+            <button
+              type="button"
+              onClick={bindDirectionalAtlasToHero}
+              disabled={!preparedDirectionalAtlas.mobileBudgetPassed || busy ||
+                preparedDirectionalAtlas.spriteSheet.animationName !== selectedAnimation ||
+                preparedDirectionalAtlas.spriteSheet.loop !== animationLoop}
+              className="min-h-9 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
+              title="Explicitly replace the active 2D Hero slot with the generated 8-direction atlas"
+            >
+              Bind atlas to 2D Hero
+            </button>
+          )}
         </div>
 
         {status && <p role="status" className="font-mono text-xs text-slate-500 dark:text-slate-400">{status}</p>}
