@@ -595,7 +595,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       return;
     }
     const chosenActions = [...selectedExportAnimations];
-    const loopPolicies = Object.fromEntries(chosenActions.map((name) => [name, exportLoopPolicies[name] ?? true]));
+    const loopPolicies = Object.fromEntries(chosenActions.map((name) => [name, exportLoopPolicies[name] ?? true] as const));
     setBusy(true);
     setPreparedDirectionalAtlas(null);
     exportingDirectionsRef.current = true;
@@ -730,7 +730,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             mimeType: item.mimeType,
             byteLength: item.byteLength,
             sha256: item.sha256,
-            path: actionFiles.find((file) => file.path.endsWith(`f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`))?.path,
+            path: `animations/${clipSlug}/f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`,
           })),
           artifactCount: clipFrames.length,
         });
