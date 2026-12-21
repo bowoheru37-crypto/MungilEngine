@@ -1,15 +1,16 @@
 # Mungil Polyglot Interoperability v1
 
-**Status:** architecture contract and implementation roadmap. Native Portable Core C ABI v1 is implemented for World/Entity operations and bounded serialization. Python (`ctypes`), LuaJIT (`ffi`) and Go (`cgo`) adapters are thin bindings to that same ABI; none is a `.mg` compiler or MBIN2 VM SDK, and the ABI does not invoke verified Mungil modules. PR #568 is open/Draft; its exact-head Portable Core, Web/CodeQL, Android build, GLES3 instrumentation and API 21 compatibility workflows passed. Dependency Review did not find a dependency snapshot for the exact head and is therefore inconclusive. Rust, C++, C# and Swift bindings remain planned; Java/Kotlin retains existing Android host integration but common SDK parity is pending.
+**Status:** architecture contract and implementation roadmap. Native Portable Core C ABI v1 is implemented for World/Entity operations and bounded serialization. Python (`ctypes`), LuaJIT (`ffi`) and Go (`cgo`) adapters are thin bindings to that same ABI; none is a `.mg` compiler or MBIN2 VM SDK, and the ABI does not invoke verified Mungil modules. PR #568 is merged as `42b77f84247a45bbdacb8373dcbb70f6da1dc6a5`; exact-head Portable Core, Web/TypeScript, configured CodeQL, Android build, GLES3 API 36 instrumentation and API 21 compatibility workflows passed. Dependency Review completed but found no dependency snapshot for the exact head, so vulnerability inventory remains inconclusive. Rust, C++, C# and Swift bindings remain planned; Java/Kotlin retains existing Android host integration but common SDK parity is pending.
 
 ### Verified SDK checkpoint — 21 December 2026
 
-- Canonical main: `6d6e3440ee7da1e0418170b9945118d44ef5aa5c` (PR #569 merged).
+- Canonical main: `42b77f84247a45bbdacb8373dcbb70f6da1dc6a5` (PR #568 merged; PR #569 previously aligned Gradle/Android CI at 9.9.4).
 - PR #567 merged as `0110b6f01d8c6ec8b7dca0a3f790f979d03152e4`; it adds the Go/cgo adapter over Native C ABI v1.
-- PR #568 latest branch head: `e59a9d87aa2db4311369ee36ff3e60d3be07d4d4` (Draft). Source/test head `97837f5572b0bd5c32e22d2397e67f08437237e0` passed Portable Core CI, including Go SDK tests, Python, LuaJIT, GCC/Clang, WASM, fuzz and conformance; Web Node 22/24/26 and configured CodeQL analyzers passed. Its Android build passed, while API 21 compatibility and GLES3 API 36 instrumentation were still running. Later commits only refreshed README/roadmap/interoperability documentation; exact-head workflows for `e59a9d8` were queued/pending at the latest poll.
-- Dependency Review on the source/test head reported no dependency snapshot for the head SHA. Its green job is **INCONCLUSIVE**, not evidence of a clean dependency graph.
-- PR #569 merged as `6d6e3440ee7da1e0418170b9945118d44ef5aa5c`, aligning Gradle Wrapper, Android CI and dependency submission at 9.9.4. Post-merge main Web/TypeScript, Android and Gradle Dependency Submission workflows passed; Android JVM, debug/release APK, API 21 install/launch and GLES3 API 36 instrumentation checks passed.
+- PR #568 merged as `42b77f84247a45bbdacb8373dcbb70f6da1dc6a5`. Its Go adapter validates the ABI version and native maximum serialization size, then enforces that maximum for buffer sizing and deserialization. Regression tests cover ABI mismatch, zero/oversized advertised bounds and input above the native limit.
+- Exact-head PR #568 Portable Core jobs passed: Go SDK, Python, LuaJIT, GCC, Clang, WASM, fuzz and conformance. Web/TypeScript Node 22/24/26 and configured CodeQL analyzers passed. Android build, GLES3 API 36 instrumentation and API 21 install/launch compatibility passed.
+- Dependency Review logged no snapshot for the PR head. Its successful job is **INCONCLUSIVE**, not evidence of a clean dependency graph. No dependency manifest or lockfile changed relative to main.
 - Python, LuaJIT and Go adapters expose only ABI v1 World/Entity operations and bounded serialization. They do not execute `.mg` source, Typed IR or MBIN2 bytecode. Keep WASM as the isolated path for untrusted modules and keep module invocation as a separate future ABI contract.
+
 
 ## 1. Goal
 
