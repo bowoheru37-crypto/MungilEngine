@@ -299,6 +299,9 @@ export class BoundedLiveAssetBridge {
   private bytesCacheTotalBytes = 0;
   private readonly image2dCache = new Map<string, HTMLImageElement>();
   private readonly loadingImages = new Set<string>();
+  /** Epochs stop older asynchronous reads/decodes from overwriting a newer same-ID import. */
+  private readonly assetBytesEpoch = new Map<string, number>();
+  private readonly imageLoadEpoch = new Map<string, number>();
   private readonly unifiedRegistry = new Map<string, UnifiedAssetContract>();
   private hydrated = false;
   private readonly maxBytesEntries: number;
@@ -321,6 +324,13 @@ export class BoundedLiveAssetBridge {
     if (!existing) return;
     this.bytesCache.delete(assetId);
     this.bytesCacheTotalBytes = Math.max(0, this.bytesCacheTotalBytes - existing.byteLength);
+  }
+
+  private invalidateAssetCachesForReplacement(assetId: string): void {
+    this.assetBytesEpoch.set(assetId, (this.assetBytesEpoch.get(assetId) ?? 0) + 1);
+    this.imageLoadEpoch.set(assetId, (this.imageLoadEpoch.get(assetId) ?? 0) + 1);
+    this.loadingImages.delete(assetId);
+    this.image2dCache.delete(assetId);
   }
 
   cacheBytes(assetId: string, bytes: Uint8Array): void {
@@ -549,7 +559,12 @@ export class BoundedLiveAssetBridge {
       this.bytesCache.set(assetId, cached);
       return { bytes: cached };
     }
+    const readEpoch = this.assetBytesEpoch.get(assetId) ?? 0;
     const entry = await localAssetVault.getEntry(assetId);
+    if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
+      const newest = this.bytesCache.get(assetId);
+      return newest ? { bytes: newest } : null;
+    }
     if (entry && entry.bytesData instanceof Uint8Array) {
       this.cacheBytes(assetId, entry.bytesData);
       return { bytes: entry.bytesData, meta: entry };
@@ -559,6 +574,10 @@ export class BoundedLiveAssetBridge {
       const candidateId = boundPath || assetId;
       try {
         const regBytes = await getRegisteredAssetBytes(candidateId);
+        if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
+          const newest = this.bytesCache.get(assetId);
+          return newest ? { bytes: newest } : null;
+        }
         if (regBytes) {
           this.cacheBytes(assetId, regBytes);
           return { bytes: regBytes };
@@ -575,11 +594,12 @@ export class BoundedLiveAssetBridge {
     if (existing && existing.complete && existing.naturalWidth > 0) return existing;
     if (typeof document === 'undefined' || typeof URL === 'undefined') return null;
     if (this.loadingImages.has(assetId)) return null;
+    const loadEpoch = this.imageLoadEpoch.get(assetId) ?? 0;
     this.loadingImages.add(assetId);
 
     try {
       const loaded = await this.ensureBytes(assetId);
-      if (!loaded) return null;
+      if (!loaded || loadEpoch !== (this.imageLoadEpoch.get(assetId) ?? 0)) return null;
       const safeMime = SAFE_SLOT_MIMES.has(mime) && mime.startsWith('image/') ? mime : 'image/png';
       const blob = new Blob([new Uint8Array(loaded.bytes)], { type: safeMime });
       const url = URL.createObjectURL(blob);
@@ -606,14 +626,16 @@ export class BoundedLiveAssetBridge {
         el.onerror = () => settle(null);
         el.src = url;
       });
-      if (img) {
+      if (img && loadEpoch === (this.imageLoadEpoch.get(assetId) ?? 0)) {
         this.cacheImage2d(assetId, img);
         this.notify();
         return img;
       }
       return null;
     } finally {
-      this.loadingImages.delete(assetId);
+      if (loadEpoch === (this.imageLoadEpoch.get(assetId) ?? 0)) {
+        this.loadingImages.delete(assetId);
+      }
     }
   }
 
@@ -720,6 +742,7 @@ export class BoundedLiveAssetBridge {
       }
     }
 
+    if (assetMeta.kind === 'image') this.invalidateAssetCachesForReplacement(assetMeta.id);
     this.cacheBytes(assetMeta.id, runtimeBytes);
     await localAssetVault.put(assetMeta, runtimeBytes, false);
 
@@ -855,6 +878,7 @@ export class BoundedLiveAssetBridge {
       }
     }
 
+    if (assetMeta.kind === 'image') this.invalidateAssetCachesForReplacement(assetMeta.id);
     this.cacheBytes(assetMeta.id, runtimeBytes);
     await localAssetVault.put(assetMeta, runtimeBytes, false);
 
