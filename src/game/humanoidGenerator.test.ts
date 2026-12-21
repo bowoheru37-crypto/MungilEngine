@@ -310,8 +310,10 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12));
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
-  const previousMeshBounds = asset.mesh.boundingBox?.clone() ?? null;
-  const previousMeshSphere = asset.mesh.boundingSphere?.clone() ?? null;
+  const previousMeshBoundsReference = asset.mesh.boundingBox;
+  const previousMeshSphereReference = asset.mesh.boundingSphere;
+  const previousMeshBounds = previousMeshBoundsReference?.clone() ?? null;
+  const previousMeshSphere = previousMeshSphereReference?.clone() ?? null;
   const previousBonePose = asset.skeleton.bones.map((bone) => ({
     position: bone.position.toArray(),
     quaternion: bone.quaternion.toArray(),
@@ -393,6 +395,8 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
   assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
   assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
+  assert.strictEqual(asset.mesh.boundingBox, previousMeshBoundsReference, 'the previous bounding box cache object must be preserved');
+  assert.strictEqual(asset.mesh.boundingSphere, previousMeshSphereReference, 'the previous bounding sphere cache object must be preserved');
   assertBonePoseRestored('all bone transforms must be restored after successful multi-clip export');
 
   const firstFramePose = renderedLegPoses[animationRenderStart]!;
@@ -457,6 +461,8 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
   assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
   assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
+  assert.strictEqual(asset.mesh.boundingBox, previousMeshBoundsReference, 'the previous bounding box cache object must survive failure');
+  assert.strictEqual(asset.mesh.boundingSphere, previousMeshSphereReference, 'the previous bounding sphere cache object must survive failure');
   assertBonePoseRestored('all bone transforms must be restored after failed animation export');
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
