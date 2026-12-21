@@ -5,7 +5,7 @@ import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceMapSet } from './proceduralSurfaceMaterials';
-import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing';
+import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan, type LoomisAtelierMetrics } from './constructiveDrawing';
 import { buildCraniofacialConstruction } from './humanoidAnatomy';
 import { computeBytesSha256Hex, verifyAndInspectGenerationArtifact } from './generationContracts';
 
@@ -77,6 +77,48 @@ const smoothstep = (a: number, b: number, v: number) => {
   const t = clamp01((v - a) / Math.max(1e-6, b - a));
   return t * t * (3 - 2 * t);
 };
+
+/**
+ * Samples a small, bounded horizontal centerline offset from constructive
+ * gesture and opposing ribcage/pelvis tilt metrics. The offset is expressed in
+ * the same pre-transform coordinates accepted by the MarchingCubes addBall
+ * helper, and is mirrored onto the existing rig's rest-pose translations.
+ *
+ * This is a controlled proportion/gesture adjustment, not a full anatomical
+ * deformation solver or a replacement for a hand-authored pose.
+ */
+export function sampleHumanoidGestureCenterline(
+  metrics: Pick<LoomisAtelierMetrics, 'ribcageTiltDeg' | 'pelvisCounterTiltDeg' | 'lineOfActionKind'>,
+  seed: number,
+  inputY: number,
+): number {
+  if (!Number.isSafeInteger(seed)) throw new RangeError('HUMANOID_GESTURE_SEED_MUST_BE_A_SAFE_INTEGER');
+  if (!Number.isFinite(inputY)) throw new RangeError('HUMANOID_GESTURE_HEIGHT_MUST_BE_FINITE');
+  if (!metrics || !Number.isFinite(metrics.ribcageTiltDeg) || !Number.isFinite(metrics.pelvisCounterTiltDeg)) {
+    throw new RangeError('HUMANOID_GESTURE_TILT_METRICS_MUST_BE_FINITE');
+  }
+  if (metrics.ribcageTiltDeg < -12 || metrics.ribcageTiltDeg > 12 ||
+      metrics.pelvisCounterTiltDeg < -10 || metrics.pelvisCounterTiltDeg > 10 ||
+      !['C', 'S', 'I'].includes(metrics.lineOfActionKind)) {
+    throw new RangeError('HUMANOID_GESTURE_METRICS_OUT_OF_RANGE');
+  }
+
+  const pelvisOffset = Math.tan(metrics.pelvisCounterTiltDeg * Math.PI / 180) * 0.055;
+  const ribcageOffset = Math.tan(metrics.ribcageTiltDeg * Math.PI / 180) * 0.075;
+  const torsoEnvelope = smoothstep(0.48, 0.9, inputY) * (1 - smoothstep(1.72, 2.12, inputY));
+  if (torsoEnvelope <= 0) return 0;
+  const torsoBlend = smoothstep(0.86, 1.42, inputY);
+  const postureOffset = pelvisOffset + (ribcageOffset - pelvisOffset) * torsoBlend;
+  const phase = clamp01((inputY - 0.68) / 1.4);
+  const direction = (seed & 1) === 0 ? 1 : -1;
+  const gestureOffset = metrics.lineOfActionKind === 'C'
+    ? direction * 0.022 * Math.sin(Math.PI * phase)
+    : metrics.lineOfActionKind === 'S'
+      ? direction * 0.018 * Math.sin(2 * Math.PI * phase)
+      : 0;
+
+  return Math.max(-0.06, Math.min(0.06, (postureOffset + gestureOffset) * torsoEnvelope));
+}
 
 function hashSeed(value: string, seed: number): number {
   let h = (seed >>> 0) ^ 0x9e3779b9;
@@ -153,6 +195,55 @@ function scaleRigBonePositions(bones: THREE.Bone[], scale: THREE.Vector3): void 
     const rest = bone.userData.mungilRestPose as { position?: number[] } | undefined;
     if (rest) rest.position = bone.position.toArray();
   }
+}
+
+/**
+ * Applies the sampled centerline to the canonical 29-bone rest pose using
+ * local X translations only. Quaternion tracks and the animation library stay
+ * unchanged. The coordinate conversion matches the MarchingCubes field's
+ * current position/scale and addBall height normalization.
+ */
+function applyGestureCenterlineToRig(
+  bones: THREE.Bone[],
+  verticalScale: number,
+  bodyScaleX: number,
+  metrics: Pick<LoomisAtelierMetrics, 'ribcageTiltDeg' | 'pelvisCounterTiltDeg' | 'lineOfActionKind'>,
+  seed: number,
+): { adjustedBoneCount: number; maxAbsWorldOffset: number } {
+  if (!Number.isFinite(verticalScale) || verticalScale <= 0 || !Number.isFinite(bodyScaleX) || bodyScaleX <= 0) {
+    throw new RangeError('HUMANOID_GESTURE_BODY_SCALE_INVALID');
+  }
+
+  const root = bones[0];
+  if (!root) throw new Error('HUMANOID_GESTURE_RIG_ROOT_MISSING');
+  root.updateMatrixWorld(true);
+  let adjustedBoneCount = 0;
+  let maxAbsWorldOffset = 0;
+
+  for (const bone of bones) {
+    if (!(bone.parent instanceof THREE.Bone)) continue;
+    const parentWorld = new THREE.Vector3();
+    const boneWorld = new THREE.Vector3();
+    bone.parent.getWorldPosition(parentWorld);
+    bone.getWorldPosition(boneWorld);
+    const parentInputY = 2 * (parentWorld.y / verticalScale - 0.575);
+    const boneInputY = 2 * (boneWorld.y / verticalScale - 0.575);
+    const parentOffset = sampleHumanoidGestureCenterline(metrics, seed, parentInputY) * bodyScaleX * 0.5;
+    const boneOffset = sampleHumanoidGestureCenterline(metrics, seed, boneInputY) * bodyScaleX * 0.5;
+    const localDeltaX = boneOffset - parentOffset;
+    if (Math.abs(localDeltaX) > 1e-8) {
+      bone.position.x += localDeltaX;
+      adjustedBoneCount += 1;
+      maxAbsWorldOffset = Math.max(maxAbsWorldOffset, Math.abs(boneOffset));
+      bone.userData.mungilRestPose = {
+        position: bone.position.toArray(),
+        quaternion: bone.quaternion.toArray(),
+        scale: bone.scale.toArray(),
+      };
+      root.updateMatrixWorld(true);
+    }
+  }
+  return { adjustedBoneCount, maxAbsWorldOffset };
 }
 
 function normalizedInfluences(
@@ -496,6 +587,29 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   const verticalScale = bodyScale.y * 0.925;
   const rig = createHumanoidSkeleton();
   scaleRigBonePositions(rig.bones, new THREE.Vector3(bodyScale.x, verticalScale, bodyScale.z));
+  const gestureRigResult = applyGestureCenterlineToRig(
+    rig.bones,
+    verticalScale,
+    bodyScale.x,
+    loomis,
+    seed,
+  );
+  const centerlineSamples = [0.72, 0.94, 1.12, 1.34, 1.51, 1.65, 1.79, 2.015].map((inputY) => ({
+    inputY,
+    offsetX: sampleHumanoidGestureCenterline(loomis, seed, inputY),
+  }));
+  const proceduralConstructionPose = {
+    schemaVersion: 1,
+    method: 'bounded-loomis-vilppu-centerline-offset',
+    applied: true,
+    lineOfActionKind: loomis.lineOfActionKind,
+    ribcageTiltDeg: loomis.ribcageTiltDeg,
+    pelvisCounterTiltDeg: loomis.pelvisCounterTiltDeg,
+    maxAbsInputOffsetX: Math.max(...centerlineSamples.map((sample) => Math.abs(sample.offsetX))),
+    adjustedBoneCount: gestureRigResult.adjustedBoneCount,
+    maxAbsRigWorldOffset: gestureRigResult.maxAbsWorldOffset,
+    centerlineSamples,
+  };
   const root = new THREE.Group();
   root.name = 'MUNGIL_Humanoid';
   root.userData.generator = 'MUNGIL Professional Humanoid Generator';
@@ -511,6 +625,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.constructionPlan = constructionPlan;
   root.userData.loomisSpec = loomis;
   root.userData.craniofacialConstruction = craniofacialConstruction;
+  root.userData.proceduralConstructionPose = proceduralConstructionPose;
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -650,7 +765,8 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   field.reset();
 
   const addBall = (x: number, y: number, z: number, strength: number, color: THREE.Color) => {
-    const fx = clamp01((x / 1.35 + 1) * 0.5);
+    const gestureX = x + sampleHumanoidGestureCenterline(loomis, seed, y);
+    const fx = clamp01((gestureX / 1.35 + 1) * 0.5);
     const fy = clamp01((y + 0.1) / 2.3);
     const fz = clamp01((z / 1.25 + 1) * 0.5);
     field.addBall(fx, fy, fz, strength, 12, color);
