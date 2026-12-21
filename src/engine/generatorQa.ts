@@ -3,7 +3,7 @@
  * Covers:
  * 1. Multilingual (ID / EN / mixed) golden prompt corpus
  * 2. Deterministic replay verification (variationSalt = 0 bit-exact invariant check)
- * 3. Unified Asset Contract validation across all 7 asset classes (image, sprite, glb, humanoid, hud, audio, vfx)
+ * 3. Synthetic Unified Asset Contract descriptor validation across 7 asset classes (not real media-byte validation)
  * 4. End-to-end generated-project validation: 30 Hz simulation + bounded .mg/MBIN2 rule execution
  * 5. Deterministic provenance manifest & benchmark timings
  */
@@ -102,7 +102,12 @@ export interface GeneratorQaCaseResult {
   styleId: ArtStyleId;
   title: string;
   deterministicReplayOk: boolean;
+  /** True only when synthetic contract descriptors pass schema and budget validation. */
   unifiedAssetsOk: boolean;
+  /** Makes the evidence boundary explicit: this QA case synthesizes descriptors, not media files. */
+  assetEvidence: 'synthetic-contract-descriptors-only';
+  /** False until real generated/imported artifact bytes are retrieved and decoded. */
+  mediaArtifactBytesVerified: false;
   unifiedAssetCount: number;
   sim30HzOk: boolean;
   mgScriptOk: boolean;
@@ -382,6 +387,8 @@ export function runGeneratorQaCase(entry: GoldenPromptCase): GeneratorQaCaseResu
     title: runA.gdd.title,
     deterministicReplayOk,
     unifiedAssetsOk,
+    assetEvidence: 'synthetic-contract-descriptors-only',
+    mediaArtifactBytesVerified: false,
     unifiedAssetCount: contracts.length,
     sim30HzOk,
     mgScriptOk,
