@@ -310,6 +310,8 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12));
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
+  const previousMeshBounds = asset.mesh.boundingBox?.clone() ?? null;
+  const previousMeshSphere = asset.mesh.boundingSphere?.clone() ?? null;
   const leftLeg = asset.bones.get('LeftUpperLeg')!;
   const leftLegBeforeAnimation = leftLeg.quaternion.clone();
   const animationRenderStart = renderedLegPoses.length;
@@ -354,6 +356,29 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual([...new Set(oneShotArtifacts.map((item) => item.sampleTimeSec))], [0, 0.72]);
   assert.ok(oneShotArtifacts.every((item) => !item.looped));
   assert.ok(oneShotArtifacts.every((item) => item.animationName === 'Attack' && item.frameCount === 2));
+
+  const multiClipArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+    clipNames: ['Walk', 'Attack'],
+    frameCount: 2,
+    loop: true,
+    width: 64,
+    height: 64,
+    projection: 'orthographic',
+    cameraOrbitMode: 'fixed',
+    elevationDeg: 10,
+    maxBytesPerView: 2 * 1024 * 1024,
+    maxTotalBytes: 4 * 1024 * 1024,
+  });
+  assert.equal(multiClipArtifacts.length, 32);
+  assert.deepEqual([...new Set(multiClipArtifacts.map((item) => item.animationName))], ['Walk', 'Attack']);
+  assert.equal(new Set(multiClipArtifacts.map((item) => item.artifactId)).size, 32);
+  assert.equal(new Set(renderedCameraBounds.slice(-32)).size, 1,
+    'selected clips must share a stable framing box across all sampled poses and directions');
+  assert.deepEqual(asset.mesh.boundingBox?.min.toArray() ?? null, previousMeshBounds?.min.toArray() ?? null,
+    'the pre-export skinned-mesh bounding box cache must be restored');
+  assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
+  assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
+  assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
 
   const firstFramePose = renderedLegPoses[animationRenderStart]!;
   const secondFramePose = renderedLegPoses[animationRenderStart + 8]!;
@@ -413,6 +438,10 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   corruptDimensions = false;
   assert.ok(leftLeg.quaternion.toArray().every((value, index) => Math.abs(value - legBeforeFailedAnimation.toArray()[index]!) < 1e-12),
     'skeletal pose must be restored when animated frame verification fails');
+  assert.deepEqual(asset.mesh.boundingBox?.min.toArray() ?? null, previousMeshBounds?.min.toArray() ?? null);
+  assert.deepEqual(asset.mesh.boundingBox?.max.toArray() ?? null, previousMeshBounds?.max.toArray() ?? null);
+  assert.deepEqual(asset.mesh.boundingSphere?.center.toArray() ?? null, previousMeshSphere?.center.toArray() ?? null);
+  assert.equal(asset.mesh.boundingSphere?.radius ?? null, previousMeshSphere?.radius ?? null);
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
   corruptDimensions = true;
