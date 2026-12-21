@@ -1345,9 +1345,9 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 ## Directional humanoid camera implementation checkpoint — 22 December 2026
 
 - PR #581 follow-up adds `buildHumanoidDirectionalCameraSet` to the existing humanoid generator. It returns the eight canonical subject-facing yaw quaternions (0–315° in 45° steps) and eight actual Three.js camera objects with updated view/world and projection matrices. Subject yaw and camera orbit are independent transforms.
-- Camera options validate finite azimuth/elevation, aspect ratio, focal length, sensor height, FOV and framing bounds. Perspective FOV derives from a 50 mm focal length and 24 mm sensor-height default, unless explicitly overridden; orthographic framing derives from the measured subject bounds. Returned camera metadata records projection, sensor model, FOV, orthographic height, aspect ratio, near/far planes, target and world bounds.
+- Camera options validate finite azimuth/elevation, aspect ratio, focal length, sensor height, FOV and framing bounds. Perspective FOV derives from a 50 mm focal length and 24 mm sensor-height default, unless explicitly overridden; orthographic framing derives from the measured subject bounds. Fixed-orbit mode preserves one camera for sprite-facing poses; per-direction orbit mode creates eight separate azimuths for model turntable review. Returned metadata records actual projection, sensor model, camera orbit mode/azimuth, FOV, orthographic height, aspect ratio, near/far planes, target and world bounds.
 - Regression test covers all eight unique yaw quaternions, both projection camera classes, finite matrices, independent camera orbit/elevation and invalid-option rejection. `src/game/humanoidGenerator.test.ts`: 17 passed, 0 failed after the implementation.
-- This is render-ready camera/pose input, not eight rasterized outputs. The existing GLB exporter still exports a model/rig/animations, not a directional sprite atlas or camera set. Renderer integration, byte retrieval/hash/decode/import, target-scene acceptance, full photoreal anatomy/retopology and physical Android profiling remain open.
+- At this checkpoint, this was render-ready camera/pose input, not eight rasterized outputs; the GLB exporter did not yet contain camera nodes. The later directional camera-bearing GLB checkpoint below adds opt-in camera nodes, but still does not create rasterized sprite outputs. Renderer integration, byte retrieval/hash/decode/import, target-scene acceptance, full photoreal anatomy/retopology and physical Android profiling remain open.
 
 
 ## Directional camera-bearing GLB export checkpoint — 22 December 2026
@@ -1357,3 +1357,10 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Default GLB export behavior remains compact and camera-free unless the explicit flag is enabled.
 - This produces a reusable camera-bearing GLB, not rendered PNG/WebP views, a sprite atlas, or eight separate skinned characters. Pixel rendering, view-by-view visual QA and final game-scene acceptance are still open.
 - Current local validation checkpoint: 18 humanoid tests passed, including the new GLB camera-node round trip; the full repository suite passed 986 tests total / 980 passed / 0 failed / 6 skipped. TypeScript check, no-Zod policy, frozen Bun 1.4.5 install, production build and diff whitespace validation passed. Full exact-head CI is still required after push; physical Android validation remains separate.
+
+
+## Directional camera orbit coverage refinement — 22 December 2026
+
+- Added explicit camera orbit modes to the existing humanoid camera set. fixed retains one camera position while subject yaw spans eight gameplay facings; per-direction creates eight distinct camera positions/azimuths (base azimuth + 45° increments) for turntable review.
+- Camera orbit metadata records each actual azimuth and mode, independently of subject-facing yaw. Regression coverage checks eight unique positions and persisted per-direction orbit metadata in the perspective GLB.
+- This remains a camera/view rig, not rasterized game assets or proof of final photorealism. Rendering, image-byte validation, asset graph integration and visual review are still required.

@@ -852,6 +852,8 @@ export type HumanoidFacingDirection =
 export interface HumanoidDirectionalCameraOptions {
   /** Camera orbit is independent of the subject's facing yaw. 0° looks from +Z. */
   cameraOrbitAzimuthDeg?: number;
+  /** Fixed keeps one camera for sprite-facing poses; per-direction orbits the camera through all eight azimuths. */
+  cameraOrbitMode?: 'fixed' | 'per-direction';
   elevationDeg?: number;
   aspectRatio?: number;
   /** 35 mm-style vertical sensor model; 50 mm + 24 mm sensor height is the default. */
@@ -869,6 +871,7 @@ export interface HumanoidDirectionalView {
   subjectFacingYawDeg: number;
   subjectRotation: THREE.Quaternion;
   cameraOrbitAzimuthDeg: number;
+  cameraOrbitMode: 'fixed' | 'per-direction';
   elevationDeg: number;
   projection: 'perspective' | 'orthographic';
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
@@ -897,6 +900,7 @@ export function buildHumanoidDirectionalCameraSet(
 ): HumanoidDirectionalView[] {
   if (!asset?.root || !asset.mesh) throw new TypeError('HUMANOID_DIRECTIONAL_ASSET_REQUIRED');
   const cameraOrbitAzimuthDeg = options.cameraOrbitAzimuthDeg ?? 0;
+  const cameraOrbitMode = options.cameraOrbitMode ?? 'fixed';
   const elevationDeg = options.elevationDeg ?? 25;
   const aspectRatio = options.aspectRatio ?? 1;
   const focalLengthMm = options.focalLengthMm ?? 50;
@@ -913,6 +917,9 @@ export function buildHumanoidDirectionalCameraSet(
   if (verticalFovDeg <= 1 || verticalFovDeg >= 120) throw new RangeError('HUMANOID_CAMERA_FOV_OUT_OF_RANGE');
   if (framingPadding < 1 || framingPadding > 4) throw new RangeError('HUMANOID_CAMERA_FRAMING_PADDING_OUT_OF_RANGE');
   if (projection !== 'perspective' && projection !== 'orthographic') throw new RangeError('HUMANOID_CAMERA_PROJECTION_UNSUPPORTED');
+  if (cameraOrbitMode !== 'fixed' && cameraOrbitMode !== 'per-direction') {
+    throw new RangeError('HUMANOID_CAMERA_ORBIT_MODE_UNSUPPORTED');
+  }
 
   asset.root.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(asset.root);
@@ -920,20 +927,21 @@ export function buildHumanoidDirectionalCameraSet(
   const sphere = bounds.getBoundingSphere(new THREE.Sphere());
   if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error('HUMANOID_CAMERA_BOUNDS_INVALID');
   const target = sphere.center.clone();
-  const azimuth = THREE.MathUtils.degToRad(cameraOrbitAzimuthDeg);
   const elevation = THREE.MathUtils.degToRad(elevationDeg);
   const horizontal = Math.cos(elevation);
-  const direction = new THREE.Vector3(
-    Math.sin(azimuth) * horizontal,
-    Math.sin(elevation),
-    Math.cos(azimuth) * horizontal,
-  ).normalize();
   const perspectiveDistance = (sphere.radius * framingPadding) / Math.sin(THREE.MathUtils.degToRad(verticalFovDeg / 2));
-  const cameraPosition = target.clone().addScaledVector(direction, perspectiveDistance);
-  const near = Math.max(0.001, perspectiveDistance - sphere.radius * framingPadding * 1.5);
-  const far = Math.max(near + 1, perspectiveDistance + sphere.radius * framingPadding * 1.5);
 
   return HUMANOID_DIRECTIONS.map(({ direction: facingDirection, yawDeg }) => {
+    const viewOrbitAzimuthDeg = cameraOrbitAzimuthDeg + (cameraOrbitMode === 'per-direction' ? yawDeg : 0);
+    const azimuth = THREE.MathUtils.degToRad(viewOrbitAzimuthDeg);
+    const direction = new THREE.Vector3(
+      Math.sin(azimuth) * horizontal,
+      Math.sin(elevation),
+      Math.cos(azimuth) * horizontal,
+    ).normalize();
+    const cameraPosition = target.clone().addScaledVector(direction, perspectiveDistance);
+    const near = Math.max(0.001, perspectiveDistance - sphere.radius * framingPadding * 1.5);
+    const far = Math.max(near + 1, perspectiveDistance + sphere.radius * framingPadding * 1.5);
     let camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
     if (projection === 'perspective') {
       camera = new THREE.PerspectiveCamera(verticalFovDeg, aspectRatio, near, far);
@@ -952,7 +960,8 @@ export function buildHumanoidDirectionalCameraSet(
       generator: 'MUNGIL_DIRECTIONAL_CAMERA_SET_V1',
       direction: facingDirection,
       subjectFacingYawDeg: yawDeg,
-      cameraOrbitAzimuthDeg,
+      cameraOrbitAzimuthDeg: viewOrbitAzimuthDeg,
+      cameraOrbitMode,
       elevationDeg,
       projection,
       verticalFovDeg: projection === 'perspective' ? verticalFovDeg : null,
@@ -970,7 +979,8 @@ export function buildHumanoidDirectionalCameraSet(
       direction: facingDirection,
       subjectFacingYawDeg: yawDeg,
       subjectRotation,
-      cameraOrbitAzimuthDeg,
+      cameraOrbitAzimuthDeg: viewOrbitAzimuthDeg,
+      cameraOrbitMode,
       elevationDeg,
       projection,
       camera,
