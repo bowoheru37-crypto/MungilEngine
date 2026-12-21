@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestNativeABIMetadataMatchesSDKContract(t *testing.T) {
+	version, maxSerializedBytes := nativeABIMetadata()
+	if err := validateABIMetadata(version, maxSerializedBytes); err != nil {
+		t.Fatalf("native ABI metadata does not match Go SDK contract: %v", err)
+	}
+}
+
+func TestRejectsIncompatibleABIMetadata(t *testing.T) {
+	tests := []struct {
+		name               string
+		version            uint32
+		maxSerializedBytes uint32
+	}{
+		{name: "version mismatch", version: ABIVersion + 1, maxSerializedBytes: uint32(MaxSerializedSize)},
+		{name: "zero serialization limit", version: ABIVersion, maxSerializedBytes: 0},
+		{name: "serialization limit exceeds SDK ceiling", version: ABIVersion, maxSerializedBytes: uint32(MaxSerializedSize) + 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := validateABIMetadata(test.version, test.maxSerializedBytes); !errors.Is(err, ErrABI) {
+				t.Fatalf("expected ErrABI, got %v", err)
+			}
+		})
+	}
+}
+
 func TestWorldLifecycleAndSerialization(t *testing.T) {
 	world, err := NewWorld()
 	if err != nil { t.Fatal(err) }

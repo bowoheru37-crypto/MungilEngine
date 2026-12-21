@@ -42,9 +42,24 @@ func statusError(operation string, status C.MungilAbiStatus) error {
 	return fmt.Errorf("%s failed: native ABI status %d", operation, int(status))
 }
 
+func nativeABIMetadata() (version uint32, maxSerializedBytes uint32) {
+	return uint32(C.mungil_abi_version()), uint32(C.mungil_abi_max_serialized_bytes())
+}
+
+func validateABIMetadata(version, maxSerializedBytes uint32) error {
+	if version != ABIVersion {
+		return fmt.Errorf("%w: got version %d, want %d", ErrABI, version, ABIVersion)
+	}
+	if maxSerializedBytes == 0 || maxSerializedBytes > uint32(MaxSerializedSize) {
+		return fmt.Errorf("%w: native maximum serialization size %d bytes is outside Go SDK limit 1..%d", ErrABI, maxSerializedBytes, MaxSerializedSize)
+	}
+	return nil
+}
+
 func NewWorld() (*World, error) {
-	if version := uint32(C.mungil_abi_version()); version != ABIVersion {
-		return nil, fmt.Errorf("%w: got %d, want %d", ErrABI, version, ABIVersion)
+	version, maxSerializedBytes := nativeABIMetadata()
+	if err := validateABIMetadata(version, maxSerializedBytes); err != nil {
+		return nil, err
 	}
 	var ptr *C.MungilAbiWorld
 	if err := statusError("world create", C.mungil_abi_world_create(&ptr)); err != nil {
