@@ -377,6 +377,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
     clipNames: ['Walk', 'Attack'],
     frameCount: 2,
     loop: true,
+    loopByClip: { Walk: true, Attack: false },
     width: 64,
     height: 64,
     projection: 'orthographic',
@@ -387,6 +388,10 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   });
   assert.equal(multiClipArtifacts.length, 32);
   assert.deepEqual([...new Set(multiClipArtifacts.map((item) => item.animationName))], ['Walk', 'Attack']);
+  assert.ok(multiClipArtifacts.filter((item) => item.animationName === 'Walk').every((item) => item.looped));
+  assert.ok(multiClipArtifacts.filter((item) => item.animationName === 'Attack').every((item) => !item.looped));
+  assert.deepEqual([...new Set(multiClipArtifacts.filter((item) => item.animationName === 'Walk').map((item) => item.sampleTimeSec))], [0, 0.5]);
+  assert.deepEqual([...new Set(multiClipArtifacts.filter((item) => item.animationName === 'Attack').map((item) => item.sampleTimeSec))], [0, 0.72]);
   assert.equal(new Set(multiClipArtifacts.map((item) => item.artifactId)).size, 32);
   assert.equal(new Set(renderedCameraBounds.slice(-32)).size, 1,
     'selected clips must share a stable framing box across all sampled poses and directions');
