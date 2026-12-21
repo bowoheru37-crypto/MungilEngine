@@ -101,7 +101,7 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
     method: 'loomis-cranium-jaw-wedge-asaro-reilly',
     headUnits,
     jawWidth,
-    masses: masses.map((mass) => ({ ...mass, x: mass.x * (mass.x === 0 ? 1 : 1), y: mass.y * scale, z: mass.z * scale })),
+    masses: masses.map((mass) => ({ ...mass, y: mass.y * scale, z: mass.z * scale })),
     landmarks,
     limitations: [
       'Procedural proportion scaffold only; not identity recognition.',
