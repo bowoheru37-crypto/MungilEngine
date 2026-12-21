@@ -13,6 +13,26 @@ func TestNativeABIMetadataMatchesSDKContract(t *testing.T) {
 	}
 }
 
+func TestWorldEnforcesNativeSerializationMaximum(t *testing.T) {
+	world, err := NewWorld()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer world.Close()
+
+	_, nativeMaximum := nativeABIMetadata()
+	if world.maxSerializedBytes != nativeMaximum {
+		t.Fatalf("world maximum=%d, native maximum=%d", world.maxSerializedBytes, nativeMaximum)
+	}
+	if nativeMaximum >= uint32(MaxSerializedSize) {
+		t.Skip("native maximum currently equals the SDK ceiling; no stricter boundary to exercise")
+	}
+	oversized := make([]byte, int(nativeMaximum)+1)
+	if err := world.Deserialize(oversized); err == nil {
+		t.Fatal("expected data above the native ABI maximum to be rejected")
+	}
+}
+
 func TestRejectsIncompatibleABIMetadata(t *testing.T) {
 	tests := []struct {
 		name               string
