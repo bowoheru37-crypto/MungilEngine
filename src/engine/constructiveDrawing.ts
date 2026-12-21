@@ -537,6 +537,7 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     compositionGuide,
     detailBudgetGuide,
     loomisMetrics,
+    photorealismProfile,
     visualFocusGuides,
     promptGuidance,
   };
