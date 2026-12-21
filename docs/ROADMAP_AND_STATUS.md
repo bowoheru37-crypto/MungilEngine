@@ -1250,7 +1250,7 @@ Do not repeat already merged and tested work (#567, #568, #569 and prior focused
 
 ### Security acceptance — source tests are not live-service acceptance
 
-- Exact-main Web/TypeScript CI (Node 22/24/26), configured CodeQL analyzers, Dependency Review and Android CI passed.
+- Exact-main Web/TypeScript CI (Node 22/24/26), configured CodeQL analyzers, Dependency Review and Android CI passed. The Node 22 test command included OAuth server/durable-store, Upstash quota-store and HTTP integration suites: 959 tests, 953 passed, 0 failed, 6 skipped; the separate API-token group reported 2 passed, 0 failed.
 - Main contains simulated durable-store concurrency/replay tests, OAuth revocation tests, cookie CSRF integration tests and owner-isolation regression tests. These are source/CI evidence, not proof of live two-instance behavior.
 - Still required against a real non-production Upstash database and two independent application processes: 20-way authorization-code exchange (one winner), restart reconstruction, cross-replica revocation, refresh replay/family revocation, Google-state single consumption and Redis outage/fail-closed behavior.
 - Full cross-tenant negative coverage for projects, history, scores and MCP resources; authenticated Vercel handler health; edge WAF/bot/DDoS evidence; provider billing caps; and production secret injection remain unverified.
