@@ -1312,7 +1312,10 @@ export async function renderHumanoidAnimationDirectionalViews(
       }
     }
   }
-  const shouldLoopClip = (clip: THREE.AnimationClip) => loopByClip?.[clip.name] ?? looped;
+  const shouldLoopClip = (clip: THREE.AnimationClip) =>
+    loopByClip && Object.prototype.hasOwnProperty.call(loopByClip, clip.name)
+      ? loopByClip[clip.name]!
+      : looped;
   const width = options.width ?? 256;
   const height = options.height ?? 256;
   const renderOptions: HumanoidDirectionalRenderOptions = {
