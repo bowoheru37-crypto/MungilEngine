@@ -13,6 +13,37 @@ export const WORLD_HEIGHT = 540;
 export const MAX_POOLED_PARTICLES = 64;
 export const MAX_POOLED_POPUPS = 16;
 
+/** Canonical gameplay timings shared by the Bowo simulation and its 2D animation atlas. */
+export const BOWO_PLAYER_JUMP_INITIAL_VELOCITY = 295;
+export const BOWO_WORLD_GRAVITY = 860;
+export const BOWO_PLAYER_ATTACK_ANIMATION_SECONDS = 0.18;
+export const BOWO_PLAYER_JUMP_FLIGHT_SECONDS =
+  (2 * BOWO_PLAYER_JUMP_INITIAL_VELOCITY) / BOWO_WORLD_GRAVITY;
+
+export type BowoActionAnimationKey = 'jump' | 'attack';
+
+/**
+ * Returns action-local elapsed time from authoritative fixed-step simulation state.
+ * This deliberately avoids wall-clock/asset-assignment time so one-shot clips restart
+ * at frame zero every time the action is triggered.
+ */
+export function getBowoActionAnimationElapsedMs(
+  player: Pick<BowoWorldState['player'], 'jumpVz' | 'slashAnimSec'>,
+  animationKey: BowoActionAnimationKey,
+): number {
+  if (animationKey === 'attack') {
+    const remaining = Number.isFinite(player.slashAnimSec)
+      ? Math.max(0, Math.min(BOWO_PLAYER_ATTACK_ANIMATION_SECONDS, player.slashAnimSec))
+      : 0;
+    return (BOWO_PLAYER_ATTACK_ANIMATION_SECONDS - remaining) * 1000;
+  }
+  const velocity = Number.isFinite(player.jumpVz)
+    ? player.jumpVz
+    : BOWO_PLAYER_JUMP_INITIAL_VELOCITY;
+  const elapsed = (BOWO_PLAYER_JUMP_INITIAL_VELOCITY - velocity) / BOWO_WORLD_GRAVITY;
+  return Math.max(0, Math.min(BOWO_PLAYER_JUMP_FLIGHT_SECONDS, elapsed)) * 1000;
+}
+
 export type BowoGameStatus = 'title' | 'playing' | 'paused' | 'victory' | 'gameover';
 
 export interface BowoEnemy {
@@ -468,7 +499,7 @@ export function stepBowoWorld(
   // Jump hop physics (grounded state + gravity arc)
   if (input.jumpPressed && p.grounded) {
     p.grounded = false;
-    p.jumpVz = 295;
+    p.jumpVz = BOWO_PLAYER_JUMP_INITIAL_VELOCITY;
     p.squash = 1.18;
     world.events.jump = true;
     world.lastEventText = 'Lantern Jump!';
@@ -478,7 +509,7 @@ export function stepBowoWorld(
   }
   if (!p.grounded || p.jumpZ > 0) {
     p.jumpZ += p.jumpVz * dt;
-    p.jumpVz -= 860 * dt;
+    p.jumpVz -= BOWO_WORLD_GRAVITY * dt;
     if (p.jumpZ <= 0) {
       p.jumpZ = 0;
       p.jumpVz = 0;
@@ -535,7 +566,7 @@ export function stepBowoWorld(
   // Attack action
   if (input.attackPressed && p.attackCd <= 0) {
     p.attackCd = 0.32;
-    p.slashAnimSec = 0.18;
+    p.slashAnimSec = BOWO_PLAYER_ATTACK_ANIMATION_SECONDS;
     p.squash = 1.2;
     world.events.slash = true;
     const nearbyCount = sharedSpatialGrid.queryAabb(p.x - 92, p.y - 92, p.x + 92, p.y + 92, sharedNearbyIds);
