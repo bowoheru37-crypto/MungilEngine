@@ -123,6 +123,70 @@ test('directional animation atlas packs exact frame columns and direction rows w
   );
 });
 
+test('directional atlas composer packs multiple action rows without cross-state frame collisions', async () => {
+  const directionOrder = ['front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left'] as const;
+  const animationNames = ['Idle', 'Walk'] as const;
+  const frames: Array<{
+    direction: string;
+    frameIndex: number;
+    frameCount: number;
+    width: number;
+    height: number;
+    bytes: Uint8Array;
+    animationName: string;
+  }> = [];
+  for (let animationIndex = 0; animationIndex < animationNames.length; animationIndex++) {
+    for (let directionIndex = 0; directionIndex < directionOrder.length; directionIndex++) {
+      for (let frameIndex = 0; frameIndex < 2; frameIndex++) {
+        const rgba = new Uint8ClampedArray(32 * 32 * 4);
+        for (let pixel = 0; pixel < 32 * 32; pixel++) {
+          const offset = pixel * 4;
+          rgba[offset] = animationIndex * 80;
+          rgba[offset + 1] = directionIndex * 20;
+          rgba[offset + 2] = frameIndex * 100;
+          rgba[offset + 3] = 255;
+        }
+        frames.push({
+          direction: directionOrder[directionIndex]!,
+          frameIndex,
+          frameCount: 2,
+          width: 32,
+          height: 32,
+          bytes: encodeRgbaToPngBytes(32, 32, rgba),
+          animationName: animationNames[animationIndex]!,
+        });
+      }
+    }
+  }
+  const atlas = await composeDirectionalAnimationAtlasRgba(frames, directionOrder, {
+    outputFrameSize: 16,
+    animationNames,
+  });
+  assert.equal(atlas.layout, 'animation-frame-columns-direction-rows');
+  assert.equal(atlas.width, 32);
+  assert.equal(atlas.height, 256);
+  assert.equal(atlas.columns, 2);
+  assert.equal(atlas.rows, 16);
+  assert.deepEqual(atlas.animationNames, animationNames);
+  const sample = (actionIndex: number, directionIndex: number, frameIndex: number) => {
+    const offset = (((actionIndex * 8 + directionIndex) * 16 + 4) * atlas.width + frameIndex * 16 + 4) * 4;
+    return Array.from(atlas.rgba.subarray(offset, offset + 4));
+  };
+  assert.deepEqual(sample(0, 7, 1), [0, 140, 100, 255]);
+  assert.deepEqual(sample(1, 3, 0), [80, 60, 0, 255]);
+
+  const duplicate = frames.slice();
+  duplicate[duplicate.length - 1] = { ...duplicate[0]!, animationName: 'Idle', direction: 'front', frameIndex: 0 };
+  await assert.rejects(
+    composeDirectionalAnimationAtlasRgba(duplicate, directionOrder, { outputFrameSize: 16, animationNames }),
+    /DIRECTIONAL_ATLAS_DUPLICATE_FRAME/,
+  );
+  await assert.rejects(
+    composeDirectionalAnimationAtlasRgba(frames.slice(0, -1), directionOrder, { outputFrameSize: 16, animationNames }),
+    { message: 'DIRECTIONAL_ATLAS_FRAME_SET_INCOMPLETE' },
+  );
+});
+
 test('removeImageBackgroundRgba isolates subject cleanly and segmentImageObjects extracts separate object cutouts', () => {
   const w = 32;
   const h = 32;
