@@ -245,3 +245,18 @@ For low-end Android targets, measure peak memory, allocation count, generation l
 - Model weights, datasets, sample assets, plugins and generated outputs can have licenses different from the repository source.
 - Record every adopted algorithm with source URL, exact commit, file path, license, modifications, tests, owner and removal/upgrade strategy.
 - Preserve Mungil Language → Typed IR → MBIN2/WASM/C99 and existing canonical asset/provider/runtime owners as the implementation backbone.
+
+
+### 9.8 Structured photorealism planner contract
+
+The canonical `buildConstructiveDrawingPlan` now emits an additive `photorealismProfile` for explicit photoreal/realism/hyperreal/PBR requests. The profile is typed and deterministic and includes:
+- an ordered ten-stage construction pass contract from gesture/balance through artifact validation;
+- required front, side and three-quarter review views;
+- category-specific human or animal/creature anatomical landmarks;
+- explicit material channels (base color, roughness, normal, displacement, opacity and subsurface);
+- optical checks for color space, Fresnel/energy conservation, roughness scale, plausible subsurface, shadow separation and key/fill/rim balance;
+- acceptance checks for landmarks, silhouette, deformation, map metadata, lighting probes and canonical importer round-trip.
+
+The profile reports `evidenceBoundary: 'planner-constraints-only'`. It is a structured instruction/evaluation contract, not a claim that the current rasterizer or 3D generator implements every stage. Non-photoreal requests remain `target: 'stylized'`; photoreal profile activation is limited to humanoid, animal and creature categories. Tests cover activation, category landmarks, views, optics, artifact round-trip gate and the evidence boundary.
+
+Next implementation work must consume this contract in the existing generator orchestration and attach stage evidence to actual artifacts. Do not create a parallel planner or imply that planner tests prove rendered photorealism.
