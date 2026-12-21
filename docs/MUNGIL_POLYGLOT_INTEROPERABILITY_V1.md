@@ -1,15 +1,14 @@
 # Mungil Polyglot Interoperability v1
 
-**Status:** architecture contract and implementation roadmap. Native Portable Core C ABI v1 is implemented for World/Entity operations and bounded serialization. Python (`ctypes`), LuaJIT (`ffi`) and Go (`cgo`) adapters are now present on canonical `main`. They are thin bindings to the same ABI; none is a `.mg` compiler or MBIN2 VM SDK, and the ABI does not invoke verified Mungil modules. Exact-head checks for PR #567 passed Web/TypeScript, Portable Core and dependency/security jobs; Android build, instrumentation and API 21 jobs were skipped by path scope. Rust, C++, C# and Swift bindings remain planned; Java/Kotlin retains the existing Android host integration but common SDK parity is pending.
-
+**Status:** architecture contract and implementation roadmap. Native Portable Core C ABI v1 is implemented for World/Entity operations and bounded serialization. Python (`ctypes`), LuaJIT (`ffi`) and Go (`cgo`) adapters are thin bindings to that same ABI; none is a `.mg` compiler or MBIN2 VM SDK, and the ABI does not invoke verified Mungil modules. PR #568 remains Draft while its exact-head checks run. Rust, C++, C# and Swift bindings remain planned; Java/Kotlin retains the existing Android host integration but common SDK parity is pending.
 
 ### Verified SDK checkpoint — 21 December 2026
 
-- Canonical main merge: `dfd58df1bd42411b7236cac8f9b7fe82c4d15d6c` (PR #567).
-- PR #567 exact head: `0110b6f01d8c6ec8b7dca0a3f790f979d03152e4`. Web Node 22/24/26, Dependency Review, CodeQL C/C++, JavaScript/TypeScript, Python and Actions jobs passed.
-- Portable Core CI passed the Go SDK, Python SDK, LuaJIT SDK, C conformance, Clang/GCC sanitizer-enabled tests, bounded fuzz smoke tests and WASM build/runtime smoke tests.
-- Android CI's Android build, instrumentation and API 21 jobs were skipped by path-scope classification. This SDK-only change adds no Android compatibility evidence.
-- The PR-head results are not post-merge checks for `dfd58df1`. The current merge commit has no workflow runs returned by the repository workflow lookup at this audit checkpoint.
+- Canonical main: `6d6e3440ee7da1e0418170b9945118d44ef5aa5c` (PR #569 merged).
+- PR #567 merged as `0110b6f01d8c6ec8b7dca0a3f790f979d03152e4`; it adds the Go/cgo adapter over Native C ABI v1.
+- PR #568 latest branch head: `e59a9d87aa2db4311369ee36ff3e60d3be07d4d4` (Draft). Source/test head `97837f5572b0bd5c32e22d2397e67f08437237e0` passed Portable Core CI, including Go SDK tests, Python, LuaJIT, GCC/Clang, WASM, fuzz and conformance; Web Node 22/24/26 and configured CodeQL analyzers passed. Its Android build passed, while API 21 compatibility and GLES3 API 36 instrumentation were still running. Later commits only refreshed README/roadmap/interoperability documentation; exact-head workflows for `e59a9d8` were queued/pending at the latest poll.
+- Dependency Review on the source/test head reported no dependency snapshot for the head SHA. Its green job is **INCONCLUSIVE**, not evidence of a clean dependency graph.
+- PR #569 merged as `6d6e3440ee7da1e0418170b9945118d44ef5aa5c`, aligning Gradle Wrapper, Android CI and dependency submission at 9.9.4. Post-merge main Web/TypeScript, Android and Gradle Dependency Submission workflows passed; Android JVM, debug/release APK, API 21 install/launch and GLES3 API 36 instrumentation checks passed.
 - Python, LuaJIT and Go adapters expose only ABI v1 World/Entity operations and bounded serialization. They do not execute `.mg` source, Typed IR or MBIN2 bytecode. Keep WASM as the isolated path for untrusted modules and keep module invocation as a separate future ABI contract.
 
 ## 1. Goal
