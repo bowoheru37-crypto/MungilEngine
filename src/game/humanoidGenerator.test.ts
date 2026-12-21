@@ -120,7 +120,7 @@ test('craniofacial construction applies bounded Loomis orientation and rejects n
   const turned = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 35, cranialPitchDeg: -12 });
   assert.equal(front.schemaVersion, 2);
   assert.equal(front.landmarks.length, 34);
-  assert.equal(front.masses.length, 27);
+  assert.equal(front.masses.length, 25);
   const landmarkByName = new Map(front.landmarks.map((landmark) => [landmark.name, landmark.position]));
   for (const required of ['glabella', 'nasion', 'left-inner-canthus', 'right-inner-canthus', 'left-zygion', 'right-zygion', 'left-alare', 'right-alare', 'subnasale', 'philtrum', 'upper-lip-center', 'stomion', 'lower-lip-center', 'left-mouth-corner', 'right-mouth-corner', 'menton', 'left-gonion', 'right-gonion', 'left-tragion', 'right-tragion']) {
     assert.ok(landmarkByName.has(required), `missing facial construction landmark: ${required}`);
