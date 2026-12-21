@@ -1296,3 +1296,71 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Issue #121 updated with the precise source-level blocker and a bounded implementation plan: async session-store contract; separate versioned Upstash key namespace; opaque random IDs with hashed keys; server TTL; strict schema/size checks; bounded timeout and fail-closed production behavior; deterministic two-instance tests; separate non-production Redis staging verification.
 - Exact-main workflows for `9bce667`: Web/TypeScript run `50802562176` passed Node 22/24/26, configured CodeQL and Dependency Review. Android run `50802562072` passed scope validation but skipped Android build, instrumentation and API 21 jobs because the commit was documentation-only. Do not claim new Android acceptance.
 - Production release remains HOLD under issue #110. No Redis namespace, secret, production environment or application source was modified in this checkpoint.
+
+
+## Prompt / generator / photoreal procedural checkpoint — 21 December 2026
+
+- Focus remains Issue #382 (prompt-generator maturity and artifact acceptance) and Issue #386 (procedural orchestration/reference adoption). No new generator, prompt router, renderer, mesh registry or orchestration runtime is introduced.
+- PR #581 remains OPEN / DRAFT against canonical `main`. Latest recorded head at this checkpoint: `41f96a0a799bbaf9f626c1476d0f152cb409e695`. It extends the existing Mungil MBIN2/Typed IR procedural kernel with a bounded planar convex control-ring surface, explicit generator-QA evidence boundaries, negative geometry tests and the expanded procedural reference/adoption document.
+- `docs/ai/PROCEDURAL_WORKFLOW_REFERENCE_ADOPTION.md` now includes a selective 10-repository reference assessment, license boundaries, classical atelier construction coverage (Loomis, Vilppu, Bridgman, Hogarth, Reilly, Asaro, Notan, Gurney and perspective/material optics), a staged photoreal human/creature pipeline, geometry maturity gates G1–G8, artifact evidence levels and mobile execution boundaries.
+- Existing `constructiveDrawing.ts` method names/metrics and prompt guides prove planner coverage only. They do not prove mesh/anatomy generation, rigging, photoreal rendering or accepted media output. Generator QA now explicitly labels its synthetic asset descriptors and reports `mediaArtifactBytesVerified: false`; actual media bytes must be fetched, hashed, decoded, imported and target-rendered before acceptance.
+- Procedural surface remains deliberately limited to 3–16 integer points, coplanar XZ ring, bounded coordinates, strictly convex ordered winding and a triangle fan. General concave polygon triangulation, holes, 3D surfaces, UVs, tangents, skinning, terrain and full GLB export remain later gates, not completed features.
+- Exact-head workflow runs for `41f96a0a799bbaf9f626c1476d0f152cb409e695` were pending at the latest poll: Android run `50852230340`, Web/TypeScript run `50852230345`, Cloud Run run `50852230453`. Earlier completed head `358886bcdc4f5804d7296fb27aef70e05b249775`: Android workflow succeeded; Web Node 22/24/26 failed at `bun ci` before unit tests because `package.json` override `glob: 14.0.9` was not reconciled into `bun.lock`; Cloud Run image build failed at the same frozen-lockfile check. Dependency Review and configured CodeQL jobs succeeded on that earlier head. Do not treat the later pending runs as passing.
+- Required next actions: reconcile the manifest/lockfile through the pinned Bun version and commit the generated lockfile; rerun exact-head Web tests/typecheck/build and Cloud Run image smoke; run Android build/JVM/instrumentation/API 21 jobs on the exact code head; review the planar geometry contract; then continue general polygon triangulation and artifact-byte QA as separate, bounded changes.
+- PR #581 must remain Draft until all required exact-head checks and code review pass. Production/release disposition remains HOLD.
+
+
+## PR #581 exact-head CI update — 21 December 2026
+
+- Latest PR #581 head: `6a32422b31f3e981423b7ca675e248f9b57c94f4`; PR remains OPEN / DRAFT against `main`.
+- Web/TypeScript run `50852320983`: Node 22, 24 and 26 all failed at the dependency-install step before application tests, type-check or production build. Dependency Review passed. Configured CodeQL analyzers were still in progress at the latest job poll; do not report the whole workflow as passed.
+- Cloud Run run `50852321006`: image build failed at Dockerfile step `RUN bun install --frozen-lockfile` with the same explicit error: `overrides in package.json changed since bun.lock was saved`. Container start and HTTP health checks were skipped.
+- Android run `50852320987` was pending at the latest poll; no Android build/API 21 result is claimed yet.
+- Therefore the PR has no exact-head application test/typecheck/build evidence. The lockfile must be regenerated using the repository-pinned Bun 1.4.5 toolchain and committed; do not weaken frozen-lockfile enforcement or remove the existing `glob: 14.0.9` override as a shortcut.
+- PR #581 remains Draft. The procedural reference and QA evidence-boundary documentation is complete as documentation, but implementation maturity remains limited to the tested scope once CI can execute.
+
+
+## Eight-direction game-asset coverage increment — 22 December 2026
+
+- PR #581 adds an eight-direction facing contract to the existing `PhotorealismConstructionProfile`: front, front-right, right, back-right, back, back-left, left and front-left at 45-degree increments.
+- Camera contract: orbit elevation presets 10°/25°/45°; 50 mm perspective default; perspective and orthographic projection; shared subject bounds and ground contact; fixed scale across directional outputs.
+- Subject-facing yaw is explicitly independent of camera orbit. Pose consistency checks cover rig/bind-pose identity, near/far limb visibility, rear-view handedness and left/right landmark identity.
+- Planner tests assert all eight azimuths, elevation presets, scale lock and consistency checks.
+- This is a typed planner/generator contract only. It does not mean eight rendered views, sprite sheets, turntable renders, or animation clips exist yet. Actual generated image/mesh artifacts and their camera metadata must be verified.
+- Gameplay animation coverage (idle, walk, run, attack, hit, jump, death, etc.) is a separate clip dimension; each clip must be evaluated across required facing directions and fixed sampling conventions.
+- Latest recorded PR #581 head for this increment: `89264d0c303186110fc93342ad029df6b59c5379`. Keep Draft pending exact-head Web, Android/API 21, CodeQL/Dependency Review and Cloud Run checks. Existing Bun frozen-lockfile mismatch remains an unresolved blocker until verified fixed.
+
+
+## PR #581 verification repair checkpoint — 22 December 2026
+
+- Rechecked canonical repository `bowoheru37-crypto/MungilEngine`; default branch is `main`, base HEAD observed as `737efc9316145d8441e5a2e6825e7c4d8f19b4a6`. PR #581 remains OPEN / DRAFT against `main`; working branch is `feat/procedural-kernel-surface-fan-mainline-2026-12-21`, starting head `fe0fa5fe661cc71e7d8f9a21e923e7ddbcdd4f0c`.
+- Follow-up implementation commit: `9ab5bf5e31d0b34b1ae4056a1abf0c1d2d829401` (lockfile regeneration, planner mapped-type correction, and geometry-test boundary correction).
+- Reproduced the frozen-lockfile failure using the repository-pinned Bun 1.4.5 toolchain. Regenerated `bun.lock` with that exact version; `bun install --frozen-lockfile` then passed (653 installs checked, no changes on the second run). The manifest override `glob: 14.0.9` remains intact. The stale lockfile also still listed the removed LM Studio SDK dependency, which the regenerated lockfile correctly removes.
+- Exact source type-check exposed a missing `photorealismProfile` exclusion in the `CATEGORY_GUIDES` mapped type. Corrected the type to exclude the field that is constructed by the canonical planner after category guide selection. `bun run lint` and `bun run build` now pass on the working tree.
+- Corrected a procedural geometry test that incorrectly routed all 3–16 point surface-builder cases through the C99 code generator. The independent surface builder supports 3–16 points; the C99 backend has a separate 128-slot per-function register-frame ceiling. The geometry test now validates the full surface-builder contract directly, while existing MBIN2/WASM/C99 parity tests continue to exercise the kernel's supported compiled case. Focused suite: 52 passed, 0 failed.
+- Updated the camera-contract documentation to distinguish planner presets from materialized camera matrices and rendered output. A downstream adapter must record projection/view matrices and camera metadata, while the canonical task graph bounds selected render combinations. Eight facing directions and camera presets do not prove that rendered asset variants exist.
+- These are local exact-working-tree results, not yet GitHub exact-head CI results. PR #581 remains Draft; rerun Web Node 22/24/26, Android/API 21, CodeQL, Dependency Review and Cloud Run on the pushed head. No physical Android device or production deployment verification is claimed. Production/release remains HOLD.
+
+
+## Directional humanoid camera implementation checkpoint — 22 December 2026
+
+- PR #581 follow-up adds `buildHumanoidDirectionalCameraSet` to the existing humanoid generator. It returns the eight canonical subject-facing yaw quaternions (0–315° in 45° steps) and eight actual Three.js camera objects with updated view/world and projection matrices. Subject yaw and camera orbit are independent transforms.
+- Camera options validate finite azimuth/elevation, aspect ratio, focal length, sensor height, FOV and framing bounds. Perspective FOV derives from a 50 mm focal length and 24 mm sensor-height default, unless explicitly overridden; orthographic framing derives from the measured subject bounds. Fixed-orbit mode preserves one camera for sprite-facing poses; per-direction orbit mode creates eight separate azimuths for model turntable review. Returned metadata records actual projection, sensor model, camera orbit mode/azimuth, FOV, orthographic height, aspect ratio, near/far planes, target and world bounds.
+- Regression test covers all eight unique yaw quaternions, both projection camera classes, finite matrices, independent camera orbit/elevation and invalid-option rejection. `src/game/humanoidGenerator.test.ts`: 17 passed, 0 failed after the implementation.
+- At this checkpoint, this was render-ready camera/pose input, not eight rasterized outputs; the GLB exporter did not yet contain camera nodes. The later directional camera-bearing GLB checkpoint below adds opt-in camera nodes, but still does not create rasterized sprite outputs. Renderer integration, byte retrieval/hash/decode/import, target-scene acceptance, full photoreal anatomy/retopology and physical Android profiling remain open.
+
+
+## Directional camera-bearing GLB export checkpoint — 22 December 2026
+
+- Extended the existing exportHumanoidGlb API with the opt-in includeDirectionalCameras flag and camera options. The exporter temporarily attaches the eight prevalidated Three.js cameras to the existing humanoid mesh export tree, writes actual glTF camera nodes and per-camera extras, validates the camera count/direction metadata in the GLB JSON, and detaches temporary nodes in finally.
+- Added an end-to-end test that exports the humanoid, runs the official glTF validator, loads the produced GLB through GLTFLoader, verifies eight camera nodes, checks all direction/yaw/orbit/elevation/projection metadata and confirms temporary cameras are not left attached to the source asset.
+- Default GLB export behavior remains compact and camera-free unless the explicit flag is enabled.
+- This produces a reusable camera-bearing GLB, not rendered PNG/WebP views, a sprite atlas, or eight separate skinned characters. Pixel rendering, view-by-view visual QA and final game-scene acceptance are still open.
+- Current local validation checkpoint: 18 humanoid tests passed, including the new GLB camera-node round trip; the full repository suite passed 986 tests total / 980 passed / 0 failed / 6 skipped. TypeScript check, no-Zod policy, frozen Bun 1.4.5 install, production build and diff whitespace validation passed. Full exact-head CI is still required after push; physical Android validation remains separate.
+
+
+## Directional camera orbit coverage refinement — 22 December 2026
+
+- Added explicit camera orbit modes to the existing humanoid camera set. fixed retains one camera position while subject yaw spans eight gameplay facings; per-direction creates eight distinct camera positions/azimuths (base azimuth + 45° increments) for turntable review.
+- Camera orbit metadata records each actual azimuth and mode, independently of subject-facing yaw. Regression coverage checks eight unique positions and persisted per-direction orbit metadata in the perspective GLB.
+- This remains a camera/view rig, not rasterized game assets or proof of final photorealism. Rendering, image-byte validation, asset graph integration and visual review are still required.

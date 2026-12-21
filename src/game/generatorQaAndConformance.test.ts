@@ -185,6 +185,10 @@ test('P9.8 generator QA suite passes golden prompt corpus, deterministic replay,
   assert.equal(report.passedCases, GOLDEN_PROMPT_CORPUS.length, `Failures: ${JSON.stringify(report.results.filter((r) => !r.passed))}`);
   assert.equal(report.failedCases, 0);
   assert.equal(report.deterministicReplayRate, 1);
+  assert.ok(report.results.every((result) =>
+    result.assetEvidence === 'synthetic-contract-descriptors-only' &&
+    result.mediaArtifactBytesVerified === false
+  ), 'descriptor QA must never be reported as real media-byte validation');
   assert.ok(report.avgCaseMs >= 0);
   assert.ok(report.suiteChecksum.length > 0);
 });

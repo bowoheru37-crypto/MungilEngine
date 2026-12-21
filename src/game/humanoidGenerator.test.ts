@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   exportHumanoidGlb,
+  buildHumanoidDirectionalCameraSet,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
   generateHumanoidLodSet,
@@ -10,6 +11,7 @@ import {
   validateHumanoidAsset,
 } from '../engine/humanoidGenerator';
 import { preflightGltf } from '../engine/gltfPreflight';
+import { disposeThreeTree } from '../engine/glbRuntime';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
@@ -69,6 +71,15 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return buffer;
 }
 
+function readGlbJson(bytes: Uint8Array): Record<string, unknown> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  assert.equal(view.getUint32(0, true), 0x46546c67);
+  assert.equal(view.getUint32(4, true), 2);
+  const jsonLength = view.getUint32(12, true);
+  assert.equal(view.getUint32(16, true), 0x4e4f534a);
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(20, 20 + jsonLength))) as Record<string, unknown>;
+}
+
 test('generates a deterministic 29-bone humanoid with normalized four-influence skinning', () => {
   const a = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
@@ -104,6 +115,8 @@ test('exports a self-contained GLB with one humanoid skin and named gameplay cli
   asset.bones.get('Head')!.rotation.y = 0.27;
   const beforeExportPose = asset.bones.get('Head')!.quaternion.clone();
   const bytes = await exportHumanoidGlb(asset);
+  const glbJson = readGlbJson(bytes);
+  assert.equal(Array.isArray(glbJson.cameras) ? glbJson.cameras.length : 0, 0, 'default GLB export must remain camera-free');
   assert.ok(asset.bones.get('Head')!.quaternion.angleTo(beforeExportPose) < 1e-6, 'export must preserve the live preview pose');
   const official = await validateBytes(bytes, { uri: 'mungil-humanoid.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
   assert.equal(official.issues.numErrors, 0, JSON.stringify(official.issues.messages));
@@ -111,6 +124,89 @@ test('exports a self-contained GLB with one humanoid skin and named gameplay cli
   assert.equal(report.ok, true);
   assert.equal(report.format, 'glb');
   assert.ok(report.stats.estimatedTriangles > 1000);
+  asset.dispose();
+});
+
+test('exports eight directional camera nodes in a validated GLB without changing the default export contract', async () => {
+  const asset = generateHumanoidAsset({ prompt: 'Playable humanoid turnaround', seed: 823, qualityTier: 'mobile', artStyle: 'stylized' });
+  const bytes = await exportHumanoidGlb(asset, {
+    includeDirectionalCameras: true,
+    cameraOptions: { projection: 'perspective', aspectRatio: 16 / 9, cameraOrbitAzimuthDeg: 12, cameraOrbitMode: 'per-direction', elevationDeg: 25 },
+  });
+  const official = await validateBytes(bytes, { uri: 'mungil-humanoid-directional-cameras.glb', format: 'glb', writeTimestamp: false, maxIssues: 0 });
+  assert.equal(official.issues.numErrors, 0, JSON.stringify(official.issues.messages));
+  const parsed = await new GLTFLoader().parseAsync(toArrayBuffer(bytes), '');
+  const cameras: THREE.Camera[] = [];
+  parsed.scene.traverse((object) => { if ((object as THREE.Camera).isCamera) cameras.push(object as THREE.Camera); });
+  assert.equal(cameras.length, 8);
+  assert.deepEqual(
+    cameras.map((camera) => camera.userData.direction).sort(),
+    ['back', 'back-left', 'back-right', 'front', 'front-left', 'front-right', 'left', 'right'].sort(),
+  );
+  assert.ok(cameras.every((camera) => camera instanceof THREE.PerspectiveCamera));
+  assert.ok(cameras.every((camera) => camera.matrixWorld.elements.every(Number.isFinite)));
+  const expectedYaw: Record<string, number> = {
+    front: 0, 'front-right': 45, right: 90, 'back-right': 135,
+    back: 180, 'back-left': 225, left: 270, 'front-left': 315,
+  };
+  for (const camera of cameras) {
+    assert.equal(camera.userData.subjectFacingYawDeg, expectedYaw[camera.userData.direction]);
+    assert.equal(camera.userData.cameraOrbitAzimuthDeg, (12 + expectedYaw[camera.userData.direction]) % 360);
+    assert.equal(camera.userData.cameraOrbitMode, 'per-direction');
+    assert.equal(camera.userData.elevationDeg, 25);
+    assert.equal(camera.userData.projection, 'perspective');
+  }
+  assert.equal(new Set(cameras.map((camera) => camera.position.toArray().join(','))).size, 8, 'per-direction mode must create eight distinct camera positions');
+  assert.equal(asset.mesh.children.filter((child) => (child as THREE.Camera).isCamera).length, 0, 'temporary export cameras must be detached');
+  disposeThreeTree(parsed.scene);
+
+  const orthographicBytes = await exportHumanoidGlb(asset, {
+    includeDirectionalCameras: true,
+    cameraOptions: { projection: 'orthographic', aspectRatio: 1, cameraOrbitAzimuthDeg: 0, elevationDeg: 10 },
+  });
+  const orthographicOfficial = await validateBytes(orthographicBytes, {
+    uri: 'mungil-humanoid-directional-orthographic.glb',
+    format: 'glb',
+    writeTimestamp: false,
+    maxIssues: 0,
+  });
+  assert.equal(orthographicOfficial.issues.numErrors, 0, JSON.stringify(orthographicOfficial.issues.messages));
+  const orthographicParsed = await new GLTFLoader().parseAsync(toArrayBuffer(orthographicBytes), '');
+  const orthographicCameras: THREE.Camera[] = [];
+  orthographicParsed.scene.traverse((object) => {
+    if ((object as THREE.Camera).isCamera) orthographicCameras.push(object as THREE.Camera);
+  });
+  assert.equal(orthographicCameras.length, 8);
+  assert.ok(orthographicCameras.every((camera) => camera instanceof THREE.OrthographicCamera));
+  assert.ok(orthographicCameras.every((camera) => camera.userData.projection === 'orthographic'));
+  assert.ok(orthographicCameras.every((camera) => camera.matrixWorld.elements.every(Number.isFinite)));
+  assert.equal(asset.mesh.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
+  disposeThreeTree(orthographicParsed.scene);
+  asset.dispose();
+});
+
+test('builds eight deterministic facing poses with independent perspective and orthographic camera matrices', () => {
+  const asset = generateHumanoidAsset({ prompt: 'Photorealistic playable humanoid turnaround', seed: 822, qualityTier: 'mobile', artStyle: 'realistic' });
+  const expected = ['front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left'];
+  const orthographic = buildHumanoidDirectionalCameraSet(asset, { projection: 'orthographic', elevationDeg: 25, cameraOrbitAzimuthDeg: 15 });
+  const perspective = buildHumanoidDirectionalCameraSet(asset, { projection: 'perspective', elevationDeg: 45, cameraOrbitAzimuthDeg: 0, aspectRatio: 16 / 9, verticalFovDeg: 50 });
+  assert.deepEqual(orthographic.map((view) => view.direction), expected);
+  assert.deepEqual(orthographic.map((view) => view.subjectFacingYawDeg), [0, 45, 90, 135, 180, 225, 270, 315]);
+  assert.equal(new Set(orthographic.map((view) => view.subjectRotation.toArray().join(','))).size, 8);
+  assert.ok(orthographic.every((view) => view.camera instanceof THREE.OrthographicCamera));
+  assert.ok(perspective.every((view) => view.camera instanceof THREE.PerspectiveCamera));
+  assert.ok(orthographic.every((view) => view.camera.matrixWorld.elements.every(Number.isFinite)));
+  assert.ok(perspective.every((view) => view.camera.projectionMatrix.elements.every(Number.isFinite)));
+  assert.ok(perspective.every((view) => view.camera.userData.focalLengthMm === 50));
+  assert.ok(perspective.every((view) => view.camera.userData.sensorHeightMm === 24));
+  assert.ok(perspective.every((view) => Number(view.camera.userData.verticalFovDeg) > 1));
+  assert.ok(orthographic.every((view) => view.cameraOrbitAzimuthDeg === 15 && view.cameraOrbitMode === 'fixed' && view.elevationDeg === 25));
+  assert.ok(perspective.every((view) => view.cameraOrbitAzimuthDeg === 0 && view.cameraOrbitMode === 'fixed' && view.elevationDeg === 45));
+  const orbitViews = buildHumanoidDirectionalCameraSet(asset, { projection: 'perspective', cameraOrbitAzimuthDeg: 10, cameraOrbitMode: 'per-direction' });
+  assert.deepEqual(orbitViews.map((view) => view.cameraOrbitAzimuthDeg), [10, 55, 100, 145, 190, 235, 280, 325]);
+  assert.equal(new Set(orbitViews.map((view) => view.camera.position.toArray().join(','))).size, 8);
+  assert.throws(() => buildHumanoidDirectionalCameraSet(asset, { elevationDeg: 90 }), { message: 'HUMANOID_CAMERA_ELEVATION_OUT_OF_RANGE' });
+  assert.throws(() => buildHumanoidDirectionalCameraSet(asset, { framingPadding: 0.5 }), { message: 'HUMANOID_CAMERA_FRAMING_PADDING_OUT_OF_RANGE' });
   asset.dispose();
 });
 

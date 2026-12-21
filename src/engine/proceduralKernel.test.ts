@@ -5,8 +5,96 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileAssembly, decodeBinaryProgramMBIN2, verifyAssemblyBytecode } from './bytecode.ts';
-import { buildMungilProceduralKernel } from './proceduralKernel.ts';
+import { buildMungilProceduralKernel, buildProceduralControlSurface } from './proceduralKernel.ts';
 import { executeMungilWasmBytes } from './mungilWatBackend.ts';
+
+
+test('verified procedural control points produce a bounded, deterministic triangle-fan surface', () => {
+  const artifact = buildMungilProceduralKernel({ seed: 2468, variationIndex: 4, pointCount: 10 });
+  const replay = buildMungilProceduralKernel({ seed: 2468, variationIndex: 4, pointCount: 10 });
+  assert.deepEqual(artifact.surface, replay.surface);
+  assert.equal(artifact.surface.vertices.length, 11);
+  assert.equal(artifact.surface.indices.length, 30);
+  assert.equal(artifact.surface.triangleCount, 10);
+  assert.equal(artifact.surface.normals.length, artifact.surface.vertices.length);
+  assert.deepEqual(artifact.surface.normals[0], { x: 0, y: 1, z: 0 });
+  assert.ok(artifact.surface.indices.every((index) =>
+    Number.isInteger(index) && index >= 0 && index < artifact.surface.vertices.length
+  ));
+});
+
+
+test('procedural surface triangles have nonzero +Y winding for every supported ring size', () => {
+  // Exercise the surface builder's full 3–16 point contract independently of
+  // the Mungil C99 backend's smaller per-function register-frame budget.
+  for (let pointCount = 3; pointCount <= 16; pointCount += 1) {
+    for (const seed of [0, 1, 17, 0x7fffffff]) {
+      const phase = ((seed >>> 0) % 64) / 64 * Math.PI * 2;
+      const ring = Array.from({ length: pointCount }, (_, index) => {
+        const angle = phase + (index * Math.PI * 2) / pointCount;
+        return {
+          x: Math.round(Math.sin(angle) * 10_000),
+          y: 0,
+          z: Math.round(Math.cos(angle) * 10_000),
+        };
+      });
+      const { vertices, indices, triangleCount } = buildProceduralControlSurface(ring);
+      assert.equal(triangleCount, pointCount);
+      for (let offset = 0; offset < indices.length; offset += 3) {
+        const a = vertices[indices[offset]!]!;
+        const b = vertices[indices[offset + 1]!]!;
+        const c = vertices[indices[offset + 2]!]!;
+        const abX = b.x - a.x;
+        const abZ = b.z - a.z;
+        const acX = c.x - a.x;
+        const acZ = c.z - a.z;
+        const twiceArea = abZ * acX - abX * acZ;
+        assert.ok(Number.isSafeInteger(twiceArea) && twiceArea > 0,
+          `expected non-degenerate +Y triangle for seed=${seed}, points=${pointCount}`);
+      }
+    }
+  }
+});
+
+test('procedural surface builder rejects duplicate, non-integer and undersized control rings', async () => {
+  const { buildProceduralControlSurface } = await import('./proceduralKernel.ts');
+  assert.throws(() => buildProceduralControlSurface([]), /POINT_COUNT_OUT_OF_RANGE/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 1 },
+  ]), /DUPLICATE_POINT/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0.5, y: 0, z: 0 }, { x: 1, y: 0, z: 1 }, { x: 2, y: 0, z: 0 },
+  ]), /FINITE_INTEGER/);
+  assert.doesNotThrow(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 3 }, { x: 3, y: 0, z: 0 },
+  ]));
+});
+
+
+test('procedural surface rejects non-coplanar, concave, reversed and collinear rings', async () => {
+  const { buildProceduralControlSurface } = await import('./proceduralKernel.ts');
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 4 }, { x: 4, y: 0, z: 0 },
+  ]), /NOT_COPLANAR/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 4 }, { x: 2, y: 0, z: 2 },
+    { x: 4, y: 0, z: 4 }, { x: 4, y: 0, z: 0 },
+  ]), /STRICTLY_CONVEX/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 },
+    { x: 4, y: 0, z: 4 }, { x: 0, y: 0, z: 4 },
+  ]), /STRICTLY_CONVEX/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 2 }, { x: 0, y: 0, z: 4 },
+  ]), /STRICTLY_CONVEX/);
+});
+
+test('procedural surface rejects coordinates outside the safe geometry budget', async () => {
+  const { buildProceduralControlSurface } = await import('./proceduralKernel.ts');
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 1_000_001, y: 0, z: 0 }, { x: 0, y: 0, z: 4 }, { x: 4, y: 0, z: 0 },
+  ]), /COORDINATE_OUT_OF_RANGE/);
+});
 
 test('Mungil procedural kernel compiles to verified MBIN2 and WAT with deterministic 3D output', () => {
   const first = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });

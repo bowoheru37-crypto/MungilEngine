@@ -86,6 +86,50 @@ export type DrawingStage =
 
 export type ShapeLanguage = 'circle' | 'square' | 'triangle';
 
+export interface PhotorealismConstructionProfile {
+  /** Planner intent only; downstream generators must provide artifact evidence independently. */
+  enabled: boolean;
+  target: 'photoreal' | 'observational-realism' | 'stylized';
+  constructionPasses: readonly [
+    'gesture-and-balance',
+    'skeletal-landmarks',
+    'primary-anatomical-masses',
+    'secondary-anatomy-and-face',
+    'silhouette-and-negative-space',
+    'camera-and-perspective',
+    'materials-and-optics',
+    'lighting-and-value',
+    'multi-view-review',
+    'artifact-validation'
+  ];
+  requiredViews: readonly ['front', 'side', 'three-quarter'];
+  /** Eight canonical facing directions for turn-based, top-down, isometric and side gameplay. */
+  directionalViews: readonly [
+    { direction: 'front'; azimuthDeg: 0 },
+    { direction: 'front-right'; azimuthDeg: 45 },
+    { direction: 'right'; azimuthDeg: 90 },
+    { direction: 'back-right'; azimuthDeg: 135 },
+    { direction: 'back'; azimuthDeg: 180 },
+    { direction: 'back-left'; azimuthDeg: 225 },
+    { direction: 'left'; azimuthDeg: 270 },
+    { direction: 'front-left'; azimuthDeg: 315 }
+  ];
+  cameraSystem: {
+    orbitElevationDeg: readonly [10, 25, 45];
+    perspectiveFocalLengthMm: 50;
+    orthographicForSpriteSheets: true;
+    supportedProjectionModes: readonly ['perspective', 'orthographic'];
+    framing: 'shared-subject-bounds-and-ground-contact';
+    lockSubjectScaleAcrossDirections: true;
+  };
+  poseConsistencyChecks: readonly string[];
+  anatomyLandmarks: readonly string[];
+  materialChannels: readonly ['baseColor', 'roughness', 'normal', 'displacement', 'opacity', 'subsurface'];
+  opticalChecks: readonly string[];
+  acceptanceChecks: readonly string[];
+  evidenceBoundary: 'planner-constraints-only';
+}
+
 export interface ConstructiveDrawingPlan {
   schemaVersion: 1;
   category: DrawingCategory;
@@ -114,6 +158,8 @@ export interface ConstructiveDrawingPlan {
   detailBudgetGuide: string;
   /** Executable numerical proportions and atelier angles derived from Loomis, Vilppu, Bridgman, Hogarth, Notan, and Golden Ratio. */
   loomisMetrics: LoomisAtelierMetrics;
+  /** Structured downstream photorealism constraints; not proof of generated visual quality. */
+  photorealismProfile: PhotorealismConstructionProfile;
   /** Prompt-selected specialist construction passes; additive to category grammar. */
   visualFocusGuides: string[];
   validationChecks: string[];
@@ -130,7 +176,7 @@ const CATEGORY_RULES: ReadonlyArray<{ category: DrawingCategory; pattern: RegExp
   { category: 'animal', pattern: /\b(animal|cat|dog|wolf|fox|bear|deer|horse|cow|sheep|rabbit|bird|eagle|owl|fish|shark|whale|snake|turtle|frog|lion|tiger|elephant|giraffe|kucing|anjing|serigala|rubah|beruang|rusa|kuda|sapi|kelinci|burung|ikan|ular|katak|harimau|gajah)\b/i },
 ];
 
-const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'shapeLanguage' | 'constructionMethod' | 'masterMethods' | 'stages' | 'primitives' | 'promptGuidance' | 'artDirectionGuide' | 'valueStructureGuide' | 'lightingOpticsGuide' | 'notanGuide' | 'materialResponseGuide' | 'edgeHierarchyGuide' | 'compositionGuide' | 'detailBudgetGuide' | 'loomisMetrics' | 'visualFocusGuides'>> = {
+const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'shapeLanguage' | 'constructionMethod' | 'masterMethods' | 'stages' | 'primitives' | 'promptGuidance' | 'artDirectionGuide' | 'valueStructureGuide' | 'lightingOpticsGuide' | 'notanGuide' | 'materialResponseGuide' | 'edgeHierarchyGuide' | 'compositionGuide' | 'detailBudgetGuide' | 'loomisMetrics' | 'photorealismProfile' | 'visualFocusGuides'>> = {
   humanoid: {
     silhouetteProfile: 'clear head-to-body read with a readable gesture and asymmetrical weight shift',
     proportionGuide: 'use a flexible head-unit proportion scaffold; measure shoulder, ribcage, pelvis, limb and hand relationships rather than forcing one ideal body type',
@@ -428,6 +474,75 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     { pattern: /\b(photoreal\w*|realis\w*|pbr|cinematic|atelier|studio light|subsurface|sss)\b/i, guide: 'Photorealism & Atelier Optics pass: enforce Bargue value grouping, 5-value lighting separation, warm/cool light-fill split, contact ambient occlusion in crevices, Fresnel grazing reflections, and subtle organic subsurface scattering.' },
   ];
   const visualFocusGuides = focusRules.filter((rule) => rule.pattern.test(prompt)).map((rule) => rule.guide);
+  const requestsPhotorealism = /\b(photoreal\w*|realistic|realism|hyperreal\w*|PBR|cinematic portrait|realis\w*)\b/i.test(prompt);
+  const photorealismProfile: PhotorealismConstructionProfile = {
+    enabled: requestsPhotorealism && (category === 'humanoid' || category === 'animal' || category === 'creature'),
+    target: requestsPhotorealism ? 'photoreal' : 'stylized',
+    constructionPasses: [
+      'gesture-and-balance',
+      'skeletal-landmarks',
+      'primary-anatomical-masses',
+      'secondary-anatomy-and-face',
+      'silhouette-and-negative-space',
+      'camera-and-perspective',
+      'materials-and-optics',
+      'lighting-and-value',
+      'multi-view-review',
+      'artifact-validation',
+    ],
+    requiredViews: ['front', 'side', 'three-quarter'],
+    directionalViews: [
+      { direction: 'front', azimuthDeg: 0 },
+      { direction: 'front-right', azimuthDeg: 45 },
+      { direction: 'right', azimuthDeg: 90 },
+      { direction: 'back-right', azimuthDeg: 135 },
+      { direction: 'back', azimuthDeg: 180 },
+      { direction: 'back-left', azimuthDeg: 225 },
+      { direction: 'left', azimuthDeg: 270 },
+      { direction: 'front-left', azimuthDeg: 315 },
+    ],
+    cameraSystem: {
+      orbitElevationDeg: [10, 25, 45],
+      perspectiveFocalLengthMm: 50,
+      orthographicForSpriteSheets: true,
+      supportedProjectionModes: ['perspective', 'orthographic'],
+      framing: 'shared-subject-bounds-and-ground-contact',
+      lockSubjectScaleAcrossDirections: true,
+    },
+    poseConsistencyChecks: [
+      'all eight views share one rig, bind pose, identity and world scale',
+      'facing yaw advances in exact 45-degree increments without changing anatomy',
+      'camera orbit and subject facing are separate transforms',
+      'orthographic sprite views preserve scale, framing and ground contact',
+      'perspective views declare focal length, sensor fit and near/far clipping planes',
+      'limb visibility and near/far overlap are checked at every direction',
+      'no mirrored-texture, handedness or left/right landmark swaps on rear views',
+    ],
+    anatomyLandmarks: category === 'humanoid'
+      ? ['cranium-centerline', 'brow-line', 'eye-line', 'nose-base', 'mouth-line', 'chin', 'jaw-angle', 'sternum', 'shoulder-joints', 'elbows', 'wrists', 'ribcage', 'pelvis', 'hips', 'knees', 'ankles', 'finger-joints']
+      : category === 'animal' || category === 'creature'
+        ? ['skull', 'muzzle-or-beak', 'scapula', 'sternum', 'ribcage', 'pelvis', 'hip-joints', 'elbows', 'carpus', 'knees', 'hocks', 'digits', 'tail-root']
+        : [],
+    materialChannels: ['baseColor', 'roughness', 'normal', 'displacement', 'opacity', 'subsurface'],
+    opticalChecks: [
+      'linear-light shading and explicit color-space metadata',
+      'Fresnel response and energy-conserving specular',
+      'roughness variation follows material scale and wear',
+      'subsurface response is limited to plausible thin organic regions',
+      'cast shadows, form shadows and ambient occlusion remain distinguishable',
+      'key, fill and rim lights preserve readable value groups',
+    ],
+    acceptanceChecks: [
+      'landmark proportions and joint connectivity reviewed in all required views',
+      'silhouette and negative spaces remain readable without texture',
+      'no visible mesh self-intersection or broken deformation at tested poses',
+      'material maps have declared dimensions, channels and color spaces',
+      'lighting remains plausible under a neutral environment and a target scene',
+      'exported artifact is reopened by the canonical importer and rendered from imported bytes',
+    ],
+    evidenceBoundary: 'planner-constraints-only',
+  };
+
   const loomisSummary = `Loomis scaffold: ${loomisMetrics.headUnits} head-units, cranium yaw ${loomisMetrics.cranialYawDeg}deg / pitch ${loomisMetrics.cranialPitchDeg}deg, jaw wedge ${loomisMetrics.jawWedgeRatio}, shoulder/pelvis ${loomisMetrics.shoulderToPelvisRatio}, contrapposto ribcage ${loomisMetrics.ribcageTiltDeg}deg / pelvis ${loomisMetrics.pelvisCounterTiltDeg}deg, ${loomisMetrics.lineOfActionKind}-curve action line, mode=${loomisMetrics.recommendedConstructionMode}`;
   const promptGuidance = [
     'construction-first drawing; do not begin with surface detail',
@@ -469,6 +584,7 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     compositionGuide,
     detailBudgetGuide,
     loomisMetrics,
+    photorealismProfile,
     visualFocusGuides,
     promptGuidance,
   };
