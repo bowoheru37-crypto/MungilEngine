@@ -1270,3 +1270,17 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Corrective status comments were added to #110, #114 and #386. #110 remains OPEN/PARTIAL and release HOLD. #114 remains OPEN/PARTIAL after #568/#569 merged. #386 remains open for run-owner integration, worker fencing, safe resume/idempotency and real Redis fault/concurrency acceptance; do not recreate the existing adapter.
 - Next integration priority: inspect unique diffs of remaining canonical-contract/Mungil Language, MCP, Asset I/O and zero-GC branches against current main, mapping every candidate to its live issue and exact acceptance tests before creating a focused PR.
 
+
+
+## Post-PR #579 live checkpoint — 21 December 2026
+
+- Canonical `main`: `fe19aa7099d1e0726d963b9098f19528b4be56b6` (PR #579 squash merge: bounded read-only cross-engine project analysis). This supersedes earlier checkpoint SHAs above; retain earlier records as historical evidence.
+- Open Pull Requests API returned an empty list at this checkpoint. PR #568 and #569 are merged; PR #579 is merged.
+- Exact-main Web/TypeScript push run `50800040767`: Node 22/24/26, unit tests, API token tests, TypeScript, Firestore rules lint, production build, failover smoke, repository security policy scan, cross-platform static analysis, Dependency Review and configured CodeQL analyzers passed.
+- Exact-main Android push run `50800040731`: `android-scope` passed, while JVM, instrumentation and API 21 compatibility jobs were skipped by path scope. This is not fresh Android/API 21 build or acceptance evidence.
+- Exact-main Cloud Run run `50800040773`: production container build/start and HTTP health/frontend smoke passed; actual Cloud Run deployment was skipped because deployment configuration was unavailable.
+- PR #579 introduces a bounded, read-only analyzer using the existing ZIP asset contract and path sanitizer. `projectImporters.ts` remains the conversion owner; `iso9660Inspector.ts` remains the ISO-9660 owner. It does not make full cross-engine conversion or UI availability claims.
+- Issues #106, #110, #114 and #134 were reconciled with this checkpoint. #106 and #114 remain OPEN/PARTIAL; #110 remains OPEN/PARTIAL and production RELEASE HOLD; #134 remains OPEN/PARTIAL pending UI, browser/WebView, fixtures, ISO workflow, explicit mapping/loss report, reversible import/export, rollback and Android/device acceptance.
+- Branch audit: several stale/diverged candidates have unique commit counts but are far behind main. BMP/GIF branches are older snapshots; current main has more extensive intake/decoder tests and must remain authoritative unless a focused diff proves a missing fix. Go SDK source files inspected on the Go ABI branch are byte-identical to main. No branch deletion or bulk merge was performed.
+- Next work: reconcile unique branch diffs for Mungil Language/portable ABI, zero-GC, Asset I/O, GIF/BMP and provider-vault security against the exact main tree and live issue acceptance criteria. Keep #330 as a historical integration workspace only; do not merge it wholesale.
+- Release disposition remains HOLD until #110 production security evidence, exact API 21/device acceptance, complete asset round-trip and cross-target parity are demonstrated.
