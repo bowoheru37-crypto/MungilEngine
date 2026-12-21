@@ -106,6 +106,7 @@ export function sampleHumanoidGestureCenterline(
   const pelvisOffset = Math.tan(metrics.pelvisCounterTiltDeg * Math.PI / 180) * 0.055;
   const ribcageOffset = Math.tan(metrics.ribcageTiltDeg * Math.PI / 180) * 0.075;
   const torsoEnvelope = smoothstep(0.48, 0.9, inputY) * (1 - smoothstep(1.72, 2.12, inputY));
+  if (torsoEnvelope <= 0) return 0;
   const torsoBlend = smoothstep(0.86, 1.42, inputY);
   const postureOffset = pelvisOffset + (ribcageOffset - pelvisOffset) * torsoBlend;
   const phase = clamp01((inputY - 0.68) / 1.4);
