@@ -1,6 +1,6 @@
 # Mungil Polyglot Interoperability v1
 
-**Status:** architecture contract and implementation roadmap. Native Portable Core C ABI v1 is implemented for World/Entity operations and bounded serialization. Python (`ctypes`), LuaJIT (`ffi`) and Go (`cgo`) adapters are thin bindings to that same ABI; none is a `.mg` compiler or MBIN2 VM SDK, and the ABI does not invoke verified Mungil modules. PR #568 remains Draft while its exact-head checks run. Rust, C++, C# and Swift bindings remain planned; Java/Kotlin retains the existing Android host integration but common SDK parity is pending.
+**Status:** architecture contract and implementation roadmap. Native Portable Core C ABI v1 is implemented for World/Entity operations and bounded serialization. Python (`ctypes`), LuaJIT (`ffi`) and Go (`cgo`) adapters are thin bindings to that same ABI; none is a `.mg` compiler or MBIN2 VM SDK, and the ABI does not invoke verified Mungil modules. PR #568 is open/Draft; its exact-head Portable Core, Web/CodeQL, Android build, GLES3 instrumentation and API 21 compatibility workflows passed. Dependency Review did not find a dependency snapshot for the exact head and is therefore inconclusive. Rust, C++, C# and Swift bindings remain planned; Java/Kotlin retains existing Android host integration but common SDK parity is pending.
 
 ### Verified SDK checkpoint — 21 December 2026
 
