@@ -1318,3 +1318,14 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Android run `50852320987` was pending at the latest poll; no Android build/API 21 result is claimed yet.
 - Therefore the PR has no exact-head application test/typecheck/build evidence. The lockfile must be regenerated using the repository-pinned Bun 1.4.5 toolchain and committed; do not weaken frozen-lockfile enforcement or remove the existing `glob: 14.0.9` override as a shortcut.
 - PR #581 remains Draft. The procedural reference and QA evidence-boundary documentation is complete as documentation, but implementation maturity remains limited to the tested scope once CI can execute.
+
+
+## Eight-direction game-asset coverage increment — 22 December 2026
+
+- PR #581 adds an eight-direction facing contract to the existing `PhotorealismConstructionProfile`: front, front-right, right, back-right, back, back-left, left and front-left at 45-degree increments.
+- Camera contract: orbit elevation presets 10°/25°/45°; 50 mm perspective default; perspective and orthographic projection; shared subject bounds and ground contact; fixed scale across directional outputs.
+- Subject-facing yaw is explicitly independent of camera orbit. Pose consistency checks cover rig/bind-pose identity, near/far limb visibility, rear-view handedness and left/right landmark identity.
+- Planner tests assert all eight azimuths, elevation presets, scale lock and consistency checks.
+- This is a typed planner/generator contract only. It does not mean eight rendered views, sprite sheets, turntable renders, or animation clips exist yet. Actual generated image/mesh artifacts and their camera metadata must be verified.
+- Gameplay animation coverage (idle, walk, run, attack, hit, jump, death, etc.) is a separate clip dimension; each clip must be evaluated across required facing directions and fixed sampling conventions.
+- Latest recorded PR #581 head for this increment: `89264d0c303186110fc93342ad029df6b59c5379`. Keep Draft pending exact-head Web, Android/API 21, CodeQL/Dependency Review and Cloud Run checks. Existing Bun frozen-lockfile mismatch remains an unresolved blocker until verified fixed.
