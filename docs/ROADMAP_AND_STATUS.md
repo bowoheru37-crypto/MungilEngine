@@ -1223,3 +1223,26 @@ Do not repeat already merged and tested work (#567, #568, #569 and prior focused
 - On `657d565e3816f6edb4fdeb576941125f5b4a1f5a`, Mungil Web & TypeScript CI run `50729011633` completed successfully. Node 22, 24 and 26 jobs passed; Dependency Review passed; CodeQL JavaScript/TypeScript, Python, Actions and C/C++ jobs passed; production build, unit tests, TypeScript, lint, Firestore rules lint, repository security scan and cross-platform static analysis passed.
 - MUNGIL Android CI run `50729011628` remains PENDING with no jobs started at the latest poll. Do not mark this exact-main checkpoint fully green until Android completes. Prior Android API 21 evidence belongs to the earlier PR #569 merge SHA and is not a substitute for the latest exact-main run.
 - This is a documentation-only commit; no source/runtime behavior changed.
+
+
+## Repository integration checkpoint — 21 December 2026
+
+### Canonical main and focused cloud-save fix
+
+- Canonical main before this integration was `afc77ab49d0dd47051f31b553a21d57dd641e7a6`.
+- PR #574 (`fix/cloud-save-stale-subscription-guard`) was two commits ahead and zero commits behind main. Its exact head `ad91505bcd39f7b63c5c6f58e0e255b80423949b` passed Web/TypeScript CI run [50735932524](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50735932524), Android CI run [50735932589](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50735932589), and Cloud Run Backup Deployment run [50735932554](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50735932554). The focused change invalidates stale remote subscription callbacks across account switches/disposal and adds a queued-callback regression test. It was squash-merged as `f11a5080695561f243af165aa2ad704821fdc96c`. This is a cloud-save lifecycle fix, not live Firebase/Storage or cross-tenant production acceptance.
+
+### Branch inventory
+
+- A complete paginated branch-name inventory returned **569 unique branches**: 64 `backup/*` branches and 505 other branches including `main`. Prefix counts: 158 `feat/*`, 131 `fix/*`, 101 `docs/*`, 64 `backup/*`, 21 `feature/*`, 14 `chore/*`, 11 `maintenance/*`, 11 `security/*`, 9 `test/*`, 7 `audit/*`, 6 `ci/*`, 6 `integration/*`, 6 `refactor/*`, 5 `perf/*`, 5 `research/*`, 3 `codex/*`, 2 `dependabot/*`, 2 `hardening/*`, and single-branch categories `recovery/*`, `restore/*`, `roadmap/*`, `web/*`, plus three unprefixed names.
+- This is an inventory, not a claim that all 569 branch diffs have been reviewed or merged. Preserve backup branches as recovery evidence. Do not bulk-merge or delete branches based on naming or age. Each non-backup branch still requires comparison with current main, unique-diff inspection, issue/PR mapping, license/security review where relevant, and exact-head CI before integration.
+
+### Documentation PR disposition
+
+- PR #571 remains open/draft. Its exact head `377d2c2aeddbf76327f5946807709f89634ea5ba` passed Web/TypeScript run [50732730968](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50732730968) and Android run [50732730974](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50732730974), but the branch diverged from main (four commits ahead, two behind; merge base `6f7c8d3dfce6364fae7658267d30d206ff951b6c`). Its GHCR evidence is explicitly historical for that SHA, not proof that the later current main SHA has the same image publication or registry ACL state. Reconcile the evidence on a fresh mainline branch; do not merge the stale branch as-is.
+
+### Remaining integration and release gates
+
+- #110 remains OPEN / PARTIAL: two-process non-production Redis/OAuth acceptance, revocation/concurrency, cross-tenant authorization negatives, CSRF/edge protection, billing caps, secret/runtime verification and authenticated Vercel handler health are not all proven. Preserve production HOLD.
+- #113, #114, #121, #328, #382 and #386 remain evidence-gated. Continue extending canonical contract/compiler/MCP/asset/generation owners; do not introduce duplicate registries, runtimes, compilers, routers or orchestrators.
+- The branch inventory does not authorize speculative deletion, force-push, branch-protection changes, paid infrastructure provisioning or production secret rotation.
