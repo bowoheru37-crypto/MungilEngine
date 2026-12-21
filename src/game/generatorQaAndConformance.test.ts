@@ -201,6 +201,61 @@ test('directional sprite sheet contract validates bounded grid and resolves 8-wa
   assert.equal(validateLiveDirectionalSpriteSheet({ ...sheet, frameDurationMs: 0 }), false);
   assert.equal(validateLiveDirectionalSpriteSheet({ ...sheet, animationName: '../bad' }), false);
 
+  const fourStateSheet = {
+    schemaVersion: 2 as const,
+    layout: 'animation-frame-columns-direction-rows' as const,
+    frameWidth: 64 as const,
+    frameHeight: 64 as const,
+    columns: 8 as const,
+    rows: 32 as const,
+    frameCount: 8 as const,
+    frameDurationMs: 250,
+    loop: true,
+    animationName: 'Idle',
+    directionOrder: LIVE_DIRECTIONAL_SPRITE_ORDER,
+    animationStates: [
+      { key: 'idle' as const, animationName: 'Idle', rowOffset: 0, frameDurationMs: 250, loop: true },
+      { key: 'walk' as const, animationName: 'Walk', rowOffset: 8, frameDurationMs: 125, loop: true },
+      { key: 'jump' as const, animationName: 'Jump', rowOffset: 16, frameDurationMs: 114, loop: false },
+      { key: 'attack' as const, animationName: 'Attack', rowOffset: 24, frameDurationMs: 103, loop: false },
+    ],
+  };
+  assert.equal(validateLiveDirectionalSpriteSheet(fourStateSheet, 512, 2048), true);
+  assert.equal(validateLiveDirectionalSpriteSheet(fourStateSheet, 1024, 1024), false);
+  assert.equal(validateLiveDirectionalSpriteSheet({
+    ...fourStateSheet,
+    animationStates: fourStateSheet.animationStates.map((state, index) => ({
+      ...state,
+      rowOffset: index === 3 ? 16 : state.rowOffset,
+    })),
+  }), false);
+  assert.equal(validateLiveDirectionalSpriteSheet({
+    ...fourStateSheet,
+    animationStates: fourStateSheet.animationStates.slice(0, 3),
+  }), false);
+  const idleFrame = resolveLiveDirectionalSpriteFrame(fourStateSheet, 0, 1, 1, 0, 'idle');
+  assert.ok(idleFrame);
+  assert.equal(idleFrame.animationKey, 'idle');
+  assert.equal(idleFrame.frameIndex, 0);
+  assert.equal(idleFrame.y, 0);
+  const walkFrame = resolveLiveDirectionalSpriteFrame(fourStateSheet, 1, 0, 1, 250, 'walk');
+  assert.ok(walkFrame);
+  assert.equal(walkFrame.animationKey, 'walk');
+  assert.equal(walkFrame.frameIndex, 2);
+  assert.equal(walkFrame.x, 128);
+  assert.equal(walkFrame.y, 10 * 64);
+  const jumpFrame = resolveLiveDirectionalSpriteFrame(fourStateSheet, 0, -1, 1, 10_000, 'jump');
+  assert.ok(jumpFrame);
+  assert.equal(jumpFrame.animationKey, 'jump');
+  assert.equal(jumpFrame.frameIndex, 7, 'one-shot jump holds its final frame');
+  assert.equal(jumpFrame.y, 20 * 64);
+  const attackFrame = resolveLiveDirectionalSpriteFrame(fourStateSheet, 0, 1, 1, 206, 'attack');
+  assert.ok(attackFrame);
+  assert.equal(attackFrame.animationKey, 'attack');
+  assert.equal(attackFrame.frameIndex, 2);
+  assert.equal(attackFrame.y, 24 * 64);
+  assert.equal(resolveLiveDirectionalSpriteFrame(fourStateSheet, 0, 1, 1, 0, 'unknown' as never), null);
+
   const directions = [
     [0, 1, 'front'],
     [1, 1, 'front-right'],
