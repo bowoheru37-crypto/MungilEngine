@@ -1223,3 +1223,35 @@ Do not repeat already merged and tested work (#567, #568, #569 and prior focused
 - On `657d565e3816f6edb4fdeb576941125f5b4a1f5a`, Mungil Web & TypeScript CI run `50729011633` completed successfully. Node 22, 24 and 26 jobs passed; Dependency Review passed; CodeQL JavaScript/TypeScript, Python, Actions and C/C++ jobs passed; production build, unit tests, TypeScript, lint, Firestore rules lint, repository security scan and cross-platform static analysis passed.
 - MUNGIL Android CI run `50729011628` remains PENDING with no jobs started at the latest poll. Do not mark this exact-main checkpoint fully green until Android completes. Prior Android API 21 evidence belongs to the earlier PR #569 merge SHA and is not a substitute for the latest exact-main run.
 - This is a documentation-only commit; no source/runtime behavior changed.
+
+
+## Security and GHCR verification — 21 December 2026
+
+**Canonical main:** `6f7c8d3dfce6364fae7658267d30d206ff951b6c`. This checkpoint records current external-service evidence; it does not close issue #110.
+
+### GHCR — publication succeeded; access verification remains open
+
+- Exact-main Web/TypeScript CI run [50731139939](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50731139939), Android CI run [50731139950](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50731139950), and GHCR publisher run [50731648587](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50731648587) all completed successfully for `6f7c8d3dfce6364fae7658267d30d206ff951b6c`.
+- Publisher job completed checkout, Buildx, GHCR login, tag metadata and image build/push. The workflow config emits `ghcr.io/bowoheru37-crypto/mungilengine:main` and the immutable `sha-6f7c8d3dfce6364fae7658267d30d206ff951b6c` tag; BuildKit SBOM and `provenance: mode=max` are enabled.
+- BuildKit build-record artifact exists (80,592 bytes). Registry-side SBOM/provenance verification and package visibility/Manage Access were not independently verified through the connected interface. Workflow does not alter visibility. Keep package private and grant only intended team/repository readers; do not claim private access accepted until settings are inspected.
+
+### Upstash — production eviction reconciled; staging blocked by tier
+
+- Existing `Mungil` database is ACTIVE in `asia-northeast1`; Upstash reports eviction disabled. No configuration change was made. Preserve OAuth durable state from eviction; review quota-key TTL/retention separately rather than enabling eviction globally without an application-level data-retention analysis.
+- Creating a second free database was rejected because the account is limited to one free Redis database. A branch cannot be created from this free-tier source; Upstash requires an eligible pay-as-you-go/fixed/enterprise source. No paid resource was created. A dedicated staging database for two-process testing is pending explicit owner approval of pay-as-you-go billing or an eligible plan.
+- Vercel metadata has production/preview `MUNGIL_REDIS_REST_URL` entries; development URL entry is empty. Secret values were not exposed. The connected interface did not return Redis REST token or OAuth encryption-key values, so their successful injection/application use is unverified.
+
+### Google OAuth and Vercel health
+
+- Vercel environment metadata contains `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`; the retrieved non-secret Client ID value was empty. The secret Client Secret value is not readable through the connected interface, so its populated state cannot be asserted. Owner must configure/confirm both in Vercel settings and verify the exact OAuth redirect URI; do not paste the secret into chat.
+- Canonical Vercel project `mungil-engine` deployment `dpl_5qU7bB5H7GgQG4wpSX8z4Vt91owG` is READY for this SHA. This proves deployment readiness only.
+- Authenticated application health remains INCONCLUSIVE: health probes have been intercepted by Vercel Security Checkpoint HTTP 429 before application handlers. Do not bypass or weaken Security Checkpoint. Resume authorized authenticated checks only through an approved access path.
+
+### Security acceptance — source tests are not live-service acceptance
+
+- Exact-main Web/TypeScript CI (Node 22/24/26), configured CodeQL analyzers, Dependency Review and Android CI passed.
+- Main contains simulated durable-store concurrency/replay tests, OAuth revocation tests, cookie CSRF integration tests and owner-isolation regression tests. These are source/CI evidence, not proof of live two-instance behavior.
+- Still required against a real non-production Upstash database and two independent application processes: 20-way authorization-code exchange (one winner), restart reconstruction, cross-replica revocation, refresh replay/family revocation, Google-state single consumption and Redis outage/fail-closed behavior.
+- Full cross-tenant negative coverage for projects, history, scores and MCP resources; authenticated Vercel handler health; edge WAF/bot/DDoS evidence; provider billing caps; and production secret injection remain unverified.
+
+**Disposition: Issue #110 OPEN / PARTIAL; production release HOLD.** No secret values were added to source, logs or this status record.
