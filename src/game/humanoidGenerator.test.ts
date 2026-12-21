@@ -401,6 +401,7 @@ test('builds the bounded 8-direction × elevation × projection × orbit camera 
     assert.equal(view.camera.userData.elevationDeg, view.elevationDeg);
     assert.equal(view.camera.userData.projection, view.projection);
     assert.equal(view.camera.userData.cameraOrbitMode, view.cameraOrbitMode);
+    assert.ok(view.coverageId.endsWith(':o' + view.cameraOrbitAzimuthDeg.toFixed(4)));
     if (view.projection === 'perspective') {
       assert.equal(view.camera.userData.focalLengthMm, 50);
       assert.equal(view.camera.userData.sensorHeightMm, 24);
@@ -432,6 +433,10 @@ test('builds the bounded 8-direction × elevation × projection × orbit camera 
 
 test('exports and verifies an optional 96-camera GLB coverage rig without changing the default camera export', async () => {
   const asset = generateHumanoidAsset({ prompt: 'Rigged humanoid camera coverage export', seed: 824, qualityTier: 'mobile', artStyle: 'realistic' });
+  await assert.rejects(
+    exportHumanoidGlb(asset, { cameraCoverage: { aspectRatio: 16 / 9 } }),
+    { message: 'HUMANOID_CAMERA_COVERAGE_REQUIRES_DIRECTIONAL_CAMERAS' },
+  );
   const bytes = await exportHumanoidGlb(asset, {
     includeDirectionalCameras: true,
     cameraCoverage: { aspectRatio: 16 / 9 },
