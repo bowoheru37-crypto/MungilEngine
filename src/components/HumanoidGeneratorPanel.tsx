@@ -9,7 +9,7 @@ import {
   type LiveDirectionalSpriteSheet,
   type LiveGameplaySlotId,
 } from '../engine/liveAssetBridge';
-import { composeDirectionalAnimationAtlasRgba, encodeRgbaToPngBytes } from '../engine/browserMediaDecoder';
+import { composeDirectionalAnimationAtlasRgba, decodeImageBytesToRgba, encodeRgbaToPngBytes } from '../engine/browserMediaDecoder';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { preflightGltf } from '../engine/gltfPreflight';
 import { disposeThreeTree } from '../engine/glbRuntime';
@@ -612,6 +612,16 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       );
       const encodedAtlas = await encodeDirectionalAtlasRgba(packedAtlas.width, packedAtlas.height, packedAtlas.rgba);
       const atlasPath = `animations/${clipSlug}/directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`;
+      const atlasReadback = await decodeImageBytesToRgba(encodedAtlas.bytes, {
+        fileName: atlasPath,
+        maxDimension: 1024,
+      });
+      if (atlasReadback.mime !== encodedAtlas.mime ||
+          atlasReadback.width !== packedAtlas.width ||
+          atlasReadback.height !== packedAtlas.height ||
+          atlasReadback.rgba.byteLength !== packedAtlas.width * packedAtlas.height * 4) {
+        throw new Error('DIRECTIONAL_ATLAS_ENCODED_BYTES_READBACK_MISMATCH');
+      }
       const atlasChecksum = await computeBytesSha256Hex(encodedAtlas.bytes);
       const mobileBudgetPassed = encodedAtlas.bytes.byteLength <= 512 * 1024;
       const safeAnimationName = clip.name.replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 48) || 'Animation';
