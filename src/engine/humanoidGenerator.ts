@@ -1332,11 +1332,13 @@ export async function renderHumanoidAnimationDirectionalViews(
         mixer.setTime(sampleTimeSec);
         asset.root.updateMatrixWorld(true);
         const remainingBytes = maxTotalBytes - totalBytes;
-        if (remainingBytes < maxBytesPerView) {
+        if (remainingBytes < 1024) {
           throw new Error('HUMANOID_ANIMATION_TOTAL_BYTE_BUDGET_EXCEEDED');
         }
+        const batchMaxBytesPerView = Math.min(maxBytesPerView, remainingBytes);
         const directional = await renderHumanoidDirectionalViews(asset, renderer, scene, {
           ...renderOptions,
+          maxBytesPerView: batchMaxBytesPerView,
           maxTotalBytes: remainingBytes,
         });
         const clipSlug = clip.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'animation';
