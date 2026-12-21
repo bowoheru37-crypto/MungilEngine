@@ -340,6 +340,58 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
     'the original skeletal pose must be restored after animation sprite rendering');
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: [],
+      frameCount: 2,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_CLIP_SELECTION_INVALID' },
+  );
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['MissingClip'],
+      frameCount: 2,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    /HUMANOID_ANIMATION_CLIP_NOT_FOUND_OR_AMBIGUOUS/,
+  );
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 9,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_FRAME_COUNT_OUT_OF_RANGE' },
+  );
+
+  const legBeforeFailedAnimation = leftLeg.quaternion.clone();
+  corruptDimensions = true;
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 2,
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    /HUMANOID_DIRECTIONAL_ARTIFACT_DIMENSIONS_MISMATCH/,
+  );
+  corruptDimensions = false;
+  assert.ok(leftLeg.quaternion.toArray().every((value, index) => Math.abs(value - legBeforeFailedAnimation.toArray()[index]!) < 1e-12),
+    'skeletal pose must be restored when animated frame verification fails');
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
+
   corruptDimensions = true;
   await assert.rejects(
     renderHumanoidDirectionalViews(asset, renderer, scene, {
