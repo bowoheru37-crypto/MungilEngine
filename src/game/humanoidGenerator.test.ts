@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   exportHumanoidGlb,
+  buildHumanoidDirectionalCameraSet,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
   generateHumanoidLodSet,
@@ -111,6 +112,28 @@ test('exports a self-contained GLB with one humanoid skin and named gameplay cli
   assert.equal(report.ok, true);
   assert.equal(report.format, 'glb');
   assert.ok(report.stats.estimatedTriangles > 1000);
+  asset.dispose();
+});
+
+test('builds eight deterministic facing poses with independent perspective and orthographic camera matrices', () => {
+  const asset = generateHumanoidAsset({ prompt: 'Photorealistic playable humanoid turnaround', seed: 822, qualityTier: 'mobile', artStyle: 'realistic' });
+  const expected = ['front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left'];
+  const orthographic = buildHumanoidDirectionalCameraSet(asset, { projection: 'orthographic', elevationDeg: 25, cameraOrbitAzimuthDeg: 15 });
+  const perspective = buildHumanoidDirectionalCameraSet(asset, { projection: 'perspective', elevationDeg: 45, cameraOrbitAzimuthDeg: 0, aspectRatio: 16 / 9, verticalFovDeg: 50 });
+  assert.deepEqual(orthographic.map((view) => view.direction), expected);
+  assert.deepEqual(orthographic.map((view) => view.subjectFacingYawDeg), [0, 45, 90, 135, 180, 225, 270, 315]);
+  assert.equal(new Set(orthographic.map((view) => view.subjectRotation.toArray().join(','))).size, 8);
+  assert.ok(orthographic.every((view) => view.camera instanceof THREE.OrthographicCamera));
+  assert.ok(perspective.every((view) => view.camera instanceof THREE.PerspectiveCamera));
+  assert.ok(orthographic.every((view) => view.camera.matrixWorld.elements.every(Number.isFinite)));
+  assert.ok(perspective.every((view) => view.camera.projectionMatrix.elements.every(Number.isFinite)));
+  assert.ok(perspective.every((view) => view.camera.userData.focalLengthMm === 50));
+  assert.ok(perspective.every((view) => view.camera.userData.sensorHeightMm === 24));
+  assert.ok(perspective.every((view) => Number(view.camera.userData.verticalFovDeg) > 1));
+  assert.ok(orthographic.every((view) => view.cameraOrbitAzimuthDeg === 15 && view.elevationDeg === 25));
+  assert.ok(perspective.every((view) => view.cameraOrbitAzimuthDeg === 0 && view.elevationDeg === 45));
+  assert.throws(() => buildHumanoidDirectionalCameraSet(asset, { elevationDeg: 90 }), { message: 'HUMANOID_CAMERA_ELEVATION_OUT_OF_RANGE' });
+  assert.throws(() => buildHumanoidDirectionalCameraSet(asset, { framingPadding: 0.5 }), { message: 'HUMANOID_CAMERA_FRAMING_PADDING_OUT_OF_RANGE' });
   asset.dispose();
 });
 
