@@ -15,12 +15,15 @@ This list summarizes durable work areas. It is not a live progress dashboard.
 
 ## Current live status
 
-As documented on 21 December 2026, issues #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382 and #386 remain open. Issue #110 is a production release blocker. The latest live file also records exact-main CI still pending for the newest documentation checkpoint; consult it before making claims.
+Do not maintain a second issue, PR or CI inventory in this Wiki. The live repository status document is authoritative and may change independently of this page. Check it immediately before describing open work, completed work, exact-main CI or release readiness.
 
 - [Live repository status](../ROADMAP_AND_STATUS.md)
 - [Master product roadmap](../MASTER_PRODUCT_ROADMAP.md)
 - [GitHub issues](https://github.com/bowoheru37-crypto/MungilEngine/issues)
 - [GitHub pull requests](https://github.com/bowoheru37-crypto/MungilEngine/pulls)
+- [GitHub Actions](https://github.com/bowoheru37-crypto/MungilEngine/actions)
+
+A green source CI run does not establish authenticated production readiness, physical-device performance or completion of issue acceptance criteria. Issue #110 remains a release gate until the live status and its required evidence explicitly say otherwise.
 
 ## Contribution workflow
 
