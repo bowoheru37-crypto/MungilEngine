@@ -814,7 +814,7 @@ export class BoundedLiveAssetBridge {
         width: assetMeta.width,
         height: assetMeta.height,
         ...(typeof triangleCount === 'number' ? { triangleCount } : {}),
-        ...(input.directionalSpriteSheet ? { directionalSpriteSheet: input.directionalSpriteSheet } : {}),
+
         assignedAt: new Date().toISOString(),
       };
       this.persistBindings();
