@@ -103,6 +103,7 @@ type PreparedDirectionalAtlas = {
   fileName: string;
   checksum: string;
   mobileBudgetPassed: boolean;
+  sourceAnimationName: string;
   spriteSheet: LiveDirectionalSpriteSheet;
 };
 
@@ -690,7 +691,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           path: files[index]!.path,
         })),
         artifactCount: artifacts.length,
-        totalByteLength: artifacts.reduce((total, item) => total + item.byteLength, 0),
+        spriteAtlasArtifactCount: 1,
+        totalByteLength: artifacts.reduce((total, item) => total + item.byteLength, encodedAtlas.bytes.byteLength),
       };
       files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
       const archive = createZipArchive(files, 40 * 1024 * 1024);
@@ -700,6 +702,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         fileName: `${baseName}_${clipSlug}_directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`,
         checksum: atlasChecksum,
         mobileBudgetPassed,
+        sourceAnimationName: selectedAnimation,
         spriteSheet,
       };
       if (mountedRef.current) {
@@ -737,7 +740,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       setStatus('DIRECTIONAL_ATLAS_EXCEEDS_512_KIB_MOBILE_SPRITE_BUDGET');
       return;
     }
-    if (prepared.spriteSheet.animationName !== selectedAnimation || prepared.spriteSheet.loop !== animationLoop) {
+    if (prepared.sourceAnimationName !== selectedAnimation || prepared.spriteSheet.loop !== animationLoop) {
       setStatus('DIRECTIONAL_ATLAS_STALE_REEXPORT_REQUIRED');
       return;
     }
@@ -903,7 +906,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               type="button"
               onClick={bindDirectionalAtlasToHero}
               disabled={!preparedDirectionalAtlas.mobileBudgetPassed || busy ||
-                preparedDirectionalAtlas.spriteSheet.animationName !== selectedAnimation ||
+                preparedDirectionalAtlas.sourceAnimationName !== selectedAnimation ||
                 preparedDirectionalAtlas.spriteSheet.loop !== animationLoop}
               className="min-h-9 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
               title="Explicitly replace the active 2D Hero slot with the generated 8-direction atlas"
