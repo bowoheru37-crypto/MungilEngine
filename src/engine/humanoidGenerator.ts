@@ -879,7 +879,7 @@ export interface HumanoidDirectionalView {
   target: THREE.Vector3;
 }
 
-export const HUMANOID_CAMERA_ELEVATION_PRESETS = [10, 25, 45] as const;
+export const HUMANOID_CAMERA_ELEVATION_PRESETS = Object.freeze([10, 25, 45] as const);
 export type HumanoidCameraElevationPreset = typeof HUMANOID_CAMERA_ELEVATION_PRESETS[number];
 
 export interface HumanoidCameraCoverageOptions extends Omit<HumanoidDirectionalCameraOptions, 'elevationDeg' | 'projection' | 'cameraOrbitMode'> {
@@ -1053,6 +1053,7 @@ export function buildHumanoidCameraCoverageSet(
             'e' + elevationDeg,
             projection,
             cameraOrbitMode,
+            'o' + view.cameraOrbitAzimuthDeg.toFixed(4),
           ].join(':');
           view.camera.name = [
             'MUNGIL',
