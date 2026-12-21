@@ -117,7 +117,7 @@ For each artifact:
 | Target | Minimum acceptance beyond transport/schema |
 |---|---|
 | Game blueprint / GameSpec | Strict schema, semantic consistency, dependency resolution, deterministic local compile and playable runtime checks |
-| Character specification | Identity anchors, anatomy/rig constraints, required metadata and consistency with project bible |
+| Character specification | Identity anchors, anatomy/rig constraints, required metadata and consistency with project bible; optional consented facial-landmark reference fitting must be validated as geometry and must not become identity recognition |
 | Image | Actual decode, dimensions, color mode/alpha and requested composition/reference checks |
 | Sprite | Decode, alpha, frame grid/count, pivot/facing/scale and per-frame bounds |
 | Texture | Decode, dimensions, color space, channel semantics, tile seam checks when seamless requested |

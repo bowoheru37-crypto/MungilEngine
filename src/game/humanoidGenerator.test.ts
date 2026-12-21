@@ -143,6 +143,124 @@ test('craniofacial construction applies bounded Loomis orientation and rejects n
   );
 });
 
+function createSyntheticMediaPipeFaceLandmarks(count = 478) {
+  const points = Array.from({ length: count }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+  const set = (index: number, x: number, y: number, z = 0) => { points[index] = { x, y, z }; };
+  set(234, 0.30, 0.48); set(454, 0.70, 0.48);
+  set(33, 0.42, 0.38); set(133, 0.46, 0.38);
+  set(362, 0.54, 0.38); set(263, 0.58, 0.38);
+  set(9, 0.50, 0.405, -0.005);
+  set(6, 0.50, 0.425, -0.025); set(4, 0.50, 0.48, -0.06);
+  set(61, 0.45, 0.53, -0.015); set(291, 0.55, 0.53, -0.015);
+  set(13, 0.50, 0.522, -0.02); set(14, 0.50, 0.545, -0.015);
+  set(152, 0.50, 0.61, 0.005);
+  set(172, 0.37, 0.55, 0); set(397, 0.63, 0.55, 0);
+  return points;
+}
+
+test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural craniofacial masses', () => {
+  const base = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+  });
+  const referenceFace = {
+    landmarks: createSyntheticMediaPipeFaceLandmarks(),
+    imageWidth: 1000,
+    imageHeight: 1000,
+  };
+  const fitted = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+    referenceFace,
+  });
+  assert.equal(fitted.referenceFit?.provider, 'mediapipe-face-landmarker');
+  assert.equal(fitted.referenceFit?.sourceLandmarkCount, 478);
+  assert.equal(fitted.referenceFit?.fittedLandmarkCount, 15);
+  assert.equal(fitted.referenceFit?.canonicalFaceWidth, 0.29);
+  assert.equal(fitted.landmarks.length, base.landmarks.length);
+  const baseNose = base.landmarks.find((item) => item.name === 'nose-tip')!.position;
+  const fittedNose = fitted.landmarks.find((item) => item.name === 'nose-tip')!.position;
+  assert.notDeepEqual(fittedNose, baseNose, 'reference geometry must alter the procedural nose landmark');
+  const baseNoseMass = base.masses.find((item) => item.name === 'nose-tip')!;
+  const fittedNoseMass = fitted.masses.find((item) => item.name === 'nose-tip')!;
+  assert.notDeepEqual(
+    [fittedNoseMass.x, fittedNoseMass.y, fittedNoseMass.z],
+    [baseNoseMass.x, baseNoseMass.y, baseNoseMass.z],
+    'reference fitting must reach the existing isosurface mass owner',
+  );
+  assert.ok(fitted.masses.every((mass) => [mass.x, mass.y, mass.z, mass.strength].every(Number.isFinite)));
+  assert.ok(fitted.landmarks.every((landmark) => landmark.position.every(Number.isFinite)));
+  assert.ok(fitted.limitations.some((item) => item.includes('raw landmarks and source images are not retained')));
+
+  const mirrored = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+    referenceFace: { ...referenceFace, mirrored: true },
+  });
+  assert.equal(mirrored.referenceFit?.mirrored, true);
+
+  const legacy468 = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+    referenceFace: { ...referenceFace, landmarks: createSyntheticMediaPipeFaceLandmarks(468) },
+  });
+  assert.equal(legacy468.referenceFit?.sourceLandmarkCount, 468);
+
+  assert.throws(
+    () => buildCraniofacialConstruction({
+      headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+      referenceFace: { ...referenceFace, landmarks: createSyntheticMediaPipeFaceLandmarks(467) },
+    }),
+    /CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID/,
+  );
+  assert.throws(
+    () => buildCraniofacialConstruction({
+      headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+      referenceFace: { ...referenceFace, imageWidth: 8 },
+    }),
+    /CRANIOFACIAL_MEDIAPIPE_IMAGE_DIMENSIONS_INVALID/,
+  );
+  assert.throws(
+    () => buildCraniofacialConstruction({
+      headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+      referenceFace: {
+        ...referenceFace,
+        landmarks: referenceFace.landmarks.map((point, index) => index === 1 ? { ...point, z: Number.NaN } : point),
+      },
+    }),
+    /CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID/,
+  );
+});
+
+test('Humanoid generator accepts reference face fitting, exports it to GLB, and omits raw MediaPipe landmarks', async () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Photorealistic game hero',
+    seed: 842,
+    qualityTier: 'mobile',
+    artStyle: 'realistic',
+    faceLandmarkReference: {
+      landmarks: createSyntheticMediaPipeFaceLandmarks(),
+      imageWidth: 1000,
+      imageHeight: 1000,
+    },
+  });
+  const construction = asset.root.userData.craniofacialConstruction as {
+    referenceFit?: { provider?: string; sourceLandmarkCount?: number };
+    landmarks?: unknown[];
+  };
+  assert.equal(construction.referenceFit?.provider, 'mediapipe-face-landmarker');
+  assert.equal(construction.referenceFit?.sourceLandmarkCount, 478);
+  assert.equal('landmarks' in (construction.referenceFit as object), false);
+  assert.equal('faceLandmarkReference' in asset.root.userData, false);
+  const bytes = await exportHumanoidGlb(asset, { includeDirectionalCameras: true });
+  assert.equal(preflightGltf(bytes).ok, true, 'reference-fitted humanoid must keep the existing GLB import contract');
+  const glb = readGlbJson(bytes);
+  const nodes = Array.isArray(glb.nodes) ? glb.nodes as Array<Record<string, unknown>> : [];
+  const nodeExtras = nodes.map((node) => node.extras).filter(Boolean);
+  assert.ok(nodeExtras.length > 0);
+  assert.ok(
+    !nodeExtras.some((extra) => JSON.stringify(extra).includes('faceLandmarkReference')),
+    'raw reference input must not be serialized as an extra',
+  );
+  asset.dispose();
+});
+
 test('supports all mobile quality tiers and body silhouettes without breaking rig invariants', () => {
   for (const qualityTier of ['mobile', 'hero', 'cinematic'] as const) {
     for (const bodyType of ['athletic', 'slender', 'broad', 'heavy', 'chibi'] as const) {
