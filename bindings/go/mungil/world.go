@@ -31,8 +31,9 @@ type Entity struct {
 }
 
 type World struct {
-	mu  sync.Mutex
-	ptr *C.MungilAbiWorld
+	mu                 sync.Mutex
+	ptr                *C.MungilAbiWorld
+	maxSerializedBytes uint32
 }
 
 func statusError(operation string, status C.MungilAbiStatus) error {
@@ -68,7 +69,7 @@ func NewWorld() (*World, error) {
 	if ptr == nil {
 		return nil, errors.New("world create returned a null handle")
 	}
-	return &World{ptr: ptr}, nil
+	return &World{ptr: ptr, maxSerializedBytes: maxSerializedBytes}, nil
 }
 
 func (w *World) requireOpen() error {
@@ -189,8 +190,8 @@ func (w *World) Serialize() ([]byte, error) {
 		return nil, err
 	}
 	size := uint64(capacity)
-	if size == 0 || size > MaxSerializedSize {
-		return nil, fmt.Errorf("native ABI returned invalid serialization capacity %d", size)
+	if size == 0 || size > uint64(w.maxSerializedBytes) || size > MaxSerializedSize {
+		return nil, fmt.Errorf("native ABI returned invalid serialization capacity %d (advertised maximum %d)", size, w.maxSerializedBytes)
 	}
 	buffer := make([]byte, int(size))
 	var written C.size_t
@@ -212,6 +213,9 @@ func (w *World) Deserialize(data []byte) error {
 	defer w.mu.Unlock()
 	if err := w.requireOpen(); err != nil {
 		return err
+	}
+	if uint64(len(data)) > uint64(w.maxSerializedBytes) {
+		return fmt.Errorf("serialized data length %d exceeds native ABI maximum %d bytes", len(data), w.maxSerializedBytes)
 	}
 	return statusError("world deserialize", C.mungil_abi_world_deserialize(w.ptr, (*C.uint8_t)(unsafe.Pointer(&data[0])), C.size_t(len(data))))
 }
