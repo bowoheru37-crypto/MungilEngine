@@ -862,6 +862,8 @@ export interface HumanoidDirectionalCameraOptions {
   sensorHeightMm?: number;
   /** Explicit vertical FOV overrides focal-length-derived FOV. */
   verticalFovDeg?: number;
+  /** Optional cloned world-space bounds shared by a full animation/direction export to prevent frame-to-frame camera jitter. */
+  framingBounds?: THREE.Box3;
   /** Multiplier applied to the measured bounding-sphere framing. */
   framingPadding?: number;
   projection?: 'perspective' | 'orthographic';
@@ -940,8 +942,12 @@ export function buildHumanoidDirectionalCameraSet(
   }
 
   asset.root.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(asset.root);
-  if (bounds.isEmpty()) throw new Error('HUMANOID_CAMERA_BOUNDS_EMPTY');
+  const bounds = options.framingBounds?.clone() ?? new THREE.Box3().setFromObject(asset.root);
+  if (bounds.isEmpty() ||
+      ![bounds.min.x, bounds.min.y, bounds.min.z, bounds.max.x, bounds.max.y, bounds.max.z].every(Number.isFinite) ||
+      bounds.min.x > bounds.max.x || bounds.min.y > bounds.max.y || bounds.min.z > bounds.max.z) {
+    throw new Error('HUMANOID_CAMERA_BOUNDS_EMPTY_OR_INVALID');
+  }
   const sphere = bounds.getBoundingSphere(new THREE.Sphere());
   if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error('HUMANOID_CAMERA_BOUNDS_INVALID');
   const target = sphere.center.clone();
@@ -1310,6 +1316,11 @@ export async function renderHumanoidAnimationDirectionalViews(
   const output: HumanoidAnimationDirectionalRenderedArtifact[] = [];
   let totalBytes = 0;
   try {
+    // A single fixed world-space framing box is computed across every requested
+    // clip/time sample and all eight subject-facing yaws. SkinnedMesh.computeBoundingBox
+    // uses getVertexPosition(), so this prepass measures the actually deformed vertices.
+    const sharedFramingBounds = new THREE.Box3().makeEmpty();
+    const directions = HUMANOID_DIRECTIONS;
     for (const clip of selectedClips) {
       mixer.stopAllAction();
       for (const snapshot of boneSnapshots) {
@@ -1317,8 +1328,52 @@ export async function renderHumanoidAnimationDirectionalViews(
         snapshot.bone.quaternion.copy(snapshot.quaternion);
         snapshot.bone.scale.copy(snapshot.scale);
       }
-      mixer.setTime(0);
-      asset.root.updateMatrixWorld(true);
+      const action = mixer.clipAction(clip);
+      action.reset();
+      action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
+      action.clampWhenFinished = !looped;
+      action.play();
+      for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+        const sampleTimeSec = looped
+          ? (clip.duration * frameIndex) / frameCount
+          : (clip.duration * frameIndex) / (frameCount - 1);
+        mixer.setTime(sampleTimeSec);
+        asset.root.updateMatrixWorld(true);
+        asset.mesh.skeleton.update();
+        asset.mesh.computeBoundingBox();
+        const deformedLocalBounds = asset.mesh.boundingBox;
+        if (!deformedLocalBounds || deformedLocalBounds.isEmpty()) {
+          throw new Error('HUMANOID_ANIMATION_DEFORMED_BOUNDS_INVALID:' + clip.name + ':' + frameIndex);
+        }
+        for (const direction of directions) {
+          const facing = new THREE.Quaternion().setFromAxisAngle(
+            THREE.Object3D.DEFAULT_UP,
+            THREE.MathUtils.degToRad(direction.yawDeg),
+          );
+          asset.root.quaternion.copy(rootQuaternion).multiply(facing);
+          asset.root.updateMatrixWorld(true);
+          asset.mesh.skeleton.update();
+          sharedFramingBounds.union(deformedLocalBounds.clone().applyMatrix4(asset.mesh.matrixWorld));
+        }
+      }
+    }
+    if (sharedFramingBounds.isEmpty() ||
+        ![sharedFramingBounds.min.x, sharedFramingBounds.min.y, sharedFramingBounds.min.z,
+          sharedFramingBounds.max.x, sharedFramingBounds.max.y, sharedFramingBounds.max.z].every(Number.isFinite)) {
+      throw new Error('HUMANOID_ANIMATION_SHARED_FRAMING_BOUNDS_INVALID');
+    }
+
+    // Reset after the bounds prepass; all camera views reuse one fixed world-space box.
+    mixer.stopAllAction();
+    for (const snapshot of boneSnapshots) {
+      snapshot.bone.position.copy(snapshot.position);
+      snapshot.bone.quaternion.copy(snapshot.quaternion);
+      snapshot.bone.scale.copy(snapshot.scale);
+    }
+    asset.root.quaternion.copy(rootQuaternion);
+    asset.root.updateMatrixWorld(true);
+    for (const clip of selectedClips) {
+      mixer.stopAllAction();
       const action = mixer.clipAction(clip);
       action.reset();
       action.setLoop(looped ? THREE.LoopRepeat : THREE.LoopOnce, looped ? Infinity : 1);
@@ -1338,6 +1393,7 @@ export async function renderHumanoidAnimationDirectionalViews(
         const batchMaxBytesPerView = Math.min(maxBytesPerView, remainingBytes);
         const directional = await renderHumanoidDirectionalViews(asset, renderer, scene, {
           ...renderOptions,
+          framingBounds: sharedFramingBounds,
           maxBytesPerView: batchMaxBytesPerView,
           maxTotalBytes: remainingBytes,
         });
