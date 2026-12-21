@@ -35,7 +35,7 @@ import { validateCanonicalV1Envelope, type CanonicalV1ReferenceValidation } from
 import { LIVE_GAMEPLAY_SLOTS } from './liveAssetBridge.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
-import { uniqueItems as unique } from './runtime/core.ts';
+import { countCodePoints, truncateCodePoints, uniqueItems as unique } from './runtime/core.ts';
 
 export const GAME_PRODUCTION_COMPILER_VERSION = '1.0.0' as const;
 export const GAME_PRODUCTION_GRAPH_LIMITS = Object.freeze({
@@ -195,7 +195,7 @@ function buildPromptTasks(
         'Preserve explicit player verbs and rules; define state transitions, objective, win/loss and restart.',
         'Core loop: ' + adaptivePlan.gameplay.coreLoop.join(' -> '),
         'Acceptance: ' + adaptivePlan.gameplay.acceptanceChecks.join('; '),
-        'Source brief: ' + prompt.slice(0, 1800),
+        'Source brief: ' + truncateCodePoints(prompt, 1800),
       ].join(' '),
       negativePrompt: 'No unrestricted native code, arbitrary scripts, or unverified runtime capabilities.',
       dependsOn: [], requiredForVerticalSlice: true, status: 'planned',
@@ -256,7 +256,7 @@ function buildPromptTasks(
       nodes.push({
         id: assetId,
         kind: 'asset',
-        label: request.role + ': ' + request.description.slice(0, 180),
+        label: request.role + ': ' + truncateCodePoints(request.description, 180),
         status: 'planned',
         assetClass,
         targetSlot,
@@ -384,7 +384,7 @@ function buildPromptTasks(
     if (tasks.length >= GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks) return;
     const id = stableId('animation', animation, index);
     const taskId = stableId('task', 'animation ' + animation, index);
-    nodes.push({ id, kind: 'animation', label: animation.slice(0, 120), status: 'planned', sourcePrompt: animation, sourceType: 'prompt_director' });
+    nodes.push({ id, kind: 'animation', label: truncateCodePoints(animation, 120), status: 'planned', sourcePrompt: animation, sourceType: 'prompt_director' });
     tasks.push({
       id: taskId, kind: 'animation', target: 'animation_state',
       prompt: buildMungilProductionPrompt('animation', {
@@ -452,8 +452,9 @@ function buildPromptTasks(
   });
   // Add only explainable relationships: scene-name tokens must overlap asset name/purpose tokens.
   const meaningful = (value: string) => new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length >= 4));
-  for (const scene of director.scenes) {
-    const sceneId = stableId('scene', scene.name, director.scenes.indexOf(scene));
+  for (let sceneIndex = 0; sceneIndex < director.scenes.length; sceneIndex += 1) {
+    const scene = director.scenes[sceneIndex]!;
+    const sceneId = stableId('scene', scene.name, sceneIndex);
     const sceneTokens = meaningful(scene.name + ' ' + scene.visualPrompt);
     for (const node of nodes) {
       if (node.kind !== 'asset') continue;
@@ -487,7 +488,8 @@ export function validateExecutableAssetGraph(graph: ExecutableAssetGraph): strin
     if (!['asset', 'scene', 'animation', 'audio_event'].includes(node.kind)) errors.push('INVALID_NODE_KIND');
     if (typeof node.label !== 'string' || node.label.length < 1 || node.label.length > 240) errors.push('INVALID_NODE_LABEL');
     if (!['planned', 'pending_asset', 'validated'].includes(node.status)) errors.push('INVALID_NODE_STATUS');
-    if (!['prompt_director', 'deterministic_planner'].includes(node.sourceType)) errors.push('INVALID_NODE_SOURCE');
+    if (typeof node.sourceType !== 'string' || !['prompt_director', 'deterministic_planner'].includes(node.sourceType)) errors.push('INVALID_NODE_SOURCE');
+    if (node.sourcePrompt !== undefined && (typeof node.sourcePrompt !== 'string' || node.sourcePrompt.length > 16_000)) errors.push('INVALID_NODE_SOURCE_PROMPT');
     if (node.targetSlot !== undefined && !LIVE_GAMEPLAY_SLOTS.some((slot) => slot.id === node.targetSlot)) errors.push('INVALID_NODE_SLOT');
     if (node.assetClass !== undefined && !UNIFIED_ASSET_CLASSES.includes(node.assetClass)) errors.push('INVALID_NODE_ASSET_CLASS');
   }
@@ -746,7 +748,7 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
   if (!input || typeof input.prompt !== 'string' || input.prompt.trim().length === 0) {
     throw new TypeError('INVALID_GAME_PRODUCTION_PROMPT');
   }
-  if (Array.from(input.prompt).length > MAX_CONCEPT_PROMPT_LENGTH) throw new RangeError('GAME_PRODUCTION_PROMPT_TOO_LARGE');
+  if (countCodePoints(input.prompt) > MAX_CONCEPT_PROMPT_LENGTH) throw new RangeError('GAME_PRODUCTION_PROMPT_TOO_LARGE');
   const seed = input.seed ?? 3201;
   if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xffffffff) throw new RangeError('INVALID_GAME_PRODUCTION_SEED');
   const variationSalt = input.variationSalt ?? 0;
@@ -820,8 +822,21 @@ export function compileGameProductionRequest(input: GameProductionCompileInput):
     edges: production.edges,
   };
   diagnostics.push(...validateExecutableAssetGraph(graph));
+  const schedule = computeProductionSchedule(production.tasks);
+  if (schedule.hasCycle) diagnostics.push('TASK_DEPENDENCY_CYCLE');
+  for (const unresolved of schedule.unresolvedDependencies) {
+    diagnostics.push(`TASK_UNRESOLVED_DEPENDENCY:${unresolved.taskId}->${unresolved.missingDepId}`);
+  }
   if (production.tasks.length === 0) diagnostics.push('NO_PRODUCTION_TASKS');
-  const status = diagnostics.some((item) => item.startsWith('UNSUPPORTED_PLATFORM') || item.startsWith('PROMPT_CONFLICT') || item === 'INVALID_PROMPT_DIRECTOR_PACKAGE')
+  const status = diagnostics.some((item) =>
+    item.startsWith('UNSUPPORTED_PLATFORM')
+    || item.startsWith('PROMPT_CONFLICT')
+    || item === 'INVALID_PROMPT_DIRECTOR_PACKAGE'
+    || item === 'TASK_DEPENDENCY_CYCLE'
+    || item.startsWith('TASK_UNRESOLVED_DEPENDENCY:')
+    || item === 'DEPENDENCY_CYCLE'
+    || item === 'DANGLING_GRAPH_EDGE'
+  )
     ? 'blocked'
     : production.nodes.some((node) => node.kind === 'asset')
       ? 'assets_pending'
@@ -922,7 +937,7 @@ export function buildCanonicalV1EnvelopeFromProduction(
     engineContractVersion: CANONICAL_CONTRACT_VERSION,
     project: {
       projectId,
-      name: (compiled.gameSpec.meta.title || 'Mungil Project').slice(0, 120),
+      name: truncateCodePoints(compiled.gameSpec.meta.title || 'Mungil Project', 120),
       gameSpecId,
       sceneIds: [sceneId],
       defaultSceneId: sceneId,
@@ -932,7 +947,7 @@ export function buildCanonicalV1EnvelopeFromProduction(
     gameSpec: {
       gameSpecId,
       projectId,
-      title: (compiled.gameSpec.meta.title || 'Mungil Game').slice(0, 120),
+      title: truncateCodePoints(compiled.gameSpec.meta.title || 'Mungil Game', 120),
       genre: { primary: genrePrimary, tags: genreTags },
       camera: {
         projection: dimension === '2d' ? 'orthographic' : 'perspective',

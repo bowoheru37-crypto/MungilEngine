@@ -145,6 +145,38 @@ test('classical atelier methodologies, shape language inference, and photorealis
   assert.ok(vehicle.masterMethods.some((m) => /Scott Robertson/i.test(m)));
 });
 
+test('Loomis, Vilppu, Hogarth, Notan, and Gurney gamut metrics and focus rules are deterministic and Unicode-safe', () => {
+  const hero = buildConstructiveDrawingPlan(
+    'heroic knight portrait in three-quarter view using loomis cranium, vilppu gesture flow, hogarth dynamic anatomy, notan chiaroscuro, and limited gamut palette',
+    42
+  );
+  assert.ok(hero.masterMethods.some((m) => /Andrew Loomis/i.test(m)));
+  assert.ok(hero.masterMethods.some((m) => /Vilppu/i.test(m)));
+  assert.ok(hero.masterMethods.some((m) => /Hogarth/i.test(m)));
+  assert.ok(hero.masterMethods.some((m) => /Notan/i.test(m)));
+  assert.equal(hero.loomisMetrics.headUnits, 8.0);
+  assert.ok(Math.abs(hero.loomisMetrics.cranialYawDeg) === 24);
+  assert.ok(hero.loomisMetrics.ribcageTiltDeg * hero.loomisMetrics.pelvisCounterTiltDeg <= 0, 'contrapposto tilts must oppose');
+  assert.equal(hero.loomisMetrics.notanTargetLightRatio, 0.36);
+  assert.ok(hero.loomisMetrics.goldenRatioFocalX === 0.382 || hero.loomisMetrics.goldenRatioFocalX === 0.618);
+  assert.equal(hero.loomisMetrics.recommendedConstructionMode, 'loomis');
+  assert.match(hero.notanGuide, /Notan 2-value check:/);
+  assert.ok(hero.visualFocusGuides.some((g) => g.startsWith('Loomis Ball-and-Plane pass:')));
+  assert.ok(hero.visualFocusGuides.some((g) => g.startsWith('Vilppu Gesture pass:')));
+  assert.ok(hero.visualFocusGuides.some((g) => g.startsWith('Hogarth Dynamic Anatomy pass:')));
+  assert.ok(hero.visualFocusGuides.some((g) => g.startsWith('Notan 2-value check:')));
+  assert.ok(hero.visualFocusGuides.some((g) => g.startsWith('Gurney Gamut Masking pass:')));
+  assert.match(hero.promptGuidance, /Loomis scaffold: 8 head-units/);
+
+  const chibi = buildConstructiveDrawingPlan('cute chibi mage', 7);
+  assert.equal(chibi.loomisMetrics.headUnits, 4.2);
+  assert.equal(chibi.loomisMetrics.recommendedConstructionMode, 'reilly');
+
+  const unicodeBoundary = '😀'.repeat(16_383) + ' face';
+  const bounded = buildConstructiveDrawingPlan(unicodeBoundary, 5);
+  assert.equal(bounded.visualFocusGuides.length, 0, 'Unicode-safe truncation must bound code points cleanly without splitting pairs');
+});
+
 
 test('creative variation plans are reproducible and diversify the visual interpretation without changing prompt constraints', () => {
   const prompt = 'a fantasy girl in an elegant red dress standing in a magical garden';

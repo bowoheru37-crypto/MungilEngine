@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { assetManager } from './assetManager.ts';
+import { clampFinite, clampInt } from './runtime/core.ts';
 
 export interface NaturePbrTextureBundle {
   albedoMap: THREE.DataTexture;
@@ -74,12 +75,13 @@ function buildReliefOctaveTable(safeSize: number, period: number, seed: number, 
  * Generates seamless tileable grayscale micro-relief height field [0..1] for terrain/stone PBR.
  */
 export function sampleTileableReliefField(size: number, seed = 4207, out?: Float32Array): Float32Array {
-  const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
+  const safeSize = clampInt(size, 16, 256, 128);
+  const safeSeed = Number.isFinite(seed) ? (seed | 0) : 4207;
   const total = safeSize * safeSize;
   const field = out && out.length >= total ? out : new Float32Array(total);
-  const seed2 = seed + 17;
-  const seed3 = seed + 53;
-  const t1 = buildReliefOctaveTable(safeSize, 8, seed, total);
+  const seed2 = safeSeed + 17;
+  const seed3 = safeSeed + 53;
+  const t1 = buildReliefOctaveTable(safeSize, 8, safeSeed, total);
   const t2 = buildReliefOctaveTable(safeSize, 16, seed2, total);
   const t3 = buildReliefOctaveTable(safeSize, 32, seed3, total);
 
@@ -149,7 +151,7 @@ export function buildProceduralNatureAlbedoBytes(
   outBuffer?: Uint8Array,
   sharedRelief?: Float32Array,
 ): Uint8Array {
-  const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
+  const safeSize = clampInt(size, 16, 256, 128);
   const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
   const pixelCount = safeSize * safeSize;
   const needed = pixelCount * 4;
@@ -177,7 +179,8 @@ export function buildProceduralTangentNormalBytes(
   outBuffer?: Uint8Array,
   sharedRelief?: Float32Array,
 ): Uint8Array {
-  const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
+  const safeSize = clampInt(size, 16, 256, 128);
+  const safeStrength = clampFinite(strength, 0.05, 16, 1.9);
   const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
   const needed = safeSize * safeSize * 4;
   const out = outBuffer && outBuffer.length >= needed ? outBuffer : new Uint8Array(needed);
@@ -190,8 +193,8 @@ export function buildProceduralTangentNormalBytes(
     for (let x = 0; x < safeSize; x++) {
       const xm = x === 0 ? sizeMinus1 : x - 1;
       const xp = x === sizeMinus1 ? 0 : x + 1;
-      const dx = (relief[row + xp]! - relief[row + xm]!) * strength;
-      const dy = (relief[rowYp + x]! - relief[rowYm + x]!) * strength;
+      const dx = (relief[row + xp]! - relief[row + xm]!) * safeStrength;
+      const dy = (relief[rowYp + x]! - relief[rowYm + x]!) * safeStrength;
       const nx = -dx;
       const ny = -dy;
       const invLen = 1 / Math.sqrt(dx * dx + dy * dy + 1.0);
@@ -219,7 +222,7 @@ export function buildProceduralRoughnessBytes(
   outBuffer?: Uint8Array,
   sharedRelief?: Float32Array,
 ): Uint8Array {
-  const safeSize = Math.max(16, Math.min(256, Math.floor(size)));
+  const safeSize = clampInt(size, 16, 256, 128);
   const relief = sharedRelief ?? sampleTileableReliefField(safeSize, seed);
   const needed = safeSize * safeSize * 4;
   const out = outBuffer && outBuffer.length >= needed ? outBuffer : new Uint8Array(needed);
@@ -244,13 +247,14 @@ export function createGroundNaturePbrTextureSet(
 ): NaturePbrTextureBundle {
   const tierPolicy = assetManager.getPolicy();
   const maxAllowed = options.respectTierCap ? Math.min(256, tierPolicy.maxTextureDimension) : 256;
-  const size = Math.max(32, Math.min(maxAllowed, Math.floor(options.size ?? (options.respectTierCap && tierPolicy.tier === 0 ? 64 : 128))));
-  const repeat = Math.max(1, options.repeat ?? 14);
+  const defaultSize = options.respectTierCap && tierPolicy.tier === 0 ? 64 : 128;
+  const size = clampInt(options.size, 32, maxAllowed, Math.min(maxAllowed, defaultSize));
+  const repeat = clampFinite(options.repeat, 1, 256, 14);
   const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? 1;
   const anisoCeiling = options.respectTierCap ? Math.min(maxAniso, tierPolicy.maxAnisotropy) : maxAniso;
-  const anisotropy = Math.max(1, Math.min(options.anisotropy ?? 4, anisoCeiling));
-  const seed = options.seed ?? 4207;
-  const normalStrength = options.normalStrength ?? 2.1;
+  const anisotropy = clampFinite(options.anisotropy, 1, Math.max(1, anisoCeiling), Math.min(4, Math.max(1, anisoCeiling)));
+  const seed = Number.isFinite(options.seed) ? (options.seed! | 0) : 4207;
+  const normalStrength = clampFinite(options.normalStrength, 0.05, 16, 2.1);
 
   const sharedRelief = sampleTileableReliefField(size, seed);
   const exactDimensions = !options.respectTierCap;
@@ -333,8 +337,8 @@ export function computeGroundAwareCameraPosition(
   input: CameraTerrainGuardInput,
   out: CameraTerrainGuardOutput = { x: 0, y: 0, z: 0, pulledIn: false }
 ): CameraTerrainGuardOutput {
-  const clearance = Math.max(0.45, input.minGroundClearance ?? 1.05);
-  const steps = Math.max(3, Math.min(10, Math.floor(input.probeSteps ?? 5)));
+  const clearance = clampFinite(input.minGroundClearance, 0.45, 32, 1.05);
+  const steps = clampInt(input.probeSteps, 3, 10, 5);
   const dx = input.desiredX - input.targetX;
   const dy = input.desiredY - input.targetY;
   const dz = input.desiredZ - input.targetZ;
@@ -393,7 +397,10 @@ export function buildInstancedMeadowTuftsSpec(
   sampleHeight: (x: number, z: number) => number,
   islandRadius = 60
 ): GrassScatterSpec {
-  const maxCount = Math.max(16, Math.min(96, Math.round(76 * Math.max(0.25, Math.min(1, density)))));
+  const safeSeed = Number.isFinite(seed) ? (seed | 0) : 0;
+  const safeDensity = clampFinite(density, 0.25, 1, 0.6);
+  const safeRadius = clampFinite(islandRadius, 12, 512, 60);
+  const maxCount = Math.max(16, Math.min(96, Math.round(76 * safeDensity)));
   const positionsX = new Float32Array(maxCount);
   const positionsY = new Float32Array(maxCount);
   const positionsZ = new Float32Array(maxCount);
@@ -405,11 +412,11 @@ export function buildInstancedMeadowTuftsSpec(
   let cursor = 0;
   while (count < maxCount && cursor < maxCount * 5) {
     cursor++;
-    const h1 = tileHash2D(cursor, seed & 0xffff, 4096, seed);
-    const h2 = tileHash2D(cursor * 3 + 7, seed & 0xffff, 4096, seed + 13);
-    const h3 = tileHash2D(cursor * 7 + 19, seed & 0xffff, 4096, seed + 41);
+    const h1 = tileHash2D(cursor, safeSeed & 0xffff, 4096, safeSeed);
+    const h2 = tileHash2D(cursor * 3 + 7, safeSeed & 0xffff, 4096, safeSeed + 13);
+    const h3 = tileHash2D(cursor * 7 + 19, safeSeed & 0xffff, 4096, safeSeed + 41);
     const ang = h1 * Math.PI * 2;
-    const dist = 5.5 + h2 * Math.max(14, islandRadius - 14);
+    const dist = 5.5 + h2 * Math.max(14, safeRadius - 14);
     const x = Math.cos(ang) * dist;
     const z = Math.sin(ang) * dist;
     const y = sampleHeight(x, z);

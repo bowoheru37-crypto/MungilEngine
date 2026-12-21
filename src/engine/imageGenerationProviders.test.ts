@@ -215,10 +215,18 @@ test('serverless auto mode selects a configured Stability provider when Cloudfla
 });
 
 
-test('remote providers reject insecure non-local endpoints and unconfigured credentials', async () => {
+test('remote providers reject insecure non-local endpoints, link-local metadata, and unconfigured credentials', async () => {
   await assert.rejects(
     generateImageWithProvider({ provider: 'stable-diffusion-webui', prompt: 'x' }, { STABLE_DIFFUSION_WEBUI_URL: 'http://example.com' }, fetch),
     /STABLE_DIFFUSION_WEBUI_URL_UNSAFE/,
+  );
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'stable-diffusion-webui', prompt: 'x' }, { STABLE_DIFFUSION_WEBUI_URL: 'http://169.254.169.254' }, fetch),
+    /STABLE_DIFFUSION_WEBUI_URL_UNSAFE/,
+  );
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'comfyui', prompt: 'x' }, { COMFYUI_BASE_URL: 'http://169.254.169.254' }, fetch),
+    /COMFYUI_URL_UNSAFE/,
   );
   await assert.rejects(
     generateImageWithProvider({ provider: 'stability-ai', prompt: 'x' }, {}),

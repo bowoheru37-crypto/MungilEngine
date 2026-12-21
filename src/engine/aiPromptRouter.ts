@@ -185,7 +185,7 @@ function cohereText(payload: unknown): string {
 function normalizeModelOutputText(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  if (/^```/i.test(trimmed) || trimmed.includes('```json')) {
+  if (/^```/i.test(trimmed) || /```json\b/i.test(trimmed)) {
     return extractJsonFromModelText(trimmed);
   }
   return trimmed;
@@ -392,7 +392,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       'GROQ_API_KEY', 'CEREBRAS_API_KEY', 'NVIDIA_API_KEY', 'MISTRAL_API_KEY',
       'COHERE_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
       'HF_TOKEN', 'HUGGINGFACE_API_KEY', 'GITHUB_MODELS_TOKEN', 'OPENROUTER_API_KEY',
-      'OLLAMA_BASE_URL',
+      'OLLAMA_BASE_URL', 'OLLAMA_API_KEY',
     ]) scopedEnv[key] = undefined;
     const keyMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_MODEL_API_KEY',

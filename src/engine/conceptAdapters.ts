@@ -1,5 +1,9 @@
-import type { ConceptAnalysis, ConceptIntent } from './conceptIntelligence';
-import { uniqueItems as unique } from './runtime/core';
+import {
+  isPromptClauseNegatedAt,
+  type ConceptAnalysis,
+  type ConceptIntent,
+} from './conceptIntelligence.ts';
+import { uniqueItems as unique } from './runtime/core.ts';
 import {
   validateEngineGenerationRequest,
   type EngineGenerationModule,
@@ -127,6 +131,16 @@ function containsTerm(prompt: string, term: string): boolean {
   return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(term)}($|[^\\p{L}\\p{N}])`, 'iu').test(prompt);
 }
 
+function containsPositiveTerm(prompt: string, term: string): boolean {
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(term)}(?![\\p{L}\\p{N}])`, 'giu');
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(prompt)) !== null) {
+    if (!isPromptClauseNegatedAt(prompt, match.index)) return true;
+    if (re.lastIndex === match.index) re.lastIndex += 1;
+  }
+  return false;
+}
+
 function matchValues<T extends string>(
   prompt: string,
   entries: Array<{ value: T; terms: string[] }>
@@ -187,7 +201,7 @@ function buildGenerationContextHints(analysis: ConceptAnalysis, warnings: string
   if (dress.length > 0) hints.DressStyle = dress.join(', ');
   if (hair.length > 0) hints.HairStyle = hair.join(', ');
 
-  const colors = COLOR_TERMS.filter((term) => containsTerm(analysis.normalizedPrompt, term));
+  const colors = COLOR_TERMS.filter((term) => containsPositiveTerm(analysis.normalizedPrompt, term));
   if (colors.length > 0) hints.ColorMood = unique(colors).join(', ');
   return hints;
 }
@@ -304,7 +318,7 @@ export function toEngineGenerationRequest(
   targets: EngineGenerationTarget[],
   modules: EngineGenerationModule[] = []
 ): EngineGenerationValidation {
-  const checksumId = draft.sourceChecksum.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
+  const checksumId = draft.sourceChecksum.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || '00000000';
   const request: EngineGenerationRequest = {
     schemaVersion: '1.0.0',
     requestId: `gen_${checksumId}`,

@@ -85,3 +85,16 @@ test('ConfigurableParticleEmitter respects bounded tier cap and updates motion d
   emitter.step(pool, 0.25, 0, 2, 0, { ...sparksConfig, enabled: false, ratePerSec: 40 }, 64);
   assert.equal(pool.getActiveCount(), 0);
 });
+
+test('BoundedParticlePool guards NaN capacity, duration, and burst count cleanly', () => {
+  const pool = new BoundedParticlePool(Number.NaN);
+  assert.equal(pool.capacity, 64);
+
+  pool.spawnParticleRgb(1, 0.5, 0.2, 0, 1, 0, 0, 1, 0, Number.NaN, Number.NaN);
+  assert.equal(pool.getActiveCount(), 1);
+  assert.ok(Number.isFinite(pool.life[0]) && pool.life[0]! >= 0.15);
+
+  pool.clear();
+  pool.spawnBurst('spark', 0, 1, 0, Number.NaN, 2, Number.NaN);
+  assert.equal(pool.getActiveCount(), 8);
+});

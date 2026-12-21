@@ -142,7 +142,7 @@ export class BoundedParticlePool {
   private activeCount = 0;
 
   constructor(capacity = 64) {
-    this.capacity = Math.max(8, Math.min(192, Math.floor(capacity)));
+    this.capacity = Math.floor(clampFinite(capacity, 8, 192, 64));
     this.pos = new Float32Array(this.capacity * 3);
     this.vel = new Float32Array(this.capacity * 3);
     this.col = new Float32Array(this.capacity * 3);
@@ -177,7 +177,7 @@ export class BoundedParticlePool {
     durationSec = 0.85,
     maxActiveAllowed = this.capacity
   ): void {
-    const cap = Math.max(1, Math.min(this.capacity, Math.floor(maxActiveAllowed)));
+    const cap = Math.floor(clampFinite(maxActiveAllowed, 1, this.capacity, this.capacity));
     let idx = this.cursor % cap;
     if (this.active[idx] === 1 && this.activeCount < cap) {
       for (let probe = 0; probe < cap; probe++) {
@@ -204,7 +204,7 @@ export class BoundedParticlePool {
     this.col[i3 + 1] = g;
     this.col[i3 + 2] = b;
 
-    const dur = Math.max(0.15, Math.min(3.5, durationSec));
+    const dur = clampFinite(durationSec, 0.15, 3.5, 0.85);
     this.life[idx] = dur;
     this.maxLife[idx] = dur;
   }
@@ -232,7 +232,7 @@ export class BoundedParticlePool {
     speed = 2.4,
     durationSec = 0.7
   ): void {
-    const n = Math.min(24, Math.max(1, Math.floor(count)));
+    const n = Math.floor(clampFinite(count, 1, 24, 8));
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2 + (this.cursor * 0.37);
       const elev = kind === 'ember' || kind === 'heal' ? 0.65 + (i % 3) * 0.25 : 0.25 + (i % 3) * 0.3;

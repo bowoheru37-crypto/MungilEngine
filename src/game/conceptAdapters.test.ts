@@ -118,3 +118,19 @@ test('creates a humanoid request while retaining the user seed', () => {
   assert.equal(options.bodyType, 'chibi');
   assert.equal(options.qualityTier, 'cinematic');
 });
+
+test('skips negated color terms and guards empty checksum in generation requestId', async () => {
+  const { toEngineGenerationRequest } = await import('../engine/conceptAdapters.ts');
+  const draft = buildConceptGenerationDraft(
+    analyzeConceptPrompt('Create a knight with no red cloak, use blue trim')
+  );
+  assert.equal(draft.generationContext.ColorMood, 'blue');
+
+  const req = toEngineGenerationRequest(
+    { ...draft, sourceChecksum: '###' },
+    42,
+    ['game_blueprint']
+  );
+  assert.equal(req.ok, true);
+  if (req.ok) assert.equal(req.value.requestId, 'gen_00000000');
+});

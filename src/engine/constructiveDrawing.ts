@@ -9,6 +9,45 @@
  * This module plans drawing structure; it does not claim to be a diffusion model.
  */
 
+import { truncateCodePoints } from './runtime/core.ts';
+
+export type RecommendedConstructionMode =
+  | 'loomis'
+  | 'bridgman'
+  | 'reilly'
+  | 'asaro'
+  | 'vilppu'
+  | 'hogarth'
+  | 'architectural';
+
+export interface LoomisAtelierMetrics {
+  /** Proportional head-unit ratio (e.g. chibi ~4.2, default humanoid 7.5, heroic 8.0). */
+  headUnits: number;
+  /** Suggested cranium yaw rotation in degrees (-35..35). */
+  cranialYawDeg: number;
+  /** Suggested cranium pitch rotation in degrees (-20..20). */
+  cranialPitchDeg: number;
+  /** Ribcage tilt in degrees (-12..12) for contrapposto. */
+  ribcageTiltDeg: number;
+  /** Opposing pelvis counter-tilt in degrees (-10..10). */
+  pelvisCounterTiltDeg: number;
+  /** Jaw wedge width ratio relative to cranial sphere (0.58..0.92). */
+  jawWedgeRatio: number;
+  /** Shoulder breadth to pelvis breadth ratio (0.95..1.55). */
+  shoulderToPelvisRatio: number;
+  /** Primary Vilppu gesture line-of-action curve family. */
+  lineOfActionKind: 'C' | 'S' | 'I';
+  /** Target Notan 2-value light-mass fraction for readable thumbnail contrast (0.35..0.65). */
+  notanTargetLightRatio: number;
+  /** Vitruvian / Golden-Ratio focal anchor X (0.382 or 0.618). */
+  goldenRatioFocalX: number;
+  /** Vitruvian / Golden-Ratio focal anchor Y (0.382 or 0.618). */
+  goldenRatioFocalY: number;
+  /** Highest-priority classical construction grammar for downstream rasterizers/rigs. */
+  recommendedConstructionMode: RecommendedConstructionMode;
+}
+
+
 export type DrawingCategory =
   | 'humanoid'
   | 'animal'
@@ -67,10 +106,14 @@ export interface ConstructiveDrawingPlan {
   valueStructureGuide: string;
   /** Classical 5-value form principle, ambient occlusion, subsurface scattering, and temperature-split optics. */
   lightingOpticsGuide: string;
+  /** Two-value Notan light/shadow silhouette readability target and check. */
+  notanGuide: string;
   materialResponseGuide: string;
   edgeHierarchyGuide: string;
   compositionGuide: string;
   detailBudgetGuide: string;
+  /** Executable numerical proportions and atelier angles derived from Loomis, Vilppu, Bridgman, Hogarth, Notan, and Golden Ratio. */
+  loomisMetrics: LoomisAtelierMetrics;
   /** Prompt-selected specialist construction passes; additive to category grammar. */
   visualFocusGuides: string[];
   validationChecks: string[];
@@ -87,7 +130,7 @@ const CATEGORY_RULES: ReadonlyArray<{ category: DrawingCategory; pattern: RegExp
   { category: 'animal', pattern: /\b(animal|cat|dog|wolf|fox|bear|deer|horse|cow|sheep|rabbit|bird|eagle|owl|fish|shark|whale|snake|turtle|frog|lion|tiger|elephant|giraffe|kucing|anjing|serigala|rubah|beruang|rusa|kuda|sapi|kelinci|burung|ikan|ular|katak|harimau|gajah)\b/i },
 ];
 
-const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'shapeLanguage' | 'constructionMethod' | 'masterMethods' | 'stages' | 'primitives' | 'promptGuidance' | 'artDirectionGuide' | 'valueStructureGuide' | 'lightingOpticsGuide' | 'materialResponseGuide' | 'edgeHierarchyGuide' | 'compositionGuide' | 'detailBudgetGuide' | 'visualFocusGuides'>> = {
+const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'schemaVersion' | 'category' | 'seed' | 'shapeLanguage' | 'constructionMethod' | 'masterMethods' | 'stages' | 'primitives' | 'promptGuidance' | 'artDirectionGuide' | 'valueStructureGuide' | 'lightingOpticsGuide' | 'notanGuide' | 'materialResponseGuide' | 'edgeHierarchyGuide' | 'compositionGuide' | 'detailBudgetGuide' | 'loomisMetrics' | 'visualFocusGuides'>> = {
   humanoid: {
     silhouetteProfile: 'clear head-to-body read with a readable gesture and asymmetrical weight shift',
     proportionGuide: 'use a flexible head-unit proportion scaffold; measure shoulder, ribcage, pelvis, limb and hand relationships rather than forcing one ideal body type',
@@ -155,13 +198,13 @@ const CATEGORY_GUIDES: Record<DrawingCategory, Omit<ConstructiveDrawingPlan, 'sc
 };
 
 export function inferDrawingCategory(prompt: string): DrawingCategory {
-  const text = (typeof prompt === 'string' ? prompt : '').slice(0, 16_384);
+  const text = truncateCodePoints(typeof prompt === 'string' ? prompt : '', 16_384);
   for (const rule of CATEGORY_RULES) if (rule.pattern.test(text)) return rule.category;
   return 'object';
 }
 
 export function inferShapeLanguage(prompt: string, category?: DrawingCategory): ShapeLanguage {
-  const text = (typeof prompt === 'string' ? prompt : '').slice(0, 16_384).toLowerCase();
+  const text = truncateCodePoints(typeof prompt === 'string' ? prompt : '', 16_384).toLowerCase();
   if (/\b(?:fierce|evil|boss|dragon|demon|assassin|ninja|spike|blade|sword|razor|sharp|cyber|attack|serang|marah|wyvern|shark|predator|hawk|eagle)\b/.test(text)) {
     return 'triangle';
   }
@@ -178,11 +221,139 @@ export function inferShapeLanguage(prompt: string, category?: DrawingCategory): 
   return 'square';
 }
 
+/** Computes bounded, deterministic Loomis, Vilppu, contrapposto, Notan, and Golden-Ratio metrics. */
+export function computeLoomisAtelierMetrics(
+  prompt: string,
+  category: DrawingCategory,
+  shapeLanguage: ShapeLanguage,
+  seed: number
+): LoomisAtelierMetrics {
+  const text = truncateCodePoints(typeof prompt === 'string' ? prompt : '', 16_384).toLowerCase();
+  const normSeed = seed >>> 0;
+  const jitter = (offset: number) => (((normSeed >>> offset) & 0x1f) / 31) * 2 - 1; // -1..1
+
+  const isChibi = /\b(chibi|cute|mini|super.?deformed|mungil)\b/.test(text);
+  const isHeroic = /\b(heroic|warrior|knight|paladin|samurai|titan|champion|ksatria|pendekar)\b/.test(text);
+  const isSlender = /\b(slender|elf|graceful|slim|dancer|archer|mage|wizard|ramping)\b/.test(text);
+  const isHeavy = /\b(heavy|tank|golem|brute|colossus|giant|raksasa)\b/.test(text);
+
+  let headUnits = 7.5;
+  if (category === 'humanoid') {
+    headUnits = isChibi ? 4.2 : isHeroic ? 8.0 : isSlender ? 7.8 : isHeavy ? 7.0 : 7.5;
+  } else if (category === 'creature') {
+    headUnits = isHeavy ? 6.0 : 5.5;
+  } else if (category === 'animal') {
+    headUnits = 4.5;
+  } else if (category === 'plant') {
+    headUnits = 3.5;
+  } else if (category === 'building') {
+    headUnits = 1.0;
+  } else if (category === 'furniture') {
+    headUnits = 2.0;
+  } else if (category === 'vehicle') {
+    headUnits = 2.5;
+  } else {
+    headUnits = 3.0;
+  }
+
+  let cranialYawDeg = Math.round(jitter(0) * 18);
+  if (/\b(profile|side view|tampak samping)\b/.test(text)) {
+    cranialYawDeg = (normSeed & 1) === 0 ? 35 : -35;
+  } else if (/\b(front view|frontal|straight on|tampak depan)\b/.test(text)) {
+    cranialYawDeg = 0;
+  } else if (/\b(three.?quarter|3\/4|tiga perempat)\b/.test(text)) {
+    cranialYawDeg = (normSeed & 1) === 0 ? 24 : -24;
+  }
+
+  let cranialPitchDeg = Math.round(jitter(5) * 8);
+  if (/\b(low.?angle|worm|hero shot|looking up)\b/.test(text)) {
+    cranialPitchDeg = 14;
+  } else if (/\b(high.?angle|bird|top.?down|looking down)\b/.test(text)) {
+    cranialPitchDeg = -14;
+  }
+
+  const dynamicPose = /\b(run|running|jump|jumping|dash|attack|leap|dance|dancing|fight|action|berlari|melompat|menyerang|menari)\b/.test(text);
+  const rawTilt = Math.round((dynamicPose ? 9 : 4) * (jitter(10) >= 0 ? 1 : -1) + jitter(15) * 3);
+  const ribcageTiltDeg = Math.max(-12, Math.min(12, category === 'building' || category === 'furniture' ? 0 : rawTilt));
+  const pelvisCounterTiltDeg = Math.max(-10, Math.min(10, -Math.round(ribcageTiltDeg * 0.78)));
+
+  const jawWedgeRatio = Number(
+    (shapeLanguage === 'triangle' ? 0.62 : shapeLanguage === 'circle' ? 0.78 : 0.88).toFixed(2)
+  );
+  const shoulderBase =
+    isChibi ? 1.05
+    : shapeLanguage === 'triangle' ? 1.42
+    : shapeLanguage === 'square' ? 1.35
+    : shapeLanguage === 'circle' ? 1.08
+    : 1.22;
+  const shoulderToPelvisRatio = Number(
+    Math.max(0.95, Math.min(1.55, shoulderBase + (isHeavy ? 0.1 : isSlender ? -0.08 : 0))).toFixed(2)
+  );
+
+  let lineOfActionKind: 'C' | 'S' | 'I' = 'I';
+  if (category === 'building' || category === 'furniture') {
+    lineOfActionKind = 'I';
+  } else if (dynamicPose) {
+    lineOfActionKind = (normSeed & 1) === 0 ? 'S' : 'C';
+  } else if (category === 'humanoid' || category === 'animal' || category === 'creature') {
+    lineOfActionKind = (normSeed % 3) === 0 ? 'C' : 'S';
+  }
+
+  let notanTargetLightRatio = 0.48;
+  if (/\b(dark|noir|chiaroscuro|shadow|moonlit|night|horror|malam|gelap|dungeon)\b/.test(text)) {
+    notanTargetLightRatio = 0.36;
+  } else if (/\b(bright|pastel|daylight|sunny|cheerful|snow|holy|cerah|siang)\b/.test(text)) {
+    notanTargetLightRatio = 0.62;
+  }
+
+  const goldenRatioFocalX = cranialYawDeg >= 0 ? 0.382 : 0.618;
+  const goldenRatioFocalY = /\b(face|head|portrait|bust|wajah|kepala|potret)\b/.test(text) ? 0.382 : 0.618;
+
+  let recommendedConstructionMode: RecommendedConstructionMode;
+  if (/\bloomis\b/.test(text)) recommendedConstructionMode = 'loomis';
+  else if (/\bvilppu\b/.test(text)) recommendedConstructionMode = 'vilppu';
+  else if (/\bhogarth\b/.test(text)) recommendedConstructionMode = 'hogarth';
+  else if (/\breilly\b/.test(text)) recommendedConstructionMode = 'reilly';
+  else if (/\basaro\b/.test(text)) recommendedConstructionMode = 'asaro';
+  else if (/\bbridgman\b/.test(text)) recommendedConstructionMode = 'bridgman';
+  else if (/\b(robertson|ching|vitruvian|architectur\w*)\b/.test(text)) recommendedConstructionMode = 'architectural';
+  else if (category === 'building' || category === 'furniture' || category === 'vehicle') recommendedConstructionMode = 'architectural';
+  else if (category === 'humanoid') {
+    if (/\b(anime|manga|chibi|toon|cel.?shad|komik)\b/.test(text)) recommendedConstructionMode = 'reilly';
+    else if (/\b(face|head|portrait|wajah|kepala)\b/.test(text)) recommendedConstructionMode = 'loomis';
+    else if (/\b(realis\w*|photoreal\w*|pbr|atelier|dark|clay)\b/.test(text)) recommendedConstructionMode = 'asaro';
+    else if (/\b(dynamic anatomy|foreshorten|muscle|heroic|berotot)\b/.test(text)) recommendedConstructionMode = 'hogarth';
+    else if (dynamicPose) recommendedConstructionMode = 'vilppu';
+    else recommendedConstructionMode = 'loomis';
+  } else if (category === 'animal' || category === 'plant') {
+    recommendedConstructionMode = 'vilppu';
+  } else if (category === 'creature') {
+    recommendedConstructionMode = 'bridgman';
+  } else {
+    recommendedConstructionMode = 'asaro';
+  }
+
+  return {
+    headUnits,
+    cranialYawDeg,
+    cranialPitchDeg,
+    ribcageTiltDeg,
+    pelvisCounterTiltDeg,
+    jawWedgeRatio,
+    shoulderToPelvisRatio,
+    lineOfActionKind,
+    notanTargetLightRatio,
+    goldenRatioFocalX,
+    goldenRatioFocalY,
+    recommendedConstructionMode,
+  };
+}
+
 export function buildConstructiveDrawingPlan(prompt: string, seed = 0): ConstructiveDrawingPlan {
   if (typeof prompt !== 'string') throw new TypeError('DRAWING_PROMPT_MUST_BE_A_STRING');
   if (!Number.isSafeInteger(seed)) throw new RangeError('DRAWING_SEED_MUST_BE_A_SAFE_INTEGER');
-  // Bound prompt work before category and specialist-rule evaluation.
-  prompt = prompt.slice(0, 16_384);
+  // Bound prompt work before category and specialist-rule evaluation (Unicode-safe).
+  prompt = truncateCodePoints(prompt, 16_384);
   const category = inferDrawingCategory(prompt);
   const guide = CATEGORY_GUIDES[category];
   const normalizedSeed = seed >>> 0;
@@ -208,16 +379,17 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     object: ['Major-axis gesture', 'Bargue simplified shadow shape block-in', 'Gurney 5-value form principle', 'Contact ambient occlusion and material response pass'],
   };
   const masterMethodsByCategory: Record<DrawingCategory, string[]> = {
-    humanoid: ['Bridgman Constructive Anatomy', 'Reilly Rhythmic Abstraction', 'Asaro Head Planes', 'Bargue Sight-Size', 'James Gurney 5-Value & SSS'],
-    animal: ['Bridgman Mass Interlock', 'Bargue Shadow Shapes', 'James Gurney Fur/Light Optics', 'Shape Language'],
-    creature: ['Bridgman Wedge Mechanics', 'Asaro Planar Faceting', 'Shape Language Contrast', 'James Gurney 5-Value Optics'],
-    plant: ['Botanical Node Hierarchy', 'James Gurney Subsurface Translucency', 'Bargue Negative Space', 'Ambient Occlusion'],
-    building: ['Francis D.K. Ching Architectural Order', 'Vitruvian Golden-Ratio Grid', 'Scott Robertson 2/3-Point Perspective', 'Architectural Cast Shadow & AO'],
-    furniture: ['Scott Robertson Perspective Planes', 'Ching Ergonomic Proportion', 'Contact Ambient Occlusion', 'Material Specular Separation'],
-    vehicle: ['Scott Robertson Industrial Drawing', 'Ellipse Minor-Axis Wheel Projection', 'Fresnel Specular Reflections', 'Ambient Occlusion Underbody'],
-    object: ['Bargue Value Simplification', 'James Gurney 5-Value Form Principle', 'Asaro Plane Separation', 'Contact Ambient Occlusion'],
+    humanoid: ['Andrew Loomis Proportional Head & Body Scaffold', 'Vilppu C/S/I Gesture Flow', 'Bridgman Constructive Anatomy', 'Hogarth Dynamic Foreshortening', 'Reilly Rhythmic Abstraction', 'Asaro Head Planes', 'Bargue Sight-Size', 'James Gurney 5-Value, SSS & Gamut Masking', 'Notan 2-Value Silhouette Readability'],
+    animal: ['Vilppu C/S/I Gesture Flow', 'Bridgman Mass Interlock', 'Bargue Shadow Shapes', 'James Gurney Fur/Light Optics', 'Notan 2-Value Silhouette Readability', 'Shape Language'],
+    creature: ['Vilppu C/S/I Gesture Flow', 'Bridgman Wedge Mechanics', 'Hogarth Dynamic Foreshortening', 'Asaro Planar Faceting', 'Shape Language Contrast', 'James Gurney 5-Value Optics', 'Notan 2-Value Silhouette Readability'],
+    plant: ['Vilppu C/S/I Gesture Flow', 'Botanical Node Hierarchy', 'James Gurney Subsurface Translucency', 'Bargue Negative Space', 'Notan 2-Value Silhouette Readability', 'Ambient Occlusion'],
+    building: ['Francis D.K. Ching Architectural Order', 'Vitruvian Golden-Ratio Grid', 'Scott Robertson 2/3-Point Perspective', 'Notan 2-Value Silhouette Readability', 'Architectural Cast Shadow & AO'],
+    furniture: ['Scott Robertson Perspective Planes', 'Ching Ergonomic Proportion', 'Notan 2-Value Silhouette Readability', 'Contact Ambient Occlusion', 'Material Specular Separation'],
+    vehicle: ['Scott Robertson Industrial Drawing', 'Ellipse Minor-Axis Wheel Projection', 'Fresnel Specular Reflections', 'Notan 2-Value Silhouette Readability', 'Ambient Occlusion Underbody'],
+    object: ['Bargue Value Simplification', 'James Gurney 5-Value Form Principle', 'Asaro Plane Separation', 'Notan 2-Value Silhouette Readability', 'Contact Ambient Occlusion'],
   };
   const shapeLanguage = inferShapeLanguage(prompt, category);
+  const loomisMetrics = computeLoomisAtelierMetrics(prompt, category, shapeLanguage, normalizedSeed);
   const stages: DrawingStage[] = ['intent', 'gesture', 'primary-masses', 'secondary-masses', 'perspective', 'silhouette', 'structure', 'surface', 'lighting', 'detail', 'validation'];
   const primitives = primitivesByCategory[category].slice();
   if (variation === 1 && primitives.length > 5) primitives.splice(3, 0, primitives.splice(4, 1)[0]!);
@@ -228,13 +400,19 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     'combine observed real-world structure with one controlled imaginative motif; do not imitate a named living artist or copy a protected character design',
   ].join('; ');
   const valueStructureGuide = 'design in readable classical 5-value groups: specular highlight, local light halftone, saturated hue-shifted core shadow, reflected bounce light strictly darker than the light family, and deep cast shadow / contact occlusion; preserve silhouette contrast at thumbnail scale';
-  const lightingOpticsGuide = 'apply James Gurney warm-key / cool-fill temperature split, Bargue shadow-shape unification, ambient occlusion darkening in crevices and contact seams, and warm red-amber subsurface scattering along thin backlit organic edges';
+  const lightingOpticsGuide = 'apply James Gurney warm-key / cool-fill temperature split and gamut masking, Bargue shadow-shape unification, ambient occlusion darkening in crevices and contact seams, and warm red-amber subsurface scattering along thin backlit organic edges';
+  const notanGuide = `Notan 2-value check: reduce the composition to pure light vs shadow targeting ~${Math.round(loomisMetrics.notanTargetLightRatio * 100)}% light mass so the silhouette and focal shape read unmistakably at thumbnail size before adding halftones or detail`;
   const materialResponseGuide = 'assign material identity before microtexture: dielectric materials use broad diffuse response, metals use environment-shaped Fresnel highlights, rough surfaces use wider softer highlights, translucent or emissive regions stay bounded and purposeful';
   const edgeHierarchyGuide = 'prioritize sharp edges at focal and structural intersections, soft or lost edges on turning forms, and controlled contour breaks; avoid uniform outlines, orphan noise pixels, and uniform sharpness';
-  const compositionGuide = `use ${shapeLanguage}-dominant shape language, a clear focal hierarchy, asymmetric balance, foreground-midground-background separation, readable negative space and a camera-aware silhouette; keep the subject identifiable when reduced`;
+  const compositionGuide = `use ${shapeLanguage}-dominant shape language, Golden-Ratio focal anchor (${loomisMetrics.goldenRatioFocalX}, ${loomisMetrics.goldenRatioFocalY}), clear focal hierarchy, asymmetric balance, foreground-midground-background separation, readable negative space and a camera-aware silhouette`;
   const detailBudgetGuide = 'spend detail only where it explains function, material, anatomy or story; scale detail density with output resolution and mobile performance budget; avoid high-frequency noise and repeated procedural stamps';
   const focusRules: ReadonlyArray<{ pattern: RegExp; guide: string }> = [
     { pattern: /\b(face|head|portrait|wajah|muka|kepala|eyes|mata)\b/i, guide: 'Face construction: block the cranium with Asaro planar facets and Reilly rhythmic brow-cheekbone-jaw curves over a tapered jaw wedge; establish centerline and brow, eye, nose-base, mouth and chin landmarks; build brow ridge, cheek planes, nose bridge and tip, muzzle, lips, eyelids, eyeballs and ears as attached volumes with warm SSS on thin edges.' },
+    { pattern: /\b(loomis|cranium|head.?unit|ball.?and.?plane|brow.?line|jaw.?wedge)\b/i, guide: `Loomis Ball-and-Plane pass: establish a ${loomisMetrics.headUnits} head-unit scaffold with cranium sphere sliced at the temple side planes, center and brow cross-guides rotated yaw ${loomisMetrics.cranialYawDeg}deg / pitch ${loomisMetrics.cranialPitchDeg}deg, equal hairline-brow-nose-chin thirds, and jaw wedge ratio ${loomisMetrics.jawWedgeRatio}.` },
+    { pattern: /\b(vilppu|line of action|gesture drawing|c.?curve|s.?curve|flow)\b/i, guide: `Vilppu Gesture pass: lead with a sweeping ${loomisMetrics.lineOfActionKind}-curve line of action, squash-and-stretch ribcage (${loomisMetrics.ribcageTiltDeg}deg) against pelvis (${loomisMetrics.pelvisCounterTiltDeg}deg), and rhythmic spherical/cylindrical forms before anatomical outlines.` },
+    { pattern: /\b(hogarth|dynamic anatomy|deep foreshorten|twist|torque)\b/i, guide: 'Hogarth Dynamic Anatomy pass: sculpt exaggerated interlocking muscle wedges, deep foreshortening overlap, ribcage-pelvis torque, and bold shadow-side plane breaks to convey dramatic volume and power.' },
+    { pattern: /\b(notan|two.?value|2.?value|silhouette read|chiaroscuro|thumbnail)\b/i, guide: notanGuide },
+    { pattern: /\b(gamut|color harmony|temperature split|warm.?cool|gurney|limited palette)\b/i, guide: 'Gurney Gamut Masking pass: constrain chroma inside a cohesive triangular/analogous gamut mask, pair warm key light with cool fill (or inverted dramatic key), and reserve peak saturation strictly for focal accents.' },
     { pattern: /\b(hair|hairstyle|rambut|ponytail|braid|kepang|bangs|fringe)\b/i, guide: 'Hair construction: define scalp and hairline masks, parting and gravity flow; create primary masses, tapered secondary clumps and sparse hero strands; vary length and density by region; use anisotropic highlights and distance-based hair LOD.' },
     { pattern: /\b(dress|clothing|cloth|garment|gown|skirt|fabric|baju|gaun|pakaian|kain)\b/i, guide: 'Garment construction: define pattern panels, seam graph, grain direction, ease, thickness and closures; drape panels over the body with gravity, collision, friction and tension; derive folds from contact and constraints rather than random wrinkles; preserve cloth-specific roughness and sheen.' },
     { pattern: /\b(anime|manga|chibi|toon|cel.?shad|komik)\b/i, guide: 'Stylized character pass: apply Reilly rhythmic facial flow, named proportion profile, graphic hair clumps, controlled silhouette exaggeration, limited value ramps and deliberate line-weight hierarchy; do not apply realistic anatomy proportions blindly.' },
@@ -249,10 +427,12 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     { pattern: /\b(coloring|colour|color palette|painting|shading|mewarnai|pewarnaan|lukis)\b/i, guide: 'Digital coloring pass: separate line, flats, 5-value light/shadow hierarchy, ambient occlusion, reflected bounce light, and specular highlights; assign hue-shifted material ramps; keep color textures sRGB and lighting/data maps linear.' },
     { pattern: /\b(photoreal\w*|realis\w*|pbr|cinematic|atelier|studio light|subsurface|sss)\b/i, guide: 'Photorealism & Atelier Optics pass: enforce Bargue value grouping, 5-value lighting separation, warm/cool light-fill split, contact ambient occlusion in crevices, Fresnel grazing reflections, and subtle organic subsurface scattering.' },
   ];
-  const visualFocusGuides = focusRules.filter((rule) => rule.pattern.test(prompt.slice(0, 16_384))).map((rule) => rule.guide);
+  const visualFocusGuides = focusRules.filter((rule) => rule.pattern.test(prompt)).map((rule) => rule.guide);
+  const loomisSummary = `Loomis scaffold: ${loomisMetrics.headUnits} head-units, cranium yaw ${loomisMetrics.cranialYawDeg}deg / pitch ${loomisMetrics.cranialPitchDeg}deg, jaw wedge ${loomisMetrics.jawWedgeRatio}, shoulder/pelvis ${loomisMetrics.shoulderToPelvisRatio}, contrapposto ribcage ${loomisMetrics.ribcageTiltDeg}deg / pelvis ${loomisMetrics.pelvisCounterTiltDeg}deg, ${loomisMetrics.lineOfActionKind}-curve action line, mode=${loomisMetrics.recommendedConstructionMode}`;
   const promptGuidance = [
     'construction-first drawing; do not begin with surface detail',
-    'clear Bezier line of action and Bridgman large-to-small interlocking mass hierarchy',
+    'clear Vilppu Bezier line of action, Loomis proportional cranium/jaw-wedge scaffold, and Bridgman large-to-small interlocking mass hierarchy',
+    loomisSummary,
     guide.silhouetteProfile,
     guide.proportionGuide,
     guide.perspectiveGuide,
@@ -261,12 +441,13 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     artDirectionGuide,
     valueStructureGuide,
     lightingOpticsGuide,
+    notanGuide,
     materialResponseGuide,
     edgeHierarchyGuide,
     compositionGuide,
     detailBudgetGuide,
     ...visualFocusGuides,
-    'separate construction lines, silhouette, ambient occlusion, material and 5-value lighting passes',
+    'separate construction lines, silhouette, Notan 2-value check, ambient occlusion, material and 5-value lighting passes',
     'preserve intentional asymmetry and negative space; avoid generic template anatomy',
   ].join('; ');
   return {
@@ -282,10 +463,12 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     artDirectionGuide,
     valueStructureGuide,
     lightingOpticsGuide,
+    notanGuide,
     materialResponseGuide,
     edgeHierarchyGuide,
     compositionGuide,
     detailBudgetGuide,
+    loomisMetrics,
     visualFocusGuides,
     promptGuidance,
   };

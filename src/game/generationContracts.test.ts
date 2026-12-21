@@ -294,3 +294,49 @@ test('GLB byte verification rejects JSON without the required glTF asset version
     ok: false, error: 'GENERATION_ARTIFACT_SIGNATURE_MISMATCH',
   });
 });
+
+test('structural inspection rejects active SVG embeds/protocols, bad PNG headers and invalid WAV formats', async () => {
+  const { inspectGenerationArtifactStructureSync } = await import('../engine/generationContracts');
+  for (const svg of [
+    '<svg><iframe/></svg>',
+    '<svg><object/></svg>',
+    '<svg><embed/></svg>',
+    '<svg><a xlink:title="javascript:alert(1)"/></svg>',
+    '<svg><desc>vbscript:msgbox(1)</desc></svg>',
+  ]) {
+    const res = inspectGenerationArtifactStructureSync('svg', new TextEncoder().encode(svg));
+    assert.equal(res.ok, false);
+  }
+
+  // Minimal PNG with invalid bitDepth=3 (not in 1,2,4,8,16)
+  const badPng = new Uint8Array(45);
+  badPng.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  const pv = new DataView(badPng.buffer);
+  pv.setUint32(8, 13, false);
+  badPng.set([0x49, 0x48, 0x44, 0x52], 12); // IHDR
+  pv.setUint32(16, 16, false);
+  pv.setUint32(20, 16, false);
+  badPng[24] = 3; // invalid bitDepth
+  badPng[25] = 6; // RGBA
+  pv.setUint32(33, 0, false);
+  badPng.set([0x49, 0x45, 0x4e, 0x44], 37); // IEND
+  assert.equal(inspectGenerationArtifactStructureSync('png', badPng).ok, false);
+
+  // Minimal WAV with invalid audioFormat=99
+  const badWav = new Uint8Array(48);
+  badWav.set([0x52, 0x49, 0x46, 0x46], 0); // RIFF
+  const wv = new DataView(badWav.buffer);
+  wv.setUint32(4, 40, true);
+  badWav.set([0x57, 0x41, 0x56, 0x45], 8); // WAVE
+  badWav.set([0x66, 0x6d, 0x74, 0x20], 12); // fmt 
+  wv.setUint32(16, 16, true);
+  wv.setUint16(20, 99, true); // invalid audioFormat
+  wv.setUint16(22, 1, true);
+  wv.setUint32(24, 44100, true);
+  wv.setUint32(28, 88200, true);
+  wv.setUint16(32, 2, true);
+  wv.setUint16(34, 16, true);
+  badWav.set([0x64, 0x61, 0x74, 0x61], 36); // data
+  wv.setUint32(40, 4, true);
+  assert.equal(inspectGenerationArtifactStructureSync('wav', badWav).ok, false);
+});

@@ -96,3 +96,10 @@ test('prompt limits count Unicode code points without splitting surrogate pairs'
   assert.equal(result.sourcePrompt.includes('\uFFFD'), false);
   assert.equal(result.normalizedPrompt.includes('\uFFFD'), false);
 });
+
+test('skips negated FPS clauses when extracting targetFps', () => {
+  const mixed = analyzeConceptPrompt('Create a 2D puzzle game for web with no 120 fps, target 30 fps');
+  assert.equal(mixed.constraints.targetFps, 30);
+  const onlyNegated = analyzeConceptPrompt('Buat game 2D offline untuk Android jangan 60 fps');
+  assert.equal(onlyNegated.constraints.targetFps, null);
+});

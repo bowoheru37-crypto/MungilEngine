@@ -13,6 +13,7 @@ import {
   type CanonicalSceneGraphContract,
   type CrossSubsystemConformanceReport,
 } from './canonicalContracts.ts';
+import { clampInt, mulberry32 } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export type ProceduralBiomeId =
@@ -173,13 +174,8 @@ const BIOME_LIST: readonly ProceduralBiomeId[] = [
 ];
 
 function createPrng(seed: number): () => number {
-  let state = (Math.floor(Math.abs(seed)) >>> 0) || 0x6d2b79f5;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  const initialState = (Math.floor(Math.abs(seed)) >>> 0) || 0x6d2b79f5;
+  return mulberry32(initialState);
 }
 
 function selectBiomeForStyle(styleId: ArtStyleId, rand: () => number, preferred?: ProceduralBiomeId): ProceduralBiomeId {
@@ -225,8 +221,8 @@ export function generateProceduralEcosystem(
 ): ProceduralEcosystemWorld {
   const seed = Number.isFinite(rawSeed) ? Math.abs(Math.floor(rawSeed)) >>> 0 : 1337;
   const rand = createPrng(seed);
-  const worldRadius = Math.max(12, Math.min(64, Math.floor(options.worldRadius ?? 28)));
-  const maxEntities = Math.max(8, Math.min(28, Math.floor(options.maxEntities ?? 20)));
+  const worldRadius = clampInt(options.worldRadius, 12, 64, 28);
+  const maxEntities = clampInt(options.maxEntities, 8, 28, 20);
   const biomeId = selectBiomeForStyle(styleId, rand, options.preferredBiome);
   const spec = BIOME_SPECS[biomeId];
 

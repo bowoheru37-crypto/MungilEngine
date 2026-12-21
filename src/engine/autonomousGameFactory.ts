@@ -1,5 +1,6 @@
 import { createAdaptiveGamePlan, type AdaptiveGameOptions } from './adaptiveGamePipeline';
 import { runMultiAgentGamePipeline } from './multiAgentStudio';
+import { countCodePoints, truncateCodePoints } from './runtime/core';
 import type { GenerationContext, MultiAgentRunResult } from './types';
 
 export const AUTONOMOUS_FACTORY_LIMITS = Object.freeze({
@@ -108,7 +109,7 @@ async function stage<T>(
 /** Runs Mungil's adaptive planner and deterministic multi-agent builder behind bounded gates. */
 export async function runMungilAutonomousGameFactory(input: FactoryInput, options: FactoryOptions = {}): Promise<FactoryResult> {
   const invalid = typeof input?.runId !== 'string' || !/^[a-zA-Z0-9_-]{1,96}$/.test(input.runId) ? 'INVALID_FACTORY_RUN_ID'
-    : typeof input.prompt !== 'string' || !input.prompt.trim() || Array.from(input.prompt).length > AUTONOMOUS_FACTORY_LIMITS.maxPromptCodePoints ? 'INVALID_FACTORY_PROMPT'
+    : typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.includes('\u0000') || countCodePoints(input.prompt) > AUTONOMOUS_FACTORY_LIMITS.maxPromptCodePoints ? 'INVALID_FACTORY_PROMPT'
     : !Number.isSafeInteger(input.seed) || input.seed < 0 || input.seed > 0xffffffff ? 'INVALID_FACTORY_SEED'
     : input.maxRepairAttempts !== undefined && (!Number.isInteger(input.maxRepairAttempts) || input.maxRepairAttempts < 0 || input.maxRepairAttempts > 3) ? 'INVALID_FACTORY_REPAIR_LIMIT'
     : null;
@@ -157,7 +158,7 @@ export async function runMungilAutonomousGameFactory(input: FactoryInput, option
     while (true) {
       validation = await runStage('validate', async (signal) => {
         const result = gate({ passed: build!.validation.readyForRelease, checks: build!.validation.checks.map((item) => ({
-          id: item.id, passed: item.passed, detail: item.label,
+          id: item.id, passed: item.passed, detail: truncateCodePoints(item.label, 256),
         })) });
         validation = result;
         await checkpoint('validate', signal);
@@ -182,6 +183,16 @@ export async function runMungilAutonomousGameFactory(input: FactoryInput, option
         const repaired = await options.repair!({
           build: build!, validation: validation!, playtest, attempt: repairAttempts,
         }, signal);
+        if (
+          !repaired
+          || typeof repaired !== 'object'
+          || !repaired.validation
+          || typeof repaired.validation.readyForRelease !== 'boolean'
+          || !Array.isArray(repaired.validation.checks)
+          || repaired.validation.checks.length === 0
+        ) {
+          throw new Error('INVALID_FACTORY_REPAIR_RESULT');
+        }
         build = repaired;
         await checkpoint('repair', signal);
         return repaired;

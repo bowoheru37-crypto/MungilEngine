@@ -5,12 +5,52 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
+const BROWSER_FS_STUB = path.resolve(ROOT_DIR, 'src/engine/wasm/browserFsStub.ts');
+const WABT_MODULE_RE = /(?:^|[\\/])node_modules[\\/]+wabt[\\/]/;
+
+function wabtBrowserFsStubPlugin() {
+  return {
+    name: 'mungil-wabt-browser-fs-stub',
+    resolveId(source: string, importer?: string) {
+      if (source === 'fs' && importer && WABT_MODULE_RE.test(importer)) {
+        return BROWSER_FS_STUB;
+      }
+      return null;
+    },
+  };
+}
+
+function resolveDevAllowedHosts(): string[] {
+  const hosts = new Set<string>(['localhost', '127.0.0.1']);
+  const rawAllowed = process.env.NG_ALLOWED_HOSTS?.trim();
+  if (rawAllowed) {
+    for (const entry of rawAllowed.split(',')) {
+      const host = entry.trim().toLowerCase();
+      if (host && host !== '*' && !host.includes('/')) {
+        hosts.add(host);
+      }
+    }
+  }
+  const rawAppUrl = process.env.APP_URL?.trim();
+  if (rawAppUrl) {
+    try {
+      const parsed = new URL(rawAppUrl);
+      if (parsed.hostname) {
+        hosts.add(parsed.hostname.toLowerCase());
+      }
+    } catch {
+      // Ignore malformed APP_URL values; do not widen allowedHosts.
+    }
+  }
+  return Array.from(hosts);
+}
+
+const DEV_ALLOWED_HOSTS = resolveDevAllowedHosts();
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [wabtBrowserFsStubPlugin(), react(), tailwindcss()],
   resolve: {
     alias: [
-      { find: /^fs$/, replacement: path.resolve(ROOT_DIR, 'src/engine/wasm/browserFsStub.ts') },
       { find: /^react$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/index.js') },
       { find: /^react\/jsx-runtime$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/jsx-runtime.js') },
       { find: /^react\/jsx-dev-runtime$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/jsx-dev-runtime.js') },
@@ -31,8 +71,6 @@ export default defineConfig({
       'src/main.tsx',
       'src/App.tsx',
       'src/components/*.tsx',
-      'src/engine/**/*.ts',
-      'src/game/**/*.ts',
       'src/workers/**/*.ts',
     ],
     include: [
@@ -65,6 +103,7 @@ export default defineConfig({
   server: {
     port: 3000,
     hmr: false,
+    allowedHosts: DEV_ALLOWED_HOSTS,
   },
   build: {
     outDir: 'dist',

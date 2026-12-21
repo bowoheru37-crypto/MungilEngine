@@ -1,6 +1,7 @@
 import type { ArtStyleId } from './types.ts';
 import { ART_STYLES } from './artStyles.ts';
-import { fnv1a32Text } from './runtime/core.ts';
+import { isPromptClauseNegatedAt } from './conceptIntelligence.ts';
+import { fnv1a32Text, truncateCodePoints } from './runtime/core.ts';
 
 export type ArtCameraPreset = 'portrait' | 'full-body' | 'three-quarter' | 'isometric' | 'orthographic' | 'wide-cinematic' | 'macro-detail';
 export type ArtPaletteDirection = 'warm-analogous' | 'cool-analogous' | 'complementary' | 'earth-muted' | 'high-key-pastel' | 'low-key-dramatic' | 'limited-accent' | 'naturalistic';
@@ -77,6 +78,16 @@ function pick<T>(values: readonly T[], base: number, variation: number, stride: 
   return values[(base + (variation % values.length) * stride) % values.length]!;
 }
 
+function findPositiveRegexMatch(prompt: string, pattern: RegExp): RegExpExecArray | null {
+  const globalRe = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+  let match: RegExpExecArray | null;
+  while ((match = globalRe.exec(prompt)) !== null) {
+    if (!isPromptClauseNegatedAt(prompt, match.index)) return match;
+    if (globalRe.lastIndex === match.index) globalRe.lastIndex += 1;
+  }
+  return null;
+}
+
 function explicitStyle(prompt: string): ArtStyleId | undefined {
   const rules: ReadonlyArray<[RegExp, ArtStyleId]> = [
     [/\b(pixel.?art|pixel sprite)\b/i, 'pixel'],
@@ -92,15 +103,27 @@ function explicitStyle(prompt: string): ArtStyleId | undefined {
     [/\b(raycast|doom.?like)\b/i, 'raycast'],
     [/\b(photoreal|photo.?realistic|realistic 3d|pbr)\b/i, 'realistis'],
   ];
-  return rules.find(([pattern]) => pattern.test(prompt))?.[1];
+  return rules.find(([pattern]) => findPositiveRegexMatch(prompt, pattern) !== null)?.[1];
 }
 
 function extractConstraints(prompt: string): string[] {
   const constraints: string[] = [];
-  const color = prompt.match(/\b(red|blue|green|yellow|purple|pink|orange|black|white|brown|gold|silver|merah|biru|hijau|kuning|ungu|merah muda|hitam|putih|cokelat|emas|perak)\b/i);
-  if (color) constraints.push(`Preserve requested color: ${color[0]}.`);
-  const subject = prompt.match(/\b(no text|without text|no logo|without logo|no background|transparent background|tanpa teks|tanpa logo)\b/i);
-  if (subject) constraints.push(`Honor explicit exclusion: ${subject[0]}.`);
+  const colorMatch = findPositiveRegexMatch(
+    prompt,
+    /\b(red|blue|green|yellow|purple|pink|orange|black|white|brown|gold|silver|merah muda|merah|biru|hijau|kuning|ungu|hitam|putih|cokelat|emas|perak)\b/i,
+  );
+  if (colorMatch) constraints.push(`Preserve requested color: ${colorMatch[0]}.`);
+  const exclusionRe = /\b(no text|without text|no logo|without logo|no background|transparent background|tanpa teks|tanpa logo|tanpa latar)\b/gi;
+  const seenExclusions = new Set<string>();
+  let excl: RegExpExecArray | null;
+  while ((excl = exclusionRe.exec(prompt)) !== null) {
+    const key = excl[0].toLowerCase();
+    if (!seenExclusions.has(key)) {
+      seenExclusions.add(key);
+      constraints.push(`Honor explicit exclusion: ${excl[0]}.`);
+    }
+    if (seenExclusions.size >= 6) break;
+  }
   if (/\b(front view|side view|profile view|top view|bird.?s eye|low angle|high angle|tampak depan|tampak samping)\b/i.test(prompt)) constraints.push('Preserve the requested view or camera angle.');
   if (/\b(full.?body|head.?to.?toe|close.?up|portrait|bust)\b/i.test(prompt)) constraints.push('Preserve the requested framing and subject coverage.');
   return constraints;
@@ -112,7 +135,7 @@ export function buildCreativeVariationPlan(input: CreativeVariationInput): Creat
   if (!Number.isSafeInteger(input.variationIndex) || input.variationIndex < 0) throw new RangeError('CREATIVE_VARIATION_INDEX_MUST_BE_A_NON_NEGATIVE_SAFE_INTEGER');
   // NFC makes canonically equivalent Unicode prompts resolve to the same plan.
   // Lowercase is deliberately locale-independent for reproducible Node/browser output.
-  const prompt = input.prompt.slice(0, 16_384).normalize('NFC');
+  const prompt = truncateCodePoints(input.prompt, 16_384).normalize('NFC');
   const normalizedPrompt = prompt.toLowerCase();
   const base = fnv1a32Text(`${normalizedPrompt}|seed:${input.seed >>> 0}`, 0x811c9dc5);
   const variation = input.variationIndex;

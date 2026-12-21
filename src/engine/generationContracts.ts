@@ -1,7 +1,7 @@
 import { preflightGltf } from './gltfPreflight.ts';
 import { compileMungilSource } from './mungilLang.ts';
 import { buildEngineGenerationSystemPrompt } from './promptTemplates.ts';
-import { isStrictOwnDataRecord as isRecord } from './runtime/core.ts';
+import { countCodePoints, isStrictOwnDataRecord as isRecord } from './runtime/core.ts';
 
 /**
  * Canonical, provider-neutral request contract for the Mungil generation pipeline.
@@ -126,7 +126,7 @@ export function validateEngineGenerationRequest(input: unknown): EngineGeneratio
     return { ok: false, error: 'INVALID_GENERATION_SEED' };
   }
   if (typeof input.sourcePrompt !== 'string' || input.sourcePrompt.trim().length === 0 ||
-      Array.from(input.sourcePrompt).length > ENGINE_GENERATION_LIMITS.maxPromptCodePoints) {
+      countCodePoints(input.sourcePrompt) > ENGINE_GENERATION_LIMITS.maxPromptCodePoints) {
     return { ok: false, error: 'INVALID_GENERATION_PROMPT' };
   }
   if (typeof input.sourceChecksum !== 'string' || input.sourceChecksum.length < 1 || input.sourceChecksum.length > 64) {
@@ -318,7 +318,7 @@ function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): 
           // This lightweight gate accepts only self-contained SVG markup. Reject
           // every href/src (including relative URLs) rather than trying to infer
           // whether an untrusted reference can escape the artifact boundary.
-          !/<script\b|<foreignObject\b|<!DOCTYPE|<!ENTITY|@import|url\s*\(|\bon\w+\s*=|\b(?:href|src)\s*=/i.test(svg);
+          !/<script\b|<foreignObject\b|<iframe\b|<object\b|<embed\b|<!DOCTYPE|<!ENTITY|@import|url\s*\(|javascript:|vbscript:|\bon\w+\s*=|\b(?:href|src)\s*=/i.test(svg);
       } catch { return false; }
     }
     case 'glb': {
@@ -416,6 +416,9 @@ function inspectPngStructure(bytes: Uint8Array): { ok: true; metrics: Generation
   const height = view.getUint32(20, false);
   const bitDepth = bytes[24]!;
   const colorType = bytes[25]!;
+  if (![1, 2, 4, 8, 16].includes(bitDepth) || ![0, 2, 3, 4, 6].includes(colorType)) {
+    return { ok: false, details: `PNG header has invalid bitDepth=${bitDepth} or colorType=${colorType}.` };
+  }
   if (width === 0 || height === 0 || width > ENGINE_GENERATION_LIMITS.maxTextureDimension || height > ENGINE_GENERATION_LIMITS.maxTextureDimension) {
     return { ok: false, details: `PNG dimensions ${width}x${height} exceed bounds (1..${ENGINE_GENERATION_LIMITS.maxTextureDimension}).` };
   }
@@ -473,6 +476,7 @@ function inspectWavStructure(bytes: Uint8Array): { ok: true; metrics: Generation
   if (bytes.length < 44) return { ok: false, details: 'WAV file truncated before fmt/data chunks.' };
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 12;
+  let audioFormat = 0;
   let channels = 0;
   let sampleRateHz = 0;
   let bitsPerSample = 0;
@@ -487,6 +491,7 @@ function inspectWavStructure(bytes: Uint8Array): { ok: true; metrics: Generation
       return { ok: false, details: `WAV chunk "${id}" overflows file bounds.` };
     }
     if (id === 'fmt ' && size >= 16) {
+      audioFormat = view.getUint16(dataStart, true);
       channels = view.getUint16(dataStart + 2, true);
       sampleRateHz = view.getUint32(dataStart + 4, true);
       byteRate = view.getUint32(dataStart + 8, true);
@@ -496,7 +501,13 @@ function inspectWavStructure(bytes: Uint8Array): { ok: true; metrics: Generation
     }
     offset = dataStart + size + (size % 2);
   }
-  if (channels < 1 || sampleRateHz < 8000 || bitsPerSample < 8 || dataBytes < 1) {
+  if (
+    (audioFormat !== 1 && audioFormat !== 3 && audioFormat !== 65534)
+    || channels < 1 || channels > 8
+    || sampleRateHz < 8000 || sampleRateHz > 192000
+    || ![8, 16, 24, 32].includes(bitsPerSample)
+    || dataBytes < 1
+  ) {
     return { ok: false, details: 'WAV missing valid fmt parameters or audio data payload.' };
   }
   const durationSec = byteRate > 0 ? Number((dataBytes / byteRate).toFixed(3)) : Number((dataBytes / (sampleRateHz * channels * (bitsPerSample / 8))).toFixed(3));
@@ -540,8 +551,10 @@ export function inspectGenerationArtifactStructureSync(
         return { ok: false, error: 'GENERATION_ARTIFACT_DECODE_FAILED', details: 'SVG missing closing </svg> tag.' };
       }
       const vbMatch = svg.match(/\bviewBox\s*=\s*["']\s*[-.\d]+\s+[-.\d]+\s+([\d.]+)\s+([\d.]+)/i);
-      const width = vbMatch ? Math.round(Number(vbMatch[1])) : undefined;
-      const height = vbMatch ? Math.round(Number(vbMatch[2])) : undefined;
+      const parsedW = vbMatch ? Math.round(Number(vbMatch[1])) : undefined;
+      const parsedH = vbMatch ? Math.round(Number(vbMatch[2])) : undefined;
+      const width = parsedW !== undefined && Number.isFinite(parsedW) && parsedW > 0 ? parsedW : undefined;
+      const height = parsedH !== undefined && Number.isFinite(parsedH) && parsedH > 0 ? parsedH : undefined;
       return {
         ok: true,
         byteLength: bytes.byteLength,

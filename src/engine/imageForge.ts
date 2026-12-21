@@ -16,7 +16,7 @@ import {
   type RenderPixelSpriteOptions,
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
-import { clampByte, parseHexRgb } from './runtime/core.ts';
+import { clampByte, clampFinite, isValidBase64, parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
 export type ImageForgeEditOp =
@@ -191,7 +191,7 @@ export function createForgedImageFromPrompt(input: {
   }
 
   const mpak7Key = `forge/img_${computeChecksum(`${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${ctx.ArtStyle}`).slice(0, 10)}.mpak7`;
-  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer), targetSize, targetSize);
+  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), targetSize, targetSize);
 
   return {
     id: `img_${effectiveSeed.toString(36)}`,
@@ -232,10 +232,13 @@ export function cacheExternalGeneratedImage(input: {
   height: number;
 }): string {
   const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
-  if (!match) throw new Error('External image data URL is invalid.');
+  if (!match || !isValidBase64(match[2]!)) throw new Error('External image data URL is invalid.');
   const bytes = Buffer.from(match[2]!, 'base64');
   if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) {
     throw new Error('External image exceeds the MPAK7 image cache limit.');
+  }
+  if (!Number.isFinite(input.width) || !Number.isFinite(input.height)) {
+    throw new Error('External image dimensions exceed the MPAK7 cache limit.');
   }
   const width = Math.floor(input.width);
   const height = Math.floor(input.height);
@@ -276,7 +279,7 @@ export function editForgedImage(
       next[i + 2] = 255 - next[i + 2]!;
     }
   } else if (op === 'brightness_contrast') {
-    const boost = options.amount ?? 1.18;
+    const boost = clampFinite(options.amount, 0.2, 3.0, 1.18);
     for (let i = 0; i < next.length; i += 4) {
       next[i] = clampByte((next[i]! - 128) * boost + 136);
       next[i + 1] = clampByte((next[i + 1]! - 128) * boost + 136);
@@ -284,7 +287,7 @@ export function editForgedImage(
     }
   } else if (op === 'recolor_tint') {
     const tint = parseHexRgb(options.tintHex ?? '#38bdf8');
-    const alpha = Math.max(0.15, Math.min(0.65, options.amount ?? 0.34));
+    const alpha = clampFinite(options.amount, 0.15, 0.65, 0.34);
     for (let i = 0; i < next.length; i += 4) {
       next[i] = clampByte(next[i]! * (1 - alpha) + tint[0] * alpha);
       next[i + 1] = clampByte(next[i + 1]! * (1 - alpha) + tint[1] * alpha);
@@ -340,7 +343,7 @@ export function editForgedImage(
   }
 
   const mpak7Key = `forge/img_edit_${computeChecksum(`${source.id}:${op}:${source.editsApplied.length}`).slice(0, 10)}.mpak7`;
-  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(next.buffer), width, height);
+  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(next.buffer, next.byteOffset, next.byteLength), width, height);
 
   return {
     ...source,
@@ -403,7 +406,7 @@ export function createForgedSpriteSheetFromPrompt(input: {
     `${seed}:${input.prompt}:${input.styleId}:${sheet.frameCount}:${sheet.frameWidth}:${sheet.poses.join(',')}`
   ).slice(0, 10);
   const mpak7Key = `forge/sheet_${checksum}.mpak7`;
-  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer), sheet.width, sheet.height);
+  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), sheet.width, sheet.height);
 
   return {
     id: `sheet_${checksum}`,

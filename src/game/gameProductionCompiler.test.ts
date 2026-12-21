@@ -316,3 +316,45 @@ test('orders maximum-size production DAGs deterministically without insertion-or
     edges: [...edges].reverse(),
   }), expected);
 });
+
+test('validates graph node source metadata and keeps duplicate scene node IDs distinct', () => {
+  const errors = validateExecutableAssetGraph({
+    schemaVersion: '1.0',
+    graphId: 'graph_source_checks',
+    nodes: [
+      {
+        id: 'asset_bad_source',
+        kind: 'asset',
+        label: 'Bad source',
+        status: 'planned',
+        sourceType: 'untrusted_llm' as never,
+      },
+      {
+        id: 'asset_huge_prompt',
+        kind: 'asset',
+        label: 'Huge prompt',
+        status: 'planned',
+        sourceType: 'prompt_director',
+        sourcePrompt: 'x'.repeat(16_001),
+      },
+    ],
+    edges: [],
+  });
+  assert.ok(errors.includes('INVALID_NODE_SOURCE'));
+  assert.ok(errors.includes('INVALID_NODE_SOURCE_PROMPT'));
+
+  const dupDirector = {
+    ...director,
+    scenes: [director.scenes[0]!, { ...director.scenes[0]! }],
+  };
+  const compiled = compileGameProductionRequest({
+    prompt: 'Buat game platformer 2D dengan dua scene sama.',
+    seed: 7,
+    promptDirector: dupDirector as never,
+  });
+  const sceneNodes = compiled.assetGraph.nodes.filter((n) => n.kind === 'scene');
+  assert.equal(sceneNodes.length, 2);
+  assert.notEqual(sceneNodes[0]!.id, sceneNodes[1]!.id);
+  assert.deepEqual(validateExecutableAssetGraph(compiled.assetGraph), []);
+});
+

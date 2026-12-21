@@ -11,7 +11,7 @@ import type {
   MungilVideoContentKind,
   MungilVideoResolution,
 } from './mungilVideo.ts';
-import { clampByte, fnv1a32Text, uint8ToBase64 } from './runtime/core.ts';
+import { clampByte, fnv1a32Text, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
 
 export const OFFLINE_VIDEO_MODEL_ID = 'offline-animator' as const;
 export const OFFLINE_VIDEO_FPS = 24;
@@ -106,8 +106,8 @@ export function extractVideoHeadlineAndSubline(prompt: string): { headline: stri
     return { headline: 'Mungil Studio Reel', subline: 'Offline Animated Preview' };
   }
   const sentences = cleaned.split(/(?<=[.!?])\s+|\s*-\s*/).filter(Boolean);
-  const first = (sentences[0] ?? cleaned).slice(0, 44).trim();
-  const second = (sentences[1] ?? cleaned.slice(first.length)).replace(/^[,;:\s]+/, '').slice(0, 62).trim();
+  const first = truncateCodePoints(sentences[0] ?? cleaned, 44).trim();
+  const second = truncateCodePoints((sentences[1] ?? cleaned.slice(first.length)).replace(/^[,;:\s]+/, ''), 62).trim();
   return {
     headline: first || 'Mungil Studio',
     subline: second || 'Offline Animated Clip',
@@ -285,8 +285,8 @@ export function renderOfflineVideoFrameRgba(
   sourceImage?: OfflineVideoSourceRaster | null,
   out?: Uint8ClampedArray
 ): Uint8ClampedArray {
-  const w = Math.max(16, plan.width);
-  const h = Math.max(16, plan.height);
+  const w = Math.max(16, Math.min(1280, Math.floor(Number.isFinite(plan.width) ? plan.width : 320)));
+  const h = Math.max(16, Math.min(1280, Math.floor(Number.isFinite(plan.height) ? plan.height : 180)));
   const buf = out && out.length >= w * h * 4 ? out : new Uint8ClampedArray(w * h * 4);
   const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
 
@@ -331,7 +331,14 @@ export function renderOfflineVideoFrameRgba(
   }
 
   // 2. Source photo / sprite / portrait compositing with bilinear/nearest crisp blend & breathing/turntable warp
-  if (sourceImage && sourceImage.width > 0 && sourceImage.height > 0 && sourceImage.rgba.length >= 4) {
+  if (
+    sourceImage
+    && Number.isInteger(sourceImage.width)
+    && Number.isInteger(sourceImage.height)
+    && sourceImage.width > 0
+    && sourceImage.height > 0
+    && sourceImage.rgba.length >= sourceImage.width * sourceImage.height * 4
+  ) {
     const sw = sourceImage.width;
     const sh = sourceImage.height;
     const fitScale = Math.min((w * 0.68) / sw, (h * 0.72) / sh);

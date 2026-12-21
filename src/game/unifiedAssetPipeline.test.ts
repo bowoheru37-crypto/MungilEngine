@@ -157,3 +157,49 @@ test('registerCompiledImagePackage bridges SVG compile -> lazy AssetManager -> E
   const rel2 = releaseRegisteredImageBundle(reg.bundle, { unloadUnused: true });
   assert.equal(rel2.released, false);
 });
+
+test('registerCompiledImagePackage rejects invalid graphs without leaking resources and sanitizes pathPrefix', async () => {
+  const sample = buildSampleSvgAssetBytes('character');
+  const compiled = compileImageToMungilAsset(sample.bytes, {
+    role: 'character',
+    fileName: sample.fileName,
+    tier: 0,
+    includeMovementStates: true,
+  });
+  assert.equal(compiled.ok, true);
+  if (!compiled.ok) return;
+
+  const manager = new MungilAssetManager(0);
+  const registry = new ResourceLifecycleRegistry();
+  const invalidGraph = {
+    schemaVersion: '1.0' as const,
+    graphId: 'broken_graph',
+    nodes: [{ id: 'asset_a', kind: 'asset' as const, label: 'A', status: 'planned' as const, sourceType: 'deterministic_planner' as const }],
+    edges: [{ from: 'asset_a', to: 'nonexistent', kind: 'requires' as const }],
+  };
+
+  const res = registerCompiledImagePackage(compiled, {
+    assetManager: manager,
+    resourceRegistry: registry,
+    graph: invalidGraph,
+  });
+  assert.equal(res.ok, false);
+  assert.equal(registry.getSnapshot().activeCount, 0);
+
+  const valid = registerCompiledImagePackage(compiled, { assetManager: manager });
+  assert.equal(valid.ok, true);
+  if (!valid.ok) return;
+  const { persistCompiledBundleToAssetRegistry } = await import('../engine/unifiedAssetPipeline.ts');
+  let savedPath = '';
+  const persisted = await persistCompiledBundleToAssetRegistry(valid.bundle, {
+    pathPrefix: '../../etc\\evil/../studio',
+    saveFn: async (records) => {
+      savedPath = records[0]?.path ?? '';
+      return { saved: 1, totalBytes: records[0]?.size ?? 0 };
+    },
+  });
+  assert.equal(persisted.savedToRegistry, true);
+  assert.ok(!savedPath.includes('..'));
+  assert.ok(!savedPath.includes('\\'));
+  releaseRegisteredImageBundle(valid.bundle, { unloadUnused: true });
+});

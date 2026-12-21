@@ -6,7 +6,7 @@ import {
 } from './promptTemplates.ts';
 import { createAdaptiveGamePlan, type GameplayMode } from './adaptiveGamePipeline.ts';
 import { ART_STYLES, BEHAVIORAL_STYLES, CAMERA_PERSPECTIVES, DIMENSION_MODES, SKILL_MOVEMENTS } from './generationContext.ts';
-import { isPlainRecord } from './runtime/core.ts';
+import { isPlainRecord, truncateCodePoints } from './runtime/core.ts';
 
 /**
  * Structured Meta Model API game-prompt director contract.
@@ -423,7 +423,7 @@ export function buildPromptDirectorBrief(result: PromptDirectorPackage): string 
     'MOBILE OPTIMIZATION: ' + result.technicalOptimization.join('; '),
     'PRODUCTION CHECKLIST: ' + result.productionChecklist.join('; ')
   ].join('\n\n');
-  return text.slice(0, MAX_PROMPT_DIRECTOR_BRIEF_CHARS);
+  return truncateCodePoints(text, MAX_PROMPT_DIRECTOR_BRIEF_CHARS);
 }
 
 interface FallbackModeBlueprint {
@@ -587,7 +587,7 @@ export function buildPromptDirectorPackageFallback(
   rawPrompt: string,
   context?: Partial<GenerationContext>,
 ): PromptDirectorPackage {
-  const prompt = rawPrompt.trim().slice(0, MAX_PROMPT_DIRECTOR_PROMPT_CHARS) || 'Lantern Keeper';
+  const prompt = truncateCodePoints(rawPrompt.trim(), MAX_PROMPT_DIRECTOR_PROMPT_CHARS) || 'Lantern Keeper';
   const isIndonesian = /\b(buat|permainan|game|karakter|dengan|yang|melawan|desa|hutan|kuil|petualangan|balap|teka-teki|panen|lentera|pendekar)\b/i.test(prompt);
   const plan = createAdaptiveGamePlan(prompt, {
     preferredDimension: context?.DimensionMode,
@@ -643,14 +643,14 @@ export function buildPromptDirectorPackageFallback(
   });
   const identityLine = formatCharacterIdentityAnchor(identity);
   const modeSpec = getFallbackModeBlueprint(plan.decisions.gameplayMode, dimensionMode, isIndonesian);
-  const coreLoop = plan.gameplay.coreLoop.slice(0, 4);
+  const coreLoop = plan.gameplay.coreLoop.map((step) => step.trim()).filter(Boolean).slice(0, 4);
   while (coreLoop.length < 3) coreLoop.push('Complete slice objective and evaluate feedback');
 
   return {
     title,
     conceptSummary: isIndonesian
-      ? `Vertical slice playable (${modeSpec.genreLabel}) yang dikompilasi langsung dari brief "${prompt.slice(0, 200)}" untuk eksekusi mobile 30 FPS.`
-      : `Compact, playable vertical slice (${modeSpec.genreLabel}) compiled from "${prompt.slice(0, 200)}" for mobile-first 30 FPS execution.`,
+      ? `Vertical slice playable (${modeSpec.genreLabel}) yang dikompilasi langsung dari brief "${truncateCodePoints(prompt, 200)}" untuk eksekusi mobile 30 FPS.`
+      : `Compact, playable vertical slice (${modeSpec.genreLabel}) compiled from "${truncateCodePoints(prompt, 200)}" for mobile-first 30 FPS execution.`,
     designPillars: [
       'Responsive player input with readable anticipation -> action -> feedback timing.',
       `Locked character/world identity (${identity.id}) clearly separated from background layers.`,
@@ -699,7 +699,7 @@ export function buildPromptDirectorPackageFallback(
           name: `${identity.name} Hero`,
           assetType: dimensionMode === '3D' ? '3d-model' : 'character',
           purpose: 'Player character rig/sprite anchored to 2d_hero or 3d_humanoid.',
-          positivePrompt: `Game protagonist for "${prompt.slice(0, 160)}", ${identityLine}, crisp full-body readable silhouette.`,
+          positivePrompt: `Game protagonist for "${truncateCodePoints(prompt, 160)}", ${identityLine}, crisp full-body readable silhouette.`,
           negativePrompt: 'cropped head, extra limbs, muddy contrast, blurry lines, identity drift',
           exportTarget: dimensionMode === '3D' ? 'glb (<= 2500 tris, 24 bones max)' : '1024px RGBA sprite sheet',
         },
@@ -707,7 +707,7 @@ export function buildPromptDirectorPackageFallback(
           name: 'Environment Arena Tile & Backdrop',
           assetType: 'environment',
           purpose: 'Playable terrain platforms and backdrop mood framing.',
-          positivePrompt: `Game environment backdrop and modular stage for "${prompt.slice(0, 160)}", ${artStyle}, ${colorMood}, clean foreground/background separation.`,
+          positivePrompt: `Game environment backdrop and modular stage for "${truncateCodePoints(prompt, 160)}", ${artStyle}, ${colorMood}, clean foreground/background separation.`,
           negativePrompt: 'noisy high-frequency clutter hiding collision edges, text',
           exportTarget: '1024px ASTC-ready atlas',
         },
@@ -715,7 +715,7 @@ export function buildPromptDirectorPackageFallback(
           name: 'HUD Emblem & Objective Beacon',
           assetType: 'ui',
           purpose: 'Compact HUD health/objective icon set and primary goal marker.',
-          positivePrompt: `Readable game HUD icons and glowing objective beacon for "${prompt.slice(0, 120)}", clean vector edges matching ${colorMood}.`,
+          positivePrompt: `Readable game HUD icons and glowing objective beacon for "${truncateCodePoints(prompt, 120)}", clean vector edges matching ${colorMood}.`,
           negativePrompt: 'tiny unreadable micro-text, clutter',
           exportTarget: '512px RGBA HUD atlas',
         },
@@ -741,7 +741,7 @@ export function buildPromptDirectorPackageFallback(
         name: modeSpec.scenes[0].name,
         narrativePurpose: modeSpec.scenes[0].purpose,
         gameplayBeats: modeSpec.scenes[0].beats,
-        visualPrompt: `Entry stage for "${prompt.slice(0, 140)}" in ${colorMood} lighting with open center lane.`,
+        visualPrompt: `Entry stage for "${truncateCodePoints(prompt, 140)}" in ${colorMood} lighting with open center lane.`,
         lighting: 'Warm key light marking objective sightline.',
         audioCues: ['bgm_explore', modeSpec.scenes[0].sfxCue],
       },
@@ -749,7 +749,7 @@ export function buildPromptDirectorPackageFallback(
         name: modeSpec.scenes[1].name,
         narrativePurpose: modeSpec.scenes[1].purpose,
         gameplayBeats: modeSpec.scenes[1].beats,
-        visualPrompt: `Climax stage for "${prompt.slice(0, 140)}" with high-contrast focal landmark.`,
+        visualPrompt: `Climax stage for "${truncateCodePoints(prompt, 140)}" with high-contrast focal landmark.`,
         lighting: 'Cool twilight fill with bright amber objective spotlight.',
         audioCues: ['bgm_explore', modeSpec.scenes[1].sfxCue, 'sfx_victory'],
       },

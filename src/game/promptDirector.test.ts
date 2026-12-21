@@ -212,5 +212,10 @@ test('detailed prompt director validation reports actionable field issues and fa
   const puzzleFallback = buildPromptDirectorPackageFallback('Build an isometric 2D spatial switch puzzle chamber game');
   assert.equal(validatePromptDirectorPackage(puzzleFallback), true);
   assert.match(puzzleFallback.gameplay.genre, /Puzzle/i);
-});
 
+  const emojiPrompt = 'Buat game petualangan ' + '🏮'.repeat(220);
+  const emojiFallback = buildPromptDirectorPackageFallback(emojiPrompt);
+  assert.equal(validatePromptDirectorPackage(emojiFallback), true);
+  const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  assert.equal(loneSurrogate.test(JSON.stringify(emojiFallback)), false);
+});

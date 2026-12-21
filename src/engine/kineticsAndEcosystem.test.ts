@@ -108,4 +108,12 @@ test('generateProceduralEcosystem is deterministic, clears player spawn, and con
     const conformance = verifyEcosystemConformance(eco);
     assert.equal(conformance.ok, true);
   }
+
+  const nanEco = generateProceduralEcosystem(2026, 'pixel', {
+    worldRadius: Number.NaN,
+    maxEntities: Number.POSITIVE_INFINITY,
+  });
+  assert.equal(nanEco.worldRadius, 28);
+  assert.equal(nanEco.budgetCheck.ok, true);
+  assert.ok(nanEco.entities.length >= 8);
 });

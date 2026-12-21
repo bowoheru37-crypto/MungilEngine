@@ -94,15 +94,26 @@ export function deriveImageVariationSeed(baseSeed: number, variationSalt: number
   return (digest.readUInt32BE(0) >>> 0) || 1;
 }
 const isPublicHttpsImageEndpoint = isPublicHttpsOriginUrl;
+const CLOUDFLARE_SUPPORTED_IMAGE_MODELS = new Set([
+  '@cf/black-forest-labs/flux-2-dev',
+  '@cf/black-forest-labs/flux-2-klein-4b',
+  '@cf/black-forest-labs/flux-2-klein-9b',
+]);
+const STABILITY_ALLOWED_RATIOS = new Set(['16:9', '1:1', '21:9', '2:3', '3:2', '4:5', '5:4', '9:16', '9:21']);
+const STABILITY_ALLOWED_STYLES = new Set(['3d-model', 'analog-film', 'anime', 'cinematic', 'comic-book', 'digital-art', 'enhance', 'fantasy-art', 'isometric', 'line-art', 'low-poly', 'modeling-compound', 'neon-punk', 'origami', 'photographic', 'pixel-art', 'tile-texture']);
+
 function safeBaseUrl(value: string | undefined, label: string): URL {
   if (!value) throw new Error(label + '_NOT_CONFIGURED');
   let url: URL;
   try { url = new URL(value); } catch { throw new Error(label + '_URL_INVALID'); }
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   const octets = host.split('.').map(Number);
-  const privateIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255) &&
+  const validIpv4 = octets.length === 4 && octets.every(n => Number.isInteger(n) && n >= 0 && n <= 255);
+  const isLinkLocal = validIpv4 && octets[0] === 169 && octets[1] === 254;
+  if (isLinkLocal) throw new Error(label + '_URL_UNSAFE');
+  const privateIpv4 = validIpv4 &&
     (octets[0] === 10 || (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-      (octets[0] === 192 && octets[1] === 168) || (octets[0] === 169 && octets[1] === 254));
+      (octets[0] === 192 && octets[1] === 168));
   const local = host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host === '10.0.2.2' || privateIpv4;
   if (url.username || url.password || url.search || url.hash || (url.pathname !== '/' && url.pathname !== '') || !(url.protocol === 'https:' || (url.protocol === 'http:' && local))) {
     throw new Error(label + '_URL_UNSAFE');
@@ -397,7 +408,8 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   while (Date.now() < deadline) {
     const slept = await waitMsWithAbort(750, input.signal);
     if (!slept || input.signal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
-    const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, 12_000, input.signal);
+    const pollTimeoutMs = Math.min(12_000, Math.max(1_000, deadline - Date.now()));
+    const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, pollTimeoutMs, input.signal);
     if (!response.ok) { await readBoundedText(response, 1_024).catch(() => ''); continue; }
     const payload = JSON.parse(await readBoundedText(response, 2 * 1024 * 1024)) as Record<string, unknown>;
     const job = payload[promptId] as Record<string, unknown> | undefined;
@@ -430,12 +442,7 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const account = env.CLOUDFLARE_ACCOUNT_ID?.trim();
   if (!token || !account) throw new Error('CLOUDFLARE_IMAGE_NOT_CONFIGURED');
   const model = input.model || env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-2-dev';
-  const supportedModels = new Set([
-    '@cf/black-forest-labs/flux-2-dev',
-    '@cf/black-forest-labs/flux-2-klein-4b',
-    '@cf/black-forest-labs/flux-2-klein-9b',
-  ]);
-  if (!supportedModels.has(model)) throw new Error('CLOUDFLARE_IMAGE_MODEL_UNSUPPORTED');
+  if (!CLOUDFLARE_SUPPORTED_IMAGE_MODELS.has(model)) throw new Error('CLOUDFLARE_IMAGE_MODEL_UNSUPPORTED');
   const isKlein = model.includes('flux-2-klein');
   const url = 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account) + '/ai/run/' + model.split('/').map(encodeURIComponent).join('/');
   const form = new FormData();
@@ -473,10 +480,8 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
 
 async function runStability(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const key = env.STABILITY_API_KEY?.trim();
-  const allowedRatios = new Set(['16:9', '1:1', '21:9', '2:3', '3:2', '4:5', '5:4', '9:16', '9:21']);
-  const allowedStyles = new Set(['3d-model', 'analog-film', 'anime', 'cinematic', 'comic-book', 'digital-art', 'enhance', 'fantasy-art', 'isometric', 'line-art', 'low-poly', 'modeling-compound', 'neon-punk', 'origami', 'photographic', 'pixel-art', 'tile-texture']);
-  if (!allowedRatios.has(input.aspectRatio)) throw new Error('STABILITY_ASPECT_RATIO_UNSUPPORTED');
-  if (input.stylePreset && !allowedStyles.has(input.stylePreset)) throw new Error('STABILITY_STYLE_PRESET_UNSUPPORTED');
+  if (!STABILITY_ALLOWED_RATIOS.has(input.aspectRatio)) throw new Error('STABILITY_ASPECT_RATIO_UNSUPPORTED');
+  if (input.stylePreset && !STABILITY_ALLOWED_STYLES.has(input.stylePreset)) throw new Error('STABILITY_STYLE_PRESET_UNSUPPORTED');
   if (!key) throw new Error('STABILITY_IMAGE_NOT_CONFIGURED');
   const seed = Math.min(input.seed, 4_294_967_294);
   const form = new FormData();
@@ -712,7 +717,7 @@ export async function generateImageWithProvider(
     // Vercel functions cannot reach private LAN inference hosts and have a
     // bounded request lifetime. Prefer one configured hosted provider.
     const hosted = attempts.filter(attempt =>
-      (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim()) && (!env.CLOUDFLARE_IMAGE_MODEL?.trim() || ['@cf/black-forest-labs/flux-2-dev', '@cf/black-forest-labs/flux-2-klein-4b', '@cf/black-forest-labs/flux-2-klein-9b'].includes(env.CLOUDFLARE_IMAGE_MODEL.trim()))) ||
+      (attempt.id === 'cloudflare-workers-ai' && Boolean(env.CLOUDFLARE_API_TOKEN?.trim() && env.CLOUDFLARE_ACCOUNT_ID?.trim()) && (!env.CLOUDFLARE_IMAGE_MODEL?.trim() || CLOUDFLARE_SUPPORTED_IMAGE_MODELS.has(env.CLOUDFLARE_IMAGE_MODEL.trim()))) ||
       (attempt.id === 'huggingface' && Boolean(env.HF_TOKEN?.trim() || env.HUGGINGFACE_API_KEY?.trim())) ||
       (!freeOnly && attempt.id === 'pollinations-ai' && Boolean(env.MUNGIL_T2I_02_API_KEY?.trim())) ||
       (!freeOnly && attempt.id === 'stability-ai' && Boolean(env.STABILITY_API_KEY?.trim())) ||

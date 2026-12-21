@@ -58,4 +58,7 @@ test('strict GenerationContext validator rejects unknown, mistyped, oversized an
   assert.match(validateGenerationContextInput({ unknownField: 'x' }) ?? '', /unknown property/);
   assert.match(validateGenerationContextInput({ HairStyle: 'x'.repeat(121) }) ?? '', /too long/);
   assert.match(validateGenerationContextInput([]) ?? '', /object/);
+  assert.match(validateGenerationContextInput({ DressStyle: 'cloak\u0000evil' }) ?? '', /control characters/);
+  assert.equal(validateGenerationContextInput({ DressStyle: '🔥'.repeat(120) }), null);
+  assert.match(validateGenerationContextInput({ DressStyle: '🔥'.repeat(121) }) ?? '', /too long/);
 });

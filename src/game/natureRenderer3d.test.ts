@@ -221,4 +221,12 @@ test('instanced meadow grass, mobile quality presets, Itel A70 scaler caps, and 
   assert.ok(mobileHero.skeleton.bones.length <= 42, 'must stay within BoundedSkinning.MAX_BONES (42)');
   assert.equal(mobileHero.report.maxInfluencesPerVertex, 4);
   mobileHero.dispose();
+
+  const nanTufts = buildInstancedMeadowTuftsSpec(Number.NaN, Number.NaN, sampleIsland, Number.POSITIVE_INFINITY);
+  assert.ok(nanTufts.maxCount >= 16 && nanTufts.maxCount <= 96);
+  for (let i = 0; i < nanTufts.count; i++) {
+    assert.ok(Number.isFinite(nanTufts.positionsX[i]!));
+    assert.ok(Number.isFinite(nanTufts.positionsY[i]!));
+    assert.ok(Number.isFinite(nanTufts.positionsZ[i]!));
+  }
 });

@@ -9,7 +9,12 @@
  */
 
 import { computeChecksum } from './bytecode.ts';
-import { analyzeConceptPrompt, type ConceptAnalysis } from './conceptIntelligence.ts';
+import {
+  analyzeConceptPrompt,
+  isPromptClauseNegatedAt,
+  type ConceptAnalysis,
+} from './conceptIntelligence.ts';
+import { truncateCodePoints } from './runtime/core.ts';
 import type { BehavioralStyle, GenerationContext, SkillMovement } from './types.ts';
 
 export type MantleCutKind =
@@ -515,11 +520,20 @@ export function extractPromptBoundaries(
   prompt: string,
   analysis: ConceptAnalysis = analyzeConceptPrompt(prompt)
 ): ExtractedPromptBoundaries {
-  const clean = prompt.trim();
+  const clean = truncateCodePoints(prompt.trim(), 16_000);
   const lockedDimensions = [...analysis.constraints.dimensions];
   const lockedStyleIds = analysis.signals.visualStyle.map((s) => s.id);
   const lockedGenres = analysis.signals.genre.map((s) => s.id);
-  const colorHit = COLOR_LOCK_PATTERNS.find((c) => c.re.test(clean)) ?? null;
+  const colorHit =
+    COLOR_LOCK_PATTERNS.find((c) => {
+      const globalRe = new RegExp(c.re.source, c.re.flags.includes('g') ? c.re.flags : `${c.re.flags}g`);
+      let match: RegExpExecArray | null;
+      while ((match = globalRe.exec(clean)) !== null) {
+        if (!isPromptClauseNegatedAt(clean, match.index)) return true;
+        if (globalRe.lastIndex === match.index) globalRe.lastIndex += 1;
+      }
+      return false;
+    }) ?? null;
   const lockedGearAndRoles = Array.from(
     new Set(
       analysis.signals.character
@@ -663,13 +677,17 @@ export function diversifyConceptPrompt(input: {
   analysis?: ConceptAnalysis;
   avoidRecentRepeat?: boolean;
 }): ConceptDiversificationPackage {
-  const safePrompt = input.prompt.trim() || 'Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail';
+  const trimmed = typeof input.prompt === 'string' ? truncateCodePoints(input.prompt.trim(), 16_000) : '';
+  const safePrompt = trimmed || 'Pendekar Lentera Gadis Berjubah Merah dengan Kuncir Ponytail';
   const analysis = input.analysis ?? analyzeConceptPrompt(safePrompt);
   const boundaries = extractPromptBoundaries(safePrompt, analysis);
   const affinity = inferPromptAffinity(safePrompt, analysis);
 
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 2026;
-  let salt = input.variationSalt !== undefined ? (input.variationSalt >>> 0) : 0;
+  let salt =
+    input.variationSalt !== undefined && Number.isFinite(input.variationSalt)
+      ? (input.variationSalt >>> 0)
+      : 0;
   const promptHash = parseInt(computeChecksum(safePrompt), 16) >>> 0;
 
   const synthesizeForSalt = (candidateSalt: number) => {

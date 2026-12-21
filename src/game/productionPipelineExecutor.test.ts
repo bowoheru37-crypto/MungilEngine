@@ -107,3 +107,73 @@ test('crash-recovery rejects tampered event sequences fail-closed and detects pe
   assert.equal(badRecovered.ok, false);
   assert.equal(badRecovered.error, 'NON_CONTIGUOUS_SEQUENCE');
 });
+
+test('does not blindly retry deterministic thrown errors and classifies failureCategory', async () => {
+  const compiled = compileGameProductionRequest({
+    prompt: 'Isometric tactical tower defense in mossy ruins',
+    seed: 314,
+    platform: 'web',
+  });
+  const callsByTask = new Map<string, number>();
+  const report = await executeProductionPipeline(compiled, {
+    maxAttempts: 4,
+    taskExecutor: (task) => {
+      callsByTask.set(task.id, (callsByTask.get(task.id) ?? 0) + 1);
+      throw new Error('UNAUTHORIZED_PROVIDER_SCOPE');
+    },
+  });
+  assert.equal(report.ok, false);
+  assert.equal(report.replayVerified, true);
+  assert.equal(report.failureCategory, 'deterministic_error');
+  assert.ok(callsByTask.size >= 1);
+  for (const count of callsByTask.values()) {
+    assert.equal(count, 1);
+  }
+  const authFailures = report.events.filter(
+    (evt) => evt.type === 'task_failed' && evt.errorCode === 'UNAUTHORIZED_PROVIDER_SCOPE'
+  );
+  assert.equal(authFailures.length, callsByTask.size);
+  for (const evt of authFailures) {
+    if (evt.type === 'task_failed') assert.equal(evt.retryable, false);
+  }
+});
+
+test('handles NaN numeric options, approval callback errors, and malformed verifiedArtifacts fail-closed', async () => {
+  const compiled = compileGameProductionRequest({
+    prompt: '2D pixel art dungeon crawler with torch lighting',
+    seed: 42,
+    platform: 'web',
+  });
+
+  const approvalErrReport = await executeProductionPipeline(compiled, {
+    maxAttempts: Number.NaN,
+    maxDurationMs: Number.NaN,
+    onApprovalRequired: () => {
+      throw new Error('UI_BRIDGE_LOST');
+    },
+  });
+  assert.equal(approvalErrReport.ok, false);
+  assert.equal(approvalErrReport.approvalStatus, 'error');
+  assert.equal(approvalErrReport.failureCategory, 'approval_declined');
+  assert.equal(approvalErrReport.replayVerified, true);
+
+  const badMetaReport = await executeProductionPipeline(compiled, {
+    maxAttempts: 1,
+    taskExecutor: (task) => ({
+      ok: true,
+      artifactRefs: [`asset:${task.id}`],
+      verifiedArtifacts: [
+        {
+          artifactRef: `asset:${task.id}`,
+          format: 'png',
+          byteLength: 1024 * 1024 * 1024, // exceeds maxArtifactBytes
+          sha256: 'a'.repeat(64),
+          maturity: 'artifact-validated',
+        },
+      ],
+    }),
+  });
+  assert.equal(badMetaReport.ok, false);
+  assert.equal(badMetaReport.replayVerified, true);
+  assert.equal(badMetaReport.records[0]?.lastErrorCode, 'INVALID_VERIFIED_ARTIFACT_METADATA');
+});

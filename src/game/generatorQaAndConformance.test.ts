@@ -28,7 +28,9 @@ import {
 import { FixedStepClock } from '../engine/runtime/core';
 import { packRleBytes, unpackRleBytes } from '../engine/bytecode';
 import {
+  ADVERSARIAL_AND_NEGATION_CORPUS,
   GOLDEN_PROMPT_CORPUS,
+  runGeneratorAdversarialQaSuite,
   runGeneratorQaSuite,
 } from '../engine/generatorQa';
 import {
@@ -184,6 +186,15 @@ test('P9.8 generator QA suite passes golden prompt corpus, deterministic replay,
   assert.equal(report.failedCases, 0);
   assert.equal(report.deterministicReplayRate, 1);
   assert.ok(report.avgCaseMs >= 0);
+  assert.ok(report.suiteChecksum.length > 0);
+});
+
+test('adversarial and negation QA suite verifies intent preservation, conflicts, injection isolation and Unicode safety', () => {
+  assert.ok(ADVERSARIAL_AND_NEGATION_CORPUS.length >= 6);
+  const report = runGeneratorAdversarialQaSuite(ADVERSARIAL_AND_NEGATION_CORPUS);
+  assert.equal(report.totalCases, ADVERSARIAL_AND_NEGATION_CORPUS.length);
+  assert.equal(report.passedCases, ADVERSARIAL_AND_NEGATION_CORPUS.length, JSON.stringify(report.results.filter((r) => !r.passed)));
+  assert.equal(report.failedCases, 0);
   assert.ok(report.suiteChecksum.length > 0);
 });
 

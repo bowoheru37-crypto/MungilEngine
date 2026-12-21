@@ -415,26 +415,31 @@ export function computeSpriteGridRects(
   ) {
     return [];
   }
-  const offsetX = Math.max(0, Math.floor(options.offsetX ?? 0));
-  const offsetY = Math.max(0, Math.floor(options.offsetY ?? 0));
-  const paddingX = Math.max(0, Math.floor(options.paddingX ?? 0));
-  const paddingY = Math.max(0, Math.floor(options.paddingY ?? 0));
-  const cols = options.cols && options.cols > 0 ? Math.min(256, Math.floor(options.cols)) : 0;
-  const rows = options.rows && options.rows > 0 ? Math.min(256, Math.floor(options.rows)) : 0;
-  const fw = options.frameWidth && options.frameWidth > 0
-    ? Math.floor(options.frameWidth)
+  const safeInt = (val: number | undefined, fallback: number, min: number, max: number): number =>
+    val !== undefined && Number.isFinite(val) ? Math.min(max, Math.max(min, Math.floor(val))) : fallback;
+  const offsetX = safeInt(options.offsetX, 0, 0, MAX_ATLAS_SIZE);
+  const offsetY = safeInt(options.offsetY, 0, 0, MAX_ATLAS_SIZE);
+  const paddingX = safeInt(options.paddingX, 0, 0, MAX_ATLAS_SIZE);
+  const paddingY = safeInt(options.paddingY, 0, 0, MAX_ATLAS_SIZE);
+  const cols = options.cols !== undefined && Number.isFinite(options.cols) && options.cols > 0 ? Math.min(256, Math.floor(options.cols)) : 0;
+  const rows = options.rows !== undefined && Number.isFinite(options.rows) && options.rows > 0 ? Math.min(256, Math.floor(options.rows)) : 0;
+  const fw = options.frameWidth !== undefined && Number.isFinite(options.frameWidth) && options.frameWidth > 0
+    ? Math.min(MAX_ATLAS_SIZE, Math.max(1, Math.floor(options.frameWidth)))
     : cols > 0
       ? Math.max(1, Math.floor((sheetWidth - offsetX - Math.max(0, cols - 1) * paddingX) / cols))
       : 32;
-  const fh = options.frameHeight && options.frameHeight > 0
-    ? Math.floor(options.frameHeight)
+  const fh = options.frameHeight !== undefined && Number.isFinite(options.frameHeight) && options.frameHeight > 0
+    ? Math.min(MAX_ATLAS_SIZE, Math.max(1, Math.floor(options.frameHeight)))
     : rows > 0
       ? Math.max(1, Math.floor((sheetHeight - offsetY - Math.max(0, rows - 1) * paddingY) / rows))
       : 32;
+  const stepX = fw + paddingX;
+  const stepY = fh + paddingY;
+  if (stepX <= 0 || stepY <= 0) return [];
 
   const rects: SpriteSliceRect[] = [];
-  for (let y = offsetY; y + fh <= sheetHeight && rects.length < MAX_SOURCES; y += fh + paddingY) {
-    for (let x = offsetX; x + fw <= sheetWidth && rects.length < MAX_SOURCES; x += fw + paddingX) {
+  for (let y = offsetY; y + fh <= sheetHeight && rects.length < MAX_SOURCES; y += stepY) {
+    for (let x = offsetX; x + fw <= sheetWidth && rects.length < MAX_SOURCES; x += stepX) {
       rects.push({ x, y, width: fw, height: fh });
     }
   }
@@ -460,6 +465,16 @@ export function trimRgbaRectAlpha(
   ) {
     return null;
   }
+  if (
+    !rect ||
+    !Number.isFinite(rect.x) ||
+    !Number.isFinite(rect.y) ||
+    !Number.isFinite(rect.width) ||
+    !Number.isFinite(rect.height)
+  ) {
+    return null;
+  }
+  const safeThreshold = Number.isFinite(alphaThreshold) ? Math.max(0, Math.min(254, Math.floor(alphaThreshold))) : 10;
   const x0 = Math.max(0, Math.floor(rect.x));
   const y0 = Math.max(0, Math.floor(rect.y));
   const x1 = Math.min(sheetWidth, Math.floor(rect.x + rect.width));
@@ -473,7 +488,7 @@ export function trimRgbaRectAlpha(
   for (let y = y0; y < y1; y += 1) {
     const rowOff = y * sheetWidth;
     for (let x = x0; x < x1; x += 1) {
-      if ((rgba[(rowOff + x) * 4 + 3] ?? 0) > alphaThreshold) {
+      if ((rgba[(rowOff + x) * 4 + 3] ?? 0) > safeThreshold) {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
@@ -509,9 +524,15 @@ export function detectRgbaSpriteIslands(
   ) {
     return [];
   }
-  const alphaThresh = Math.max(0, Math.min(254, Math.floor(options.alphaThreshold ?? 10)));
-  const minSize = Math.max(1, Math.min(256, Math.floor(options.minFrameSize ?? 4)));
-  const mergeDist = Math.max(0, Math.min(32, Math.floor(options.mergeDistance ?? 1)));
+  const alphaThresh = options.alphaThreshold !== undefined && Number.isFinite(options.alphaThreshold)
+    ? Math.max(0, Math.min(254, Math.floor(options.alphaThreshold)))
+    : 10;
+  const minSize = options.minFrameSize !== undefined && Number.isFinite(options.minFrameSize)
+    ? Math.max(1, Math.min(256, Math.floor(options.minFrameSize)))
+    : 4;
+  const mergeDist = options.mergeDistance !== undefined && Number.isFinite(options.mergeDistance)
+    ? Math.max(0, Math.min(32, Math.floor(options.mergeDistance)))
+    : 1;
 
   const totalPixels = width * height;
   const visited = new Uint8Array(totalPixels);

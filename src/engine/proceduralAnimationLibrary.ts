@@ -380,7 +380,8 @@ export function createUniversalAnimationLibrary(
   const fps = Number.isFinite(requestedFps) ? clamp(Math.floor(requestedFps), 12, 60) : 30;
   const seed = Number.isFinite(options.seed) ? Math.trunc(options.seed!) : 0;
   const rootMotion = options.rootMotion === true;
-  const hipsBaseY = bones.get('Hips')?.position.y ?? 0.91;
+  const rawHipsY = bones.get('Hips')?.position.y;
+  const hipsBaseY = typeof rawHipsY === 'number' && Number.isFinite(rawHipsY) ? rawHipsY : 0.91;
   const hasHipsBone = bones.has('Hips');
   const hasRootBone = bones.has('Root');
 

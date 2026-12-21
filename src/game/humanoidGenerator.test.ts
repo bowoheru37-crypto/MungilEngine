@@ -449,3 +449,19 @@ test('procedural PBR resource allocation disposes every partial resource on fact
   ]), (error: unknown) => error === allocationFailure);
   assert.deepEqual(disposed, [7, 8], 'all allocated resources must receive a disposal attempt');
 });
+
+test('attaches deterministic Loomis and constructive atelier metadata to generated humanoids', () => {
+  const hero = generateHumanoidAsset({ prompt: 'Heroic knight guardian in dramatic armor', seed: 2026, qualityTier: 'mobile' });
+  try {
+    assert.equal(hero.report.valid, true);
+    assert.ok(hero.constructionPlan);
+    assert.equal(hero.constructionPlan.category, 'humanoid');
+    assert.equal(hero.constructionPlan.loomisMetrics.headUnits, 8.0);
+    assert.equal(hero.root.userData.constructionPlan, hero.constructionPlan);
+    assert.deepEqual(hero.root.userData.loomisSpec, hero.constructionPlan.loomisMetrics);
+    assert.ok(hero.constructionPlan.masterMethods.some((m) => /Andrew Loomis/i.test(m)));
+    assert.ok(hero.constructionPlan.masterMethods.some((m) => /Notan/i.test(m)));
+  } finally {
+    hero.dispose();
+  }
+});

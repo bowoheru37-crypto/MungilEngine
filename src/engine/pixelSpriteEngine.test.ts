@@ -291,8 +291,16 @@ test('pixelSpriteEngine V9 shadingModel 5-value, shapeLanguage, and construction
   }
   assert.equal(shapeSigs.size, 3, 'Circle, square, and triangle shape languages must produce distinct sprites');
 
-  // 3. Classical construction styles (bridgman, reilly, asaro, architectural)
-  const styles: Exclude<ConstructionStyle, 'auto'>[] = ['bridgman', 'reilly', 'asaro', 'architectural'];
+  // 3. All 7 classical construction styles (loomis, bridgman, reilly, asaro, vilppu, hogarth, architectural)
+  const styles: Exclude<ConstructionStyle, 'auto'>[] = [
+    'loomis',
+    'bridgman',
+    'reilly',
+    'asaro',
+    'vilppu',
+    'hogarth',
+    'architectural',
+  ];
   const styleSigs = new Set<string>();
   for (const constructionStyle of styles) {
     const sp = renderPixelSpriteFromPrompt(603, 'ksatria pendekar berjubah merah', 'realistis', {
@@ -301,9 +309,11 @@ test('pixelSpriteEngine V9 shadingModel 5-value, shapeLanguage, and construction
       shadingModel: '5-value',
     });
     assert.equal(sp.validation.passed, true, constructionStyle);
+    assert.ok(sp.validation.notanLightRatio > 0 && sp.validation.notanLightRatio < 1, `${constructionStyle} notanLightRatio`);
+    assert.equal(typeof sp.validation.notanPassed, 'boolean', `${constructionStyle} notanPassed`);
     styleSigs.add(bufferSig(sp.rgba));
   }
-  assert.equal(styleSigs.size, 4, 'Bridgman, Reilly, Asaro, and Architectural construction styles must produce distinct output');
+  assert.equal(styleSigs.size, styles.length, 'All 7 classical construction styles must produce distinct output');
 });
 
 test('pixelSpriteEngine V9 AO, SSS, silhouette cleanup, cast shadow, and realistis 64px forge pipeline work deterministically', () => {

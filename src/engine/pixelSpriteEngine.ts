@@ -2,8 +2,11 @@
  * Procedural Pixel, Classical Atelier & Architectural Sprite Rasterizer (Mungil Engine V9)
  * Zero-external-API deterministic procedural rasterizer uniting classical fine-art
  * methodologies with pixel-art craft:
+ * - Andrew Loomis proportional head-unit cranium & jaw-wedge scaffold
+ * - Glenn Vilppu C/S/I gesture line of action & Burne Hogarth dynamic anatomy
  * - Bridgman constructive interlocking blocks & tapered anatomical limbs
  * - Reilly rhythmic facial lines & Asaro planar head facets
+ * - Notan 2-value silhouette readability validation & Golden-Ratio focal anchors
  * - Shape Language modulation (circle / square / triangle) & Line of Action Bezier gesture
  * - Scott Robertson 2-point perspective planes & Francis D.K. Ching / Vitruvian architecture
  * - James Gurney 5-Value Form Principle (highlight, local light, saturated core shadow,
@@ -38,7 +41,15 @@ export type RGBA = [number, number, number, number];
 export type LightDir = 'top' | 'top-left' | 'top-right' | 'left' | 'right' | 'bottom';
 export type PixelShadingMode = '5-value' | 'pillow' | 'banded' | 'cel' | 'flat' | 'rim';
 export type ShadingModel = '5-value' | 'pillow' | 'cel';
-export type ConstructionStyle = 'auto' | 'bridgman' | 'reilly' | 'asaro' | 'architectural';
+export type ConstructionStyle =
+  | 'auto'
+  | 'loomis'
+  | 'bridgman'
+  | 'reilly'
+  | 'asaro'
+  | 'vilppu'
+  | 'hogarth'
+  | 'architectural';
 export type PixelOutlineMode = 'selective' | 'uniform' | 'none';
 
 export interface RenderedPixelSprite {
@@ -53,6 +64,8 @@ export interface RenderedPixelSprite {
     toneCount: number;
     opaquePixels: number;
     passed: boolean;
+    notanLightRatio: number;
+    notanPassed: boolean;
   };
 }
 
@@ -351,15 +364,26 @@ function inferShadingMode(
 function inferConstructionStyle(
   requested: ConstructionStyle | undefined,
   styleId: ArtStyleId,
-  category: ConstructiveDrawingPlan['category']
+  category: ConstructiveDrawingPlan['category'],
+  plan?: ConstructiveDrawingPlan,
+  promptLower?: string
 ): Exclude<ConstructionStyle, 'auto'> {
   if (requested && requested !== 'auto') return requested;
+  if (promptLower) {
+    if (/\bloomis\b/.test(promptLower)) return 'loomis';
+    if (/\bvilppu\b/.test(promptLower)) return 'vilppu';
+    if (/\bhogarth\b/.test(promptLower)) return 'hogarth';
+    if (/\breilly\b/.test(promptLower)) return 'reilly';
+    if (/\basaro\b/.test(promptLower)) return 'asaro';
+    if (/\bbridgman\b/.test(promptLower)) return 'bridgman';
+    if (/\b(robertson|ching|vitruvian|architectur\w*)\b/.test(promptLower)) return 'architectural';
+  }
   if (category === 'building' || category === 'furniture' || category === 'vehicle') {
     return 'architectural';
   }
   if (styleId === 'anime' || styleId === 'watercolor') return 'reilly';
   if (styleId === 'realistis' || styleId === 'dark' || styleId === 'clay') return 'asaro';
-  return 'bridgman';
+  return plan?.loomisMetrics?.recommendedConstructionMode ?? 'bridgman';
 }
 
 function inferOutlineMode(styleId: ArtStyleId): PixelOutlineMode {
@@ -1281,17 +1305,36 @@ class Raster {
   validate() {
     const tones = new Set<number>();
     let opaquePixels = 0;
+    let minLuma = 255;
+    let maxLuma = 0;
     const d = this.rgba;
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3]! > 0) {
         opaquePixels += 1;
         tones.add((d[i]! << 16) | (d[i + 1]! << 8) | d[i + 2]!);
+        const luma = 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+        if (luma < minLuma) minLuma = luma;
+        if (luma > maxLuma) maxLuma = luma;
       }
     }
+    let lightPixels = 0;
+    if (opaquePixels > 0) {
+      const midLuma = (minLuma + maxLuma) * 0.5;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3]! > 0) {
+          const luma = 0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!;
+          if (luma >= midLuma) lightPixels += 1;
+        }
+      }
+    }
+    const notanLightRatio = opaquePixels > 0 ? Number((lightPixels / opaquePixels).toFixed(3)) : 0;
+    const notanPassed = opaquePixels > 0 && notanLightRatio >= 0.12 && notanLightRatio <= 0.88;
     return {
       toneCount: tones.size,
       opaquePixels,
       passed: opaquePixels > 0 && tones.size >= 3,
+      notanLightRatio,
+      notanPassed,
     };
   }
 }
@@ -1461,7 +1504,7 @@ export function renderPixelSpriteFromPrompt(
     opts.shadingModel ??
     inferShadingMode(styleId, opts.lightingBias, opts.brushTechnique);
   const shapeLanguage: ShapeLanguage = opts.shapeLanguage ?? plan.shapeLanguage;
-  const constructionStyle = inferConstructionStyle(opts.constructionStyle, styleId, cat);
+  const constructionStyle = inferConstructionStyle(opts.constructionStyle, styleId, cat, plan, lower);
   const outlineMode: PixelOutlineMode = opts.outlineMode ?? inferOutlineMode(styleId);
   const enableDither = opts.enableDither ?? inferEnableDither(styleId, opts.brushTechnique);
   const enableAA = opts.enableAA ?? inferEnableAA(styleId, opts.lowFpsMode);
@@ -1593,7 +1636,8 @@ export function renderPixelSpriteFromPrompt(
       constructionStyle,
       enableDither,
       squash,
-      stretch
+      stretch,
+      plan.loomisMetrics
     );
   } else if (isBipedMonster) {
     drawBipedMonster(
@@ -1850,7 +1894,8 @@ export function renderPixelSpriteFromPrompt(
       constructionStyle,
       enableDither,
       squash,
-      stretch
+      stretch,
+      plan.loomisMetrics
     );
   }
 
@@ -2015,12 +2060,36 @@ function applyFacialPlanes(
   hy: number,
   skinRamp: RGBA[],
   construction: Exclude<ConstructionStyle, 'auto'>,
-  shapeLang: ShapeLanguage
+  shapeLang: ShapeLanguage,
+  loomisMetrics?: ConstructiveDrawingPlan['loomisMetrics']
 ) {
   const hi = skinRamp[0]!;
   const core = skinRamp[Math.min(2, skinRamp.length - 1)]!;
   const deep = skinRamp[Math.min(4, skinRamp.length - 1)]!;
-  if (construction === 'reilly') {
+  const yawShift = loomisMetrics ? Math.max(-1, Math.min(1, Math.round(loomisMetrics.cranialYawDeg / 22))) : 0;
+  if (construction === 'loomis') {
+    // Loomis ball-and-plane: temple side-plane bevels, subtle brow/centerline cross-guide, balanced thirds
+    r.line(hx - 4, hy - 2, hx - 4, hy + 1, core);
+    r.line(hx + 4, hy - 2, hx + 4, hy + 1, core);
+    r.line(hx - 3, hy - 1, hx + 3, hy - 1, hi);
+    r.line(hx + yawShift, hy - 3, hx + yawShift, hy + 2, hi);
+    r.put(hx + yawShift, hy + 3, core);
+  } else if (construction === 'vilppu') {
+    // Vilppu sweeping C/S gesture flow across brow, nose bridge and lower face
+    const curveDir = loomisMetrics?.lineOfActionKind === 'C' ? -1 : 1;
+    r.line(hx - 3, hy - 2, hx + 2 * curveDir, hy - 2, hi);
+    r.put(hx + curveDir, hy - 1, hi);
+    r.put(hx + yawShift, hy, hi);
+    r.put(hx - curveDir, hy + 1, core);
+    r.line(hx - 2, hy + 2, hx + 2, hy + 2, core);
+  } else if (construction === 'hogarth') {
+    // Hogarth dramatic sculptural planes: bold brow overhang, heavy zygomatic wedge, deep jaw undercut
+    r.line(hx - 3, hy - 2, hx + 3, hy - 2, deep);
+    r.line(hx - 2, hy - 3, hx + 2, hy - 3, hi);
+    r.fillRect(hx - 3, hy, 2, 2, hi);
+    r.fillRect(hx + 2, hy, 2, 2, core);
+    r.line(hx - 2, hy + 3, hx + 2, hy + 3, deep);
+  } else if (construction === 'reilly') {
     // Rhythmic brow ridge & cheekbone highlight sweeping toward delicate tapered chin
     r.line(hx - 3, hy - 2, hx + 3, hy - 2, hi);
     r.put(hx - 2, hy + 1, hi);
@@ -2068,7 +2137,8 @@ function drawHumanoid(
   construction: Exclude<ConstructionStyle, 'auto'>,
   dither: boolean,
   squash: number,
-  stretch: number
+  stretch: number,
+  loomisMetrics?: ConstructiveDrawingPlan['loomisMetrics']
 ) {
   const mantleCut = sil?.mantleCut ?? 'layered_cape';
   const catalyst = sil?.catalystForm ?? 'crescent_blade';
@@ -2076,10 +2146,19 @@ function drawHumanoid(
   const lx = Math.max(0, pose === 'attack' ? 2 : pose === 'dash' ? 3 : 0);
   const rectShading: PixelShadingMode = shading === 'pillow' ? 'banded' : shading;
 
+  // Contrapposto offset derived from Loomis/Vilppu ribcage & pelvis counter-tilt (bounded +-1px at 32x32)
+  const contrappostoChest = loomisMetrics
+    ? Math.max(-1, Math.min(1, Math.round(loomisMetrics.ribcageTiltDeg / 8)))
+    : 0;
+  const contrappostoPelvis = loomisMetrics
+    ? Math.max(-1, Math.min(1, Math.round(loomisMetrics.pelvisCounterTiltDeg / 8)))
+    : 0;
+  const gestureBoost = construction === 'vilppu' ? contrappostoChest : 0;
+
   // Quadratic Bezier Line of Action along spine (0=pelvis, 0.65=chest, 1.0=head)
-  const pelvisX = cx + Math.round(spineCurveX(0.25, pose, phase));
-  const chestX = cx + Math.round(spineCurveX(0.65, pose, phase));
-  const headX = cx + Math.round(spineCurveX(1.0, pose, phase));
+  const pelvisX = cx + Math.round(spineCurveX(0.25, pose, phase)) + (construction === 'vilppu' || construction === 'loomis' ? contrappostoPelvis : 0);
+  const chestX = cx + Math.round(spineCurveX(0.65, pose, phase)) + gestureBoost;
+  const headX = cx + Math.round(spineCurveX(1.0, pose, phase)) + (construction === 'loomis' ? Math.max(-1, Math.min(1, Math.round((loomisMetrics?.cranialYawDeg ?? 0) / 28))) : 0);
   const rampSteps = shading === '5-value' ? 5 : 3;
 
   // 1. Mantle / Cloak silhouette (preserving exact locked cloakRamp[1] mass)
@@ -2139,10 +2218,21 @@ function drawHumanoid(
     dither
   );
 
-  // 3. Bridgman Interlocking Ribcage + Pelvis + Shape Language Torso
+  // 3. Bridgman Interlocking Ribcage + Pelvis + Loomis/Hogarth/Shape Language Torso
   const torsoRx = shapeLang === 'circle' ? 5.6 : shapeLang === 'square' ? 5.2 : 4.8;
   const torsoRy = Math.max(3.5, 4.5 * squash);
-  if (shapeLang === 'square' || construction === 'bridgman') {
+  if (construction === 'hogarth') {
+    // Dynamic Hogarth pectoral wedge + sculpted torque overhang
+    r.fillTriangle(chestX - 7, cy - 2, chestX + 7, cy - 2, pelvisX, cy + 6, bodyRamp[1]!);
+    r.shadeEllipse(chestX, cy, torsoRx + 0.6, torsoRy * 0.78, bodyRamp, lightDir, shading, dither);
+    r.fillRect(chestX - 7, cy - 3, 4, 3, trim);
+    r.fillRect(chestX + 4, cy - 3, 4, 3, trim);
+  } else if (construction === 'loomis') {
+    // Clean Loomis oval ribcage + proportional shoulder-to-pelvis balance
+    const loomisScale = loomisMetrics ? Math.max(0.95, Math.min(1.18, loomisMetrics.shoulderToPelvisRatio / 1.25)) : 1;
+    r.shadeEllipse(chestX, cy + 1, torsoRx * loomisScale, torsoRy * 0.96, bodyRamp, lightDir, shading, dither);
+    r.fillRect(chestX - 5, cy - 2, 10, 2, trim);
+  } else if (shapeLang === 'square' || construction === 'bridgman') {
     r.fillInterlockingBlock(
       chestX - 5,
       cy - 2,
@@ -2171,11 +2261,11 @@ function drawHumanoid(
   r.fillRect(chestX - 1, cy, 2, 3, glow);
   r.fillRect(pelvisX - 4, cy + 5, 8, 1, trim);
 
-  // 4. Head (Loomis cranium + Reilly/Asaro/Bridgman planes + hair + diversified head accent)
+  // 4. Head (Loomis cranium + Vilppu/Hogarth/Reilly/Asaro/Bridgman planes + hair + diversified head accent)
   const headRx = shapeLang === 'circle' ? 4.9 : shapeLang === 'triangle' ? 4.2 : 4.6;
   const headRy = shapeLang === 'circle' ? 4.6 : 4.5;
   r.shadeEllipse(headX, cy - 7, headRx, headRy, skinRamp, lightDir, shading, dither);
-  applyFacialPlanes(r, headX, cy - 7, skinRamp, construction, shapeLang);
+  applyFacialPlanes(r, headX, cy - 7, skinRamp, construction, shapeLang, loomisMetrics);
   r.shadeRect(
     headX - 5,
     cy - 12,

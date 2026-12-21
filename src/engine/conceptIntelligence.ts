@@ -162,7 +162,7 @@ const COMPILED_PLATFORM_TERMS = PLATFORM_TERMS.map(({ term, platform }) => ({
 const DIMENSION_2D_RE = /\b2d\b/gi;
 const DIMENSION_25D_RE = /\b2[.,]5d\b/gi;
 const DIMENSION_3D_RE = /\b3d\b/gi;
-const FPS_RE = /\b(24|30|60|90|120|144|165|240)\s*fps\b/i;
+const FPS_RE = /\b(24|30|60|90|120|144|165|240)\s*fps\b/gi;
 const OFFLINE_PHRASE_RE = /\boffline\b|tanpa internet|tanpa koneksi/gi;
 const ONLINE_ONLY_PHRASE_RE = /\bonline only\b|wajib online|always online/gi;
 
@@ -263,6 +263,18 @@ function exceedsCodePointLimit(value: string, maxCodePoints: number): boolean {
   return false;
 }
 
+function findPositiveFpsMatch(prompt: string): number | null {
+  FPS_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = FPS_RE.exec(prompt)) !== null) {
+    if (!isPromptClauseNegatedAt(prompt, match.index)) {
+      return Number(match[1]);
+    }
+    if (FPS_RE.lastIndex === match.index) FPS_RE.lastIndex += 1;
+  }
+  return null;
+}
+
 export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
   const input = typeof rawPrompt === 'string' ? rawPrompt : '';
   const sourceTruncated = exceedsCodePointLimit(input, MAX_CONCEPT_PROMPT_LENGTH);
@@ -292,7 +304,7 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
   if (hasPositiveMatch(boundedPrompt, DIMENSION_25D_RE)) dimensions.push('2.5D');
   if (hasPositiveMatch(boundedPrompt, DIMENSION_3D_RE)) dimensions.push('3D');
 
-  const fpsMatch = boundedPrompt.match(FPS_RE);
+  const targetFps = findPositiveFpsMatch(boundedPrompt);
   const hasOfflineCue = hasPositiveMatch(boundedPrompt, OFFLINE_PHRASE_RE);
   const hasOnlineOnlyCue = hasPositiveMatch(boundedPrompt, ONLINE_ONLY_PHRASE_RE);
   const offlineRequired = hasOfflineCue
@@ -332,7 +344,7 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
       platforms,
       dimensions,
       offlineRequired,
-      targetFps: fpsMatch ? Number(fpsMatch[1]) : null,
+      targetFps,
     },
     ambiguities,
     conflicts,
@@ -352,7 +364,7 @@ export function analyzeConceptPrompt(rawPrompt: string): ConceptAnalysis {
       platforms,
       dimensions,
       offlineRequired,
-      targetFps: fpsMatch ? Number(fpsMatch[1]) : null,
+      targetFps,
     },
     ambiguities,
     conflicts,

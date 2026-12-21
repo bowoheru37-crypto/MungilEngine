@@ -455,7 +455,11 @@ export function buildDescriptivePromptFromContext(
     diversification ? `Biome: ${diversification.environmentTwist.biomeName}` : '',
     diversification ? `Variation: ${diversification.variantSignature} · Salt ${diversification.variationSalt}` : '',
     creativeDirection ? `Creative Art Direction: ${creativeDirection.direction}` : '',
-    `Construction: ${buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0).promptGuidance}`,
+    (() => {
+      const plan = buildConstructiveDrawingPlan(cleanSubject, diversification?.effectiveSeed ?? 0);
+      const m = plan.loomisMetrics;
+      return `Construction (${m.recommendedConstructionMode}, ${m.headUnits} heads, ${m.lineOfActionKind}-curve, Notan~${Math.round(m.notanTargetLightRatio * 100)}%): ${plan.promptGuidance}`;
+    })(),
   ]
     .filter(Boolean)
     .join(' · ');

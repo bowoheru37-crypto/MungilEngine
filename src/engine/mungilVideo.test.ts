@@ -386,3 +386,54 @@ test('video runtime executes sequentially and observes cancellation and dependen
   assert.match(outOfOrder.error ?? '', /dependency order/i);
 });
 
+test('video runtime isolates throwing listeners and rejects malformed assets, duplicate IDs, and post-await aborts', async () => {
+  const compiled = compileMungilVideoProject({
+    modules: [{ moduleName: 'game.main', source: 'module game.main\nfn main() -> void {}' }],
+    entryModule: 'game.main',
+    jobs: [{ id: 'clip_one', request: validRequest }],
+  });
+  assert.equal(compiled.ok, true);
+  const validAsset: MungilVideoGeneratedAsset = {
+    id: 'asset-1', model: MUNGIL_VIDEO_MODEL_ID, mimeType: 'video/mp4',
+    videoUri: '/api/ai/video/files/file-1/download?exp=1796900000&sig=' + 'e'.repeat(64), byteLength: 8,
+    aspectRatio: '16:9', duration: '10s', resolution: '720p', contentKind: 'product_desc',
+  };
+
+  // NaN maxJobs falls back to budget 16 and throwing onEvent listener does not break completion
+  const listenerSafe = await executeMungilVideoJobs(compiled.jobs, {
+    async generate() { return validAsset; },
+    async download() { return new Blob(); },
+  }, {
+    maxJobs: Number.NaN,
+    onEvent() { throw new Error('UI listener failed'); },
+  });
+  assert.equal(listenerSafe.ok, true);
+  assert.equal(listenerSafe.completed.length, 1);
+
+  // Duplicate job IDs rejected fail-closed
+  const duplicate = await executeMungilVideoJobs([compiled.jobs[0]!, compiled.jobs[0]!], {
+    async generate() { return validAsset; },
+    async download() { return new Blob(); },
+  });
+  assert.equal(duplicate.ok, false);
+  assert.match(duplicate.error ?? '', /duplicate/i);
+
+  // Malformed SDK payload rejected
+  const malformed = await executeMungilVideoJobs(compiled.jobs, {
+    async generate() { return { id: '' } as unknown as MungilVideoGeneratedAsset; },
+    async download() { return new Blob(); },
+  });
+  assert.equal(malformed.ok, false);
+  assert.match(malformed.error ?? '', /invalid media asset/i);
+
+  // Abort raised while generate() is in-flight prevents completion
+  const controller = new AbortController();
+  const lateAbort = await executeMungilVideoJobs(compiled.jobs, {
+    async generate() { controller.abort(); return validAsset; },
+    async download() { return new Blob(); },
+  }, { signal: controller.signal });
+  assert.equal(lateAbort.ok, false);
+  assert.equal(lateAbort.completed.length, 0);
+  assert.match(lateAbort.error ?? '', /cancelled/i);
+});
+

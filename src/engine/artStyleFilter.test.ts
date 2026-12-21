@@ -92,3 +92,14 @@ test('applyProceduralArtStyleFilter renders opaque studio cards even on transpar
     assert.equal(out[centerIdx + 3], 255);
   }
 });
+
+test('resampleRgbaBuffer and applyProceduralArtStyleFilter guard non-finite and oversized dimensions', () => {
+  const emptySrc = new Uint8ClampedArray(16);
+  const badResample = resampleRgbaBuffer(Number.NaN, 10, emptySrc, Number.POSITIVE_INFINITY, 12);
+  assert.equal(badResample.width, 8);
+  assert.equal(badResample.height, 12);
+  assert.equal(badResample.rgba.length, 8 * 12 * 4);
+
+  const hugeFilter = applyProceduralArtStyleFilter(99999, 16, emptySrc, 'pixel');
+  assert.equal(hugeFilter.length, 0);
+});

@@ -319,3 +319,18 @@ test('multi-pass generator integrates deterministic art direction without overri
   assert.equal(blueprint.proceduralKernel !== undefined, true);
   assert.equal(blueprint.generationContext?.ArtStyle, 'watercolor_hand');
 });
+
+test('conceptDiversifier skips negated color locks and handles non-finite salts safely', () => {
+  const boundaries = extractPromptBoundaries('Buat karakter tanpa warna merah, gunakan warna biru');
+  assert.equal(boundaries.lockedColorName, 'Cerulean / Biru');
+
+  const noColor = extractPromptBoundaries('Create a knight with no red armor');
+  assert.equal(noColor.lockedColorName, null);
+
+  const nanSalt = diversifyConceptPrompt({
+    prompt: 'Pendekar biru 2D',
+    seed: 123,
+    variationSalt: Number.NaN,
+  });
+  assert.equal(nanSalt.variationSalt, 0);
+});

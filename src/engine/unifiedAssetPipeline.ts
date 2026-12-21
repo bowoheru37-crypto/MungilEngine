@@ -163,6 +163,23 @@ export function registerCompiledImagePackage(
     return { ok: false, error: contractCheck.reason };
   }
 
+  let updatedGraph: ExecutableAssetGraph | undefined;
+  let candidateNode: ProductionGraphNode | undefined;
+  if (options.graph) {
+    const graphErrors = validateExecutableAssetGraph(options.graph);
+    if (graphErrors.length > 0) {
+      return { ok: false, error: `INVALID_PRODUCTION_GRAPH:${graphErrors[0]}` };
+    }
+    candidateNode = options.graphNodeId
+      ? options.graph.nodes.find((n) => n.id === options.graphNodeId && n.kind === 'asset')
+      : options.graph.nodes.find(
+          (n) =>
+            n.kind === 'asset' &&
+            n.targetSlot === pkg.recommendedSlot &&
+            (!n.assetClass || n.assetClass === pkg.unifiedContract.assetClass)
+        );
+  }
+
   const manager = options.assetManager ?? defaultAssetManager;
   const assetKey = buildStableBundleKey(pkg, options.keyPrefix);
   const mpakKind = mapRoleToMpakKind(pkg.role);
@@ -187,10 +204,11 @@ export function registerCompiledImagePackage(
   const registry = options.resourceRegistry ?? null;
   if (registry) {
     resourceId = `compiled_tex_${pkg.assetId}_${pkg.packageChecksum}`.slice(0, 80);
-    const decodedBytes = Math.max(
-      256,
-      pkg.targetDimensions.width * pkg.targetDimensions.height * 4
-    );
+    const rawPixels = pkg.targetDimensions.width * pkg.targetDimensions.height * 4;
+    const decodedBytes =
+      Number.isFinite(rawPixels) && rawPixels > 0
+        ? Math.max(256, Math.min(64 * 1024 * 1024, Math.floor(rawPixels)))
+        : 256;
     resourceHandle = registry.acquire(resourceId, 'compiled_image', 'gpu_texture', decodedBytes, true);
   }
 
@@ -206,37 +224,23 @@ export function registerCompiledImagePackage(
     }
   }
 
-  let updatedGraph: ExecutableAssetGraph | undefined;
   let boundGraphNodeId: string | null = null;
   let boundContract: UnifiedAssetContract | null = null;
   let readiness: ProductionSliceReadiness | undefined;
 
   if (options.graph) {
-    const graphErrors = validateExecutableAssetGraph(options.graph);
-    if (graphErrors.length > 0) {
-      return { ok: false, error: `INVALID_PRODUCTION_GRAPH:${graphErrors[0]}` };
-    }
-    const candidate: ProductionGraphNode | undefined = options.graphNodeId
-      ? options.graph.nodes.find((n) => n.id === options.graphNodeId && n.kind === 'asset')
-      : options.graph.nodes.find(
-          (n) =>
-            n.kind === 'asset' &&
-            n.targetSlot === pkg.recommendedSlot &&
-            (!n.assetClass || n.assetClass === pkg.unifiedContract.assetClass)
-        );
-
-    if (candidate && candidate.targetSlot) {
+    if (candidateNode && candidateNode.targetSlot) {
       const candidateContract = buildUnifiedAssetContract({
         ...pkg.unifiedContract,
-        assetId: candidate.id,
-        slotId: candidate.targetSlot,
+        assetId: candidateNode.id,
+        slotId: candidateNode.targetSlot,
       });
       const validBinding = validateProductionAssetBinding(options.graph, candidateContract);
       if (validBinding.ok) {
-        boundGraphNodeId = candidate.id;
+        boundGraphNodeId = candidateNode.id;
         boundContract = candidateContract;
         const nextNodes = options.graph.nodes.map((node) =>
-          node.id === candidate.id ? { ...node, status: 'validated' as const } : node
+          node.id === candidateNode!.id ? { ...node, status: 'validated' as const } : node
         );
         updatedGraph = {
           ...options.graph,
@@ -244,7 +248,7 @@ export function registerCompiledImagePackage(
         };
         readiness = evaluateProductionGraphReadiness(
           updatedGraph,
-          new Map([[candidate.id, candidateContract]])
+          new Map([[candidateNode.id, candidateContract]])
         );
       }
     }
@@ -359,16 +363,24 @@ export function resolveCompiledBundleFrame(
   const frameKey = `${pkg.assetId}_${fallbackState}`.slice(0, 80).replace(/[^A-Za-z0-9_.-]/g, '_');
   const atlasFrame = bundle.atlasFrames.get(frameKey) ?? bundle.atlasFrames.get(pkg.assetId) ?? null;
 
-  const totalSlices = Math.max(1, pkg.sliceGrid.totalSlices);
-  const safeSlice = ((keyframe.sliceIndex % totalSlices) + totalSlices) % totalSlices;
-  const col = safeSlice % Math.max(1, pkg.sliceGrid.columns);
-  const row = Math.floor(safeSlice / Math.max(1, pkg.sliceGrid.columns));
+  const rawTotal = pkg.sliceGrid.totalSlices;
+  const totalSlices = Number.isFinite(rawTotal) && rawTotal >= 1 ? Math.floor(rawTotal) : 1;
+  const rawCols = pkg.sliceGrid.columns;
+  const safeCols = Number.isFinite(rawCols) && rawCols >= 1 ? Math.floor(rawCols) : 1;
+  const rawFrameW = pkg.sliceGrid.frameWidth;
+  const rawFrameH = pkg.sliceGrid.frameHeight;
+  const frameWidth = Number.isFinite(rawFrameW) && rawFrameW > 0 ? Math.floor(rawFrameW) : 1;
+  const frameHeight = Number.isFinite(rawFrameH) && rawFrameH > 0 ? Math.floor(rawFrameH) : 1;
+  const rawIdx = Number.isFinite(keyframe.sliceIndex) ? Math.floor(keyframe.sliceIndex) : 0;
+  const safeSlice = ((rawIdx % totalSlices) + totalSlices) % totalSlices;
+  const col = safeSlice % safeCols;
+  const row = Math.floor(safeSlice / safeCols);
 
   const sourceRect = {
-    x: col * pkg.sliceGrid.frameWidth,
-    y: row * pkg.sliceGrid.frameHeight,
-    width: pkg.sliceGrid.frameWidth,
-    height: pkg.sliceGrid.frameHeight,
+    x: col * frameWidth,
+    y: row * frameHeight,
+    width: frameWidth,
+    height: frameHeight,
   } as const;
 
   return {
@@ -405,7 +417,13 @@ export async function persistCompiledBundleToAssetRegistry(
     }>) => Promise<{ saved: number; totalBytes: number }>;
   } = {}
 ): Promise<PersistedAssetRegistrySummary> {
-  const safePrefix = (options.pathPrefix ?? 'studio/compiled').replace(/^\/+|\/+$/g, '');
+  const sanitizedSegments = (options.pathPrefix ?? 'studio/compiled')
+    .replace(/\\/g, '/')
+    .replace(/\u0000/g, '')
+    .split('/')
+    .map((seg) => seg.trim().replace(/[^A-Za-z0-9_.-]/g, '_'))
+    .filter((seg) => seg.length > 0 && seg !== '.' && seg !== '..');
+  const safePrefix = sanitizedSegments.length > 0 ? sanitizedSegments.join('/') : 'studio/compiled';
   const ext =
     bundle.pkg.sourceFormat === 'png'
       ? 'png'

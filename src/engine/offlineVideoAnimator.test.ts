@@ -90,3 +90,32 @@ test('headless RGBA frame kernel produces distinct finite animated frames for im
   const storyFrame = renderOfflineVideoFrameRgba(storyPlan, 0.35, null);
   assert.equal(storyFrame.length, 120 * 68 * 4);
 });
+
+test('headline extraction preserves emoji surrogate pairs and frame kernel ignores truncated source rasters', async () => {
+  const { extractVideoHeadlineAndSubline } = await import('./offlineVideoAnimator.ts');
+  const { headline, subline } = extractVideoHeadlineAndSubline('🎮'.repeat(80));
+  assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(headline), false);
+  assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(subline), false);
+
+  const plan = {
+    ...computeOfflineVideoPlan({
+      prompt: 'Safe bounds test',
+      contentKind: 'prompt',
+      aspectRatio: '16:9',
+      durationSec: 3,
+      resolution: '360p',
+      hasSourceImage: true,
+    }),
+    width: 64,
+    height: 36,
+  };
+  const truncated = renderOfflineVideoFrameRgba(plan, 0.25, {
+    width: 16,
+    height: 16,
+    rgba: new Uint8ClampedArray(8), // far shorter than 16 * 16 * 4
+  });
+  assert.equal(truncated.length, 64 * 36 * 4);
+  for (let i = 0; i < truncated.length; i += 4) {
+    assert.equal(truncated[i + 3], 255);
+  }
+});

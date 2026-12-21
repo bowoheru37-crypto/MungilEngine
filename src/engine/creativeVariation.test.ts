@@ -127,3 +127,16 @@ test('creative variation rejects invalid seed, index and explicit art-direction 
     /CREATIVE_PROMPT_MUST_BE_A_STRING/,
   );
 });
+
+test('creative variation skips negated styles/colors and preserves multiple explicit exclusions', () => {
+  const plan = buildCreativeVariationPlan({
+    prompt: 'no pixel art, watercolor portrait, no red dress, blue cloak, no text, no logo',
+    seed: 9,
+    variationIndex: 0,
+  });
+  assert.equal(plan.styleId, 'watercolor');
+  assert.ok(plan.promptConstraints.some((c) => /blue/i.test(c)));
+  assert.ok(!plan.promptConstraints.some((c) => /requested color: red/i.test(c)));
+  assert.ok(plan.promptConstraints.some((c) => /no text/i.test(c)));
+  assert.ok(plan.promptConstraints.some((c) => /no logo/i.test(c)));
+});

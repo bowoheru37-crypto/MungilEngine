@@ -352,8 +352,14 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
   const fetcher = options.fetcher ?? fetch;
   const downloader = options.downloader ?? ((input: string, init?: RequestInit) => fetcher(input, init));
   const endpoint = options.endpoint ?? '/api/ai/video';
-  const pollIntervalMs = Math.min(15_000, Math.max(50, Math.floor(options.pollIntervalMs ?? 2_500)));
-  const maxWaitMs = Math.min(20 * 60_000, Math.max(1_000, Math.floor(options.maxWaitMs ?? 20 * 60_000)));
+  const rawPollInterval = options.pollIntervalMs ?? 2_500;
+  const pollIntervalMs = Number.isFinite(rawPollInterval)
+    ? Math.min(15_000, Math.max(50, Math.floor(rawPollInterval)))
+    : 2_500;
+  const rawMaxWait = options.maxWaitMs ?? 20 * 60_000;
+  const maxWaitMs = Number.isFinite(rawMaxWait)
+    ? Math.min(20 * 60_000, Math.max(1_000, Math.floor(rawMaxWait)))
+    : 20 * 60_000;
 
   return {
     async generate(request, signal) {

@@ -114,6 +114,18 @@ export interface ProductionTaskExecutionRecord {
   readonly summary?: string;
 }
 
+export type PipelineApprovalStatus = 'not_required' | 'approved' | 'declined' | 'error';
+export type PipelineFailureCategory =
+  | 'none'
+  | 'invalid_input'
+  | 'approval_declined'
+  | 'cancelled'
+  | 'deadline_exceeded'
+  | 'budget_exceeded'
+  | 'deterministic_error'
+  | 'transient_exhausted'
+  | 'replay_mismatch';
+
 export interface ProductionPipelineRunReport {
   readonly ok: boolean;
   readonly runId: string;
@@ -122,6 +134,8 @@ export interface ProductionPipelineRunReport {
   readonly events: readonly ProductionRunJournalEvent[];
   readonly replayVerified: boolean;
   readonly error?: string;
+  readonly approvalStatus?: PipelineApprovalStatus;
+  readonly failureCategory?: PipelineFailureCategory;
   readonly records: readonly ProductionTaskExecutionRecord[];
   readonly waves: readonly (readonly string[])[];
   readonly totalVerifiedBytes: number;
@@ -129,6 +143,60 @@ export interface ProductionPipelineRunReport {
   readonly completedCount: number;
   readonly failedCount: number;
   readonly cancelledCount: number;
+}
+
+const VALID_MATURITY_LEVELS = new Set<GenerationMaturityLevel>([
+  'template-only',
+  'adapter-integrated',
+  'artifact-validated',
+  'engine-integrated',
+  'runtime-verified',
+]);
+
+const NON_RETRYABLE_ERROR_PREFIXES = [
+  'INVALID_',
+  'UNSUPPORTED_',
+  'UNAUTHORIZED',
+  'FORBIDDEN',
+  'POLICY_',
+  'SCHEMA_',
+  'PERMISSION_',
+  'SIGNATURE_',
+  'BUDGET_',
+  'ARTIFACT_BYTE_BUDGET',
+  'APPROVAL_DECLINED',
+  'UPSTREAM_DEPENDENCY_FAILED',
+];
+
+function isDeterministicFailureCode(code: string): boolean {
+  const upper = code.trim().toUpperCase();
+  return NON_RETRYABLE_ERROR_PREFIXES.some((prefix) => upper.startsWith(prefix) || upper === prefix);
+}
+
+function clampFiniteInt(value: number | undefined, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.floor(value)));
+}
+
+function hasConsistentVerifiedArtifacts(record: ProductionTaskExecutionRecord): boolean {
+  if (!Array.isArray(record.verifiedArtifacts)) return false;
+  if (record.verifiedArtifacts.length === 0) return record.totalVerifiedBytes === 0;
+  let sumBytes = 0;
+  for (const art of record.verifiedArtifacts) {
+    if (
+      !art
+      || typeof art.sha256 !== 'string'
+      || !/^[a-f0-9]{64}$/i.test(art.sha256)
+      || !Number.isSafeInteger(art.byteLength)
+      || art.byteLength < 1
+      || art.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes
+      || !VALID_MATURITY_LEVELS.has(art.maturity)
+    ) {
+      return false;
+    }
+    sumBytes += art.byteLength;
+  }
+  return sumBytes === record.totalVerifiedBytes;
 }
 
 function sanitizeJournalToken(raw: string, fallback: string, maxLen: number): string {
@@ -337,11 +405,29 @@ async function verifyOutcomeArtifacts(
   }
 
   if (outcome.verifiedArtifacts && outcome.verifiedArtifacts.length > 0) {
-    for (const art of outcome.verifiedArtifacts) {
-      if (!/^[a-f0-9]{64}$/i.test(art.sha256) || !Number.isSafeInteger(art.byteLength) || art.byteLength < 1) {
+    for (let i = 0; i < outcome.verifiedArtifacts.length; i += 1) {
+      const art = outcome.verifiedArtifacts[i]!;
+      if (
+        !art
+        || typeof art.sha256 !== 'string'
+        || !/^[a-f0-9]{64}$/i.test(art.sha256)
+        || !Number.isSafeInteger(art.byteLength)
+        || art.byteLength < 1
+        || art.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes
+        || !VALID_MATURITY_LEVELS.has(art.maturity)
+      ) {
         return { ok: false, errorCode: 'INVALID_VERIFIED_ARTIFACT_METADATA' };
       }
-      verifiedArtifacts.push(art);
+      const artifactRef = sanitizeJournalToken(
+        art.artifactRef ?? refs[i] ?? refs[0] ?? `artifact_${i}`,
+        `artifact_${i}`,
+        512
+      );
+      verifiedArtifacts.push({
+        ...art,
+        artifactRef,
+        sha256: art.sha256.toLowerCase(),
+      });
       addedBytes += art.byteLength;
     }
     return { ok: true, verifiedArtifacts, addedBytes };
@@ -385,6 +471,8 @@ export async function executeProductionPipeline(
       events: [],
       replayVerified: false,
       error: 'NO_PRODUCTION_TASKS',
+      approvalStatus: 'not_required',
+      failureCategory: 'invalid_input',
       records: [],
       waves,
       totalVerifiedBytes: 0,
@@ -395,21 +483,24 @@ export async function executeProductionPipeline(
     };
   }
 
-  const maxAttempts = Math.max(1, Math.min(5, Math.floor(options.maxAttempts ?? 2)));
-  const maxRepairAttemptsPerTask = Math.max(0, Math.min(2, Math.floor(options.maxRepairAttemptsPerTask ?? 1)));
-  const maxTotalArtifactBytes = Math.max(
+  const maxAttempts = clampFiniteInt(options.maxAttempts, 2, 1, 5);
+  const maxRepairAttemptsPerTask = clampFiniteInt(options.maxRepairAttemptsPerTask, 1, 0, 2);
+  const maxTotalArtifactBytes = clampFiniteInt(
+    options.maxTotalArtifactBytes,
+    ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes,
     1024,
-    Math.min(ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes, Math.floor(options.maxTotalArtifactBytes ?? ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes))
+    ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes
   );
   const maxDurationMs = options.maxDurationMs !== undefined
-    ? Math.max(1, Math.floor(options.maxDurationMs))
+    ? clampFiniteInt(options.maxDurationMs, 1, 1, 600_000)
     : undefined;
   const nowFn = options.nowMs ?? (() => Date.now());
   const executor = options.taskExecutor ?? defaultOfflineTaskExecutor;
   const startedAtMs = Math.max(1, Math.floor(nowFn()));
   let lastTimestamp = startedAtMs;
   const nextTimestamp = (): number => {
-    const candidate = Math.floor(nowFn());
+    const rawNow = nowFn();
+    const candidate = Number.isFinite(rawNow) ? Math.floor(rawNow) : lastTimestamp;
     lastTimestamp = candidate >= lastTimestamp ? candidate : lastTimestamp;
     return lastTimestamp;
   };
@@ -431,7 +522,13 @@ export async function executeProductionPipeline(
     if (!res.ok) return { ok: false, error: res.error };
     snapshot = res.snapshot;
     events.push(event);
-    options.onSnapshot?.(snapshot, event);
+    if (options.onSnapshot) {
+      try {
+        options.onSnapshot(snapshot, event);
+      } catch {
+        // Observer callbacks must not corrupt the committed journal transition.
+      }
+    }
     return { ok: true };
   };
 
@@ -482,14 +579,24 @@ export async function executeProductionPipeline(
     };
   }
 
+  let approvalStatus: PipelineApprovalStatus = 'not_required';
+  let cancelReason: string | undefined;
   if (options.onApprovalRequired) {
-    const approved = await options.onApprovalRequired({
-      runId,
-      totalTasks: orderedTasks.length,
-      maxTotalArtifactBytes,
-      taskKinds: Array.from(new Set(orderedTasks.map((t) => t.kind))),
-    });
+    let approved = false;
+    try {
+      approved = Boolean(await options.onApprovalRequired({
+        runId,
+        totalTasks: orderedTasks.length,
+        maxTotalArtifactBytes,
+        taskKinds: Array.from(new Set(orderedTasks.map((t) => t.kind))),
+      }));
+      approvalStatus = approved ? 'approved' : 'declined';
+    } catch {
+      approvalStatus = 'error';
+      approved = false;
+    }
     if (!approved) {
+      cancelReason = approvalStatus === 'error' ? 'APPROVAL_CALLBACK_FAILED' : 'APPROVAL_DECLINED';
       sequence += 1;
       appendEvent({
         journalVersion: PRODUCTION_RUN_JOURNAL_VERSION,
@@ -498,7 +605,7 @@ export async function executeProductionPipeline(
         sequence,
         occurredAtMs: nextTimestamp(),
         type: 'run_cancel_requested',
-        reasonCode: 'APPROVAL_DECLINED',
+        reasonCode: cancelReason,
       });
     }
   }
@@ -511,7 +618,6 @@ export async function executeProductionPipeline(
   }
 
   let cancelRequested = snapshot !== null && (snapshot as ProductionRunSnapshot).status === 'cancelled';
-  let cancelReason: string | undefined = cancelRequested ? 'APPROVAL_DECLINED' : undefined;
   const requestCancelIfNeeded = (reasonCode: string) => {
     if (cancelRequested || !snapshot) return;
     if (snapshot.status === 'completed' || snapshot.status === 'failed' || snapshot.status === 'cancelled') return;
@@ -559,6 +665,7 @@ export async function executeProductionPipeline(
       prevRec.status === 'succeeded' &&
       prevRec.artifactRefs.length > 0 &&
       prevRec.inputFingerprint === currentFingerprint &&
+      hasConsistentVerifiedArtifacts(prevRec) &&
       !upstreamFailed &&
       !upstreamInvalidated;
 
@@ -681,10 +788,11 @@ export async function executeProductionPipeline(
         });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'EXECUTOR_EXCEPTION';
+        const errorCode = sanitizeJournalToken(msg, 'EXECUTOR_EXCEPTION', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength);
         outcome = {
           ok: false,
-          errorCode: sanitizeJournalToken(msg, 'EXECUTOR_EXCEPTION', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength),
-          retryable: attempt < maxAttempts,
+          errorCode,
+          retryable: attempt < maxAttempts && !isDeterministicFailureCode(errorCode),
         };
       }
 
@@ -734,16 +842,24 @@ export async function executeProductionPipeline(
             retryable: canRetry,
           });
           if (canRetry && options.onRepairTask && repairCount < maxRepairAttemptsPerTask) {
-            const patched = await options.onRepairTask({
-              task: currentTask,
-              errorCode: verification.errorCode,
-              attempt,
-              repairAttempt: repairCount + 1,
-            });
-            if (patched) {
-              currentTask = patched;
-              repairCount += 1;
-              repairCounts.set(jTaskId, repairCount);
+            try {
+              const patched = await options.onRepairTask({
+                task: currentTask,
+                errorCode: verification.errorCode,
+                attempt,
+                repairAttempt: repairCount + 1,
+              });
+              if (options.signal?.aborted) {
+                requestCancelIfNeeded('ABORT_SIGNAL');
+                break;
+              }
+              if (patched) {
+                currentTask = patched;
+                repairCount += 1;
+                repairCounts.set(jTaskId, repairCount);
+              }
+            } catch {
+              // Repair hook failure must not crash the journal loop; retry proceeds with existing task.
             }
           }
           if (!canRetry) {
@@ -812,16 +928,24 @@ export async function executeProductionPipeline(
       });
 
       if (canRetry && options.onRepairTask && repairCount < maxRepairAttemptsPerTask) {
-        const patched = await options.onRepairTask({
-          task: currentTask,
-          errorCode: outcome.errorCode,
-          attempt,
-          repairAttempt: repairCount + 1,
-        });
-        if (patched) {
-          currentTask = patched;
-          repairCount += 1;
-          repairCounts.set(jTaskId, repairCount);
+        try {
+          const patched = await options.onRepairTask({
+            task: currentTask,
+            errorCode: outcome.errorCode,
+            attempt,
+            repairAttempt: repairCount + 1,
+          });
+          if (options.signal?.aborted) {
+            requestCancelIfNeeded('ABORT_SIGNAL');
+            break;
+          }
+          if (patched) {
+            currentTask = patched;
+            repairCount += 1;
+            repairCounts.set(jTaskId, repairCount);
+          }
+        } catch {
+          // Repair hook failure must not crash the journal loop; retry proceeds with existing task.
         }
       }
 
@@ -873,6 +997,22 @@ export async function executeProductionPipeline(
   const cancelledCount = records.filter((r) => r.status === 'cancelled').length;
   const reusedCount = records.filter((r) => r.reusedFromPrevious).length;
 
+  const failureCategory: PipelineFailureCategory = !replayVerified
+    ? 'replay_mismatch'
+    : approvalStatus === 'declined' || approvalStatus === 'error'
+      ? 'approval_declined'
+      : cancelReason === 'PIPELINE_DEADLINE_EXCEEDED'
+        ? 'deadline_exceeded'
+        : cancelReason
+          ? 'cancelled'
+          : finalSnapshot?.status === 'completed'
+            ? 'none'
+            : records.some((r) => r.lastErrorCode === 'ARTIFACT_BYTE_BUDGET_EXCEEDED')
+              ? 'budget_exceeded'
+              : records.some((r) => r.lastErrorCode && isDeterministicFailureCode(r.lastErrorCode))
+                ? 'deterministic_error'
+                : 'transient_exhausted';
+
   return {
     ok: Boolean(finalSnapshot && finalSnapshot.status === 'completed' && replayVerified),
     runId,
@@ -887,6 +1027,8 @@ export async function executeProductionPipeline(
         : finalSnapshot?.status !== 'completed'
           ? `RUN_STATUS_${(finalSnapshot?.status ?? 'unknown').toUpperCase()}`
           : undefined,
+    approvalStatus,
+    failureCategory,
     records,
     waves,
     totalVerifiedBytes,

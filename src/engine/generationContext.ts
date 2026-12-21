@@ -1,4 +1,4 @@
-import { isPlainRecord } from './runtime/core.ts';
+import { countCodePoints, isPlainRecord, truncateCodePoints } from './runtime/core.ts';
 import type {
   ArtStyle,
   BehavioralStyle,
@@ -70,8 +70,8 @@ const isRecord = isPlainRecord;
 
 function boundedString(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== 'string') return fallback;
-  const normalized = value.trim();
-  return normalized ? Array.from(normalized).slice(0, maxLength).join('') : fallback;
+  const normalized = value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  return normalized ? truncateCodePoints(normalized, maxLength) : fallback;
 }
 
 function enumValue<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
@@ -101,7 +101,8 @@ export function validateGenerationContextInput(value: unknown): string | null {
     const limit = STRING_LIMITS[key];
     if (limit === undefined || !ALLOWED_KEYS.has(key)) return 'unknown property: ' + key;
     if (typeof candidate !== 'string') return key + ': expected string';
-    if (Array.from(candidate).length > limit) return key + ': string too long';
+    if (/[\u0000-\u001f\u007f]/.test(candidate)) return key + ': contains control characters';
+    if (countCodePoints(candidate) > limit) return key + ': string too long';
     if (key === 'CameraPerspective' && !(CAMERA_PERSPECTIVES as readonly string[]).includes(candidate)) return key + ': unsupported value';
     if (key === 'ArtStyle' && !(ART_STYLES as readonly string[]).includes(candidate)) return key + ': unsupported value';
     if (key === 'SkillMovement' && !(SKILL_MOVEMENTS as readonly string[]).includes(candidate)) return key + ': unsupported value';

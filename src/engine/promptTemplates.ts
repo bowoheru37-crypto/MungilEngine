@@ -5,7 +5,8 @@
  * The user's original brief remains verbatim input; explicit constraints outrank
  * inferred defaults. Provider output remains untrusted until local validation.
  */
-import { truncateCodePoints } from './runtime/core.ts';
+import { countCodePoints, fnv1a32Text, truncateCodePoints } from './runtime/core.ts';
+import { buildConstructiveDrawingPlan } from './constructiveDrawing.ts';
 
 export type MungilPromptProfile =
   | 'game-design'
@@ -168,6 +169,28 @@ function buildCameraOpticsText(input: MungilPromptTemplateInput): string {
   ].filter(Boolean).join(', ');
 }
 
+const VISUAL_CONSTRUCTION_PROFILES: ReadonlySet<MungilPromptProfile> = new Set([
+  'image',
+  'sprite',
+  'texture',
+  'model3d',
+  'animation',
+]);
+
+function buildConstructiveAtelierText(profile: MungilPromptProfile, brief: string): string {
+  if (!VISUAL_CONSTRUCTION_PROFILES.has(profile)) return '';
+  const plan = buildConstructiveDrawingPlan(brief, fnv1a32Text(brief) >>> 0);
+  const m = plan.loomisMetrics;
+  const methods = plan.masterMethods.slice(0, 5).join(', ');
+  const raw =
+    `Category=${plan.category}; Shape=${plan.shapeLanguage}; Mode=${m.recommendedConstructionMode}; ` +
+    `Loomis=${m.headUnits} heads (yaw ${m.cranialYawDeg}deg, pitch ${m.cranialPitchDeg}deg, jaw ${m.jawWedgeRatio}, ` +
+    `shoulder/pelvis ${m.shoulderToPelvisRatio}, contrapposto ${m.ribcageTiltDeg}/${m.pelvisCounterTiltDeg}deg, ` +
+    `${m.lineOfActionKind}-curve); GoldenRatio=(${m.goldenRatioFocalX},${m.goldenRatioFocalY}); ` +
+    `Notan light~${Math.round(m.notanTargetLightRatio * 100)}%; Methods=[${methods}]`;
+  return truncateCodePoints(raw, 420);
+}
+
 /** Builds a copy-ready task prompt while retaining the source brief verbatim. */
 export function buildMungilProductionPrompt(
   profile: MungilPromptProfile,
@@ -200,6 +223,7 @@ export function buildMungilProductionPrompt(
     section('CAMERA / OPTICS', buildCameraOpticsText(input)),
     section('LIGHTING', clean(input.lighting, 300)),
     section('COMPOSITION', clean(input.composition, 500)),
+    section('CONSTRUCTIVE DRAWING / ATELIER', buildConstructiveAtelierText(profile, brief)),
     section('TARGET PLATFORM', clean(input.platform, 120)),
     section('DURATION / TIMING', clean(input.duration, 160)),
     section('LOOP BEHAVIOR', clean(input.loopBehavior, 160)),
@@ -300,12 +324,7 @@ const IDENTITY_GEAR_PATTERNS: ReadonlyArray<{ label: string; pattern: RegExp }> 
 ];
 
 function stableShortHash(value: string): string {
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
+  return fnv1a32Text(value).toString(16).padStart(8, '0');
 }
 
 /** Builds a cross-modal identity lock shared across sprite, image, 3D model, animation, video, and voice contracts. */
@@ -636,6 +655,15 @@ const CONTRADICTION_TOKENS = [
   'compass', 'kompas', 'robot', 'fox', 'rubah',
 ] as const;
 
+const CONTRADICTION_TOKEN_PATTERNS: ReadonlyArray<{ token: string; pattern: RegExp }> =
+  CONTRADICTION_TOKENS.map((token) => {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return {
+      token,
+      pattern: new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i'),
+    };
+  });
+
 /** Detects explicit positive-vs-negative, projection, offline/online, loop, or budget contradictions before dispatch. */
 export function detectPromptContradictions(
   profile: MungilPromptProfile,
@@ -659,11 +687,9 @@ export function detectPromptContradictions(
   const negativeText = (input.negativePrompt ?? '').toLowerCase();
 
   if (negativeText.trim()) {
-    const overlapping = CONTRADICTION_TOKENS.filter((token) => {
-      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i');
-      return re.test(positiveText) && re.test(negativeText);
-    });
+    const overlapping = CONTRADICTION_TOKEN_PATTERNS
+      .filter(({ pattern }) => pattern.test(positiveText) && pattern.test(negativeText))
+      .map(({ token }) => token);
     if (overlapping.length > 0) {
       contradictions.push({
         code: 'POSITIVE_NEGATIVE_OVERLAP',
@@ -864,6 +890,9 @@ export function compileMungilPromptProgram(
     clean(input.composition, 500)
       ? { id: 'composition', priority: 60, required: false, text: section('COMPOSITION', clean(input.composition, 500)) }
       : null,
+    VISUAL_CONSTRUCTION_PROFILES.has(profile)
+      ? { id: 'constructive_drawing', priority: 52, required: false, text: section('CONSTRUCTIVE DRAWING / ATELIER', buildConstructiveAtelierText(profile, brief)) }
+      : null,
     clean(input.platform, 120)
       ? { id: 'platform', priority: 58, required: false, text: section('TARGET PLATFORM', clean(input.platform, 120)) }
       : null,
@@ -892,7 +921,7 @@ export function compileMungilPromptProgram(
 
   const fits = (items: PromptIrSection[]): boolean => {
     const joined = items.map((s) => s.text).join('\n\n');
-    const cpLen = joined.length <= maxCodePoints ? joined.length : Array.from(joined).length;
+    const cpLen = joined.length <= maxCodePoints ? joined.length : countCodePoints(joined);
     if (cpLen > maxCodePoints) return false;
     if (maxEstimatedTokens !== undefined && estimatePromptTokens(joined) > maxEstimatedTokens) return false;
     return true;
@@ -914,7 +943,7 @@ export function compileMungilPromptProgram(
   }
 
   const text = truncateCodePoints(active.map((s) => s.text).join('\n\n'), maxCodePoints);
-  const codePoints = Array.from(text).length;
+  const codePoints = countCodePoints(text);
   return {
     profile,
     profileVersion: contract.version,

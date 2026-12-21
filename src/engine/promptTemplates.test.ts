@@ -273,5 +273,23 @@ test('cross-modal identity anchor, contradiction detector, and budget-aware IR c
   assert.ok(compiled.text.includes('HARD CONSTRAINTS'));
   assert.ok(compiled.droppedOptionalSections.length > 0);
   assert.ok(compiled.droppedOptionalSections.includes('final_check'));
+
+  const emojiBrief = 'Lantern fox ' + '🔥'.repeat(20) + ' crossing bamboo roofs.';
+  const emojiCompiled = compileMungilPromptProgram('sprite', { brief: emojiBrief });
+  assert.equal(emojiCompiled.codePoints, Array.from(emojiCompiled.text).length);
+  assert.ok(emojiCompiled.text.includes('🔥'.repeat(20)));
 });
 
+test('visual prompt profiles embed Loomis and Notan constructive atelier guidance while non-visual profiles omit it', () => {
+  for (const profile of ['image', 'sprite', 'texture', 'model3d', 'animation'] as const) {
+    const prompt = buildMungilProductionPrompt(profile, { brief: 'Heroic knight warrior in dramatic chiaroscuro light' });
+    assert.match(prompt, /CONSTRUCTIVE DRAWING \/ ATELIER/, profile);
+    assert.match(prompt, /Loomis=8 heads/, profile);
+    assert.match(prompt, /Notan light~36%/, profile);
+    assert.match(prompt, /Andrew Loomis/, profile);
+  }
+  for (const profile of ['music', 'voice', 'narrative', 'repair'] as const) {
+    const prompt = buildMungilProductionPrompt(profile, { brief: 'Heroic knight warrior in dramatic chiaroscuro light' });
+    assert.doesNotMatch(prompt, /CONSTRUCTIVE DRAWING \/ ATELIER/, profile);
+  }
+});

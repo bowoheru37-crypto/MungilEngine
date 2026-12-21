@@ -5,6 +5,7 @@ import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceMapSet } from './proceduralSurfaceMaterials';
+import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
@@ -46,6 +47,7 @@ export interface HumanoidAsset {
   qualityTier: HumanoidQualityTier;
   artStyle: HumanoidArtStyle;
   report: HumanoidQualityReport;
+  constructionPlan?: ConstructiveDrawingPlan;
   dispose: () => void;
 }
 
@@ -422,11 +424,20 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     /tank|heavy|golem|brute/i.test(prompt) ? 'heavy' :
     /knight|warrior|guardian|armou?r/i.test(prompt) ? 'broad' : 'athletic'
   );
+  const constructionPlan = buildConstructiveDrawingPlan(prompt, seed);
+  const loomis = constructionPlan.loomisMetrics;
+  // Gentle bounded shoulder/width modulation derived from Loomis/shape-language metrics (preserves rig height & LOD invariants)
+  const loomisWidthFactor = Math.max(0.96, Math.min(1.04, 1 + (loomis.shoulderToPelvisRatio - 1.25) * 0.12));
   const segments = QUALITY_SEGMENTS[qualityTier];
-  const bodyScale = bodyType === 'chibi' ? { x: 1.12, y: 0.86, z: 1.05 } :
+  const baseBodyScale = bodyType === 'chibi' ? { x: 1.12, y: 0.86, z: 1.05 } :
     bodyType === 'slender' ? { x: 0.86, y: 1.02, z: 0.9 } :
     bodyType === 'broad' ? { x: 1.16, y: 1.0, z: 1.08 } :
     bodyType === 'heavy' ? { x: 1.24, y: 0.96, z: 1.18 } : { x: 1, y: 1, z: 1 };
+  const bodyScale = {
+    x: baseBodyScale.x * loomisWidthFactor,
+    y: baseBodyScale.y,
+    z: baseBodyScale.z,
+  };
   const palette = {
     skin: new THREE.Color(0xf1c7a5),
     outfit: new THREE.Color(0x263b55),
@@ -489,6 +500,8 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.surfaceSeed = seed;
   root.userData.surfaceMapResolution = usePhysicalSurfaceMaps ? surfaceSize : 0;
   root.userData.surfaceMaterialRegions = usePhysicalSurfaceMaps ? ['skin', 'cloth', 'hair', 'metal'] : ['default'];
+  root.userData.constructionPlan = constructionPlan;
+  root.userData.loomisSpec = loomis;
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -814,7 +827,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.qualityReport = report;
   mesh.userData.qualityReport = report;
   return {
-    root, mesh, skeleton, bones, animations, seed, qualityTier, artStyle, report,
+    root, mesh, skeleton, bones, animations, seed, qualityTier, artStyle, report, constructionPlan,
     dispose: () => {
       mesh.geometry.dispose();
       materials.forEach((material) => material.dispose());

@@ -57,3 +57,26 @@ test('factory rejects invalid runtime options without throwing', async () => {
   assert.equal(result.status, 'failed');
   assert.equal(result.failureCode, 'INVALID_FACTORY_OPTIONS');
 });
+
+test('factory rejects prompts containing null bytes before planning', async () => {
+  const result = await runMungilAutonomousGameFactory({
+    runId: 'factory_null_byte', prompt: 'Create a puzzle\u0000game', seed: 1,
+  });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failureCode, 'INVALID_FACTORY_PROMPT');
+  assert.equal(result.events.length, 0);
+});
+
+test('factory rejects malformed repair adapter output deterministically', async () => {
+  const result = await runMungilAutonomousGameFactory({
+    runId: 'factory_bad_repair',
+    prompt: 'Create a 2D pixel platformer with jump and dash',
+    seed: 7,
+    buttonSize: 20, // intentionally fails 44px touch check so repair runs
+    maxRepairAttempts: 1,
+  }, {
+    repair: async () => ({} as never),
+  });
+  assert.equal(result.status, 'failed');
+  assert.equal(result.failureCode, 'INVALID_FACTORY_REPAIR_RESULT');
+});

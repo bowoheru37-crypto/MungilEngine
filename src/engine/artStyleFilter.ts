@@ -78,11 +78,21 @@ export function resampleRgbaBuffer(
   dstHeight: number,
   nearest = false
 ): { width: number; height: number; rgba: Uint8ClampedArray } {
-  const sw = Math.max(1, Math.floor(srcWidth));
-  const sh = Math.max(1, Math.floor(srcHeight));
-  const dw = Math.max(8, Math.min(256, Math.floor(dstWidth)));
-  const dh = Math.max(8, Math.min(256, Math.floor(dstHeight)));
+  const dw = Number.isFinite(dstWidth) ? Math.max(8, Math.min(256, Math.floor(dstWidth))) : 8;
+  const dh = Number.isFinite(dstHeight) ? Math.max(8, Math.min(256, Math.floor(dstHeight))) : 8;
   const out = new Uint8ClampedArray(dw * dh * 4);
+  if (
+    !Number.isFinite(srcWidth) ||
+    !Number.isFinite(srcHeight) ||
+    srcWidth < 1 ||
+    srcHeight < 1 ||
+    srcWidth > 4096 ||
+    srcHeight > 4096
+  ) {
+    return { width: dw, height: dh, rgba: out };
+  }
+  const sw = Math.floor(srcWidth);
+  const sh = Math.floor(srcHeight);
 
   if (srcRgba.length < sw * sh * 4) {
     return { width: dw, height: dh, rgba: out };
@@ -141,8 +151,18 @@ export function applyProceduralArtStyleFilter(
   srcRgba: Uint8ClampedArray,
   styleId: ArtStyleId
 ): Uint8ClampedArray {
-  const w = Math.max(1, Math.floor(width));
-  const h = Math.max(1, Math.floor(height));
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width < 1 ||
+    height < 1 ||
+    width > 4096 ||
+    height > 4096
+  ) {
+    return new Uint8ClampedArray(0);
+  }
+  const w = Math.floor(width);
+  const h = Math.floor(height);
   const totalPixels = w * h;
   const out = new Uint8ClampedArray(totalPixels * 4);
   if (srcRgba.length < totalPixels * 4) return out;

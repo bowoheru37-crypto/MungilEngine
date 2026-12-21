@@ -457,3 +457,26 @@ test('bounded transient retry honors Retry-After and detailed outcome reports no
   }
 });
 
+test('router strips server OLLAMA_API_KEY on endpoint override and extracts uppercase JSON fences', async () => {
+  let seenAuth = '';
+  const fetchMock: typeof fetch = async (_input, init) => {
+    const headers = new Headers(init?.headers);
+    seenAuth = headers.get('authorization') ?? '';
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: 'Here is the package:\n```JSON\n{"fenceUpper":true}\n```' } }],
+      }),
+      { status: 200 },
+    );
+  };
+
+  const res = await generateStructuredPrompt(
+    { prompt: 'Lantern courier' },
+    (text) => text.includes('"fenceUpper":true'),
+    { OLLAMA_BASE_URL: 'https://server-ollama.example.com', OLLAMA_API_KEY: 'server_secret_ollama_token' },
+    fetchMock,
+    { provider: 'ollama', endpointUrl: 'http://127.0.0.1:11434' },
+  );
+  assert.equal(res?.provider, 'ollama');
+  assert.equal(seenAuth, '');
+});
