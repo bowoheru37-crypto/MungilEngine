@@ -348,6 +348,7 @@ export class OfflineFirstCloudSaveManager {
   private user: CloudSaveUserSummary | null = null;
   private transport: CloudSaveRemoteTransport | null = null;
   private unsubscribeRemote: (() => void) | null = null;
+  private remoteSubscriptionEpoch = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private lastPushedChecksum = '';
   private flushInProgress = false;
@@ -436,6 +437,8 @@ export class OfflineFirstCloudSaveManager {
   setUser(user: CloudSaveUserSummary | null): void {
     if (this.user?.uid === user?.uid) return;
     this.user = user;
+    // Invalidate callbacks already queued by the previous account before detaching.
+    this.remoteSubscriptionEpoch += 1;
     this.unsubscribeRemote?.();
     this.unsubscribeRemote = null;
     this.lastPushedChecksum = '';
@@ -479,12 +482,20 @@ export class OfflineFirstCloudSaveManager {
   private attachRemoteSync(user: CloudSaveUserSummary): void {
     this.unsubscribeRemote?.();
     this.unsubscribeRemote = null;
+    const subscriptionEpoch = ++this.remoteSubscriptionEpoch;
+    const isCurrentSubscription = (): boolean =>
+      this.remoteSubscriptionEpoch === subscriptionEpoch &&
+      this.user?.uid === user.uid &&
+      this.storageScope === user.uid;
     if (!this.transport || !this.transport.isConfigured()) return;
 
     this.status = 'syncing';
     this.unsubscribeRemote = this.transport.subscribeSaves(
       user.uid,
       (remoteRecords) => {
+        // Unsubscribe cannot retract a callback already queued by the SDK.
+        // Ignore stale snapshots so one account can never overwrite another account's local state.
+        if (!isCurrentSubscription()) return;
         const remotePrimary = remoteRecords.find((r) => r.slotId === 'primary') ?? remoteRecords[0];
         if (remotePrimary) {
           this.lastPushedChecksum = remotePrimary.checksum;
@@ -504,6 +515,7 @@ export class OfflineFirstCloudSaveManager {
         this.notify();
       },
       (errMessage) => {
+        if (!isCurrentSubscription()) return;
         this.lastError = errMessage;
         this.status = this.online ? 'error' : 'offline_queued';
         this.notify();
@@ -740,6 +752,7 @@ export class OfflineFirstCloudSaveManager {
   }
 
   dispose(): void {
+    this.remoteSubscriptionEpoch += 1;
     if (this.flushTimer) {
       clearTimeout(this.flushTimer);
       this.flushTimer = null;
