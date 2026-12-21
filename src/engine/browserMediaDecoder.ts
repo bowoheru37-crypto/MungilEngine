@@ -751,6 +751,162 @@ export async function decodeImageBytesToRgba(
   throw new Error(`UNSUPPORTED_HEADLESS_DECODE_FOR_${mime.toUpperCase()}`);
 }
 
+export interface DirectionalAnimationAtlasFrameInput {
+  direction: string;
+  frameIndex: number;
+  frameCount: number;
+  width: number;
+  height: number;
+  bytes: Uint8Array;
+}
+
+export interface DirectionalAnimationAtlasRgba {
+  /** Atlas columns are animation frames; atlas rows are subject-facing directions. */
+  layout: 'frame-columns-direction-rows';
+  width: number;
+  height: number;
+  frameWidth: number;
+  frameHeight: number;
+  columns: number;
+  rows: number;
+  frameCount: number;
+  directionOrder: readonly string[];
+  rgba: Uint8ClampedArray;
+}
+
+/**
+ * Decodes, validates and packs an exact direction × frame set into a mobile-sized
+ * RGBA atlas. The helper keeps only one decoded source frame live at a time.
+ * Output frame cells are downsampled with alpha-premultiplied box filtering to
+ * avoid transparent-edge halos. The caller chooses a platform encoder (e.g. WebP).
+ */
+export async function composeDirectionalAnimationAtlasRgba(
+  frames: readonly DirectionalAnimationAtlasFrameInput[],
+  directionOrder: readonly string[],
+  options: { outputFrameSize?: number; maxSourceBytes?: number; maxOutputPixelBytes?: number } = {},
+): Promise<DirectionalAnimationAtlasRgba> {
+  const outputFrameSize = options.outputFrameSize ?? 128;
+  const maxSourceBytes = options.maxSourceBytes ?? 32 * 1024 * 1024;
+  const maxOutputPixelBytes = options.maxOutputPixelBytes ?? 8 * 1024 * 1024;
+  if (!Array.isArray(frames) || !Array.isArray(directionOrder) ||
+      directionOrder.length !== 8 ||
+      directionOrder.some((direction) => typeof direction !== 'string' || !/^[a-z0-9-]{1,32}$/.test(direction)) ||
+      new Set(directionOrder).size !== 8) {
+    throw new TypeError('DIRECTIONAL_ATLAS_DIRECTION_ORDER_INVALID');
+  }
+  if (!Number.isSafeInteger(outputFrameSize) || outputFrameSize < 16 || outputFrameSize > 128 ||
+      !Number.isSafeInteger(maxSourceBytes) || maxSourceBytes < 1 || maxSourceBytes > 32 * 1024 * 1024 ||
+      !Number.isSafeInteger(maxOutputPixelBytes) || maxOutputPixelBytes < 4 * 1024 ||
+      maxOutputPixelBytes > 8 * 1024 * 1024) {
+    throw new RangeError('DIRECTIONAL_ATLAS_BUDGET_INVALID');
+  }
+  const frameCount = frames[0]?.frameCount;
+  if (!Number.isSafeInteger(frameCount) || frameCount! < 2 || frameCount! > 8 ||
+      frames.length !== directionOrder.length * frameCount!) {
+    throw new RangeError('DIRECTIONAL_ATLAS_FRAME_SET_INCOMPLETE');
+  }
+  const expectedPairs = new Set<string>();
+  for (const direction of directionOrder) {
+    for (let frameIndex = 0; frameIndex < frameCount!; frameIndex++) {
+      expectedPairs.add(direction + ':' + frameIndex);
+    }
+  }
+  let sourceBytes = 0;
+  for (const frame of frames) {
+    if (!frame || typeof frame.direction !== 'string' ||
+        !directionOrder.includes(frame.direction) ||
+        !Number.isSafeInteger(frame.frameIndex) || frame.frameIndex < 0 || frame.frameIndex >= frameCount! ||
+        frame.frameCount !== frameCount ||
+        !Number.isSafeInteger(frame.width) || !Number.isSafeInteger(frame.height) ||
+        frame.width < outputFrameSize || frame.height < outputFrameSize ||
+        frame.width > 512 || frame.height > 512 ||
+        frame.width % outputFrameSize !== 0 || frame.height % outputFrameSize !== 0 ||
+        !(frame.bytes instanceof Uint8Array) || frame.bytes.byteLength < 32 ||
+        frame.bytes.byteLength > 2 * 1024 * 1024) {
+      throw new TypeError('DIRECTIONAL_ATLAS_FRAME_DESCRIPTOR_INVALID');
+    }
+    const pair = frame.direction + ':' + frame.frameIndex;
+    if (!expectedPairs.delete(pair)) throw new Error('DIRECTIONAL_ATLAS_DUPLICATE_FRAME:' + pair);
+    sourceBytes += frame.bytes.byteLength;
+    if (sourceBytes > maxSourceBytes) throw new RangeError('DIRECTIONAL_ATLAS_SOURCE_BUDGET_EXCEEDED');
+  }
+  if (expectedPairs.size !== 0) throw new Error('DIRECTIONAL_ATLAS_FRAME_SET_INCOMPLETE');
+
+  const first = frames[0]!;
+  if (frames.some((frame) => frame.width !== first.width || frame.height !== first.height)) {
+    throw new Error('DIRECTIONAL_ATLAS_SOURCE_DIMENSIONS_MISMATCH');
+  }
+  const width = outputFrameSize * frameCount!;
+  const height = outputFrameSize * directionOrder.length;
+  const pixelBytes = width * height * 4;
+  if (!Number.isSafeInteger(pixelBytes) || pixelBytes > maxOutputPixelBytes) {
+    throw new RangeError('DIRECTIONAL_ATLAS_OUTPUT_PIXEL_BUDGET_EXCEEDED');
+  }
+  const rgba = new Uint8ClampedArray(pixelBytes);
+  const directionIndex = new Map(directionOrder.map((direction, index) => [direction, index]));
+
+  for (const frame of frames) {
+    const decoded = await decodeImageBytesToRgba(frame.bytes, {
+      fileName: 'directional-frame.png',
+      maxDimension: 512,
+    });
+    if (decoded.mime !== 'image/png' || decoded.width !== frame.width || decoded.height !== frame.height ||
+        decoded.rgba.byteLength !== frame.width * frame.height * 4) {
+      throw new Error('DIRECTIONAL_ATLAS_FRAME_DECODE_MISMATCH:' + frame.direction + ':' + frame.frameIndex);
+    }
+    const row = directionIndex.get(frame.direction)!;
+    const xOffset = frame.frameIndex * outputFrameSize;
+    const yOffset = row * outputFrameSize;
+    const scaleX = frame.width / outputFrameSize;
+    const scaleY = frame.height / outputFrameSize;
+    for (let y = 0; y < outputFrameSize; y++) {
+      const sy0 = Math.floor(y * scaleY);
+      const sy1 = Math.max(sy0 + 1, Math.floor((y + 1) * scaleY));
+      for (let x = 0; x < outputFrameSize; x++) {
+        const sx0 = Math.floor(x * scaleX);
+        const sx1 = Math.max(sx0 + 1, Math.floor((x + 1) * scaleX));
+        let alphaSum = 0;
+        let redPremultiplied = 0;
+        let greenPremultiplied = 0;
+        let bluePremultiplied = 0;
+        let sampleCount = 0;
+        for (let sy = sy0; sy < sy1; sy++) {
+          for (let sx = sx0; sx < sx1; sx++) {
+            const sourceOffset = (sy * frame.width + sx) * 4;
+            const alpha = decoded.rgba[sourceOffset + 3]!;
+            alphaSum += alpha;
+            redPremultiplied += decoded.rgba[sourceOffset]! * alpha;
+            greenPremultiplied += decoded.rgba[sourceOffset + 1]! * alpha;
+            bluePremultiplied += decoded.rgba[sourceOffset + 2]! * alpha;
+            sampleCount++;
+          }
+        }
+        const alpha = alphaSum / sampleCount;
+        const targetOffset = ((yOffset + y) * width + xOffset + x) * 4;
+        rgba[targetOffset + 3] = alpha;
+        if (alphaSum > 0) {
+          rgba[targetOffset] = redPremultiplied / alphaSum;
+          rgba[targetOffset + 1] = greenPremultiplied / alphaSum;
+          rgba[targetOffset + 2] = bluePremultiplied / alphaSum;
+        }
+      }
+    }
+  }
+
+  return {
+    layout: 'frame-columns-direction-rows',
+    width,
+    height,
+    frameWidth: outputFrameSize,
+    frameHeight: outputFrameSize,
+    columns: frameCount!,
+    rows: directionOrder.length,
+    frameCount: frameCount!,
+    directionOrder: Object.freeze([...directionOrder]),
+    rgba,
+  };
+}
+
 /**
  * Flood-fill + corner-chroma background removal with soft edge alpha feathering.
  * Strips uniform/gradient studio backdrops cleanly while preserving interior pixels of similar hue.

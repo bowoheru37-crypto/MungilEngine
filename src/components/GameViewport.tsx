@@ -11,7 +11,7 @@ import { createMungilAudioBus, dispatchBowoAudioEvents, type MungilAudioBus } fr
 import { mungilDiagnostics } from '../engine/diagnostics/logStorage';
 import { captureArenaAudioSnapshot, dispatchArenaAudioEvents } from '../engine/sfxManager';
 import { cloudSaveManager } from '../engine/cloudSaveSync';
-import { attachLiveAudioSlots, liveAssetBridge } from '../engine/liveAssetBridge';
+import { attachLiveAudioSlots, liveAssetBridge, resolveLiveDirectionalSpriteFrame } from '../engine/liveAssetBridge';
 import { renderPixelSpriteSheetFromPrompt } from '../engine/pixelSpriteEngine';
 import { BatterySaverUtility, type PowerModeState, type PowerScheduleDecision } from '../engine/powerScaler';
 import { ResolutionScaler, type ResolutionScalerHandle } from './ResolutionScaler';
@@ -686,6 +686,8 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           const animTick = Math.floor(sim.elapsedSec * (eco30Fps ? 5 : 8));
           const customEnemyImg = liveAssetBridge.getLive2DImage('2d_enemy');
           const customHeroImg = liveAssetBridge.getLive2DImage('2d_hero');
+          const customHeroBinding = liveAssetBridge.getBinding('2d_hero');
+          const customHeroDirectionalSheet = customHeroBinding?.directionalSpriteSheet ?? null;
           for (let ei = 0; ei < sim.enemies.length; ei++) {
             const e = sim.enemies[ei];
             if (e.dead) continue;
@@ -775,11 +777,39 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 
           ctx.save();
           ctx.translate(p.x, p.y - jumpOffset);
-          ctx.scale(p.facing * (2 - p.squash), p.squash);
+          // Directional atlases already contain both left- and right-facing artwork.
+          // Do not mirror them: only static hero images use the legacy facing flip.
+          ctx.scale((customHeroDirectionalSheet ? 1 : p.facing) * (2 - p.squash), p.squash);
           if (p.invulnSec > 0 && Math.floor(now / 70) % 2 === 0) {
             ctx.globalAlpha = 0.55;
           }
-          if (customHeroImg) {
+          if (customHeroImg && customHeroDirectionalSheet && customHeroBinding) {
+            const assignedAtMs = Date.parse(customHeroBinding.assignedAt);
+            const elapsedMs = Number.isFinite(assignedAtMs) ? Math.max(0, Date.now() - assignedAtMs) : 0;
+            const source = resolveLiveDirectionalSpriteFrame(
+              customHeroDirectionalSheet,
+              p.vx,
+              p.vy,
+              p.facing,
+              elapsedMs,
+            );
+            ctx.imageSmoothingEnabled = true;
+            if (source) {
+              ctx.drawImage(
+                customHeroImg,
+                source.x,
+                source.y,
+                source.width,
+                source.height,
+                -26,
+                -28,
+                52,
+                52,
+              );
+            } else {
+              ctx.drawImage(customHeroImg, -26, -28, 52, 52);
+            }
+          } else if (customHeroImg) {
             ctx.imageSmoothingEnabled = customHeroImg.naturalWidth > 64;
             ctx.drawImage(customHeroImg, -26, -28, 52, 52);
           } else if (bank?.heroPoses && bank?.heroWalk) {

@@ -1,6 +1,7 @@
 import type { MungilAudioBus } from './audio.ts';
 import {
   buildUnifiedAssetContract,
+  UNIFIED_ASSET_BYTE_CEILINGS,
   type UnifiedAssetClass,
   type UnifiedAssetContract,
 } from './canonicalContracts.ts';
@@ -78,6 +79,94 @@ export const SLOT_TO_UNIFIED_CLASS: Readonly<Record<LiveGameplaySlotId, UnifiedA
   audio_sfx: 'audio',
 };
 
+export const LIVE_DIRECTIONAL_SPRITE_ORDER = Object.freeze([
+  'front', 'front-right', 'right', 'back-right',
+  'back', 'back-left', 'left', 'front-left',
+] as const);
+
+export interface LiveDirectionalSpriteSheet {
+  schemaVersion: 1;
+  layout: 'frame-columns-direction-rows';
+  frameWidth: 128;
+  frameHeight: 128;
+  columns: 8;
+  rows: 8;
+  frameCount: 8;
+  frameDurationMs: number;
+  loop: boolean;
+  animationName: string;
+  directionOrder: typeof LIVE_DIRECTIONAL_SPRITE_ORDER;
+}
+
+export interface LiveDirectionalSpriteFrameRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  frameIndex: number;
+  directionIndex: number;
+  direction: typeof LIVE_DIRECTIONAL_SPRITE_ORDER[number];
+}
+
+export function validateLiveDirectionalSpriteSheet(
+  value: unknown,
+  imageWidth?: number,
+  imageHeight?: number,
+): value is LiveDirectionalSpriteSheet {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const sheet = value as Record<string, unknown>;
+  if (sheet.schemaVersion !== 1 ||
+      sheet.layout !== 'frame-columns-direction-rows' ||
+      sheet.frameWidth !== 128 || sheet.frameHeight !== 128 ||
+      sheet.columns !== 8 || sheet.rows !== 8 || sheet.frameCount !== 8 ||
+      typeof sheet.frameDurationMs !== 'number' || !Number.isFinite(sheet.frameDurationMs) ||
+      sheet.frameDurationMs < 16 || sheet.frameDurationMs > 1000 ||
+      typeof sheet.loop !== 'boolean' ||
+      typeof sheet.animationName !== 'string' ||
+      !/^[A-Za-z0-9 _-]{1,48}$/.test(sheet.animationName) ||
+      !Array.isArray(sheet.directionOrder) ||
+      sheet.directionOrder.length !== LIVE_DIRECTIONAL_SPRITE_ORDER.length ||
+      !sheet.directionOrder.every((entry, index) => entry === LIVE_DIRECTIONAL_SPRITE_ORDER[index])) {
+    return false;
+  }
+  const width = sheet.frameWidth * sheet.columns;
+  const height = sheet.frameHeight * sheet.rows;
+  return (imageWidth === undefined || imageWidth === width) &&
+    (imageHeight === undefined || imageHeight === height);
+}
+
+export function resolveLiveDirectionalSpriteFrame(
+  sheet: LiveDirectionalSpriteSheet,
+  velocityX: number,
+  velocityY: number,
+  facing: number,
+  elapsedMs: number,
+): LiveDirectionalSpriteFrameRect | null {
+  if (!validateLiveDirectionalSpriteSheet(sheet) ||
+      ![velocityX, velocityY, facing, elapsedMs].every(Number.isFinite)) return null;
+  let directionIndex: number;
+  if (Math.hypot(velocityX, velocityY) < 1e-3) {
+    directionIndex = facing < 0 ? 6 : 2;
+  } else {
+    const yawDeg = (Math.atan2(velocityX, velocityY) * 180 / Math.PI + 360) % 360;
+    directionIndex = Math.round(yawDeg / 45) % 8;
+  }
+  const elapsed = Math.max(0, elapsedMs);
+  const elapsedFrames = Math.floor(elapsed / sheet.frameDurationMs);
+  const frameIndex = sheet.loop
+    ? elapsedFrames % sheet.frameCount
+    : Math.min(sheet.frameCount - 1, elapsedFrames);
+  return {
+    x: frameIndex * sheet.frameWidth,
+    y: directionIndex * sheet.frameHeight,
+    width: sheet.frameWidth,
+    height: sheet.frameHeight,
+    frameIndex,
+    directionIndex,
+    direction: LIVE_DIRECTIONAL_SPRITE_ORDER[directionIndex]!,
+  };
+}
+
 export interface LiveSlotBinding {
   slotId: LiveGameplaySlotId;
   assetId: string;
@@ -88,6 +177,7 @@ export interface LiveSlotBinding {
   width?: number;
   height?: number;
   triangleCount?: number;
+  directionalSpriteSheet?: LiveDirectionalSpriteSheet;
   assignedAt: string;
 }
 
@@ -209,6 +299,9 @@ export class BoundedLiveAssetBridge {
   private bytesCacheTotalBytes = 0;
   private readonly image2dCache = new Map<string, HTMLImageElement>();
   private readonly loadingImages = new Set<string>();
+  /** Epochs stop older asynchronous reads/decodes from overwriting a newer same-ID import. */
+  private readonly assetBytesEpoch = new Map<string, number>();
+  private readonly imageLoadEpoch = new Map<string, number>();
   private readonly unifiedRegistry = new Map<string, UnifiedAssetContract>();
   private hydrated = false;
   private readonly maxBytesEntries: number;
@@ -231,6 +324,13 @@ export class BoundedLiveAssetBridge {
     if (!existing) return;
     this.bytesCache.delete(assetId);
     this.bytesCacheTotalBytes = Math.max(0, this.bytesCacheTotalBytes - existing.byteLength);
+  }
+
+  private invalidateAssetCachesForReplacement(assetId: string): void {
+    this.assetBytesEpoch.set(assetId, (this.assetBytesEpoch.get(assetId) ?? 0) + 1);
+    this.imageLoadEpoch.set(assetId, (this.imageLoadEpoch.get(assetId) ?? 0) + 1);
+    this.loadingImages.delete(assetId);
+    this.image2dCache.delete(assetId);
   }
 
   cacheBytes(assetId: string, bytes: Uint8Array): void {
@@ -393,6 +493,11 @@ export class BoundedLiveAssetBridge {
         ...(typeof candidate.triangleCount === 'number' && Number.isFinite(candidate.triangleCount)
           ? { triangleCount: candidate.triangleCount }
           : {}),
+        ...((key === '2d_hero' || key === '2d_enemy' || key === '2d_companion') &&
+          (candidate.mime === 'image/png' || candidate.mime === 'image/webp') &&
+          validateLiveDirectionalSpriteSheet(candidate.directionalSpriteSheet, candidate.width, candidate.height)
+          ? { directionalSpriteSheet: candidate.directionalSpriteSheet }
+          : {}),
         assignedAt: candidate.assignedAt,
       };
     }
@@ -454,7 +559,12 @@ export class BoundedLiveAssetBridge {
       this.bytesCache.set(assetId, cached);
       return { bytes: cached };
     }
+    const readEpoch = this.assetBytesEpoch.get(assetId) ?? 0;
     const entry = await localAssetVault.getEntry(assetId);
+    if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
+      const newest = this.bytesCache.get(assetId);
+      return newest ? { bytes: newest } : null;
+    }
     if (entry && entry.bytesData instanceof Uint8Array) {
       this.cacheBytes(assetId, entry.bytesData);
       return { bytes: entry.bytesData, meta: entry };
@@ -464,6 +574,10 @@ export class BoundedLiveAssetBridge {
       const candidateId = boundPath || assetId;
       try {
         const regBytes = await getRegisteredAssetBytes(candidateId);
+        if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
+          const newest = this.bytesCache.get(assetId);
+          return newest ? { bytes: newest } : null;
+        }
         if (regBytes) {
           this.cacheBytes(assetId, regBytes);
           return { bytes: regBytes };
@@ -480,11 +594,12 @@ export class BoundedLiveAssetBridge {
     if (existing && existing.complete && existing.naturalWidth > 0) return existing;
     if (typeof document === 'undefined' || typeof URL === 'undefined') return null;
     if (this.loadingImages.has(assetId)) return null;
+    const loadEpoch = this.imageLoadEpoch.get(assetId) ?? 0;
     this.loadingImages.add(assetId);
 
     try {
       const loaded = await this.ensureBytes(assetId);
-      if (!loaded) return null;
+      if (!loaded || loadEpoch !== (this.imageLoadEpoch.get(assetId) ?? 0)) return null;
       const safeMime = SAFE_SLOT_MIMES.has(mime) && mime.startsWith('image/') ? mime : 'image/png';
       const blob = new Blob([new Uint8Array(loaded.bytes)], { type: safeMime });
       const url = URL.createObjectURL(blob);
@@ -511,14 +626,16 @@ export class BoundedLiveAssetBridge {
         el.onerror = () => settle(null);
         el.src = url;
       });
-      if (img) {
+      if (img && loadEpoch === (this.imageLoadEpoch.get(assetId) ?? 0)) {
         this.cacheImage2d(assetId, img);
         this.notify();
         return img;
       }
       return null;
     } finally {
-      this.loadingImages.delete(assetId);
+      if (loadEpoch === (this.imageLoadEpoch.get(assetId) ?? 0)) {
+        this.loadingImages.delete(assetId);
+      }
     }
   }
 
@@ -625,6 +742,7 @@ export class BoundedLiveAssetBridge {
       }
     }
 
+    if (assetMeta.kind === 'image') this.invalidateAssetCachesForReplacement(assetMeta.id);
     this.cacheBytes(assetMeta.id, runtimeBytes);
     await localAssetVault.put(assetMeta, runtimeBytes, false);
 
@@ -696,6 +814,7 @@ export class BoundedLiveAssetBridge {
         width: assetMeta.width,
         height: assetMeta.height,
         ...(typeof triangleCount === 'number' ? { triangleCount } : {}),
+
         assignedAt: new Date().toISOString(),
       };
       this.persistBindings();
@@ -722,6 +841,7 @@ export class BoundedLiveAssetBridge {
     bytes: Uint8Array;
     fileName: string;
     targetSlot?: LiveGameplaySlotId | 'auto' | 'none';
+    directionalSpriteSheet?: LiveDirectionalSpriteSheet;
   }): Promise<
     | {
         ok: true;
@@ -746,9 +866,25 @@ export class BoundedLiveAssetBridge {
       }
       resolvedSlot = targetSlot;
     }
+    if (input.directionalSpriteSheet !== undefined) {
+      const isSpriteSlot = resolvedSlot === '2d_hero' || resolvedSlot === '2d_enemy' || resolvedSlot === '2d_companion';
+      if (!isSpriteSlot || assetMeta.kind !== 'image' ||
+          (assetMeta.mime !== 'image/png' && assetMeta.mime !== 'image/webp') ||
+          !validateLiveDirectionalSpriteSheet(input.directionalSpriteSheet, assetMeta.width, assetMeta.height)) {
+        return { ok: false, error: 'DIRECTIONAL_SPRITE_SHEET_CONTRACT_INVALID' };
+      }
+      if (runtimeBytes.byteLength > UNIFIED_ASSET_BYTE_CEILINGS.sprite) {
+        return { ok: false, error: 'DIRECTIONAL_SPRITE_SHEET_EXCEEDS_MOBILE_BYTE_BUDGET' };
+      }
+    }
 
+    if (assetMeta.kind === 'image') this.invalidateAssetCachesForReplacement(assetMeta.id);
     this.cacheBytes(assetMeta.id, runtimeBytes);
-    await localAssetVault.put(assetMeta, runtimeBytes, false);
+    const vaultWrite = await localAssetVault.put(assetMeta, runtimeBytes, false);
+    if (input.directionalSpriteSheet && !vaultWrite.ok) {
+      this.evictBytesEntry(assetMeta.id);
+      return { ok: false, error: 'DIRECTIONAL_SPRITE_ATLAS_PERSIST_FAILED:' + (vaultWrite.error ?? 'UNKNOWN') };
+    }
 
     if (isAssetRegistryAvailable()) {
       const category: AssetRegistryCategory =
@@ -807,6 +943,7 @@ export class BoundedLiveAssetBridge {
         checksum: assetMeta.checksum,
         width: assetMeta.width,
         height: assetMeta.height,
+        ...(input.directionalSpriteSheet ? { directionalSpriteSheet: input.directionalSpriteSheet } : {}),
         assignedAt: new Date().toISOString(),
       };
       this.persistBindings();
