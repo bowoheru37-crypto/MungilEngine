@@ -37,6 +37,32 @@ test('procedural surface builder rejects duplicate, non-integer and undersized c
   ]));
 });
 
+
+test('procedural surface rejects non-coplanar, concave, reversed and collinear rings', async () => {
+  const { buildProceduralControlSurface } = await import('./proceduralKernel.ts');
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 4 }, { x: 4, y: 0, z: 0 },
+  ]), /NOT_COPLANAR/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 4 }, { x: 2, y: 0, z: 2 },
+    { x: 4, y: 0, z: 4 }, { x: 4, y: 0, z: 0 },
+  ]), /STRICTLY_CONVEX/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 },
+    { x: 4, y: 0, z: 4 }, { x: 0, y: 0, z: 4 },
+  ]), /STRICTLY_CONVEX/);
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 2 }, { x: 0, y: 0, z: 4 },
+  ]), /STRICTLY_CONVEX/);
+});
+
+test('procedural surface rejects coordinates outside the safe geometry budget', async () => {
+  const { buildProceduralControlSurface } = await import('./proceduralKernel.ts');
+  assert.throws(() => buildProceduralControlSurface([
+    { x: 1_000_001, y: 0, z: 0 }, { x: 0, y: 0, z: 4 }, { x: 4, y: 0, z: 0 },
+  ]), /COORDINATE_OUT_OF_RANGE/);
+});
+
 test('Mungil procedural kernel compiles to verified MBIN2 and WAT with deterministic 3D output', () => {
   const first = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });
   const replay = buildMungilProceduralKernel({ seed: 12345, variationIndex: 2 });
