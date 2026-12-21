@@ -1019,8 +1019,8 @@ export function buildHumanoidCameraCoverageSet(
   options: HumanoidCameraCoverageOptions = {},
 ): HumanoidCameraCoverageView[] {
   const elevationsDeg = options.elevationsDeg ?? HUMANOID_CAMERA_ELEVATION_PRESETS;
-  const projections = options.projections ?? ['orthographic', 'perspective'];
-  const cameraOrbitModes = options.cameraOrbitModes ?? ['fixed', 'per-direction'];
+  const projections: readonly ('orthographic' | 'perspective')[] = options.projections ?? ['orthographic', 'perspective'];
+  const cameraOrbitModes: readonly ('fixed' | 'per-direction')[] = options.cameraOrbitModes ?? ['fixed', 'per-direction'];
   if (!Array.isArray(elevationsDeg) || elevationsDeg.length < 1 || elevationsDeg.length > 3 ||
       new Set(elevationsDeg).size !== elevationsDeg.length ||
       !elevationsDeg.every((value) => HUMANOID_CAMERA_ELEVATION_PRESETS.includes(value))) {
