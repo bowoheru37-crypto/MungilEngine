@@ -418,13 +418,13 @@ test('builds the bounded 8-direction × elevation × projection × orbit camera 
   assert.throws(() => buildHumanoidCameraCoverageSet(asset, { elevationsDeg: [10, 10] }), {
     message: 'HUMANOID_CAMERA_COVERAGE_ELEVATIONS_INVALID',
   });
-  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { elevationsDeg: [5 as 10] }), {
+  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { elevationsDeg: [5 as unknown as 10] }), {
     message: 'HUMANOID_CAMERA_COVERAGE_ELEVATIONS_INVALID',
   });
-  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { projections: ['fisheye' as 'perspective'] }), {
+  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { projections: ['fisheye' as unknown as 'perspective'] }), {
     message: 'HUMANOID_CAMERA_COVERAGE_PROJECTIONS_INVALID',
   });
-  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { cameraOrbitModes: ['unknown' as 'fixed'] }), {
+  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { cameraOrbitModes: ['unknown' as unknown as 'fixed'] }), {
     message: 'HUMANOID_CAMERA_COVERAGE_ORBIT_MODES_INVALID',
   });
   asset.dispose();
