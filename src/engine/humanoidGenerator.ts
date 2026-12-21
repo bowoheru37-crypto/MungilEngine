@@ -1729,11 +1729,13 @@ export async function exportHumanoidGlb(
           : {}
       ));
       if (options.cameraCoverage) {
-        const expectedCoverage = buildHumanoidCameraCoverageSet(asset, options.cameraCoverage);
-        const expectedIds = new Set(expectedCoverage.map((view) => view.coverageId));
+        const expectedIds = directionalCameras.map((view) => view.camera.userData.coverageId);
         const exportedIds = cameraExtras.map((extras) => extras.coverageId);
-        if (cameraNodes.length !== expectedIds.size || new Set(exportedIds).size !== expectedIds.size ||
-            !exportedIds.every((coverageId) => typeof coverageId === 'string' && expectedIds.has(coverageId))) {
+        if (expectedIds.some((coverageId) => typeof coverageId !== 'string') ||
+            new Set(expectedIds).size !== directionalCameras.length ||
+            cameraNodes.length !== directionalCameras.length ||
+            new Set(exportedIds).size !== expectedIds.length ||
+            expectedIds.some((coverageId) => !exportedIds.includes(coverageId))) {
           throw new Error('HUMANOID_EXPORT_CAMERA_COVERAGE_INVALID');
         }
       } else {
