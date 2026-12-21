@@ -1056,6 +1056,13 @@ export async function renderHumanoidDirectionalViews(
 
   const previousSize = renderer.getSize(new THREE.Vector2());
   const previousPixelRatio = renderer.getPixelRatio();
+  // Directional export temporarily targets the canvas default framebuffer and a full-canvas
+  // viewport. Preserve the editor's active render target and clipping state across success
+  // and failure so an export cannot corrupt the caller-owned renderer.
+  const previousRenderTarget = renderer.getRenderTarget();
+  const previousViewport = renderer.getViewport(new THREE.Vector4()).clone();
+  const previousScissor = renderer.getScissor(new THREE.Vector4()).clone();
+  const previousScissorTest = renderer.getScissorTest();
   const previousQuaternion = asset.root.quaternion.clone();
   const views = buildHumanoidDirectionalCameraSet(asset, { ...options, aspectRatio: width / height });
   const artifacts: HumanoidDirectionalRenderedArtifact[] = [];
@@ -1070,6 +1077,10 @@ export async function renderHumanoidDirectionalViews(
   try {
     renderer.setPixelRatio(1);
     renderer.setSize(width, height, false);
+    renderer.setRenderTarget(null);
+    renderer.setViewport(0, 0, width, height);
+    renderer.setScissor(0, 0, width, height);
+    renderer.setScissorTest(false);
     for (const view of views) {
       asset.root.quaternion.copy(previousQuaternion).multiply(view.subjectRotation);
       asset.root.updateMatrixWorld(true);
@@ -1129,6 +1140,10 @@ export async function renderHumanoidDirectionalViews(
     asset.root.updateMatrixWorld(true);
     renderer.setPixelRatio(previousPixelRatio);
     renderer.setSize(previousSize.x, previousSize.y, false);
+    renderer.setRenderTarget(previousRenderTarget);
+    renderer.setViewport(previousViewport);
+    renderer.setScissor(previousScissor);
+    renderer.setScissorTest(previousScissorTest);
   }
 }
 
