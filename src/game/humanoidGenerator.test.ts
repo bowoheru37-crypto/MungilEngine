@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   exportHumanoidGlb,
   buildHumanoidDirectionalCameraSet,
+  buildHumanoidCameraCoverageSet,
   renderHumanoidDirectionalViews,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
@@ -380,6 +381,85 @@ test('builds eight deterministic facing poses with independent perspective and o
   assert.equal(new Set(orbitViews.map((view) => view.camera.position.toArray().join(','))).size, 8);
   assert.throws(() => buildHumanoidDirectionalCameraSet(asset, { elevationDeg: 90 }), { message: 'HUMANOID_CAMERA_ELEVATION_OUT_OF_RANGE' });
   assert.throws(() => buildHumanoidDirectionalCameraSet(asset, { framingPadding: 0.5 }), { message: 'HUMANOID_CAMERA_FRAMING_PADDING_OUT_OF_RANGE' });
+  asset.dispose();
+});
+
+test('builds the bounded 8-direction × elevation × projection × orbit camera coverage matrix', () => {
+  const asset = generateHumanoidAsset({ prompt: 'Playable humanoid camera coverage', seed: 823, qualityTier: 'mobile', artStyle: 'realistic' });
+  const coverage = buildHumanoidCameraCoverageSet(asset, { aspectRatio: 16 / 9 });
+  assert.equal(coverage.length, 96);
+  assert.equal(new Set(coverage.map((view) => view.coverageId)).size, 96);
+  assert.equal(new Set(coverage.map((view) => view.camera.name)).size, 96);
+  assert.deepEqual([...new Set(coverage.map((view) => view.elevationDeg))], [10, 25, 45]);
+  assert.deepEqual([...new Set(coverage.map((view) => view.projection))], ['orthographic', 'perspective']);
+  assert.deepEqual([...new Set(coverage.map((view) => view.cameraOrbitMode))], ['fixed', 'per-direction']);
+  for (const view of coverage) {
+    assert.ok(view.camera.matrixWorld.elements.every(Number.isFinite), view.coverageId);
+    assert.ok(view.camera.projectionMatrix.elements.every(Number.isFinite), view.coverageId);
+    assert.equal(view.camera.userData.coverageId, view.coverageId);
+    assert.equal(view.camera.userData.direction, view.direction);
+    assert.equal(view.camera.userData.elevationDeg, view.elevationDeg);
+    assert.equal(view.camera.userData.projection, view.projection);
+    assert.equal(view.camera.userData.cameraOrbitMode, view.cameraOrbitMode);
+    assert.ok(view.coverageId.endsWith(':o' + view.cameraOrbitAzimuthDeg.toFixed(4)));
+    if (view.projection === 'perspective') {
+      assert.equal(view.camera.userData.focalLengthMm, 50);
+      assert.equal(view.camera.userData.sensorHeightMm, 24);
+    } else {
+      assert.ok(Number(view.camera.userData.orthographicHeight) > 0);
+    }
+  }
+  const compact = buildHumanoidCameraCoverageSet(asset, {
+    elevationsDeg: [25],
+    projections: ['perspective'],
+    cameraOrbitModes: ['per-direction'],
+  });
+  assert.equal(compact.length, 8);
+  assert.ok(compact.every((view) => view.elevationDeg === 25 && view.projection === 'perspective' && view.cameraOrbitMode === 'per-direction'));
+  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { elevationsDeg: [10, 10] }), {
+    message: 'HUMANOID_CAMERA_COVERAGE_ELEVATIONS_INVALID',
+  });
+  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { elevationsDeg: [5 as unknown as 10] }), {
+    message: 'HUMANOID_CAMERA_COVERAGE_ELEVATIONS_INVALID',
+  });
+  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { projections: ['fisheye' as unknown as 'perspective'] }), {
+    message: 'HUMANOID_CAMERA_COVERAGE_PROJECTIONS_INVALID',
+  });
+  assert.throws(() => buildHumanoidCameraCoverageSet(asset, { cameraOrbitModes: ['unknown' as unknown as 'fixed'] }), {
+    message: 'HUMANOID_CAMERA_COVERAGE_ORBIT_MODES_INVALID',
+  });
+  asset.dispose();
+});
+
+test('exports and verifies an optional 96-camera GLB coverage rig without changing the default camera export', async () => {
+  const asset = generateHumanoidAsset({ prompt: 'Rigged humanoid camera coverage export', seed: 824, qualityTier: 'mobile', artStyle: 'realistic' });
+  await assert.rejects(
+    exportHumanoidGlb(asset, { cameraCoverage: { aspectRatio: 16 / 9 } }),
+    { message: 'HUMANOID_CAMERA_COVERAGE_REQUIRES_DIRECTIONAL_CAMERAS' },
+  );
+  const bytes = await exportHumanoidGlb(asset, {
+    includeDirectionalCameras: true,
+    cameraCoverage: { aspectRatio: 16 / 9 },
+  });
+  const validation = await validateBytes(bytes, {
+    uri: 'mungil-humanoid-96-camera-coverage.glb',
+    format: 'glb',
+    writeTimestamp: false,
+    maxIssues: 0,
+  });
+  assert.equal(validation.issues.numErrors, 0, JSON.stringify(validation.issues.messages));
+  const json = readGlbJson(bytes) as {
+    cameras?: unknown[];
+    nodes?: Array<{ camera?: number; extras?: Record<string, unknown> }>;
+  };
+  const cameraNodes = (json.nodes ?? []).filter((node) => Number.isInteger(node.camera));
+  assert.equal(json.cameras?.length, 96);
+  assert.equal(cameraNodes.length, 96);
+  assert.equal(new Set(cameraNodes.map((node) => node.extras?.coverageId)).size, 96);
+  assert.ok(cameraNodes.every((node) => typeof node.extras?.direction === 'string'));
+  assert.ok(cameraNodes.every((node) => [10, 25, 45].includes(Number(node.extras?.elevationDeg))));
+  assert.ok(cameraNodes.every((node) => ['orthographic', 'perspective'].includes(String(node.extras?.projection))));
+  assert.ok(cameraNodes.every((node) => ['fixed', 'per-direction'].includes(String(node.extras?.cameraOrbitMode))));
   asset.dispose();
 });
 

@@ -879,6 +879,23 @@ export interface HumanoidDirectionalView {
   target: THREE.Vector3;
 }
 
+export const HUMANOID_CAMERA_ELEVATION_PRESETS = Object.freeze([10, 25, 45] as const);
+export type HumanoidCameraElevationPreset = typeof HUMANOID_CAMERA_ELEVATION_PRESETS[number];
+
+export interface HumanoidCameraCoverageOptions extends Omit<HumanoidDirectionalCameraOptions, 'elevationDeg' | 'projection' | 'cameraOrbitMode'> {
+  /** Supported review elevations; defaults to the full 10/25/45-degree set. */
+  elevationsDeg?: readonly HumanoidCameraElevationPreset[];
+  /** Defaults to both orthographic gameplay and perspective review projections. */
+  projections?: readonly ('orthographic' | 'perspective')[];
+  /** Defaults to fixed-camera sprites and per-direction orbit review. */
+  cameraOrbitModes?: readonly ('fixed' | 'per-direction')[];
+}
+
+export interface HumanoidCameraCoverageView extends HumanoidDirectionalView {
+  /** Stable key distinguishing the same facing direction at different camera settings. */
+  coverageId: string;
+}
+
 const HUMANOID_DIRECTIONS: ReadonlyArray<{ direction: HumanoidFacingDirection; yawDeg: number }> = [
   { direction: 'front', yawDeg: 0 },
   { direction: 'front-right', yawDeg: 45 },
@@ -988,6 +1005,70 @@ export function buildHumanoidDirectionalCameraSet(
       target: target.clone(),
     };
   });
+}
+
+/**
+ * Builds a bounded camera-coverage matrix over subject-facing yaw, camera orbit,
+ * elevation and projection. This is camera metadata/matrices, not rendered pixels.
+ * The default matrix is 8 directions × 3 elevations × 2 projections × 2 orbit modes
+ * (96 camera views). The original eight-camera helper remains unchanged for lightweight
+ * gameplay exports.
+ */
+export function buildHumanoidCameraCoverageSet(
+  asset: HumanoidAsset,
+  options: HumanoidCameraCoverageOptions = {},
+): HumanoidCameraCoverageView[] {
+  const elevationsDeg = options.elevationsDeg ?? HUMANOID_CAMERA_ELEVATION_PRESETS;
+  const projections: readonly ('orthographic' | 'perspective')[] = options.projections ?? ['orthographic', 'perspective'];
+  const cameraOrbitModes: readonly ('fixed' | 'per-direction')[] = options.cameraOrbitModes ?? ['fixed', 'per-direction'];
+  if (!Array.isArray(elevationsDeg) || elevationsDeg.length < 1 || elevationsDeg.length > 3 ||
+      new Set(elevationsDeg).size !== elevationsDeg.length ||
+      !elevationsDeg.every((value) => HUMANOID_CAMERA_ELEVATION_PRESETS.includes(value))) {
+    throw new RangeError('HUMANOID_CAMERA_COVERAGE_ELEVATIONS_INVALID');
+  }
+  if (!Array.isArray(projections) || projections.length < 1 || projections.length > 2 ||
+      new Set(projections).size !== projections.length ||
+      !projections.every((value) => value === 'orthographic' || value === 'perspective')) {
+    throw new RangeError('HUMANOID_CAMERA_COVERAGE_PROJECTIONS_INVALID');
+  }
+  if (!Array.isArray(cameraOrbitModes) || cameraOrbitModes.length < 1 || cameraOrbitModes.length > 2 ||
+      new Set(cameraOrbitModes).size !== cameraOrbitModes.length ||
+      !cameraOrbitModes.every((value) => value === 'fixed' || value === 'per-direction')) {
+    throw new RangeError('HUMANOID_CAMERA_COVERAGE_ORBIT_MODES_INVALID');
+  }
+  const { elevationsDeg: _elevations, projections: _projections, cameraOrbitModes: _orbitModes, ...cameraOptions } = options;
+  const coverage: HumanoidCameraCoverageView[] = [];
+  for (const elevationDeg of elevationsDeg) {
+    for (const projection of projections) {
+      for (const cameraOrbitMode of cameraOrbitModes) {
+        const views = buildHumanoidDirectionalCameraSet(asset, {
+          ...cameraOptions,
+          elevationDeg,
+          projection,
+          cameraOrbitMode,
+        });
+        for (const view of views) {
+          const coverageId = [
+            view.direction,
+            'e' + elevationDeg,
+            projection,
+            cameraOrbitMode,
+            'o' + view.cameraOrbitAzimuthDeg.toFixed(4),
+          ].join(':');
+          view.camera.name = [
+            'MUNGIL',
+            view.direction.toUpperCase().replaceAll('-', '_'),
+            'E' + elevationDeg,
+            projection.toUpperCase(),
+            cameraOrbitMode.toUpperCase().replaceAll('-', '_'),
+          ].join('_');
+          view.camera.userData = { ...view.camera.userData, coverageId };
+          coverage.push({ ...view, coverageId });
+        }
+      }
+    }
+  }
+  return coverage;
 }
 
 export interface HumanoidDirectionalRenderOptions extends HumanoidDirectionalCameraOptions {
@@ -1527,6 +1608,8 @@ export interface HumanoidGlbExportOptions {
   includeDirectionalCameras?: boolean;
   /** Applied only when includeDirectionalCameras is enabled. */
   cameraOptions?: HumanoidDirectionalCameraOptions;
+  /** Optional 8–96 camera coverage matrix. Takes precedence over cameraOptions. */
+  cameraCoverage?: HumanoidCameraCoverageOptions;
 }
 
 /** Provides the Blob readback primitive required by GLTFExporter in non-DOM runtimes. */
@@ -1602,8 +1685,15 @@ export async function exportHumanoidGlb(
     }
     resetHumanoidRestPose(asset);
     asset.root.updateMatrixWorld(true);
+    if (options.cameraCoverage && !options.includeDirectionalCameras) {
+      throw new Error('HUMANOID_CAMERA_COVERAGE_REQUIRES_DIRECTIONAL_CAMERAS');
+    }
     if (options.includeDirectionalCameras) {
-      directionalCameras.push(...buildHumanoidDirectionalCameraSet(asset, options.cameraOptions));
+      directionalCameras.push(...(
+        options.cameraCoverage
+          ? buildHumanoidCameraCoverageSet(asset, options.cameraCoverage)
+          : buildHumanoidDirectionalCameraSet(asset, options.cameraOptions)
+      ));
       for (const view of directionalCameras) asset.mesh.attach(view.camera);
     }
     ensureGlbBinaryFileReaderSupport();
@@ -1634,19 +1724,31 @@ export async function exportHumanoidGlb(
     if (options.includeDirectionalCameras) {
       const nodes = Array.isArray(json.nodes) ? json.nodes as Array<Record<string, unknown>> : [];
       const cameraNodes = nodes.filter((node) => Number.isInteger(node.camera));
-      const expectedDirections = HUMANOID_DIRECTIONS.map(({ direction }) => direction);
-      const exportedDirections = cameraNodes.map((node) => {
-        const extras = node.extras && typeof node.extras === 'object'
+      const cameraExtras = cameraNodes.map((node) => (
+        node.extras && typeof node.extras === 'object'
           ? node.extras as Record<string, unknown>
-          : {};
-        return extras.direction;
-      });
-      if (cameraNodes.length !== expectedDirections.length) {
-        throw new Error('HUMANOID_EXPORT_DIRECTIONAL_CAMERA_COUNT_INVALID');
-      }
-      for (const direction of expectedDirections) {
-        if (!exportedDirections.includes(direction)) {
-          throw new Error('HUMANOID_EXPORT_DIRECTIONAL_CAMERA_MISSING:' + direction);
+          : {}
+      ));
+      if (options.cameraCoverage) {
+        const expectedIds = directionalCameras.map((view) => view.camera.userData.coverageId);
+        const exportedIds = cameraExtras.map((extras) => extras.coverageId);
+        if (expectedIds.some((coverageId) => typeof coverageId !== 'string') ||
+            new Set(expectedIds).size !== directionalCameras.length ||
+            cameraNodes.length !== directionalCameras.length ||
+            new Set(exportedIds).size !== expectedIds.length ||
+            expectedIds.some((coverageId) => !exportedIds.includes(coverageId))) {
+          throw new Error('HUMANOID_EXPORT_CAMERA_COVERAGE_INVALID');
+        }
+      } else {
+        const expectedDirections = HUMANOID_DIRECTIONS.map(({ direction }) => direction);
+        const exportedDirections = cameraExtras.map((extras) => extras.direction);
+        if (cameraNodes.length !== expectedDirections.length) {
+          throw new Error('HUMANOID_EXPORT_DIRECTIONAL_CAMERA_COUNT_INVALID');
+        }
+        for (const direction of expectedDirections) {
+          if (!exportedDirections.includes(direction)) {
+            throw new Error('HUMANOID_EXPORT_DIRECTIONAL_CAMERA_MISSING:' + direction);
+          }
         }
       }
     }

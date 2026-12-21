@@ -394,18 +394,22 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         maxTotalBytes: 24 * 1024 * 1024,
       });
       const baseName = safeFilename(prompt);
+      const cameraCoverage = {
+        elevationsDeg: [10, 25, 45],
+        projections: ['orthographic', 'perspective'],
+        cameraOrbitModes: ['fixed', 'per-direction'],
+        aspectRatio: 1,
+        focalLengthMm: 50,
+        sensorHeightMm: 24,
+        framingPadding: 1.28,
+      } as const;
+      const cameraCoverageViewCount = 8 *
+        cameraCoverage.elevationsDeg.length *
+        cameraCoverage.projections.length *
+        cameraCoverage.cameraOrbitModes.length;
       const cameraRigBytes = await exportHumanoidGlb(asset, {
         includeDirectionalCameras: true,
-        cameraOptions: {
-          projection: 'perspective',
-          aspectRatio: 1,
-          cameraOrbitMode: 'per-direction',
-          cameraOrbitAzimuthDeg: 0,
-          elevationDeg: 25,
-          focalLengthMm: 50,
-          sensorHeightMm: 24,
-          framingPadding: 1.28,
-        },
+        cameraCoverage,
       });
       const cameraRigSha256 = await computeBytesSha256Hex(cameraRigBytes);
       if (!cameraRigSha256) throw new Error('HUMANOID_DIRECTIONAL_GLB_HASH_FAILED');
@@ -427,11 +431,19 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           elevationDeg: 25,
           focalLengthMm: 50,
           sensorHeightMm: 24,
+          coverageId: 'front:e25:perspective:per-direction:o0.0000',
           byteLength: cameraRigBytes.byteLength,
           sha256: cameraRigSha256,
           path: 'character-directional-camera-rig.glb',
         },
         directionStepDeg: 45,
+        cameraCoverage: {
+          elevationsDeg: cameraCoverage.elevationsDeg,
+          projections: cameraCoverage.projections,
+          cameraOrbitModes: cameraCoverage.cameraOrbitModes,
+          cameraCount: cameraCoverageViewCount,
+          coverageKeyFormat: 'direction:elevation:projection:cameraOrbitMode:cameraOrbitAzimuthDeg',
+        },
         views: artifacts.map((item) => ({
           artifactId: item.artifactId,
           direction: item.direction,
@@ -451,7 +463,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const archive = createZipArchive(files, 32 * 1024 * 1024);
       triggerBlobDownload(`${baseName}_8-direction-assets.zip`, toArrayBuffer(archive), 'application/zip', 1500);
       if (mountedRef.current) {
-        setStatus(`Exported 8 verified PNG views · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · SHA-256 manifest included`);
+        setStatus(`Exported 8 verified PNG views + ${cameraCoverageViewCount} camera views · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · SHA-256 manifest included`);
       }
     } catch (error) {
       if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_DIRECTIONAL_RENDER_FAILED');
