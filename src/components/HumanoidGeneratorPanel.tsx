@@ -15,6 +15,7 @@ import { preflightGltf } from '../engine/gltfPreflight';
 import { disposeThreeTree } from '../engine/glbRuntime';
 import { createZipArchive } from '../engine/zipArchive';
 import { computeBytesSha256Hex } from '../engine/generationContracts';
+import { UNIFIED_ASSET_BYTE_CEILINGS } from '../engine/canonicalContracts';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -624,7 +625,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       }
       const atlasChecksum = await computeBytesSha256Hex(encodedAtlas.bytes);
       if (!atlasChecksum) throw new Error('DIRECTIONAL_ATLAS_SHA256_FAILED');
-      const mobileBudgetPassed = encodedAtlas.bytes.byteLength <= 512 * 1024;
+      const mobileBudgetPassed = encodedAtlas.bytes.byteLength <= UNIFIED_ASSET_BYTE_CEILINGS.sprite;
       const safeAnimationName = clip.name.replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 48) || 'Animation';
       const spriteSheet: LiveDirectionalSpriteSheet = {
         schemaVersion: 1,
@@ -682,7 +683,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           byteLength: encodedAtlas.bytes.byteLength,
           sha256: atlasChecksum,
           quality: encodedAtlas.quality,
-          mobileSpriteByteCeiling: 512 * 1024,
+          mobileSpriteByteCeiling: UNIFIED_ASSET_BYTE_CEILINGS.sprite,
           passesMobileSpriteByteCeiling: mobileBudgetPassed,
           liveSlotContract: mobileBudgetPassed ? spriteSheet : null,
         },
