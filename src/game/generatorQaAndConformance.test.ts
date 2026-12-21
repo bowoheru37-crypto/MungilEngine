@@ -36,9 +36,12 @@ import {
 import {
   BoundedLiveAssetBridge,
   isAssetCompatibleWithSlot,
+  LIVE_DIRECTIONAL_SPRITE_ORDER,
   LIVE_GAMEPLAY_SLOTS,
+  resolveLiveDirectionalSpriteFrame,
   SLOT_TO_UNIFIED_CLASS,
   suggestGameplaySlot,
+  validateLiveDirectionalSpriteSheet,
 } from '../engine/liveAssetBridge';
 import {
   isPlainJsonObject,
@@ -176,6 +179,56 @@ test('P9.7 unified asset contract integrates image, sprite, glb, humanoid, hud, 
   });
   assert.equal(proc.passesMobileBudget, true);
   assert.equal(bridge.getUnifiedRegistry().length, 1);
+});
+
+test('directional sprite sheet contract validates bounded grid and resolves 8-way movement plus animation timing', () => {
+  const sheet = {
+    schemaVersion: 1 as const,
+    layout: 'frame-columns-direction-rows' as const,
+    frameWidth: 128 as const,
+    frameHeight: 128 as const,
+    columns: 8 as const,
+    rows: 8 as const,
+    frameCount: 8 as const,
+    frameDurationMs: 100,
+    loop: true,
+    animationName: 'Walk',
+    directionOrder: LIVE_DIRECTIONAL_SPRITE_ORDER,
+  };
+  assert.equal(validateLiveDirectionalSpriteSheet(sheet, 1024, 1024), true);
+  assert.equal(validateLiveDirectionalSpriteSheet(sheet, 2048, 1024), false);
+  assert.equal(validateLiveDirectionalSpriteSheet({ ...sheet, directionOrder: [...sheet.directionOrder].reverse() }), false);
+  assert.equal(validateLiveDirectionalSpriteSheet({ ...sheet, frameDurationMs: 0 }), false);
+  assert.equal(validateLiveDirectionalSpriteSheet({ ...sheet, animationName: '../bad' }), false);
+
+  const directions = [
+    [0, 1, 'front'],
+    [1, 1, 'front-right'],
+    [1, 0, 'right'],
+    [1, -1, 'back-right'],
+    [0, -1, 'back'],
+    [-1, -1, 'back-left'],
+    [-1, 0, 'left'],
+    [-1, 1, 'front-left'],
+  ] as const;
+  for (const [vx, vy, expectedDirection] of directions) {
+    const rect = resolveLiveDirectionalSpriteFrame(sheet, vx, vy, 1, 250);
+    assert.ok(rect);
+    assert.equal(rect.direction, expectedDirection);
+    assert.equal(rect.frameIndex, 2);
+    assert.equal(rect.x, 256);
+    assert.equal(rect.y, LIVE_DIRECTIONAL_SPRITE_ORDER.indexOf(expectedDirection) * 128);
+    assert.equal(rect.width, 128);
+    assert.equal(rect.height, 128);
+  }
+  assert.equal(resolveLiveDirectionalSpriteFrame(sheet, 0, 0, -1, 0)?.direction, 'left');
+  assert.equal(resolveLiveDirectionalSpriteFrame(sheet, 0, 0, 1, 0)?.direction, 'right');
+  assert.equal(resolveLiveDirectionalSpriteFrame(sheet, 0, 1, 1, 800)?.frameIndex, 0,
+    'looping animation wraps at frame count');
+  const oneShot = { ...sheet, loop: false };
+  assert.equal(resolveLiveDirectionalSpriteFrame(oneShot, 0, 1, 1, 5000)?.frameIndex, 7,
+    'one-shot animation holds its terminal frame');
+  assert.equal(resolveLiveDirectionalSpriteFrame(sheet, Number.NaN, 1, 1, 0), null);
 });
 
 test('P9.8 generator QA suite passes golden prompt corpus, deterministic replay, E2E 30Hz sim, and .mg differential VM', () => {
