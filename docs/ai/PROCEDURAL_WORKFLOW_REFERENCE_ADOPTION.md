@@ -364,3 +364,14 @@ The following ten repositories were reviewed as implementation and architecture 
 - New dependencies require a demonstrated gap, maintenance review, supply-chain review, license approval, Android/Web bundle impact and exact-head tests. Do not bring Python/PyTorch/Blender/ComfyUI server dependencies into the low-memory Android runtime.
 - Existing Mungil owners remain canonical: Three.js renderer/humanoid generator, prompt compiler/Prompt Director, provider registry/router, production compiler, asset registry and deterministic offline QA.
 
+
+
+## Directional animation atlas and 2D gameplay binding — 22 December 2026
+
+The existing animation frame export now also composes a single 8×8 directional sprite atlas: eight animation frame columns by eight facing-direction rows, each cell 128×128. `composeDirectionalAnimationAtlasRgba` validates the complete 64-frame matrix, exact direction order, input PNG bytes/dimensions and memory budgets; it decodes one frame at a time and downsamples with alpha-premultiplied box filtering to avoid transparent-edge halos. The panel tries browser WebP encoding at decreasing quality and records exact MIME/quality/bytes/SHA-256 in the ZIP manifest. The PNG encoder is the compatibility fallback; it remains exportable but is not marked as mobile-bindable when it exceeds the canonical 512 KiB sprite ceiling.
+
+An explicit `Bind atlas to 2D Hero` action uses the existing `BoundedLiveAssetBridge.importBytesAndBind` and canonical `2d_hero` slot. The bridge accepts only PNG/WebP with 1024×1024 dimensions, exact 8×8/128px layout and 16–1000ms frame duration, and enforces the canonical sprite byte ceiling before writing cache/vault/registry state. It persists the direction/frame contract with the slot binding; hydration revalidates metadata and permits it only for 2D hero/enemy/companion image slots. Replacing an existing hero binding requires explicit confirmation.
+
+The canonical 2D `GameViewport` reads the existing `2d_hero` binding and resolves an 8-way source rectangle from player velocity/facing and elapsed time. Directional art is not horizontally mirrored (unlike legacy single-image sprites); animation frames advance by the manifest duration and loop/clamp according to the declared one-shot/loop mode. No extra runtime, asset registry or renderer is introduced.
+
+**Evidence boundary:** current UI flow exports and can bind one selected humanoid clip (8 directions × 8 frames) to the 2D Hero slot. It is not yet a multi-action idle/walk/run/jump/attack state atlas with action selection, nor does this 2D slot bridge every generated GameSpec/scene or 3D gameplay system. Visual pixel review, production DAG raster artifact nodes, other gameplay slots, physical Android API 21/low-memory measurements and photoreal anatomy approval remain separate acceptance gates.
