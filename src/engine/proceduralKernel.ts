@@ -69,12 +69,21 @@ const fnv1a = fnv1a32BytesHex;
  * This is a CPU-side surface construction stage, not a claim of arbitrary
  * topology generation, UV unwrapping, rigging or watertight 3D meshing.
  */
+const MAX_PROCEDURAL_SURFACE_COORDINATE = 1_000_000;
+
+/**
+ * Builds a planar triangle fan from a strictly ordered, convex XZ control ring.
+ * Input must be coplanar, convex, non-degenerate and counter-clockwise for +Y.
+ * This bounded stage does not claim arbitrary polygon triangulation or 3D meshing.
+ */
 export function buildProceduralControlSurface(
   points: readonly ProceduralKernelPoint[],
 ): ProceduralKernelSurface {
   if (!Array.isArray(points) || points.length < 3 || points.length > 16) {
     throw new RangeError('PROCEDURAL_SURFACE_POINT_COUNT_OUT_OF_RANGE');
   }
+
+  const firstY = points[0]?.y;
   const seen = new Set<string>();
   let sumX = 0;
   let sumY = 0;
@@ -84,6 +93,14 @@ export function buildProceduralControlSurface(
         !Number.isSafeInteger(point.z)) {
       throw new RangeError('PROCEDURAL_SURFACE_POINT_MUST_BE_FINITE_INTEGER');
     }
+    if (Math.abs(point.x) > MAX_PROCEDURAL_SURFACE_COORDINATE ||
+        Math.abs(point.y) > MAX_PROCEDURAL_SURFACE_COORDINATE ||
+        Math.abs(point.z) > MAX_PROCEDURAL_SURFACE_COORDINATE) {
+      throw new RangeError('PROCEDURAL_SURFACE_COORDINATE_OUT_OF_RANGE');
+    }
+    if (point.y !== firstY) {
+      throw new RangeError('PROCEDURAL_SURFACE_POINTS_NOT_COPLANAR');
+    }
     const key = point.x + ',' + point.y + ',' + point.z;
     if (seen.has(key)) throw new RangeError('PROCEDURAL_SURFACE_DUPLICATE_POINT');
     seen.add(key);
@@ -91,6 +108,23 @@ export function buildProceduralControlSurface(
     sumY += point.y;
     sumZ += point.z;
   }
+
+  // A strictly positive turn at every vertex establishes a convex ordered ring
+  // with the winding required for +Y-facing triangles in the XZ plane.
+  for (let index = 0; index < points.length; index += 1) {
+    const previous = points[index]!;
+    const current = points[(index + 1) % points.length]!;
+    const next = points[(index + 2) % points.length]!;
+    const edge1X = current.x - previous.x;
+    const edge1Z = current.z - previous.z;
+    const edge2X = next.x - current.x;
+    const edge2Z = next.z - current.z;
+    const turn = edge1Z * edge2X - edge1X * edge2Z;
+    if (!Number.isSafeInteger(turn) || turn <= 0) {
+      throw new RangeError('PROCEDURAL_SURFACE_RING_MUST_BE_STRICTLY_CONVEX');
+    }
+  }
+
   const center = {
     x: Math.round(sumX / points.length),
     y: Math.round(sumY / points.length),
@@ -111,6 +145,7 @@ export function buildProceduralControlSurface(
     }
     indices.push(0, index + 1, ((index + 1) % points.length) + 1);
   }
+
   const normal = { x: 0, y: 1, z: 0 };
   return {
     vertices,
