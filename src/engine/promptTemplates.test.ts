@@ -77,6 +77,31 @@ test('audio and repair templates enforce distinct quality and evidence rules', (
   assert.match(repair, /evidence\/root cause/);
 });
 
+test('humanoid model, sprite and animation prompts carry a bounded eight-direction atelier and landmark contract', () => {
+  const brief = 'Photorealistic full-body humanoid guardian with a consistent face and layered cloth armor.';
+  for (const profile of ['model3d', 'sprite', 'animation'] as const) {
+    const prompt = buildMungilProductionPrompt(profile, {
+      brief,
+      identityAnchors: 'Keep the user-approved face proportions, dark braided hair and bronze shoulder clasp.',
+      targetFormat: profile === 'model3d' ? 'Rigged GLB' : 'Eight-direction gameplay assets',
+    });
+    assert.match(prompt, /Loomis sphere/i, profile);
+    assert.match(prompt, /Bridgman interlocking/i, profile);
+    assert.match(prompt, /Reilly facial rhythm/i, profile);
+    assert.match(prompt, /Asaro planar head/i, profile);
+    assert.match(prompt, /Bargue comparative measurement/i, profile);
+    assert.match(prompt, /Gurney value/i, profile);
+    assert.match(prompt, /pupil centers/i, profile);
+    assert.match(prompt, /eight subject-facing directions at 0\/45\/90\/135\/180\/225\/270\/315/i, profile);
+    assert.match(prompt, /camera elevations 10\/25\/45/i, profile);
+    assert.match(prompt, /50mm perspective/i, profile);
+    assert.match(prompt, /do not identify a person or infer identity/i, profile);
+    assert.match(prompt, /not evidence that the mesh or image has passed visual QA/i, profile);
+  }
+  const prop = buildMungilProductionPrompt('model3d', { brief: 'A low-poly brass observatory automaton.' });
+  assert.doesNotMatch(prop, /HUMANOID TURNAROUND CONTRACT/);
+});
+
 test('texture, 3D model, voice and SFX profiles state production-specific requirements', () => {
   const texture = buildMungilProductionPrompt('texture', {
     brief: 'Weathered basalt wall with fine rain streaks.',
