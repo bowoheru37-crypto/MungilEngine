@@ -3,7 +3,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
 import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidDirectionalViews, renderHumanoidAnimationDirectionalViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
-import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
+import {
+  LIVE_DIRECTIONAL_SPRITE_ORDER,
+  liveAssetBridge,
+  type LiveDirectionalSpriteSheet,
+  type LiveGameplaySlotId,
+} from '../engine/liveAssetBridge';
+import { composeDirectionalAnimationAtlasRgba, encodeRgbaToPngBytes } from '../engine/browserMediaDecoder';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { preflightGltf } from '../engine/gltfPreflight';
 import { disposeThreeTree } from '../engine/glbRuntime';
@@ -38,6 +44,60 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return buffer;
 }
 
+async function encodeDirectionalAtlasRgba(
+  width: number,
+  height: number,
+  rgba: Uint8ClampedArray,
+): Promise<{ bytes: Uint8Array; mime: 'image/webp' | 'image/png'; quality: number | null }> {
+  if (typeof document !== 'undefined') {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    try {
+      const context = canvas.getContext('2d', { alpha: true });
+      if (context && typeof canvas.toBlob === 'function') {
+        context.putImageData(new ImageData(rgba, width, height), 0, 0);
+        let bestWebp: Blob | null = null;
+        let bestQuality = 0;
+        for (const quality of [0.82, 0.76, 0.70, 0.64]) {
+          const blob = await new Promise<Blob | null>((resolve) => {
+            canvas.toBlob(resolve, 'image/webp', quality);
+          });
+          if (blob?.type === 'image/webp' && (!bestWebp || blob.size < bestWebp.size)) {
+            bestWebp = blob;
+            bestQuality = quality;
+            if (blob.size <= 512 * 1024) break;
+          }
+        }
+        if (bestWebp) {
+          return {
+            bytes: new Uint8Array(await bestWebp.arrayBuffer()),
+            mime: 'image/webp',
+            quality: bestQuality,
+          };
+        }
+      }
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  }
+  return {
+    bytes: encodeRgbaToPngBytes(width, height, rgba),
+    mime: 'image/png',
+    quality: null,
+  };
+}
+
+type PreparedDirectionalAtlas = {
+  bytes: Uint8Array;
+  mime: 'image/webp' | 'image/png';
+  fileName: string;
+  checksum: string;
+  mobileBudgetPassed: boolean;
+  spriteSheet: LiveDirectionalSpriteSheet;
+};
+
 function assertSafeEmbeddedGlb(bytes: Uint8Array, code: string): void {
   const report = preflightGltf(bytes, { requireEmbeddedResources: true });
   if (!report.ok) {
@@ -67,6 +127,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
   const [asset, setAsset] = useState<HumanoidAsset | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preparedDirectionalAtlas, setPreparedDirectionalAtlas] = useState<PreparedDirectionalAtlas | null>(null);
   const [status, setStatus] = useState('');
   const [previewError, setPreviewError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
