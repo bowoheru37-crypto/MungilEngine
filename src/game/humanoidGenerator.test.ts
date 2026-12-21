@@ -20,6 +20,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
 import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
 import { createProceduralTextureResources } from '../engine/proceduralSurfaceMaterials';
+import { buildCraniofacialConstruction } from '../engine/humanoidAnatomy';
 
 import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
@@ -112,6 +113,22 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   assert.ok(a.report.vertexCount < a.report.triangleCount * 3, 'isosurface vertices should be welded into an indexed mesh');
   a.dispose();
   b.dispose();
+});
+
+test('craniofacial construction applies bounded Loomis orientation and rejects non-finite metrics', () => {
+  const front = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0 });
+  const turned = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 35, cranialPitchDeg: -12 });
+  assert.equal(front.landmarks.length, 12);
+  assert.ok(front.masses.every((mass) => [mass.x, mass.y, mass.z, mass.strength].every(Number.isFinite)));
+  assert.notDeepEqual(front.landmarks[2]?.position, turned.landmarks[2]?.position, 'cranial orientation must affect landmark geometry');
+  assert.throws(
+    () => buildCraniofacialConstruction({ headUnits: Number.NaN, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0 }),
+    /CRANIOFACIAL_HEAD_UNITS_MUST_BE_FINITE/,
+  );
+  assert.throws(
+    () => buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 120, cranialPitchDeg: 0 }),
+    /CRANIOFACIAL_CRANIAL_ORIENTATION_OUT_OF_RANGE/,
+  );
 });
 
 test('supports all mobile quality tiers and body silhouettes without breaking rig invariants', () => {
