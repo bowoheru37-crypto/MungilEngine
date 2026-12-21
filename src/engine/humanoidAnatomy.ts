@@ -60,24 +60,35 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
   }
 
   const scale = clamp(7.5 / headUnits, 0.78, 1.22);
-  const jawWidth = clamp(0.105 * jawWedgeRatio / 0.72, 0.075, 0.145) * scale;
+  const jawWidth = clamp(0.105 * jawWedgeRatio / 0.72, 0.075, 0.145);
   const centerY = 1.79;
-  const at = (x: number, y: number, z: number): readonly [number, number, number] =>
-    [x * scale, centerY + y * scale, z * scale];
+  const yawRad = yaw * Math.PI / 180;
+  const pitchRad = pitch * Math.PI / 180;
+  const transformPoint = (x: number, y: number, z: number): readonly [number, number, number] => {
+    const sx = x * scale;
+    const sy = y * scale;
+    const sz = z * scale;
+    const pitchedY = sy * Math.cos(pitchRad) - sz * Math.sin(pitchRad);
+    const pitchedZ = sy * Math.sin(pitchRad) + sz * Math.cos(pitchRad);
+    const yawedX = sx * Math.cos(yawRad) + pitchedZ * Math.sin(yawRad);
+    const yawedZ = -sx * Math.sin(yawRad) + pitchedZ * Math.cos(yawRad);
+    return [yawedX, centerY + pitchedY, yawedZ];
+  };
+  const at = transformPoint;
 
   const masses: CraniofacialMass[] = [
     { name: 'jaw-wedge-left', x: -jawWidth * 0.62, y: -0.105, z: 0.045, strength: 0.31, region: 'skin' },
     { name: 'jaw-wedge-right', x: jawWidth * 0.62, y: -0.105, z: 0.045, strength: 0.31, region: 'skin' },
     { name: 'chin-plane', x: 0, y: -0.15, z: 0.082, strength: 0.17, region: 'skin' },
-    { name: 'cheek-plane-left', x: -0.092 * scale, y: -0.035, z: 0.075, strength: 0.12, region: 'skin' },
-    { name: 'cheek-plane-right', x: 0.092 * scale, y: -0.035, z: 0.075, strength: 0.12, region: 'skin' },
-    { name: 'brow-ridge-left', x: -0.052 * scale, y: 0.047, z: 0.112, strength: 0.075, region: 'skin' },
-    { name: 'brow-ridge-right', x: 0.052 * scale, y: 0.047, z: 0.112, strength: 0.075, region: 'skin' },
+    { name: 'cheek-plane-left', x: -0.092, y: -0.035, z: 0.075, strength: 0.12, region: 'skin' },
+    { name: 'cheek-plane-right', x: 0.092, y: -0.035, z: 0.075, strength: 0.12, region: 'skin' },
+    { name: 'brow-ridge-left', x: -0.052, y: 0.047, z: 0.112, strength: 0.075, region: 'skin' },
+    { name: 'brow-ridge-right', x: 0.052, y: 0.047, z: 0.112, strength: 0.075, region: 'skin' },
     { name: 'nose-bridge', x: 0, y: -0.005, z: 0.145, strength: 0.085, region: 'skin' },
     { name: 'nose-tip', x: 0, y: -0.052, z: 0.176, strength: 0.055, region: 'skin' },
     { name: 'mouth-muzzle', x: 0, y: -0.095, z: 0.125, strength: 0.045, region: 'skin' },
-    { name: 'ear-left', x: -0.145 * scale, y: -0.005, z: 0.005, strength: 0.065, region: 'skin' },
-    { name: 'ear-right', x: 0.145 * scale, y: -0.005, z: 0.005, strength: 0.065, region: 'skin' },
+    { name: 'ear-left', x: -0.145, y: -0.005, z: 0.005, strength: 0.065, region: 'skin' },
+    { name: 'ear-right', x: 0.145, y: -0.005, z: 0.005, strength: 0.065, region: 'skin' },
   ];
 
   const landmarks: CraniofacialLandmark[] = [
@@ -100,8 +111,11 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
     coordinateSpace: 'mungil-humanoid-local',
     method: 'loomis-cranium-jaw-wedge-asaro-reilly',
     headUnits,
-    jawWidth,
-    masses: masses.map((mass) => ({ ...mass, y: mass.y * scale, z: mass.z * scale })),
+    jawWidth: jawWidth * scale,
+    masses: masses.map((mass) => {
+      const [x, y, z] = transformPoint(mass.x, mass.y, mass.z);
+      return { ...mass, x, y, z };
+    }),
     landmarks,
     limitations: [
       'Procedural proportion scaffold only; not identity recognition.',
