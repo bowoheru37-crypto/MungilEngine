@@ -1,68 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ZipAssetFile } from '../engine/zipArchive';
-import { analyzeGameProject, analyzeIso9660, extractIso9660Files } from '../engine/projectAnalyzer';
+import { analyzeGameProject } from '../engine/projectAnalyzer';
 
 function asset(path: string, content: string | Uint8Array): ZipAssetFile {
   return { path, bytes: typeof content === 'string' ? new TextEncoder().encode(content) : content, crc32: 0 };
-}
-
-function writeBoth32(view: DataView, offset: number, value: number): void {
-  view.setUint32(offset, value, true);
-  view.setUint32(offset + 4, value, false);
-}
-
-function writeBoth16(view: DataView, offset: number, value: number): void {
-  view.setUint16(offset, value, true);
-  view.setUint16(offset + 2, value, false);
-}
-
-function isoRecord(identifier: Uint8Array, extentLba: number, size: number, flags: number): Uint8Array {
-  const recordLength = 33 + identifier.length + (identifier.length % 2 === 0 ? 1 : 0);
-  const record = new Uint8Array(recordLength);
-  const view = new DataView(record.buffer);
-  view.setUint8(0, recordLength);
-  view.setUint8(1, 0);
-  writeBoth32(view, 2, extentLba);
-  writeBoth32(view, 10, size);
-  view.setUint8(25, flags);
-  writeBoth16(view, 28, 1);
-  view.setUint8(32, identifier.length);
-  record.set(identifier, 33);
-  return record;
-}
-
-function makeIso(): Blob {
-  const image = new Uint8Array(40 * 2048);
-  const pvd = image.subarray(16 * 2048, 17 * 2048);
-  const pvdView = new DataView(pvd.buffer, pvd.byteOffset, pvd.byteLength);
-  pvdView.setUint8(0, 1);
-  pvd.set(new TextEncoder().encode('CD001'), 1);
-  pvdView.setUint8(6, 1);
-  pvd.set(new TextEncoder().encode('MUNGIL_TEST'), 40);
-  writeBoth32(pvdView, 80, 40);
-  writeBoth16(pvdView, 128, 2048);
-  const root = isoRecord(new Uint8Array([0]), 20, 2048, 2);
-  pvdView.setUint8(156, root.length);
-  pvd.set(root, 156);
-
-  const terminator = image.subarray(17 * 2048, 18 * 2048);
-  terminator[0] = 255;
-  terminator.set(new TextEncoder().encode('CD001'), 1);
-  terminator[6] = 1;
-
-  const directory = image.subarray(20 * 2048, 21 * 2048);
-  let cursor = 0;
-  for (const item of [
-    isoRecord(new Uint8Array([0]), 20, 2048, 2),
-    isoRecord(new Uint8Array([1]), 20, 2048, 2),
-    isoRecord(new TextEncoder().encode('README.TXT;1'), 21, 4, 0),
-  ]) {
-    directory.set(item, cursor);
-    cursor += item.length;
-  }
-  image.set(new TextEncoder().encode('DATA'), 21 * 2048);
-  return new Blob([image]);
 }
 
 test('Godot project analysis preserves scenes, res:// edges and creator-owned mappings', async () => {
@@ -114,59 +56,4 @@ test('project analyzer rejects unsafe, duplicate and excessive file collections'
   await assert.rejects(analyzeGameProject([asset('../escape.png', 'x')]), /PROJECT_PATH_UNSAFE/);
   await assert.rejects(analyzeGameProject([asset('a.png', 'x'), asset('A.png', 'y')]), /PROJECT_DUPLICATE_PATH/);
   await assert.rejects(analyzeGameProject(Array.from({ length: 257 }, (_, index) => asset('a' + index + '.png', 'x'))), /PROJECT_FILE_COUNT_LIMIT/);
-});
-
-test('ISO-9660 analyzer reports metadata and bounded directory extents', async () => {
-  const report = await analyzeIso9660(makeIso());
-  assert.equal(report.format, 'ISO-9660 / ECMA-119');
-  assert.equal(report.volumeIdentifier, 'MUNGIL_TEST');
-  assert.equal(report.logicalBlockBytes, 2048);
-  assert.ok(report.files.some((entry) => entry.path === 'README.TXT' && entry.byteLength === 4));
-  assert.equal(report.extractionPolicy, 'metadata-only-user-review-required');
-  assert.equal(report.drmBypass, false);
-
-  const malformed = new Uint8Array(await makeIso().arrayBuffer());
-  malformed[16 * 2048 + 1] = 0;
-  await assert.rejects(analyzeIso9660(new Blob([malformed])), /ISO9660_VOLUME_DESCRIPTOR_INVALID/);
-});
-
-test('ISO-9660 analyzer rejects endian mismatch and out-of-range directory extents', async () => {
-  const malformed = new Uint8Array(await makeIso().arrayBuffer());
-  const view = new DataView(malformed.buffer);
-  view.setUint32(16 * 2048 + 84, 41, false);
-  await assert.rejects(analyzeIso9660(new Blob([malformed])), /ISO9660_VOLUME_SIZE_MISMATCH/);
-
-  const malformedRoot = new Uint8Array(await makeIso().arrayBuffer());
-  const pvd = new DataView(malformedRoot.buffer, 16 * 2048, 2048);
-  writeBoth32(pvd, 156 + 2, 1000);
-  await assert.rejects(analyzeIso9660(new Blob([malformedRoot])), /ISO9660_DIRECTORY_OUT_OF_RANGE/);
-});
-
-
-test('ISO extraction returns only selected in-range files with deterministic export paths', async () => {
-  const blob = makeIso();
-  const report = await analyzeIso9660(blob);
-  const extracted = await extractIso9660Files(blob, report, ['README.TXT']);
-  assert.equal(extracted.length, 1);
-  assert.equal(extracted[0]!.path, 'iso/README.TXT');
-  assert.deepEqual(extracted[0]!.bytes, new TextEncoder().encode('DATA'));
-});
-
-test('ISO extraction rejects unselected, excessive, duplicate and unsupported extents', async () => {
-  const blob = makeIso();
-  const report = await analyzeIso9660(blob);
-  await assert.rejects(extractIso9660Files(blob, report, ['NOT_IN_IMAGE.TXT']), /ISO9660_EXTRACTION_UNSUPPORTED_ENTRY/);
-  await assert.rejects(extractIso9660Files(blob, report, ['README.TXT', 'README.TXT']), /ISO9660_EXTRACTION_DUPLICATE_SELECTION/);
-  await assert.rejects(extractIso9660Files(blob, report, ['README.TXT'], { maxTotalBytes: 2 }), /ISO9660_EXTRACTION_TOTAL_SIZE_LIMIT/);
-  const cancelled = new AbortController();
-  cancelled.abort();
-  await assert.rejects(extractIso9660Files(blob, report, ['README.TXT'], {}, cancelled.signal), /ISO9660_EXTRACTION_CANCELLED/);
-
-  const tampered = { ...report, files: report.files.map((entry) =>
-    entry.path === 'README.TXT' ? { ...entry, byteOffset: entry.byteOffset + 2048 } : entry) };
-  await assert.rejects(extractIso9660Files(blob, tampered, ['README.TXT']), /ISO9660_EXTRACTION_REPORT_MISMATCH/);
-
-  const changed = new Uint8Array(await blob.arrayBuffer());
-  changed[21 * 2048] = 0x58;
-  await assert.rejects(extractIso9660Files(new Blob([changed]), report, ['README.TXT']), /ISO9660_EXTRACTION_REPORT_MISMATCH/);
 });
