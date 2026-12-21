@@ -1308,3 +1308,13 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Exact-head workflow runs for `41f96a0a799bbaf9f626c1476d0f152cb409e695` were pending at the latest poll: Android run `50852230340`, Web/TypeScript run `50852230345`, Cloud Run run `50852230453`. Earlier completed head `358886bcdc4f5804d7296fb27aef70e05b249775`: Android workflow succeeded; Web Node 22/24/26 failed at `bun ci` before unit tests because `package.json` override `glob: 14.0.9` was not reconciled into `bun.lock`; Cloud Run image build failed at the same frozen-lockfile check. Dependency Review and configured CodeQL jobs succeeded on that earlier head. Do not treat the later pending runs as passing.
 - Required next actions: reconcile the manifest/lockfile through the pinned Bun version and commit the generated lockfile; rerun exact-head Web tests/typecheck/build and Cloud Run image smoke; run Android build/JVM/instrumentation/API 21 jobs on the exact code head; review the planar geometry contract; then continue general polygon triangulation and artifact-byte QA as separate, bounded changes.
 - PR #581 must remain Draft until all required exact-head checks and code review pass. Production/release disposition remains HOLD.
+
+
+## PR #581 exact-head CI update — 21 December 2026
+
+- Latest PR #581 head: `6a32422b31f3e981423b7ca675e248f9b57c94f4`; PR remains OPEN / DRAFT against `main`.
+- Web/TypeScript run `50852320983`: Node 22, 24 and 26 all failed at the dependency-install step before application tests, type-check or production build. Dependency Review passed. Configured CodeQL analyzers were still in progress at the latest job poll; do not report the whole workflow as passed.
+- Cloud Run run `50852321006`: image build failed at Dockerfile step `RUN bun install --frozen-lockfile` with the same explicit error: `overrides in package.json changed since bun.lock was saved`. Container start and HTTP health checks were skipped.
+- Android run `50852320987` was pending at the latest poll; no Android build/API 21 result is claimed yet.
+- Therefore the PR has no exact-head application test/typecheck/build evidence. The lockfile must be regenerated using the repository-pinned Bun 1.4.5 toolchain and committed; do not weaken frozen-lockfile enforcement or remove the existing `glob: 14.0.9` override as a shortcut.
+- PR #581 remains Draft. The procedural reference and QA evidence-boundary documentation is complete as documentation, but implementation maturity remains limited to the tested scope once CI can execute.
