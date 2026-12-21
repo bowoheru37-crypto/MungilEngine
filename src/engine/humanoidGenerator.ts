@@ -1279,13 +1279,18 @@ export async function renderHumanoidAnimationDirectionalViews(
     throw new RangeError('HUMANOID_ANIMATION_FRAME_COUNT_OUT_OF_RANGE');
   }
   const defaultLooped = options.loop ?? true;
-  if (typeof defaultLooped !== 'boolean' || (options.loopByClip !== undefined &&
-      (!options.loopByClip || typeof options.loopByClip !== 'object' || Array.isArray(options.loopByClip) ||
-       Object.entries(options.loopByClip).some(([name, value]) =>
+  const loopByClip = options.loopByClip;
+  if (typeof defaultLooped !== 'boolean' || (loopByClip !== undefined &&
+      (loopByClip === null || typeof loopByClip !== 'object' || Array.isArray(loopByClip) ||
+       (Object.getPrototypeOf(loopByClip) !== Object.prototype && Object.getPrototypeOf(loopByClip) !== null) ||
+       Object.entries(loopByClip).some(([name, value]) =>
          !options.clipNames.includes(name) || typeof value !== 'boolean')))) {
     throw new TypeError('HUMANOID_ANIMATION_LOOP_FLAG_INVALID');
   }
-  const isLooped = (clipName: string) => options.loopByClip?.[clipName] ?? defaultLooped;
+  const isLooped = (clipName: string) =>
+    loopByClip && Object.prototype.hasOwnProperty.call(loopByClip, clipName)
+      ? loopByClip[clipName]!
+      : defaultLooped;
   const maxTotalBytes = options.maxTotalBytes ?? 32 * 1024 * 1024;
   const maxBytesPerView = options.maxBytesPerView ?? 2 * 1024 * 1024;
   if (!Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < maxBytesPerView || maxTotalBytes > 64 * 1024 * 1024) {
