@@ -406,7 +406,7 @@ The scaffold currently provides twelve geometric guide landmarks (cranium, brow,
 
 ## Craniofacial landmark refinement — 22 December 2026
 
-PR `work/craniofacial-landmark-refinement` expands the existing procedural head scaffold from 12 to 34 named geometry landmarks and 27 bounded isosurface masses. The additions cover glabella/nasion, inner and outer canthi, zygion, alare, subnasale, philtrum, vermilion-center guides, stomion, mouth corners, menton, gonion and tragion. Front-facing bilateral pairs are tested for symmetry; yaw/pitch continue to transform the points through the same canonical Loomis head frame used by the existing mesh masses.
+PR `work/craniofacial-landmark-refinement` expands the existing procedural head scaffold from 12 to 34 named geometry landmarks and 25 bounded isosurface masses. The additions cover glabella/nasion, inner and outer canthi, zygion, alare, subnasale, philtrum, vermilion-center guides, stomion, mouth corners, menton, gonion and tragion. Front-facing bilateral pairs are tested for symmetry; yaw/pitch continue to transform the points through the same canonical Loomis head frame used by the existing mesh masses.
 
 This is a geometry-guide schema increment (`schemaVersion: 2`), not a facial-recognition or face-identification implementation. It does not detect landmarks from images, infer identity, store biometric templates, provide facial expressions, create anatomically complete eyes/ears/teeth, or establish photorealistic topology. The smooth-metaball generator remains the rendering owner. The additional masses are deliberately low-strength and bounded; their perceptual effect must be reviewed at mobile/hero/cinematic quality tiers before any visual-quality claim.
 
