@@ -89,6 +89,16 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   const a = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   assert.equal(a.seed, b.seed);
+  const faceConstruction = a.root.userData.craniofacialConstruction as {
+    method?: string;
+    landmarks?: Array<{ name: string; position: number[] }>;
+    masses?: Array<{ name: string; x: number; y: number; z: number; strength: number }>;
+  };
+  assert.equal(faceConstruction.method, 'loomis-cranium-jaw-wedge-asaro-reilly');
+  assert.equal(faceConstruction.landmarks?.length, 12);
+  assert.ok(faceConstruction.masses && faceConstruction.masses.length >= 10);
+  assert.ok(faceConstruction.landmarks?.every((point) => point.position.length === 3 && point.position.every(Number.isFinite)));
+  assert.ok(faceConstruction.masses?.every((mass) => [mass.x, mass.y, mass.z, mass.strength].every(Number.isFinite) && mass.strength > 0));
   assert.equal(a.skeleton.bones.length, 29);
   assert.deepEqual(a.report.animationNames.slice(0, 19), ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
   assert.equal(UNIVERSAL_ANIMATION_PROFILES.length, 43);
