@@ -1364,3 +1364,25 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Added explicit camera orbit modes to the existing humanoid camera set. fixed retains one camera position while subject yaw spans eight gameplay facings; per-direction creates eight distinct camera positions/azimuths (base azimuth + 45° increments) for turntable review.
 - Camera orbit metadata records each actual azimuth and mode, independently of subject-facing yaw. Regression coverage checks eight unique positions and persisted per-direction orbit metadata in the perspective GLB.
 - This remains a camera/view rig, not rasterized game assets or proof of final photorealism. Rendering, image-byte validation, asset graph integration and visual review are still required.
+
+
+## Prompt / procedural generator merge verification — 22 December 2026
+
+This entry supersedes earlier Draft/open status notes for PR #581.
+
+- **PR #581 is MERGED** into canonical `main` as `694aa11b435ab14b3acfa3f54ab5352ea80fd2e6`; merged head was `91b13b61582b8b6ba73bf5b4c4dc60f7d12b92e0`.
+- The existing humanoid generator now builds eight subject-facing yaw transforms (0°–315° in 45° steps), independent from camera orbit, with perspective/orthographic cameras, fixed/per-direction orbit modes and bounded framing.
+- The existing GLB exporter can opt in to eight real glTF camera nodes with direction and camera metadata. Official glTF validation and GLTFLoader round trips cover both projections; default GLB export remains camera-free.
+- The existing procedural kernel exposes a bounded planar, strictly convex triangle-fan surface from verified control points. It is not general-purpose 3D meshing, UV generation or watertight geometry.
+- Generator QA now distinguishes synthetic Unified Asset Contract descriptors from real media-byte validation. Descriptor-only QA is explicitly not evidence that real media was retrieved or decoded.
+- PR #581's recorded local validation: Bun 1.4.5 frozen-lockfile install passed; full suite 986 total / 980 passed / 0 failed / 6 skipped; humanoid suite 18 passed; focused prompt/procedural/conformance suite 77 passed; TypeScript, production build, no-Zod policy and diff checks passed. Exact-head Web Node 22/24/26, CodeQL, Dependency Review and Cloud Run image/health/frontend smoke passed. Actual Cloud Run deployment was skipped because deployment configuration was unavailable.
+
+### Remaining acceptance gates — issue #382 remains OPEN
+
+- No eight rasterized PNG/WebP views or sprite atlas are produced by the camera-bearing GLB alone.
+- Artist-grade photoreal anatomy, facial topology, hands/feet, hair/cloth, skin microstructure and deformation are not established by planner guidance or current metaball geometry.
+- Production prompt-to-playable 3D binding of the humanoid renderer/exporter remains unverified.
+- Actual provider output retrieval, byte hashing, MIME/signature checks, full decode/import and semantic material/UV validation remain incomplete across modalities.
+- Bounded artifact repair, provider idempotency/cancellation/fault injection, resumable task execution, golden prompt-to-playable evaluation and physical Android API 21 performance remain separate gates.
+
+The next work must extend existing prompt, task graph, provider, humanoid generator, renderer, asset registry and importer owners. Do not create parallel registries, routers, compilers or orchestrators. Do not claim eight-view rendered asset completion or photorealistic production readiness until actual artifacts pass technical and visual acceptance. Production/release remains HOLD.
