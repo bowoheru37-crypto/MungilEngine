@@ -6,6 +6,7 @@ import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceMapSet } from './proceduralSurfaceMaterials';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing';
+import { buildCraniofacialConstruction } from './humanoidAnatomy';
 import { computeBytesSha256Hex, verifyAndInspectGenerationArtifact } from './generationContracts';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
@@ -427,6 +428,12 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   );
   const constructionPlan = buildConstructiveDrawingPlan(prompt, seed);
   const loomis = constructionPlan.loomisMetrics;
+  const craniofacialConstruction = buildCraniofacialConstruction({
+    headUnits: loomis.headUnits,
+    jawWedgeRatio: loomis.jawWedgeRatio,
+    cranialYawDeg: loomis.cranialYawDeg,
+    cranialPitchDeg: loomis.cranialPitchDeg,
+  });
   // Gentle bounded shoulder/width modulation derived from Loomis/shape-language metrics (preserves rig height & LOD invariants)
   const loomisWidthFactor = Math.max(0.96, Math.min(1.04, 1 + (loomis.shoulderToPelvisRatio - 1.25) * 0.12));
   const segments = QUALITY_SEGMENTS[qualityTier];
@@ -503,6 +510,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.surfaceMaterialRegions = usePhysicalSurfaceMaps ? ['skin', 'cloth', 'hair', 'metal'] : ['default'];
   root.userData.constructionPlan = constructionPlan;
   root.userData.loomisSpec = loomis;
+  root.userData.craniofacialConstruction = craniofacialConstruction;
   root.add(rig.rootBone);
   root.updateMatrixWorld(true);
   const boneIndex = new Map(rig.bones.map((bone, index) => [bone.name, index]));
@@ -647,6 +655,19 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     const fz = clamp01((z / 1.25 + 1) * 0.5);
     field.addBall(fx, fy, fz, strength, 12, color);
   };
+  const cranialScale = Math.max(0.78, Math.min(1.22, 7.5 / loomis.headUnits));
+  const cranialYawRad = loomis.cranialYawDeg * Math.PI / 180;
+  const cranialPitchRad = loomis.cranialPitchDeg * Math.PI / 180;
+  const addHeadBall = (x: number, y: number, z: number, strength: number, color: THREE.Color) => {
+    const sx = x * cranialScale;
+    const sy = (y - 1.79) * cranialScale;
+    const sz = z * cranialScale;
+    const pitchedY = sy * Math.cos(cranialPitchRad) - sz * Math.sin(cranialPitchRad);
+    const pitchedZ = sy * Math.sin(cranialPitchRad) + sz * Math.cos(cranialPitchRad);
+    const yawedX = sx * Math.cos(cranialYawRad) + pitchedZ * Math.sin(cranialYawRad);
+    const yawedZ = -sx * Math.sin(cranialYawRad) + pitchedZ * Math.cos(cranialYawRad);
+    addBall(yawedX, 1.79 + pitchedY, yawedZ, strength, color);
+  };
   const skinColor = palette.skin;
   const outfitColor = palette.outfit;
   const hairColor = palette.hair;
@@ -663,27 +684,33 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   addBall(0, 1.34, 0, torsoStrength * 1.15, outfitColor);
   addBall(0, 1.51, 0, torsoStrength * 0.94, armorEnabled ? armorColor : outfitColor);
   addBall(0, 1.65, 0, 0.24, skinColor);
-  addBall(0, 1.79, 0, headStrength, skinColor);
-  addBall(0, 1.72, 0.07, 0.22, skinColor);
-  addBall(0, 1.78, 0.145, 0.055, skinColor);
-  addBall(0, 1.91, -0.015, 0.48, hairColor);
-  addBall(0, 1.82, -0.105, 0.27, hairColor);
-  addBall(0, 1.86, -0.245, 0.34, hairColor);
-  addBall(0, 1.70, -0.235, 0.22, hairColor);
-  addBall(0, 2.015, -0.085, 0.24, hairColor);
+  addHeadBall(0, 1.79, 0, headStrength, skinColor);
+  addHeadBall(0, 1.72, 0.07, 0.22, skinColor);
+  addHeadBall(0, 1.78, 0.145, 0.055, skinColor);
+  addHeadBall(0, 1.91, -0.015, 0.48, hairColor);
+  addHeadBall(0, 1.82, -0.105, 0.27, hairColor);
+  addHeadBall(0, 1.86, -0.245, 0.34, hairColor);
+  addHeadBall(0, 1.70, -0.235, 0.22, hairColor);
+  addHeadBall(0, 2.015, -0.085, 0.24, hairColor);
+
+  // Loomis jaw wedge, Asaro cheek/brow planes and Reilly facial rhythm masses.
+  // They feed the existing isosurface owner; no parallel mesh or rig is created.
+  for (const mass of craniofacialConstruction.masses) {
+    addBall(mass.x, mass.y, mass.z, mass.strength, skinColor);
+  }
 
   // Eyes, brows, ears and optional hair silhouettes.
   for (const sign of [-1, 1]) {
-    addBall(sign * 0.052, 1.815, 0.13, 0.026, hairColor);
-    addBall(sign * 0.052, 1.815, 0.151, 0.012, accentColor);
-    addBall(sign * 0.132, 1.80, 0, 0.075, skinColor);
+    addHeadBall(sign * 0.052, 1.815, 0.13, 0.026, hairColor);
+    addHeadBall(sign * 0.052, 1.815, 0.151, 0.012, accentColor);
+    addHeadBall(sign * 0.132, 1.80, 0, 0.075, skinColor);
   }
   if (/ponytail|long hair|braid/i.test(prompt)) {
-    addBall(0, 1.72, -0.17, 0.22, hairColor);
-    addBall(0, 1.56, -0.22, 0.14, hairColor);
+    addHeadBall(0, 1.72, -0.17, 0.22, hairColor);
+    addHeadBall(0, 1.56, -0.22, 0.14, hairColor);
   }
   if (/hood|hooded/i.test(prompt)) {
-    addBall(0, 1.82, -0.04, 0.60, outfitColor);
+    addHeadBall(0, 1.82, -0.04, 0.60, outfitColor);
   }
 
   // Arms: shoulder-to-hand metaballs overlap deliberately to form continuous elbow and wrist transitions.

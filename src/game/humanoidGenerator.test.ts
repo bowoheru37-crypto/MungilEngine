@@ -20,6 +20,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
 import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
 import { createProceduralTextureResources } from '../engine/proceduralSurfaceMaterials';
+import { buildCraniofacialConstruction } from '../engine/humanoidAnatomy';
 
 import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
@@ -89,6 +90,16 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   const a = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   const b = generateHumanoidAsset({ prompt: 'Fantasy guardian in ornate armor and cloak', seed: 1234, qualityTier: 'hero' });
   assert.equal(a.seed, b.seed);
+  const faceConstruction = a.root.userData.craniofacialConstruction as {
+    method?: string;
+    landmarks?: Array<{ name: string; position: number[] }>;
+    masses?: Array<{ name: string; x: number; y: number; z: number; strength: number }>;
+  };
+  assert.equal(faceConstruction.method, 'loomis-cranium-jaw-wedge-asaro-reilly');
+  assert.equal(faceConstruction.landmarks?.length, 12);
+  assert.ok(faceConstruction.masses && faceConstruction.masses.length >= 10);
+  assert.ok(faceConstruction.landmarks?.every((point) => point.position.length === 3 && point.position.every(Number.isFinite)));
+  assert.ok(faceConstruction.masses?.every((mass) => [mass.x, mass.y, mass.z, mass.strength].every(Number.isFinite) && mass.strength > 0));
   assert.equal(a.skeleton.bones.length, 29);
   assert.deepEqual(a.report.animationNames.slice(0, 19), ['Idle', 'Walk', 'Run', 'Jump', 'Attack', 'HitReact', 'Death', 'StrafeLeft', 'StrafeRight', 'Start', 'Stop', 'Turn', 'Fall', 'Land', 'AttackCombo', 'Dodge', 'Block', 'Interact', 'EmoteWave']);
   assert.equal(UNIVERSAL_ANIMATION_PROFILES.length, 43);
@@ -102,6 +113,22 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   assert.ok(a.report.vertexCount < a.report.triangleCount * 3, 'isosurface vertices should be welded into an indexed mesh');
   a.dispose();
   b.dispose();
+});
+
+test('craniofacial construction applies bounded Loomis orientation and rejects non-finite metrics', () => {
+  const front = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0 });
+  const turned = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 35, cranialPitchDeg: -12 });
+  assert.equal(front.landmarks.length, 12);
+  assert.ok(front.masses.every((mass) => [mass.x, mass.y, mass.z, mass.strength].every(Number.isFinite)));
+  assert.notDeepEqual(front.landmarks[2]?.position, turned.landmarks[2]?.position, 'cranial orientation must affect landmark geometry');
+  assert.throws(
+    () => buildCraniofacialConstruction({ headUnits: Number.NaN, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0 }),
+    /CRANIOFACIAL_HEAD_UNITS_MUST_BE_FINITE/,
+  );
+  assert.throws(
+    () => buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 120, cranialPitchDeg: 0 }),
+    /CRANIOFACIAL_CRANIAL_ORIENTATION_OUT_OF_RANGE/,
+  );
 });
 
 test('supports all mobile quality tiers and body silhouettes without breaking rig invariants', () => {
