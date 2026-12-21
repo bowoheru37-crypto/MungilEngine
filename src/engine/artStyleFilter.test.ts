@@ -103,3 +103,45 @@ test('resampleRgbaBuffer and applyProceduralArtStyleFilter guard non-finite and 
   const hugeFilter = applyProceduralArtStyleFilter(99999, 16, emptySrc, 'pixel');
   assert.equal(hugeFilter.length, 0);
 });
+
+
+test('continuous procedural scene renderers are deterministic and style-independent', async () => {
+  const { renderProceduralScene } = await import('./artStyleFilter.ts');
+  const scene = { subject: 'mountain' as const, seed: 9182, mood: 'warm' as const };
+  const styles = ['vector', 'painterly', 'watercolor', 'realistic-nature', 'pixel'] as const;
+  const results = styles.map((style) => renderProceduralScene({ scene, style, width: 64, height: 48 }));
+  assert.equal(results.length, 5);
+  for (let index = 0; index < results.length; index += 1) {
+    const result = results[index]!;
+    assert.equal(result.rgba.length, 64 * 48 * 4);
+    assert.equal(result.colorField, 'continuous-v1');
+    assert.equal(result.sceneSeed, scene.seed);
+    assert.equal(result.style, styles[index]);
+    assert.ok(result.rgba.every((channel) => Number.isFinite(channel) && channel >= 0 && channel <= 255));
+    const repeated = renderProceduralScene({ scene, style: styles[index]!, width: 64, height: 48 });
+    assert.deepEqual(result.rgba, repeated.rgba);
+  }
+  const signatures = new Set(results.map((result) => Array.from(result.rgba.slice(0, 64 * 48 * 4)).join(',')));
+  assert.equal(signatures.size, styles.length, 'Each renderer must produce a distinct output');
+});
+
+test('continuous scene renderer validates dimensions, scene metadata and style', async () => {
+  const { renderProceduralScene } = await import('./artStyleFilter.ts');
+  const scene = { subject: 'forest' as const, seed: 7 };
+  assert.throws(() => renderProceduralScene({ scene, style: 'vector', width: 0, height: 64 }), /DIMENSIONS_OUT_OF_RANGE/);
+  assert.throws(() => renderProceduralScene({ scene, style: 'vector', width: 769, height: 64 }), /DIMENSIONS_OUT_OF_RANGE/);
+  assert.throws(() => renderProceduralScene({ scene: { subject: 'forest', seed: Number.NaN }, style: 'vector' }), /SAFE_INTEGER_SEED/);
+  assert.throws(() => renderProceduralScene({ scene: { subject: 'forest', seed: 7, horizon: 0.1 }, style: 'vector' }), /HORIZON_OUT_OF_RANGE/);
+  assert.throws(() => renderProceduralScene({ scene, style: 'not-a-style' as never }), /STYLE_UNSUPPORTED/);
+});
+
+test('continuous scene renderer keeps non-pixel profiles independent from pixel quantization', async () => {
+  const { renderProceduralScene } = await import('./artStyleFilter.ts');
+  const scene = { subject: 'beach' as const, seed: 77, mood: 'cool' as const };
+  const pixel = renderProceduralScene({ scene, style: 'pixel', width: 72, height: 72 });
+  for (const style of ['vector', 'painterly', 'watercolor', 'realistic-nature'] as const) {
+    const output = renderProceduralScene({ scene, style, width: 72, height: 72 });
+    assert.notDeepEqual(output.rgba, pixel.rgba, style + ' must not fall back to the pixel renderer');
+    assert.equal(output.rgba[3], 255);
+  }
+});
