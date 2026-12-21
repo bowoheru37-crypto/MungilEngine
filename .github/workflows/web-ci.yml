@@ -66,7 +66,7 @@ on:
 permissions:
   contents: read
 env:
-  GRADLE_VERSION: "9.9.3"
+  GRADLE_VERSION: "9.9.4"
 concurrency:
   group: mungil-web-ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true

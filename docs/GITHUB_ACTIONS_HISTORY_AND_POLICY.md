@@ -82,3 +82,13 @@ The repository has a checked-in Gradle Wrapper pinned at 9.3.1 while CI and grap
 A workflow file may be deleted only after confirming that its complete responsibility is either obsolete or covered by a named, tested replacement; no branch, PR, release, environment or recovery procedure references it; and required-check names/branch protection are updated safely. Preserve the history in this file before retirement.
 
 Do not delete workflows just because they are old, infrequently triggered, slow, or failing. Fix failures, narrow triggers, split expensive scheduled checks, or remove only proven duplicate jobs. Never remove Android, security, dependency, native/WASM, or deployment protection to make the Actions page look greener.
+
+
+## 2B. Gradle 9.9.4 alignment and Netty graph investigation — 21 December 2026
+
+- PR #568's Dependency Review reported `io.netty:netty-handler` 4.1.110.Final and 4.1.93.Final with one critical and multiple high advisories. Its log explicitly said the base dependency snapshot count was zero and the head count was one; do not attribute the whole Gradle graph to the PR diff without a comparable main snapshot.
+- PR #569 aligns the Gradle Wrapper, Android CI and dependency graph submission workflow at Gradle 9.9.4, pins the official distribution SHA-256, and updates the toolchain documentation. The official Gradle 9.9.4 checksum is pinned in `gradle-wrapper.properties`.
+- PR #569 also adds a bounded-retention Android CI artifact that captures `dependencyInsight` reports for app debug/release runtime configurations plus root/app build environments. Use it to identify dependency paths; do not apply broad exclusions, forced versions or advisory suppressions before ownership and runtime applicability are established.
+- A Dependency Review success with no head snapshot is not proof of a clean graph. The main Gradle dependency-submission workflow must first publish a comparable canonical main snapshot; then rerun the PR Dependency Review against that baseline.
+- The first PR #569 Web Dependency Review invocation completed with `No snapshots were found for the head SHA` and zero detected advisories. It is explicitly recorded as **inconclusive**, not a vulnerability-free result.
+- Require exact-head Android JVM tests, debug/release APK builds, API 21 compatibility, instrumentation, Web/TypeScript and CodeQL results before changing the PR from draft. Require a successful post-merge main dependency submission and fresh dependency inventory before closing issue #353 or #110.

@@ -43,7 +43,7 @@ jobs:
       - name: Resolve and submit the Gradle dependency graph
         uses: gradle/actions/dependency-submission@v6
         with:
-          gradle-version: "9.9.3"
+          gradle-version: "9.9.4"
           cache-provider: basic
           dependency-graph: generate-and-submit
           additional-arguments: "--no-daemon --stacktrace"
