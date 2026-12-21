@@ -623,6 +623,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         throw new Error('DIRECTIONAL_ATLAS_ENCODED_BYTES_READBACK_MISMATCH');
       }
       const atlasChecksum = await computeBytesSha256Hex(encodedAtlas.bytes);
+      if (!atlasChecksum) throw new Error('DIRECTIONAL_ATLAS_SHA256_FAILED');
       const mobileBudgetPassed = encodedAtlas.bytes.byteLength <= 512 * 1024;
       const safeAnimationName = clip.name.replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 48) || 'Animation';
       const spriteSheet: LiveDirectionalSpriteSheet = {
