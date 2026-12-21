@@ -454,7 +454,7 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     { pattern: /\b(photoreal\w*|realis\w*|pbr|cinematic|atelier|studio light|subsurface|sss)\b/i, guide: 'Photorealism & Atelier Optics pass: enforce Bargue value grouping, 5-value lighting separation, warm/cool light-fill split, contact ambient occlusion in crevices, Fresnel grazing reflections, and subtle organic subsurface scattering.' },
   ];
   const visualFocusGuides = focusRules.filter((rule) => rule.pattern.test(prompt)).map((rule) => rule.guide);
-  const requestsPhotorealism = /\\b(photoreal\\w*|realistic|realism|hyperreal\\w*|PBR|cinematic portrait|realis\\w*)\\b/i.test(prompt);
+  const requestsPhotorealism = /\b(photoreal\w*|realistic|realism|hyperreal\w*|PBR|cinematic portrait|realis\w*)\b/i.test(prompt);
   const photorealismProfile: PhotorealismConstructionProfile = {
     enabled: requestsPhotorealism && (category === 'humanoid' || category === 'animal' || category === 'creature'),
     target: requestsPhotorealism ? 'photoreal' : 'stylized',
