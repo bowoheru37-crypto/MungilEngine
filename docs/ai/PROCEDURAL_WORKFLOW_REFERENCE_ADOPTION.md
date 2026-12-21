@@ -329,3 +329,10 @@ The existing `buildHumanoidDirectionalCameraSet` and default eight-camera GLB ex
 Regression coverage checks all 96 unique descriptors, finite camera/projection matrices, metadata alignment, invalid matrix rejection and GLB camera-node/coverage-ID round-trip with glTF validation.
 
 **Evidence boundary:** the 96 entries are camera nodes/descriptors, not 96 rendered images. They do not prove anatomical fidelity, camera-specific pixel quality, playable sprite atlas/animation-state coverage, automatic production-DAG raster binding or Android device performance. Those acceptance items remain open.
+
+
+## Humanoid animation × eight-direction raster export — 22 December 2026
+
+The canonical humanoid renderer now exposes `renderHumanoidAnimationDirectionalViews`. It samples one to four explicitly selected existing animation clips at two to eight bounded timestamps and renders all eight subject-facing directions for every frame, using the same caller-owned WebGL renderer, camera builder and actual-byte image verifier as the neutral-pose exporter. Looping clips sample `[0,duration)` to avoid a duplicate seam frame; one-shot clips include both endpoints. The helper returns independent PNG/WebP frame artifacts with clip name, frame index/count, sample time, direction, dimensions and recomputed SHA-256. It snapshots and restores the rig's bone transforms and root rotation; renderer state restoration remains owned by the existing eight-direction renderer.
+
+The Humanoid Generator panel adds an export action for the currently selected clip: 8 directions × 8 frames (64 separately stored 256×256 images), one clip per archive, a 32 MiB aggregate artifact budget and a manifest that preserves timing/loop/direction metadata. This is a frame sequence package, not yet a packed sprite atlas, a multi-clip action bundle, or an automatically bound production-DAG/gameplay artifact. No claim is made that the procedural source animation is anatomically polished; animation visual review and low-end device profiling remain separate acceptance gates.
