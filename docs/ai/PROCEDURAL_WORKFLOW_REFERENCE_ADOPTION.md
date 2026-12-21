@@ -375,3 +375,12 @@ An explicit `Bind atlas to 2D Hero` action uses the existing `BoundedLiveAssetBr
 The canonical 2D `GameViewport` reads the existing `2d_hero` binding and resolves an 8-way source rectangle from player velocity/facing and elapsed time. Directional art is not horizontally mirrored (unlike legacy single-image sprites); animation frames advance by the manifest duration and loop/clamp according to the declared one-shot/loop mode. No extra runtime, asset registry or renderer is introduced.
 
 **Evidence boundary:** current UI flow exports and can bind one selected humanoid clip (8 directions × 8 frames) to the 2D Hero slot. It is not yet a multi-action idle/walk/run/jump/attack state atlas with action selection, nor does this 2D slot bridge every generated GameSpec/scene or 3D gameplay system. Visual pixel review, production DAG raster artifact nodes, other gameplay slots, physical Android API 21/low-memory measurements and photoreal anatomy approval remain separate acceptance gates.
+
+
+## Multi-action eight-direction export — implementation increment, 22 December 2026
+
+The existing renderHumanoidAnimationDirectionalViews owner now supports per-clip loop policy overrides, with the previous global loop value retained as the default for backward compatibility. The Humanoid Generator panel selects at most four core action clips and composes a separate validated 8×8 directional atlas for each clip. Its ZIP manifest keeps action duration, loop/one-shot sampling, per-frame direction/time/hash metadata and encoded atlas metadata together. The existing GL/WebGL renderer, browser decoder, atlas composer, ZIP archive and live asset bridge remain the only owners.
+
+The live 2D Hero contract intentionally remains one selected action per binding. A multi-action ZIP is a deliverable and import package, not evidence that GameViewport now transitions automatically between Idle/Walk/Run/Jump/Attack states. This requires a later versioned multi-action runtime contract and explicit state mapping in the existing bridge/viewport.
+
+**Acceptance boundary:** exact-head unit/TypeScript/build/security CI is pending for this branch. Facial landmark extraction is not part of this increment; user-approved reference fitting should use local landmarks/expression geometry, not identify the subject, and must not persist biometric identity templates. Current smooth-metaball geometry/29-bone rig and PBR textures do not establish artist-grade photorealism.
