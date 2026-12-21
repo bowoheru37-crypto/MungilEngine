@@ -758,11 +758,13 @@ export interface DirectionalAnimationAtlasFrameInput {
   width: number;
   height: number;
   bytes: Uint8Array;
+  /** Required when composing more than one action state into a single atlas. */
+  animationName?: string;
 }
 
 export interface DirectionalAnimationAtlasRgba {
   /** Atlas columns are animation frames; atlas rows are subject-facing directions. */
-  layout: 'frame-columns-direction-rows';
+  layout: 'frame-columns-direction-rows' | 'animation-frame-columns-direction-rows';
   width: number;
   height: number;
   frameWidth: number;
@@ -771,6 +773,8 @@ export interface DirectionalAnimationAtlasRgba {
   rows: number;
   frameCount: number;
   directionOrder: readonly string[];
+  /** Ordered clip/action names; each action owns eight consecutive direction rows. */
+  animationNames: readonly string[];
   rgba: Uint8ClampedArray;
 }
 
@@ -783,7 +787,13 @@ export interface DirectionalAnimationAtlasRgba {
 export async function composeDirectionalAnimationAtlasRgba(
   frames: readonly DirectionalAnimationAtlasFrameInput[],
   directionOrder: readonly string[],
-  options: { outputFrameSize?: number; maxSourceBytes?: number; maxOutputPixelBytes?: number } = {},
+  options: {
+    outputFrameSize?: number;
+    maxSourceBytes?: number;
+    maxOutputPixelBytes?: number;
+    /** When supplied, pack each action into its own contiguous eight direction rows. */
+    animationNames?: readonly string[];
+  } = {},
 ): Promise<DirectionalAnimationAtlasRgba> {
   const outputFrameSize = options.outputFrameSize ?? 128;
   const maxSourceBytes = options.maxSourceBytes ?? 32 * 1024 * 1024;
@@ -801,20 +811,33 @@ export async function composeDirectionalAnimationAtlasRgba(
     throw new RangeError('DIRECTIONAL_ATLAS_BUDGET_INVALID');
   }
   const frameCount = frames[0]?.frameCount;
-  if (!Number.isSafeInteger(frameCount) || frameCount! < 2 || frameCount! > 8 ||
-      frames.length !== directionOrder.length * frameCount!) {
+  if (!Number.isSafeInteger(frameCount) || frameCount! < 2 || frameCount! > 8) {
     throw new RangeError('DIRECTIONAL_ATLAS_FRAME_SET_INCOMPLETE');
   }
+  const inferredNames = options.animationNames ?? (frames.some((frame) => typeof frame.animationName === 'string')
+    ? [...new Set(frames.map((frame) => frame.animationName))]
+    : ['default']);
+  if (!Array.isArray(inferredNames) || inferredNames.length < 1 || inferredNames.length > 4 ||
+      inferredNames.some((name) => typeof name !== 'string' || !/^[A-Za-z0-9 _-]{1,48}$/.test(name)) ||
+      new Set(inferredNames).size !== inferredNames.length) {
+    throw new TypeError('DIRECTIONAL_ATLAS_ANIMATION_NAMES_INVALID');
+  }
+  const animationNames = Object.freeze([...inferredNames]);
   const expectedPairs = new Set<string>();
-  for (const direction of directionOrder) {
-    for (let frameIndex = 0; frameIndex < frameCount!; frameIndex++) {
-      expectedPairs.add(direction + ':' + frameIndex);
+  for (const animationName of animationNames) {
+    for (const direction of directionOrder) {
+      for (let frameIndex = 0; frameIndex < frameCount!; frameIndex++) {
+        expectedPairs.add(animationName + ':' + direction + ':' + frameIndex);
+      }
     }
   }
+  if (frames.length !== expectedPairs.size) throw new RangeError('DIRECTIONAL_ATLAS_FRAME_SET_INCOMPLETE');
   let sourceBytes = 0;
   for (const frame of frames) {
+    const animationName = frame.animationName ?? (animationNames.length === 1 ? animationNames[0]! : '');
     if (!frame || typeof frame.direction !== 'string' ||
         !directionOrder.includes(frame.direction) ||
+        !animationNames.includes(animationName) ||
         !Number.isSafeInteger(frame.frameIndex) || frame.frameIndex < 0 || frame.frameIndex >= frameCount! ||
         frame.frameCount !== frameCount ||
         !Number.isSafeInteger(frame.width) || !Number.isSafeInteger(frame.height) ||
@@ -825,7 +848,7 @@ export async function composeDirectionalAnimationAtlasRgba(
         frame.bytes.byteLength > 2 * 1024 * 1024) {
       throw new TypeError('DIRECTIONAL_ATLAS_FRAME_DESCRIPTOR_INVALID');
     }
-    const pair = frame.direction + ':' + frame.frameIndex;
+    const pair = animationName + ':' + frame.direction + ':' + frame.frameIndex;
     if (!expectedPairs.delete(pair)) throw new Error('DIRECTIONAL_ATLAS_DUPLICATE_FRAME:' + pair);
     sourceBytes += frame.bytes.byteLength;
     if (sourceBytes > maxSourceBytes) throw new RangeError('DIRECTIONAL_ATLAS_SOURCE_BUDGET_EXCEEDED');
@@ -837,24 +860,27 @@ export async function composeDirectionalAnimationAtlasRgba(
     throw new Error('DIRECTIONAL_ATLAS_SOURCE_DIMENSIONS_MISMATCH');
   }
   const width = outputFrameSize * frameCount!;
-  const height = outputFrameSize * directionOrder.length;
+  const rows = directionOrder.length * animationNames.length;
+  const height = outputFrameSize * rows;
   const pixelBytes = width * height * 4;
   if (!Number.isSafeInteger(pixelBytes) || pixelBytes > maxOutputPixelBytes) {
     throw new RangeError('DIRECTIONAL_ATLAS_OUTPUT_PIXEL_BUDGET_EXCEEDED');
   }
   const rgba = new Uint8ClampedArray(pixelBytes);
   const directionIndex = new Map(directionOrder.map((direction, index) => [direction, index]));
+  const animationIndex = new Map(animationNames.map((name, index) => [name, index]));
 
   for (const frame of frames) {
+    const animationName = frame.animationName ?? animationNames[0]!;
     const decoded = await decodeImageBytesToRgba(frame.bytes, {
       fileName: 'directional-frame.png',
       maxDimension: 512,
     });
     if (decoded.mime !== 'image/png' || decoded.width !== frame.width || decoded.height !== frame.height ||
         decoded.rgba.byteLength !== frame.width * frame.height * 4) {
-      throw new Error('DIRECTIONAL_ATLAS_FRAME_DECODE_MISMATCH:' + frame.direction + ':' + frame.frameIndex);
+      throw new Error('DIRECTIONAL_ATLAS_FRAME_DECODE_MISMATCH:' + animationName + ':' + frame.direction + ':' + frame.frameIndex);
     }
-    const row = directionIndex.get(frame.direction)!;
+    const row = animationIndex.get(animationName)! * directionOrder.length + directionIndex.get(frame.direction)!;
     const xOffset = frame.frameIndex * outputFrameSize;
     const yOffset = row * outputFrameSize;
     const scaleX = frame.width / outputFrameSize;
@@ -894,15 +920,18 @@ export async function composeDirectionalAnimationAtlasRgba(
   }
 
   return {
-    layout: 'frame-columns-direction-rows',
+    layout: animationNames.length === 1
+      ? 'frame-columns-direction-rows'
+      : 'animation-frame-columns-direction-rows',
     width,
     height,
     frameWidth: outputFrameSize,
     frameHeight: outputFrameSize,
     columns: frameCount!,
-    rows: directionOrder.length,
+    rows,
     frameCount: frameCount!,
     directionOrder: Object.freeze([...directionOrder]),
+    animationNames,
     rgba,
   };
 }
