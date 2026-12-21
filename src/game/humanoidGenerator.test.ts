@@ -377,6 +377,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
     clipNames: ['Walk', 'Attack'],
     frameCount: 2,
     loop: true,
+    loopByClip: { Walk: true, Attack: false },
     width: 64,
     height: 64,
     projection: 'orthographic',
@@ -388,6 +389,12 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.equal(multiClipArtifacts.length, 32);
   assert.deepEqual([...new Set(multiClipArtifacts.map((item) => item.animationName))], ['Walk', 'Attack']);
   assert.equal(new Set(multiClipArtifacts.map((item) => item.artifactId)).size, 32);
+  const walkFrames = multiClipArtifacts.filter((item) => item.animationName === 'Walk');
+  const attackFrames = multiClipArtifacts.filter((item) => item.animationName === 'Attack');
+  assert.ok(walkFrames.every((item) => item.looped));
+  assert.ok(attackFrames.every((item) => !item.looped));
+  assert.deepEqual([...new Set(walkFrames.map((item) => item.sampleTimeSec))], [0, 0.5]);
+  assert.deepEqual([...new Set(attackFrames.map((item) => item.sampleTimeSec))], [0, 0.72]);
   assert.equal(new Set(renderedCameraBounds.slice(-32)).size, 1,
     'selected clips must share a stable framing box across all sampled poses and directions');
   assert.deepEqual(asset.mesh.boundingBox?.min.toArray() ?? null, previousMeshBounds?.min.toArray() ?? null,
@@ -439,6 +446,31 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
       maxTotalBytes: 4 * 1024 * 1024,
     }),
     { message: 'HUMANOID_ANIMATION_FRAME_COUNT_OUT_OF_RANGE' },
+  );
+
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 2,
+      loopByClip: { Attack: false },
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_LOOP_MAP_INVALID' },
+  );
+  await assert.rejects(
+    renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+      clipNames: ['Walk'],
+      frameCount: 2,
+      loopByClip: { Walk: 'yes' as unknown as boolean },
+      width: 128,
+      height: 128,
+      maxBytesPerView: 2 * 1024 * 1024,
+      maxTotalBytes: 4 * 1024 * 1024,
+    }),
+    { message: 'HUMANOID_ANIMATION_LOOP_MAP_INVALID' },
   );
 
   const legBeforeFailedAnimation = leftLeg.quaternion.clone();
