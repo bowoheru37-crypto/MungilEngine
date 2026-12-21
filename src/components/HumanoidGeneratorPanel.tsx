@@ -56,13 +56,21 @@ async function encodeDirectionalAtlasRgba(
     try {
       const context = canvas.getContext('2d', { alpha: true });
       if (context && typeof canvas.toBlob === 'function') {
-        context.putImageData(new ImageData(rgba, width, height), 0, 0);
+        const imageData = context.createImageData(width, height);
+        imageData.data.set(rgba);
+        context.putImageData(imageData, 0, 0);
         let bestWebp: Blob | null = null;
         let bestQuality = 0;
         for (const quality of [0.82, 0.76, 0.70, 0.64]) {
-          const blob = await new Promise<Blob | null>((resolve) => {
-            canvas.toBlob(resolve, 'image/webp', quality);
-          });
+          let blob: Blob | null = null;
+          try {
+            blob = await new Promise<Blob | null>((resolve) => {
+              canvas.toBlob(resolve, 'image/webp', quality);
+            });
+          } catch {
+            // Older browsers may expose toBlob but reject WebP encoding; use the PNG fallback below.
+            break;
+          }
           if (blob?.type === 'image/webp' && (!bestWebp || blob.size < bestWebp.size)) {
             bestWebp = blob;
             bestQuality = quality;
