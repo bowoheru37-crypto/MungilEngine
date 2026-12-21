@@ -318,3 +318,14 @@ When the user supplies approved reference imagery, the prompt requests local fac
 The existing `renderHumanoidDirectionalViews` owner now snapshots and restores the caller-owned Three.js renderer's active render target, viewport, scissor rectangle, scissor-test flag, drawing-buffer size, and pixel ratio. During capture it explicitly renders to the canvas/default framebuffer with a full-output viewport and disabled inherited scissor clipping. Cleanup runs from the existing `finally` path, including artifact verification failures.
 
 Regression coverage exercises both successful capture and a rejected artifact while asserting that the editor's non-default render target and clipping state are restored. This is renderer integration hardening only: it does not improve the source humanoid geometry, prove visual photorealism, or close the outstanding atlas/gameplay/device acceptance work.
+
+
+## Humanoid camera coverage matrix — 22 December 2026
+
+The canonical humanoid camera builder now has an opt-in `buildHumanoidCameraCoverageSet` API. Its bounded default matrix contains 96 real Three.js camera descriptors: eight subject-facing directions (0–315° in 45° steps) × three supported camera elevations (10°, 25°, 45°) × two projections (orthographic and perspective) × two independent camera-orbit modes (fixed and per-direction). Each descriptor has a stable coverage ID and camera `userData` containing facing yaw, camera orbit, elevation, projection, FOV/sensor model or orthographic framing, target and measured bounds.
+
+The existing `buildHumanoidDirectionalCameraSet` and default eight-camera GLB export remain unchanged. The Humanoid Generator ZIP export opts into the 96-camera coverage GLB and records the matrix in its manifest; the eight 512×512 orthographic PNGs remain the actual raster sprite artifacts. The perspective 50 mm / 24 mm sensor camera configuration remains explicitly represented in the matrix.
+
+Regression coverage checks all 96 unique descriptors, finite camera/projection matrices, metadata alignment, invalid matrix rejection and GLB camera-node/coverage-ID round-trip with glTF validation.
+
+**Evidence boundary:** the 96 entries are camera nodes/descriptors, not 96 rendered images. They do not prove anatomical fidelity, camera-specific pixel quality, playable sprite atlas/animation-state coverage, automatic production-DAG raster binding or Android device performance. Those acceptance items remain open.
