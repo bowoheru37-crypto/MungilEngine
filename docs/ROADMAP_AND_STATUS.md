@@ -1383,14 +1383,23 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 ## Headless export evidence boundary
 - Three.js GLTFExporter cannot encode DataTexture maps without Canvas APIs. On runtimes without document, the exporter temporarily omits generated base-color/normal/roughness/metalness raster maps, emits scalar PBR factors and marks the exported mesh node headlessTextureMapsOmitted: true. Original live model textures are restored after export. A Blob-backed FileReader adapter enables GLB binary output in Node.
 - Therefore the headless executor currently produces a structurally validated humanoid GLB with geometry, skin, animation clips and eight camera nodes, but not the generated raster PBR maps. Browser export with Canvas can retain the generated maps. No artist-grade photorealism claim is made from metadata or geometry-only checks.
-- The current pipeline does not yet rasterize eight PNG/WebP gameplay sprites, bake a sprite atlas, connect the generated GLB automatically to the live 3D playable scene, or generate arbitrary NPC/prop/environment geometry. These remain roadmap work.
+- The canonical production DAG currently emits the verified humanoid GLB and its directional camera rig; it does not yet emit raster PNG/WebP gameplay sprites or a sprite atlas. The standalone Humanoid Generator panel now exports the eight PNG views separately. Automatic DAG delivery of those images, live 3D gameplay-scene binding, and arbitrary NPC/prop/environment geometry remain roadmap work.
 
 ## Required next acceptance gates
 1. Finish exact-head automated CI for the follow-up integration branch and resolve any failures before merge.
 2. Exercise AssetRegistry save/readback under real browser IndexedDB, including quota, transaction abort, collision and cross-session cases.
-3. Add renderer-backed, byte-verified eight-direction raster outputs and a bounded sprite atlas export, with visual comparison and stable framing.
+3. The bounded renderer-backed eight-direction raster output path now exists in PR #583, with byte/hash/dimension verification and ZIP export. Remaining work is exact-head CI, real-browser pixel review, sprite-atlas/gameplay binding and Android/device acceptance.
 4. Complete anatomy/silhouette/landmark/topology/UV/retopology/skin/cloth/hair and deformation quality, supported by rendered artifact review; Loomis/Bridgman/Vilppu/Hogarth/Reilly/Asaro instructions are not evidence of full artist-grade implementation on their own.
 5. Bind the verified humanoid GLB into the existing 3D sandbox/gameplay asset slot and validate materials, rig, clip names, bounds, interaction, collision and scene load.
 6. Run actual Android API 21 and low-memory device acceptance, including import and rendering performance.
 
 Production/release remains HOLD. PR #382 and #386 are not closed by these changes; their broader byte-integrity, durable storage/recovery and acceptance requirements remain active.
+
+## Materialized directional image export increment — 22 December 2026
+
+- Extended the existing humanoid generator with `renderHumanoidDirectionalViews`, which renders the canonical eight subject-facing transforms through a caller-owned Three.js scene/renderer and returns real PNG/WebP bytes with recomputed SHA-256 and the existing generation-artifact structural verification.
+- Rendering is sequential and bounded (64–2048 dimensions, ≤4,194,304 pixels per view, ≤4 MiB per image and ≤24 MiB aggregate image bytes in the default UI export); the function restores subject orientation, temporary camera attachments, renderer size and pixel ratio on success or failure.
+- The existing Humanoid Generator panel now offers an `8-direction PNGs` export, reusing its preview WebGL renderer/context rather than allocating a second GPU context on mobile. Its default orthographic/fixed-orbit 512×512 sprite set is packaged with a per-view hash/provenance manifest and a perspective/per-direction camera-bearing GLB in one ZIP archive.
+- The default gameplay sprite export is deliberately orthographic/fixed-orbit for scale consistency. The underlying renderer also supports perspective output and per-direction camera orbit for review/turntable workflows.
+- Automated evidence currently covers renderer orchestration with a deterministic canvas fixture, PNG byte verification, both projection classes, eight-direction ordering, finite camera matrices, cleanup and restoration. Browser/WebGL visual QA on actual rendered pixels and physical Android API 21 performance are not claimed by the unit fixture; they remain acceptance gates.
+- This increment materializes the directional output path but does not upgrade the underlying smooth-metaball humanoid into proven artist-grade photoreal anatomy. Loomis and the other atelier methods remain planning/geometry constraints until real visual output passes independent landmark, silhouette, deformation, material and multi-view review.
