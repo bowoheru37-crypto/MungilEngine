@@ -2,11 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
-import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidDirectionalViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { preflightGltf } from '../engine/gltfPreflight';
 import { disposeThreeTree } from '../engine/glbRuntime';
+import { createZipArchive } from '../engine/zipArchive';
+import { computeBytesSha256Hex } from '../engine/generationContracts';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -68,6 +70,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [status, setStatus] = useState('');
   const [previewError, setPreviewError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const previewRootRef = useRef<THREE.Group | null>(null);
+  const exportingDirectionsRef = useRef(false);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const mountedRef = useRef(true);
 
@@ -92,15 +98,17 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     const canvas = canvasRef.current;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
     } catch {
       setPreviewError('WebGL preview unavailable. GLB export remains active.');
       return;
     }
+    rendererRef.current = renderer;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const scene = new THREE.Scene();
+    sceneRef.current = scene;
     scene.background = new THREE.Color(0x101827);
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
     camera.position.set(2.55, 1.55, 3.6);
@@ -113,10 +121,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     fill.position.set(-4, 2, -3);
     scene.add(fill);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshStandardMaterial({ color: 0x263347, roughness: 0.95 }));
+    floor.name = 'HumanoidPreviewFloor';
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.015;
     scene.add(floor);
     const previewRoot = new THREE.Group();
+    previewRootRef.current = previewRoot;
     previewRoot.name = 'HumanoidPreviewTurntable';
     previewRoot.add(asset.root);
     scene.add(previewRoot);
@@ -150,7 +160,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     resize();
     const frame = () => {
       if (!active) return;
-      if (!contextLost) {
+      if (!contextLost && !exportingDirectionsRef.current) {
         const delta = Math.min(clock.getDelta(), 0.05);
         mixer.update(delta);
         previewRoot.rotation.y += delta * 0.12;
@@ -168,6 +178,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       mixer.stopAllAction();
       if (mixerRef.current === mixer) mixerRef.current = null;
       scene.remove(previewRoot);
+      if (sceneRef.current === scene) sceneRef.current = null;
+      if (rendererRef.current === renderer) rendererRef.current = null;
+      if (previewRootRef.current === previewRoot) previewRootRef.current = null;
       floor.geometry.dispose();
       (floor.material as THREE.Material).dispose();
       renderer.renderLists.dispose();
@@ -343,6 +356,126 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
   };
 
+  const exportDirectionalViews = async () => {
+    if (!asset || busy) return;
+    const scene = sceneRef.current;
+    const previewRoot = previewRootRef.current;
+    const renderer = rendererRef.current;
+    if (!scene || !previewRoot || !renderer) {
+      setStatus('HUMANOID_DIRECTIONAL_PREVIEW_SCENE_UNAVAILABLE');
+      return;
+    }
+    setBusy(true);
+    exportingDirectionsRef.current = true;
+    setStatus('Rendering and verifying eight directional PNG views…');
+    mixerRef.current?.stopAllAction();
+    const previousPreviewRotation = previewRoot.rotation.clone();
+    const previousSceneBackground = scene.background;
+    const previousClearColor = renderer.getClearColor(new THREE.Color()).clone();
+    const previousClearAlpha = renderer.getClearAlpha();
+    const previewFloor = scene.getObjectByName('HumanoidPreviewFloor');
+    const previousFloorVisibility = previewFloor?.visible;
+    try {
+      resetHumanoidRestPose(asset);
+      previewRoot.rotation.set(0, 0, 0);
+      scene.background = null;
+      if (previewFloor) previewFloor.visible = false;
+      previewRoot.updateMatrixWorld(true);
+      renderer.setClearColor(0x000000, 0);
+      const artifacts = await renderHumanoidDirectionalViews(asset, renderer, scene, {
+        width: 512,
+        height: 512,
+        projection: 'orthographic',
+        cameraOrbitMode: 'fixed',
+        elevationDeg: 10,
+        framingPadding: 1.28,
+        mimeType: 'image/png',
+        maxBytesPerView: 4 * 1024 * 1024,
+        maxTotalBytes: 24 * 1024 * 1024,
+      });
+      const baseName = safeFilename(prompt);
+      const cameraRigBytes = await exportHumanoidGlb(asset, {
+        includeDirectionalCameras: true,
+        cameraOptions: {
+          projection: 'perspective',
+          aspectRatio: 1,
+          cameraOrbitMode: 'per-direction',
+          cameraOrbitAzimuthDeg: 0,
+          elevationDeg: 25,
+          focalLengthMm: 50,
+          sensorHeightMm: 24,
+          framingPadding: 1.28,
+        },
+      });
+      const cameraRigSha256 = await computeBytesSha256Hex(cameraRigBytes);
+      if (!cameraRigSha256) throw new Error('HUMANOID_DIRECTIONAL_GLB_HASH_FAILED');
+      const manifest = {
+        schemaVersion: 1,
+        generator: 'MUNGIL_HUMANOID_DIRECTIONAL_RENDER_V1',
+        promptFingerprintSeed: asset.seed,
+        qualityTier: asset.qualityTier,
+        artStyle: asset.artStyle,
+        dimensions: { width: 512, height: 512 },
+        background: 'transparent',
+        poseState: 'neutral-bind-pose',
+        spriteProjection: 'orthographic',
+        spriteCameraOrbitMode: 'fixed',
+        spriteElevationDeg: 10,
+        perspectiveRig: {
+          projection: 'perspective',
+          cameraOrbitMode: 'per-direction',
+          elevationDeg: 25,
+          focalLengthMm: 50,
+          sensorHeightMm: 24,
+          byteLength: cameraRigBytes.byteLength,
+          sha256: cameraRigSha256,
+          path: 'character-directional-camera-rig.glb',
+        },
+        directionStepDeg: 45,
+        views: artifacts.map((item) => ({
+          artifactId: item.artifactId,
+          direction: item.direction,
+          subjectFacingYawDeg: item.subjectFacingYawDeg,
+          projection: item.projection,
+          width: item.width,
+          height: item.height,
+          mimeType: item.mimeType,
+          byteLength: item.byteLength,
+          sha256: item.sha256,
+          path: `views/${item.direction}.png`,
+        })),
+      };
+      const files = artifacts.map((item) => ({ path: `views/${item.direction}.png`, bytes: item.bytes }));
+      files.push({ path: 'character-directional-camera-rig.glb', bytes: cameraRigBytes });
+      files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
+      const archive = createZipArchive(files, 32 * 1024 * 1024);
+      triggerBlobDownload(`${baseName}_8-direction-assets.zip`, toArrayBuffer(archive), 'application/zip', 1500);
+      if (mountedRef.current) {
+        setStatus(`Exported 8 verified PNG views · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · SHA-256 manifest included`);
+      }
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_DIRECTIONAL_RENDER_FAILED');
+    } finally {
+      renderer.setClearColor(previousClearColor, previousClearAlpha);
+      previewRoot.rotation.copy(previousPreviewRotation);
+      scene.background = previousSceneBackground;
+      if (previewFloor && previousFloorVisibility !== undefined) previewFloor.visible = previousFloorVisibility;
+      previewRoot.updateMatrixWorld(true);
+      exportingDirectionsRef.current = false;
+      if (mountedRef.current && asset) {
+        resetHumanoidRestPose(asset);
+        const selectedClip = asset.animations.find((clip) => clip.name === selectedAnimation) ?? asset.animations[0];
+        if (selectedClip && animationPlaying) {
+          const action = mixerRef.current?.clipAction(selectedClip);
+          action?.reset();
+          action?.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+          action?.play();
+        }
+      }
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const inputCls = 'mt-1 w-full min-h-10 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white';
 
   return (
@@ -455,6 +588,14 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
           >
             LOD0–LOD2
+          </button>
+          <button
+            type="button"
+            onClick={exportDirectionalViews}
+            disabled={!asset || busy}
+            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+          >
+            8-direction PNGs
           </button>
         </div>
 
