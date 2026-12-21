@@ -1425,3 +1425,12 @@ Production/release remains HOLD. PR #382 and #386 are not closed by these change
 - Hardened the existing eight-direction raster renderer so it snapshots and restores the caller's active WebGL render target, viewport, scissor rectangle, scissor-test state, render size and pixel ratio. Capture explicitly uses the canvas/default framebuffer, full output viewport/scissor bounds, and no inherited scissor clipping.
 - Added regression assertions for successful and artifact-rejection paths using a non-default editor render target and clipping configuration. Exact-head CI is required before this change is considered integrated.
 - Scope is renderer isolation and capture reliability. It does not close the remaining humanoid source-geometry, facial/anatomical fidelity, texture/UV/deformation, sprite-atlas, animation-state matrix, production-DAG raster binding, playable-scene, or physical Android API 21 acceptance gates. Issue #382 remains OPEN.
+
+
+## Humanoid camera coverage matrix — 22 December 2026
+
+- Added an opt-in bounded camera matrix to the existing humanoid camera/export owner: 8 facing azimuths × 3 elevation presets × 2 projection types × 2 camera-orbit modes = 96 named camera nodes.
+- Each camera is tagged with a unique coverage key and explicit subject yaw, camera orbit, elevation, projection and lens/framing metadata. The previous default eight-camera API/export is preserved for compatibility and lightweight use.
+- The Humanoid Generator ZIP package now carries the 96-camera GLB rig and describes the coverage matrix in `manifest.json`. The eight transparent 512×512 PNG files remain the actual rendered direction sprites.
+- Regression tests cover matrix uniqueness, finite matrices, metadata, input validation and camera extras after GLB serialization; exact-head CI remains required.
+- This is camera metadata coverage, not a rendered 96-view dataset or visual photorealism proof. Sprite atlas/state coverage, animation render output, production-DAG asset binding, anatomical/deformation/material review and physical Android API 21 profiling remain open. Issue #382 remains OPEN.
