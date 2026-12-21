@@ -701,7 +701,7 @@ export function buildPromptDirectorPackageFallback(
           purpose: 'Player character rig/sprite anchored to 2d_hero or 3d_humanoid.',
           positivePrompt: `Game protagonist for "${truncateCodePoints(prompt, 160)}", ${identityLine}, crisp full-body readable silhouette.`,
           negativePrompt: 'cropped head, extra limbs, muddy contrast, blurry lines, identity drift',
-          exportTarget: dimensionMode === '3D' ? 'glb (<= 2500 tris, 24 bones max)' : '1024px RGBA sprite sheet',
+          exportTarget: dimensionMode === '3D' ? 'GLB (canonical 29-bone humanoid rig; mobile LOD target <= 32,000 triangles; four skin influences maximum)' : '1024px RGBA sprite sheet',
         },
         {
           name: 'Environment Arena Tile & Backdrop',

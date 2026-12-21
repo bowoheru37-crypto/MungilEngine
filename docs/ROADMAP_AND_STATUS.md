@@ -1364,3 +1364,33 @@ These skips are consistent with documentation/Web-only or cloud-save-only diffs 
 - Added explicit camera orbit modes to the existing humanoid camera set. fixed retains one camera position while subject yaw spans eight gameplay facings; per-direction creates eight distinct camera positions/azimuths (base azimuth + 45° increments) for turntable review.
 - Camera orbit metadata records each actual azimuth and mode, independently of subject-facing yaw. Regression coverage checks eight unique positions and persisted per-direction orbit metadata in the perspective GLB.
 - This remains a camera/view rig, not rasterized game assets or proof of final photorealism. Rendering, image-byte validation, asset graph integration and visual review are still required.
+
+
+# Latest prompt / procedural generator integration checkpoint — 22 December 2026
+
+## Merged checkpoint
+- PR #581 was squash-merged to main as 694aa11b435ab14b3acfa3f54ab5352ea80fd2e6. It adds bounded planar procedural surface construction, explicit eight-direction humanoid pose/camera descriptors, and opt-in camera-bearing GLB export.
+- Exact-head Web/TypeScript, CodeQL, Dependency Review and Cloud Run image/smoke checks passed before merge. Android scope passed; Android API 21/device tests were skipped by path filters; no physical device or production deployment is claimed.
+- Camera export has fixed and per-direction orbit modes. The actual GLB carries eight glTF camera nodes with view metadata. It is not a rendered sprite atlas.
+
+## Current integration work under development
+- Prompt Director and adaptive-planner 3D playable-hero requests now resolve to the same canonical humanoid / 3d_humanoid graph asset slot. The legacy adaptive 3d_hero slot is normalized only at graph compilation.
+- The existing production pipeline executor now has a real model + 3d_humanoid branch. It uses the canonical humanoid generator/exporter and returns actual GLB bytes, not a JSON descriptor. Model props, environment meshes and general NPC assets remain unimplemented by this humanoid-specific path.
+- The generated humanoid uses a stable content-derived seed. Its GLB is checked by the existing generation-contract validator and SHA-256 byte verifier before a persistence callback is called.
+- A default IndexedDB AssetRegistry adapter persists verified bytes (when available), then reads them back and rechecks byte count and SHA-256. Persistence IDs are content-derived and stable on retry. Without browser IndexedDB the pipeline retains an in-memory verified artifact reference and explicitly reports that durable storage was unavailable.
+- Unified Media Studio's pipeline preview now uses the selected dimension and art style. After a successful humanoid run it displays the artifact reference, format, byte size, short SHA-256 and generator notes without changing the responsive workspace layout.
+
+## Headless export evidence boundary
+- Three.js GLTFExporter cannot encode DataTexture maps without Canvas APIs. On runtimes without document, the exporter temporarily omits generated base-color/normal/roughness/metalness raster maps, emits scalar PBR factors and marks the exported mesh node headlessTextureMapsOmitted: true. Original live model textures are restored after export. A Blob-backed FileReader adapter enables GLB binary output in Node.
+- Therefore the headless executor currently produces a structurally validated humanoid GLB with geometry, skin, animation clips and eight camera nodes, but not the generated raster PBR maps. Browser export with Canvas can retain the generated maps. No artist-grade photorealism claim is made from metadata or geometry-only checks.
+- The current pipeline does not yet rasterize eight PNG/WebP gameplay sprites, bake a sprite atlas, connect the generated GLB automatically to the live 3D playable scene, or generate arbitrary NPC/prop/environment geometry. These remain roadmap work.
+
+## Required next acceptance gates
+1. Finish exact-head automated CI for the follow-up integration branch and resolve any failures before merge.
+2. Exercise AssetRegistry save/readback under real browser IndexedDB, including quota, transaction abort, collision and cross-session cases.
+3. Add renderer-backed, byte-verified eight-direction raster outputs and a bounded sprite atlas export, with visual comparison and stable framing.
+4. Complete anatomy/silhouette/landmark/topology/UV/retopology/skin/cloth/hair and deformation quality, supported by rendered artifact review; Loomis/Bridgman/Vilppu/Hogarth/Reilly/Asaro instructions are not evidence of full artist-grade implementation on their own.
+5. Bind the verified humanoid GLB into the existing 3D sandbox/gameplay asset slot and validate materials, rig, clip names, bounds, interaction, collision and scene load.
+6. Run actual Android API 21 and low-memory device acceptance, including import and rendering performance.
+
+Production/release remains HOLD. PR #382 and #386 are not closed by these changes; their broader byte-integrity, durable storage/recovery and acceptance requirements remain active.

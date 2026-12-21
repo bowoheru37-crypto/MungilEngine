@@ -185,6 +185,37 @@ test('exports eight directional camera nodes in a validated GLB without changing
   asset.dispose();
 });
 
+test('headless GLB export retains live PBR maps and declares omitted embedded maps', async () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Photorealistic guardian with realistic skin, leather and metal materials',
+    seed: 7129,
+    qualityTier: 'mobile',
+    artStyle: 'semi_realistic',
+  });
+  const materials = Array.isArray(asset.mesh.material) ? asset.mesh.material : [asset.mesh.material];
+  const snapshots = materials.map((material) => {
+    const pbr = material as THREE.MeshStandardMaterial;
+    return { map: pbr.map, normalMap: pbr.normalMap, roughnessMap: pbr.roughnessMap, metalnessMap: pbr.metalnessMap };
+  });
+  assert.ok(snapshots.some((snapshot) => snapshot.map !== null && snapshot.normalMap !== null));
+  const bytes = await exportHumanoidGlb(asset, { includeDirectionalCameras: true });
+  materials.forEach((material, index) => {
+    const pbr = material as THREE.MeshStandardMaterial;
+    assert.equal(pbr.map, snapshots[index]?.map, 'base-color DataTexture must be restored after export');
+    assert.equal(pbr.normalMap, snapshots[index]?.normalMap, 'normal DataTexture must be restored after export');
+    assert.equal(pbr.roughnessMap, snapshots[index]?.roughnessMap, 'roughness DataTexture must be restored after export');
+    assert.equal(pbr.metalnessMap, snapshots[index]?.metalnessMap, 'metalness DataTexture must be restored after export');
+  });
+  if (typeof document === 'undefined') {
+    const json = readGlbJson(bytes) as {
+      nodes?: Array<{ mesh?: number; extras?: Record<string, unknown> }>;
+    };
+    const meshNode = (json.nodes ?? []).find((node) => typeof node.mesh === 'number');
+    assert.equal(meshNode?.extras?.headlessTextureMapsOmitted, true);
+  }
+  asset.dispose();
+});
+
 test('builds eight deterministic facing poses with independent perspective and orthographic camera matrices', () => {
   const asset = generateHumanoidAsset({ prompt: 'Photorealistic playable humanoid turnaround', seed: 822, qualityTier: 'mobile', artStyle: 'realistic' });
   const expected = ['front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left'];

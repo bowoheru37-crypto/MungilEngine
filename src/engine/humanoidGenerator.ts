@@ -1371,6 +1371,37 @@ export interface HumanoidGlbExportOptions {
   cameraOptions?: HumanoidDirectionalCameraOptions;
 }
 
+/** Provides the Blob readback primitive required by GLTFExporter in non-DOM runtimes. */
+function ensureGlbBinaryFileReaderSupport(): void {
+  if (typeof globalThis.FileReader !== 'undefined') return;
+  class BlobFileReaderPolyfill {
+    result: string | ArrayBuffer | null = null;
+    error: DOMException | null = null;
+    readyState = 0;
+    onloadend: ((event: ProgressEvent<FileReader>) => void) | null = null;
+    onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;
+
+    readAsArrayBuffer(blob: Blob): void {
+      this.readyState = 1;
+      void blob.arrayBuffer().then((buffer) => {
+        this.result = buffer;
+        this.readyState = 2;
+        this.onloadend?.({} as ProgressEvent<FileReader>);
+      }).catch((error: unknown) => {
+        this.error = error instanceof DOMException ? error : new DOMException(String(error));
+        this.readyState = 2;
+        this.onerror?.({} as ProgressEvent<FileReader>);
+        this.onloadend?.({} as ProgressEvent<FileReader>);
+      });
+    }
+  }
+  Object.defineProperty(globalThis, 'FileReader', {
+    value: BlobFileReaderPolyfill,
+    configurable: true,
+    writable: true,
+  });
+}
+
 /**
  * Exports a validated, portable GLB 2.0 with skin, inverse bind matrices and named clips.
  * Directional camera nodes are opt-in to preserve the existing compact export contract.
@@ -1388,13 +1419,36 @@ export async function exportHumanoidGlb(
     scale: bone.scale.clone(),
   }));
   const directionalCameras: HumanoidDirectionalView[] = [];
+  const canEncodeTextureMaps = typeof document !== 'undefined';
+  const exportMaterials = Array.isArray(asset.mesh.material) ? asset.mesh.material : [asset.mesh.material];
+  const previousHeadlessTextureMapsOmitted = asset.mesh.userData.headlessTextureMapsOmitted;
+  const textureSnapshots = exportMaterials.map((material) => {
+    const pbr = material as THREE.MeshStandardMaterial;
+    return {
+      material: pbr,
+      map: pbr.map,
+      normalMap: pbr.normalMap,
+      roughnessMap: pbr.roughnessMap,
+      metalnessMap: pbr.metalnessMap,
+    };
+  });
   try {
+    if (!canEncodeTextureMaps) {
+      for (const snapshot of textureSnapshots) {
+        snapshot.material.map = null;
+        snapshot.material.normalMap = null;
+        snapshot.material.roughnessMap = null;
+        snapshot.material.metalnessMap = null;
+      }
+      asset.mesh.userData.headlessTextureMapsOmitted = true;
+    }
     resetHumanoidRestPose(asset);
     asset.root.updateMatrixWorld(true);
     if (options.includeDirectionalCameras) {
       directionalCameras.push(...buildHumanoidDirectionalCameraSet(asset, options.cameraOptions));
       for (const view of directionalCameras) asset.mesh.attach(view.camera);
     }
+    ensureGlbBinaryFileReaderSupport();
     const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
     const exporter = new GLTFExporter();
     asset.root.updateMatrixWorld(true);
@@ -1441,6 +1495,17 @@ export async function exportHumanoidGlb(
     return bytes;
   } finally {
     for (const view of directionalCameras) view.camera.removeFromParent();
+    for (const snapshot of textureSnapshots) {
+      snapshot.material.map = snapshot.map;
+      snapshot.material.normalMap = snapshot.normalMap;
+      snapshot.material.roughnessMap = snapshot.roughnessMap;
+      snapshot.material.metalnessMap = snapshot.metalnessMap;
+    }
+    if (previousHeadlessTextureMapsOmitted === undefined) {
+      delete asset.mesh.userData.headlessTextureMapsOmitted;
+    } else {
+      asset.mesh.userData.headlessTextureMapsOmitted = previousHeadlessTextureMapsOmitted;
+    }
     for (const snapshot of snapshots) {
       snapshot.bone.position.copy(snapshot.position);
       snapshot.bone.quaternion.copy(snapshot.quaternion);

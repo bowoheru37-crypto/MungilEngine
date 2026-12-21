@@ -170,7 +170,15 @@ function mapAsset(asset: PromptDirectorAssetPrompt, dimension: string): {
       : { assetClass: 'image', slot: '2d_backdrop', taskKind: 'image' };
   }
   if (type === 'prop' && dimension === '3D') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'model' };
-  if (type === '3d-model') return { assetClass: 'glb', slot: '3d_prop', taskKind: 'model' };
+  if (type === '3d-model') {
+    const explicitlyPlayableHumanoid =
+      dimension === '3D' &&
+      /\b(?:player|hero|protagonist)\b/.test(label) &&
+      /\b(?:character|humanoid|biped|avatar|rig)\b/.test(label);
+    return explicitlyPlayableHumanoid
+      ? { assetClass: 'humanoid', slot: '3d_humanoid', taskKind: 'model' }
+      : { assetClass: 'glb', slot: '3d_prop', taskKind: 'model' };
+  }
   if (type === 'ui') return { assetClass: 'hud', slot: 'ui_hud', taskKind: 'image' };
   return { assetClass: 'image', slot: undefined, taskKind: 'image' };
 }
@@ -202,10 +210,13 @@ function buildPromptTasks(
     };
     tasks.push(gameplayTask);
 
-    const canonicalClassFor = (request: AdaptiveAssetRequest): UnifiedAssetClass => {
+    const canonicalClassFor = (
+      request: AdaptiveAssetRequest,
+      resolvedTargetSlot?: LiveGameplaySlotId
+    ): UnifiedAssetClass => {
       if (request.kind === 'sprite') return 'sprite';
+      if (request.kind === 'rig' || resolvedTargetSlot === '3d_humanoid') return 'humanoid';
       if (request.kind === 'model') return 'glb';
-      if (request.kind === 'rig') return 'humanoid';
       if (request.kind === 'audio') return 'audio';
       if (request.kind === 'ui') return 'hud';
       if (request.kind === 'vfx') return 'vfx';
@@ -225,10 +236,17 @@ function buildPromptTasks(
     adaptivePlan.assets.slice(0, GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks - 1).forEach((request, index) => {
       const assetId = stableId('asset', request.id, index);
       const taskId = stableId('task', request.id, index);
-      const assetClass = canonicalClassFor(request);
-      const targetSlot = LIVE_GAMEPLAY_SLOTS.some((slot) => slot.id === request.targetSlot)
-        ? request.targetSlot as LiveGameplaySlotId
+      const requestedSlot =
+        request.role === 'player' &&
+        request.kind === 'model' &&
+        adaptivePlan.decisions.dimension === '3D' &&
+        request.targetSlot === '3d_hero'
+          ? '3d_humanoid'
+          : request.targetSlot;
+      const targetSlot = LIVE_GAMEPLAY_SLOTS.some((slot) => slot.id === requestedSlot)
+        ? requestedSlot as LiveGameplaySlotId
         : undefined;
+      const assetClass = canonicalClassFor(request, targetSlot);
       const taskKind = taskKindFor(request);
       if (!heroTaskId && request.role === 'player' && (taskKind === 'sprite' || taskKind === 'model')) {
         heroTaskId = taskId;
