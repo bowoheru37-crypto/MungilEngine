@@ -188,7 +188,11 @@ function buildConstructiveAtelierText(profile: MungilPromptProfile, brief: strin
     `shoulder/pelvis ${m.shoulderToPelvisRatio}, contrapposto ${m.ribcageTiltDeg}/${m.pelvisCounterTiltDeg}deg, ` +
     `${m.lineOfActionKind}-curve); GoldenRatio=(${m.goldenRatioFocalX},${m.goldenRatioFocalY}); ` +
     `Notan light~${Math.round(m.notanTargetLightRatio * 100)}%; Methods=[${methods}]`;
-  return truncateCodePoints(raw, 420);
+  const humanoidTurnaround = plan.category === 'humanoid' &&
+    (profile === 'model3d' || profile === 'sprite' || profile === 'animation')
+    ? ' HUMANOID TURNAROUND CONTRACT: construct the cranium as a Loomis sphere with centerline/cross-contours and a separate jaw wedge; use Bridgman interlocking ribcage/pelvis masses, Vilppu gesture and balance, Hogarth joint-to-mass anatomy, Reilly facial rhythm, Asaro planar head transitions, Bargue comparative measurement, and Gurney value/gamut/light separation. Preserve measurable landmarks (cranium centerline, brow, pupil centers, nose bridge/tip, mouth corners, chin, jaw angles, ear attachment, shoulder, elbow, wrist, hip, knee, ankle, fingertip and toe tips). If user-approved reference imagery is supplied, use local landmark geometry only to fit proportions and expression; do not identify a person or infer identity. Produce eight subject-facing directions at 0/45/90/135/180/225/270/315 degrees with stable identity, costume, rig, ground contact and silhouette. Review camera elevations 10/25/45 degrees; use locked-scale orthographic projection for gameplay sprites and 50mm perspective plus explicit per-direction camera metadata for review. Keep subject-facing yaw distinct from camera-orbit azimuth. Reject fused/extra digits, broken joints, asymmetrical eye placement without intent, inconsistent facial proportions, silhouette drift, clipping and view-dependent costume changes. These are generation constraints, not evidence that the mesh or image has passed visual QA.'
+    : '';
+  return truncateCodePoints(raw + humanoidTurnaround, 2_200);
 }
 
 /** Builds a copy-ready task prompt while retaining the source brief verbatim. */
