@@ -113,3 +113,16 @@ Checkpoint: canonical `main` at `6f9c5edc04a677012110b92e7f74b8ef43c75be8`; prod
 
 A direct external request to `https://mungil-engine.vercel.app/api/health/ready` returned HTTP `429` with Vercel's Security Checkpoint challenge (`x-vercel-mitigated: challenge`). The endpoint's application response was not reached, so readiness is **inconclusive**, not a healthy or unhealthy application result. Use an authenticated/allowlisted owner-side smoke test or a deployment-native test path that exercises the application handler without bypassing production security controls. Do not disable the firewall merely to make this probe pass.
 
+
+
+## Environment and eviction reconciliation — 21 December 2026
+
+This dated addendum supersedes earlier point-in-time statements above where they conflict with the current Vercel/Upstash metadata audit. Historical observations remain for audit traceability.
+
+- Upstash database `Mungil` is ACTIVE in `asia-northeast1`; its current `eviction` setting is **disabled**. The prior statement that eviction was enabled is superseded. No eviction change was required; a repeat disable request was rejected because eviction was already disabled. Keep durable OAuth records protected from eviction. Do not enable global eviction merely to manage quota-key growth; establish explicit TTL and bounded-key policies for quota records separately.
+- Vercel project `mungil-engine` has a non-empty `MUNGIL_REDIS_REST_URL` value for Production and Preview; its Development entry is empty. The secret-safe environment API did not return the value of `MUNGIL_REDIS_REST_TOKEN` or `MUNGIL_OAUTH_ENCRYPTION_KEY`, so their populated state and successful runtime injection remain unverified. Environment slots existing is not evidence of non-empty secrets.
+- The `MUNGIL_REDIS_REST_TOKEN` entry exists in metadata for Production/Preview and Development. The `MUNGIL_OAUTH_ENCRYPTION_KEY` entry exists for Production/Preview. Do not describe either as absent solely because the secret value is withheld by the provider API; verify through a secret-safe runtime readiness result instead.
+- `GOOGLE_CLIENT_ID` is present as a plain Vercel entry but the retrieved value is empty. `GOOGLE_CLIENT_SECRET` has a Sensitive entry whose value is not readable through the connected interface; its populated state cannot be asserted. Configure/confirm both directly in Vercel settings and verify the exact redirect URI without pasting secret material into chat.
+- A separate free staging Redis database could not be created because the account is limited to one free database. No paid database or branch was created. A branch is not available from this free-tier source. Dedicated two-instance staging remains pending explicit approval of pay-as-you-go billing or an eligible plan.
+
+**Production acceptance remains HOLD under issue #110.** A READY Vercel deployment, configured environment entries, or Upstash service-level reachability do not prove application-level Redis/OAuth operation. Preserve Vercel Security Checkpoint; do not use a protection bypass to obtain health responses.
