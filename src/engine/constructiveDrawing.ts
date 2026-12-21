@@ -103,6 +103,26 @@ export interface PhotorealismConstructionProfile {
     'artifact-validation'
   ];
   requiredViews: readonly ['front', 'side', 'three-quarter'];
+  /** Eight canonical facing directions for turn-based, top-down, isometric and side gameplay. */
+  directionalViews: readonly [
+    { direction: 'front'; azimuthDeg: 0 },
+    { direction: 'front-right'; azimuthDeg: 45 },
+    { direction: 'right'; azimuthDeg: 90 },
+    { direction: 'back-right'; azimuthDeg: 135 },
+    { direction: 'back'; azimuthDeg: 180 },
+    { direction: 'back-left'; azimuthDeg: 225 },
+    { direction: 'left'; azimuthDeg: 270 },
+    { direction: 'front-left'; azimuthDeg: 315 }
+  ];
+  cameraSystem: {
+    orbitElevationDeg: readonly [10, 25, 45];
+    perspectiveFocalLengthMm: 50;
+    orthographicForSpriteSheets: true;
+    supportedProjectionModes: readonly ['perspective', 'orthographic'];
+    framing: 'shared-subject-bounds-and-ground-contact';
+    lockSubjectScaleAcrossDirections: true;
+  };
+  poseConsistencyChecks: readonly string[];
   anatomyLandmarks: readonly string[];
   materialChannels: readonly ['baseColor', 'roughness', 'normal', 'displacement', 'opacity', 'subsurface'];
   opticalChecks: readonly string[];
@@ -471,6 +491,33 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
       'artifact-validation',
     ],
     requiredViews: ['front', 'side', 'three-quarter'],
+    directionalViews: [
+      { direction: 'front', azimuthDeg: 0 },
+      { direction: 'front-right', azimuthDeg: 45 },
+      { direction: 'right', azimuthDeg: 90 },
+      { direction: 'back-right', azimuthDeg: 135 },
+      { direction: 'back', azimuthDeg: 180 },
+      { direction: 'back-left', azimuthDeg: 225 },
+      { direction: 'left', azimuthDeg: 270 },
+      { direction: 'front-left', azimuthDeg: 315 },
+    ],
+    cameraSystem: {
+      orbitElevationDeg: [10, 25, 45],
+      perspectiveFocalLengthMm: 50,
+      orthographicForSpriteSheets: true,
+      supportedProjectionModes: ['perspective', 'orthographic'],
+      framing: 'shared-subject-bounds-and-ground-contact',
+      lockSubjectScaleAcrossDirections: true,
+    },
+    poseConsistencyChecks: [
+      'all eight views share one rig, bind pose, identity and world scale',
+      'facing yaw advances in exact 45-degree increments without changing anatomy',
+      'camera orbit and subject facing are separate transforms',
+      'orthographic sprite views preserve scale, framing and ground contact',
+      'perspective views declare focal length, sensor fit and near/far clipping planes',
+      'limb visibility and near/far overlap are checked at every direction',
+      'no mirrored-texture, handedness or left/right landmark swaps on rear views',
+    ],
     anatomyLandmarks: category === 'humanoid'
       ? ['cranium-centerline', 'brow-line', 'eye-line', 'nose-base', 'mouth-line', 'chin', 'jaw-angle', 'sternum', 'shoulder-joints', 'elbows', 'wrists', 'ribcage', 'pelvis', 'hips', 'knees', 'ankles', 'finger-joints']
       : category === 'animal' || category === 'creature'
