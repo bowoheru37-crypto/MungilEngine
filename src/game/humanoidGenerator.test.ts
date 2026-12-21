@@ -332,6 +332,23 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual([...new Set(animationArtifacts.map((item) => item.sampleTimeSec))], [0, 0.5]);
   assert.equal(new Set(animationArtifacts.map((item) => item.artifactId)).size, 16);
   assert.ok(animationArtifacts.every((item) => item.sha256.length === 64 && item.byteLength > 0));
+  const oneShotArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+    clipNames: ['Attack'],
+    frameCount: 2,
+    loop: false,
+    width: 128,
+    height: 128,
+    projection: 'orthographic',
+    cameraOrbitMode: 'fixed',
+    elevationDeg: 10,
+    maxBytesPerView: 2 * 1024 * 1024,
+    maxTotalBytes: 4 * 1024 * 1024,
+  });
+  assert.equal(oneShotArtifacts.length, 16);
+  assert.deepEqual([...new Set(oneShotArtifacts.map((item) => item.sampleTimeSec))], [0, 0.72]);
+  assert.ok(oneShotArtifacts.every((item) => !item.looped));
+  assert.ok(oneShotArtifacts.every((item) => item.animationName === 'Attack' && item.frameCount === 2));
+
   const firstFramePose = renderedLegPoses[animationRenderStart]!;
   const secondFramePose = renderedLegPoses[animationRenderStart + 8]!;
   assert.ok(firstFramePose.some((value, index) => Math.abs(value - secondFramePose[index]!) > 1e-4),
