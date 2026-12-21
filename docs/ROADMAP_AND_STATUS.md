@@ -1442,3 +1442,12 @@ Production/release remains HOLD. PR #382 and #386 are not closed by these change
 - Looping clips sample without duplicating the terminal seam; one-shot clips include the start and end. A regression fixture checks two distinct Walk poses across all eight directions, metadata and rig-pose restoration.
 - The existing Humanoid Generator panel now exports the selected clip as a ZIP containing 64 separate 256×256 PNG frames (8 directions × 8 frames) and timing/loop/provenance/hash manifest data. The aggregate encoded-artifact budget is 32 MiB; each frame is capped at 2 MiB.
 - This remains a frame sequence package, not a packed sprite atlas or automatic production-DAG/gameplay binding. Photoreal anatomy/deformation, art review, gameplay coverage and physical Android API 21/device profiling remain open. Issue #382 remains OPEN.
+
+
+## Directional animation atlas and 2D gameplay binding — 22 December 2026
+
+- Added validated 8×8 atlas composition to the existing browser media decoder: frame columns × direction rows, 128×128 cells, exact 64-frame completeness, byte/dimension/order checks and alpha-premultiplied box downsampling. Browser WebP compression is attempted; PNG fallback stays exportable but is not bindable if it exceeds 512 KiB.
+- Humanoid Generator ZIP export now includes the packed atlas alongside the 64 original 256×256 PNG frame files and SHA-256 manifest.
+- Added an explicit `Bind atlas to 2D Hero` action using the existing `BoundedLiveAssetBridge` and `2d_hero` slot. Metadata is validated and persisted with the slot binding; bridge rejects unsupported formats, incorrect atlas dimensions/layout or sprite byte budget excess before persistence. Slot replacement requires confirmation.
+- Existing 2D `GameViewport` selects frame and direction rectangles from player velocity/facing and elapsed time; directional sprites are not mirrored. Unit coverage tests layout, alpha-safe downsampling, input rejection, all eight movement directions, frame timing, loop and one-shot behavior.
+- Scope is one selected animation clip for the existing 2D Hero slot. Full multi-action state routing, enemy/companion bindings, automatic GameSpec/production-DAG raster nodes, artist-grade visual QA and physical Android API 21 profiling remain open. Issue #382 remains OPEN.
