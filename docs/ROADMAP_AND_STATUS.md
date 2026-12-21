@@ -1258,3 +1258,15 @@ A workflow-level `conclusion: success` must not be described as Android build/te
 - Post-#575 main SHA `e72124015e3d45f405a4689e360974dfba207386`, Android run [50748541117](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50748541117): scope PASS; Android build, instrumentation and API 21 compatibility SKIPPED. Web run [50748541165](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/50748541165) was still in progress at this checkpoint.
 
 These skips are consistent with documentation/Web-only or cloud-save-only diffs that do not touch Android paths. They are not Android failures, but they are also not Android test passes. Preserve Android/API 21 acceptance as unverified until an Android-scoped change or explicit workflow dispatch runs the actual build, JVM, instrumentation and API 21 jobs. Physical low-end device performance remains a separate gate.
+
+
+## Post-PR #577 live checkpoint — 21 December 2026
+
+- Canonical `main`: `68794eb8c7065792e702a976af50b5d6a882eb7e` (PR #577 squash merge). PR #577 is closed/merged; the repository currently has no open pull requests at this checkpoint.
+- Exact-main Web/TypeScript push run `50759497584`: Node 22/24/26, Dependency Review, CodeQL C/C++, Python and Actions completed successfully; CodeQL JavaScript/TypeScript was still running at the latest poll. Do not mark the whole Web workflow complete until that job and the workflow finish.
+- Exact-main Android run `50759497353`: `android-scope` passed; Android build, instrumentation and API 21 compatibility were skipped because this was a documentation-only change. This is not an Android build/test pass.
+- Paginated GitHub branch inventory returned 572 branch refs (including `main`) across six pages. This is an inventory only, not a full diff audit. Keep backup branches intact; do not bulk merge or delete stale/diverged refs.
+- Focused comparison against current `main`: canonical contract schema and valid fixture on `feat/issue-113-canonical-contracts-v1` are byte-identical to main; the old Mungil bytecode property-test branch is superseded by a more extensive mainline test; the old MCP modern-protocol branch is materially behind current transport/security handling; the historical asset ZIP branch lacks the current CRC/descriptor collision guard; the historical durable-run-journal branch has adapter source and tests byte-identical to main. No source from these branches should be merged wholesale.
+- Corrective status comments were added to #110, #114 and #386. #110 remains OPEN/PARTIAL and release HOLD. #114 remains OPEN/PARTIAL after #568/#569 merged. #386 remains open for run-owner integration, worker fencing, safe resume/idempotency and real Redis fault/concurrency acceptance; do not recreate the existing adapter.
+- Next integration priority: inspect unique diffs of remaining canonical-contract/Mungil Language, MCP, Asset I/O and zero-GC branches against current main, mapping every candidate to its live issue and exact acceptance tests before creating a focused PR.
+
