@@ -594,10 +594,34 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       if (!clip) throw new Error('HUMANOID_ANIMATION_CLIP_NOT_FOUND:' + selectedAnimation);
       const clipSlug = safeFilename(selectedAnimation);
       const baseName = safeFilename(prompt);
+      const packedAtlas = await composeDirectionalAnimationAtlasRgba(
+        artifacts,
+        LIVE_DIRECTIONAL_SPRITE_ORDER,
+        { outputFrameSize: 128, maxSourceBytes: 32 * 1024 * 1024, maxOutputPixelBytes: 8 * 1024 * 1024 },
+      );
+      const encodedAtlas = await encodeDirectionalAtlasRgba(packedAtlas.width, packedAtlas.height, packedAtlas.rgba);
+      const atlasPath = `animations/${clipSlug}/directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`;
+      const atlasChecksum = await computeBytesSha256Hex(encodedAtlas.bytes);
+      const mobileBudgetPassed = encodedAtlas.bytes.byteLength <= 512 * 1024;
+      const safeAnimationName = clip.name.replace(/[^A-Za-z0-9 _-]/g, '_').slice(0, 48) || 'Animation';
+      const spriteSheet: LiveDirectionalSpriteSheet = {
+        schemaVersion: 1,
+        layout: 'frame-columns-direction-rows',
+        frameWidth: 128,
+        frameHeight: 128,
+        columns: 8,
+        rows: 8,
+        frameCount: 8,
+        frameDurationMs: Math.max(16, Math.min(1000, clip.duration * 1000 / (animationLoop ? 8 : 7))),
+        loop: animationLoop,
+        animationName: safeAnimationName,
+        directionOrder: LIVE_DIRECTIONAL_SPRITE_ORDER,
+      };
       const files = artifacts.map((item) => ({
         path: `animations/${clipSlug}/f${String(item.frameIndex).padStart(2, '0')}_${item.direction}.png`,
         bytes: item.bytes,
       }));
+      files.push({ path: atlasPath, bytes: encodedAtlas.bytes });
       const manifest = {
         schemaVersion: 1,
         generator: 'MUNGIL_HUMANOID_ANIMATION_DIRECTIONAL_V1',
@@ -621,6 +645,25 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         elevationDeg: 10,
         mimeType: 'image/png',
         frameOrder: 'animation frame ascending, then direction order',
+        spriteAtlas: {
+          path: atlasPath,
+          layout: packedAtlas.layout,
+          columns: packedAtlas.columns,
+          rows: packedAtlas.rows,
+          frameCount: packedAtlas.frameCount,
+          directionOrder: packedAtlas.directionOrder,
+          frameWidth: packedAtlas.frameWidth,
+          frameHeight: packedAtlas.frameHeight,
+          width: packedAtlas.width,
+          height: packedAtlas.height,
+          mimeType: encodedAtlas.mime,
+          byteLength: encodedAtlas.bytes.byteLength,
+          sha256: atlasChecksum,
+          quality: encodedAtlas.quality,
+          mobileSpriteByteCeiling: 512 * 1024,
+          passesMobileSpriteByteCeiling: mobileBudgetPassed,
+          liveSlotContract: mobileBudgetPassed ? spriteSheet : null,
+        },
         artifacts: artifacts.map((item, index) => ({
           artifactId: item.artifactId,
           animationName: item.animationName,
@@ -641,10 +684,19 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       };
       files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
       const archive = createZipArchive(files, 40 * 1024 * 1024);
-      triggerBlobDownload(`${baseName}_${clipSlug}_8-direction-animation.zip`, toArrayBuffer(archive), 'application/zip', 1500);
+      const preparedAtlas: PreparedDirectionalAtlas = {
+        bytes: encodedAtlas.bytes,
+        mime: encodedAtlas.mime,
+        fileName: `${baseName}_${clipSlug}_directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`,
+        checksum: atlasChecksum,
+        mobileBudgetPassed,
+        spriteSheet,
+      };
       if (mountedRef.current) {
-        setStatus(`Exported ${artifacts.length} verified animation PNGs · 8 directions × 8 frames · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP`);
+        setPreparedDirectionalAtlas(preparedAtlas);
+        setStatus(`Exported ${artifacts.length} verified animation PNGs + ${packedAtlas.columns}×${packedAtlas.rows} atlas · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · ${(encodedAtlas.bytes.byteLength / 1024).toFixed(0)} KB atlas ${mobileBudgetPassed ? '(mobile-ready)' : '(above 512 KiB sprite budget)'}`);
       }
+      triggerBlobDownload(`${baseName}_${clipSlug}_8-direction-animation.zip`, toArrayBuffer(archive), 'application/zip', 1500);
     } catch (error) {
       if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_ANIMATION_DIRECTIONAL_RENDER_FAILED');
     } finally {
