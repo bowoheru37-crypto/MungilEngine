@@ -394,18 +394,18 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         maxTotalBytes: 24 * 1024 * 1024,
       });
       const baseName = safeFilename(prompt);
+      const cameraCoverage = {
+        elevationsDeg: [10, 25, 45],
+        projections: ['orthographic', 'perspective'],
+        cameraOrbitModes: ['fixed', 'per-direction'],
+        aspectRatio: 1,
+        focalLengthMm: 50,
+        sensorHeightMm: 24,
+        framingPadding: 1.28,
+      } as const;
       const cameraRigBytes = await exportHumanoidGlb(asset, {
         includeDirectionalCameras: true,
-        cameraOptions: {
-          projection: 'perspective',
-          aspectRatio: 1,
-          cameraOrbitMode: 'per-direction',
-          cameraOrbitAzimuthDeg: 0,
-          elevationDeg: 25,
-          focalLengthMm: 50,
-          sensorHeightMm: 24,
-          framingPadding: 1.28,
-        },
+        cameraCoverage,
       });
       const cameraRigSha256 = await computeBytesSha256Hex(cameraRigBytes);
       if (!cameraRigSha256) throw new Error('HUMANOID_DIRECTIONAL_GLB_HASH_FAILED');
@@ -427,11 +427,19 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           elevationDeg: 25,
           focalLengthMm: 50,
           sensorHeightMm: 24,
+          coverageId: 'front:e25:perspective:per-direction',
           byteLength: cameraRigBytes.byteLength,
           sha256: cameraRigSha256,
           path: 'character-directional-camera-rig.glb',
         },
         directionStepDeg: 45,
+        cameraCoverage: {
+          elevationsDeg: cameraCoverage.elevationsDeg,
+          projections: cameraCoverage.projections,
+          cameraOrbitModes: cameraCoverage.cameraOrbitModes,
+          cameraCount: 96,
+          coverageKeyFormat: 'direction:elevation:projection:cameraOrbitMode',
+        },
         views: artifacts.map((item) => ({
           artifactId: item.artifactId,
           direction: item.direction,
