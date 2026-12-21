@@ -309,6 +309,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
 
   if (unityProject) {
     const guidToPath = new Map<string, string>();
+    const scannedTextByPath = new Map<string, string>();
     let scannedBytes = 0;
     for (const file of scoped) {
       if (!lower(file.path).endsWith('.meta')) continue;
@@ -331,24 +332,43 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
       const text = boundedText(file, PROJECT_ANALYSIS_LIMITS.maxTextFileBytes);
       if (text === null) continue;
       scannedBytes += file.bytes.byteLength;
+      scannedTextByPath.set(file.path, text);
       const guids = new Set(Array.from(text.matchAll(/\bguid:\s*([a-f0-9]{32})\b/gi), (match) => match[1]!.toLowerCase()));
       for (const guid of guids) {
-        if (dependencyList.length >= PROJECT_ANALYSIS_LIMITS.maxReferences) break;
+        if (dependencyList.length >= PROJECT_ANALYSIS_LIMITS.maxReferences) {
+          warnings.push('PROJECT_REFERENCE_BUDGET_REACHED');
+          break;
+        }
         const target = guidToPath.get(guid);
         const resolved = Boolean(target);
         dependencyList.push({ sourcePath: file.path, targetPath: target ?? 'guid:' + guid, kind: 'unity-guid', resolved });
         if (!resolved && guidToPath.size > 0) missing.add('guid:' + guid);
       }
+      if (dependencyList.length >= PROJECT_ANALYSIS_LIMITS.maxReferences) break;
     }
     const buildPath = root ? root + '/ProjectSettings/EditorBuildSettings.asset' : 'ProjectSettings/EditorBuildSettings.asset';
     const buildSettings = findPath(scoped, buildPath);
     if (buildSettings) {
-      const text = boundedText(buildSettings, PROJECT_ANALYSIS_LIMITS.maxTextFileBytes);
-      for (const match of (text ?? '').matchAll(
+      let buildText = scannedTextByPath.get(buildSettings.path) ?? '';
+      if (!scannedTextByPath.has(buildSettings.path)) {
+        if (scannedBytes + buildSettings.bytes.byteLength > PROJECT_ANALYSIS_LIMITS.maxScannedTextBytes) {
+          warnings.push('TEXT_SCAN_BUDGET_REACHED');
+          buildText = '';
+        } else {
+          const decoded = boundedText(buildSettings, PROJECT_ANALYSIS_LIMITS.maxTextFileBytes);
+          if (decoded === null) {
+            warnings.push('TEXT_SCAN_SKIPPED:' + buildSettings.path);
+          } else {
+            scannedBytes += buildSettings.bytes.byteLength;
+            buildText = decoded;
+          }
+        }
+      }
+      for (const match of buildText.matchAll(/^\s*path:\s*(Assets\/[^\r\n]+)$/gim)) {
         if (dependencyList.length >= PROJECT_ANALYSIS_LIMITS.maxReferences) {
           warnings.push('PROJECT_REFERENCE_BUDGET_REACHED');
           break;
-        }/^\s*path:\s*(Assets\/[^\r\n]+)$/gim)) {
+        }
         const target = normalizeEnginePath(match[1]!.trim());
         if (!target) {
           warnings.push('UNITY_BUILD_SCENE_PATH_UNSAFE');
