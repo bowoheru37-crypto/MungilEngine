@@ -16,6 +16,10 @@ import { disposeThreeTree } from '../engine/glbRuntime';
 import { createZipArchive } from '../engine/zipArchive';
 import { computeBytesSha256Hex } from '../engine/generationContracts';
 import { UNIFIED_ASSET_BYTE_CEILINGS } from '../engine/canonicalContracts';
+import {
+  BOWO_PLAYER_ATTACK_ANIMATION_SECONDS,
+  BOWO_PLAYER_JUMP_FLIGHT_SECONDS,
+} from '../game/bowoSim';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
@@ -838,7 +842,11 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         animationName: safeAnimationNames[index]!,
         rowOffset: index * LIVE_DIRECTIONAL_SPRITE_ORDER.length,
         frameDurationMs: Math.max(16, Math.min(1000,
-          entry.clip!.duration * 1000 / (entry.state.loop ? 8 : 7))),
+          entry.state.key === 'attack'
+            ? BOWO_PLAYER_ATTACK_ANIMATION_SECONDS * 1000 / 7
+            : entry.state.key === 'jump'
+              ? BOWO_PLAYER_JUMP_FLIGHT_SECONDS * 1000 / 7
+              : entry.clip!.duration * 1000 / 8)),
         loop: entry.state.loop,
       }));
       const idleState = animationStates[0]!;
