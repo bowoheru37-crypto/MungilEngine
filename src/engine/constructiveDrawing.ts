@@ -519,7 +519,7 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
       'no mirrored-texture, handedness or left/right landmark swaps on rear views',
     ],
     anatomyLandmarks: category === 'humanoid'
-      ? ['cranium-centerline', 'brow-line', 'eye-line', 'nose-base', 'mouth-line', 'chin', 'jaw-angle', 'sternum', 'shoulder-joints', 'elbows', 'wrists', 'ribcage', 'pelvis', 'hips', 'knees', 'ankles', 'finger-joints']
+      ? ['cranium-centerline', 'glabella', 'nasion', 'brow-line', 'left-inner-canthus', 'right-inner-canthus', 'left-outer-canthus', 'right-outer-canthus', 'eye-line', 'left-zygion', 'right-zygion', 'left-alare', 'right-alare', 'nose-bridge', 'nose-tip', 'subnasale', 'philtrum', 'upper-lip-center', 'stomion', 'lower-lip-center', 'left-mouth-corner', 'right-mouth-corner', 'chin', 'menton', 'left-gonion', 'right-gonion', 'left-tragion', 'right-tragion', 'sternum', 'shoulder-joints', 'elbows', 'wrists', 'ribcage', 'pelvis', 'hips', 'knees', 'ankles', 'finger-joints']
       : category === 'animal' || category === 'creature'
         ? ['skull', 'muzzle-or-beak', 'scapula', 'sternum', 'ribcage', 'pelvis', 'hip-joints', 'elbows', 'carpus', 'knees', 'hocks', 'digits', 'tail-root']
         : [],

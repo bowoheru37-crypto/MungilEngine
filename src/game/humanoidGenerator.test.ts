@@ -96,7 +96,7 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
     masses?: Array<{ name: string; x: number; y: number; z: number; strength: number }>;
   };
   assert.equal(faceConstruction.method, 'loomis-cranium-jaw-wedge-asaro-reilly');
-  assert.equal(faceConstruction.landmarks?.length, 12);
+  assert.equal(faceConstruction.landmarks?.length, 34);
   assert.ok(faceConstruction.masses && faceConstruction.masses.length >= 10);
   assert.ok(faceConstruction.landmarks?.every((point) => point.position.length === 3 && point.position.every(Number.isFinite)));
   assert.ok(faceConstruction.masses?.every((mass) => [mass.x, mass.y, mass.z, mass.strength].every(Number.isFinite) && mass.strength > 0));
@@ -118,7 +118,18 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
 test('craniofacial construction applies bounded Loomis orientation and rejects non-finite metrics', () => {
   const front = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0 });
   const turned = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 35, cranialPitchDeg: -12 });
-  assert.equal(front.landmarks.length, 12);
+  assert.equal(front.schemaVersion, 2);
+  assert.equal(front.landmarks.length, 34);
+  assert.equal(front.masses.length, 25);
+  const landmarkByName = new Map(front.landmarks.map((landmark) => [landmark.name, landmark.position]));
+  for (const required of ['glabella', 'nasion', 'left-inner-canthus', 'right-inner-canthus', 'left-zygion', 'right-zygion', 'left-alare', 'right-alare', 'subnasale', 'philtrum', 'upper-lip-center', 'stomion', 'lower-lip-center', 'left-mouth-corner', 'right-mouth-corner', 'menton', 'left-gonion', 'right-gonion', 'left-tragion', 'right-tragion']) {
+    assert.ok(landmarkByName.has(required), `missing facial construction landmark: ${required}`);
+  }
+  const leftEye = landmarkByName.get('left-eye-center')!;
+  const rightEye = landmarkByName.get('right-eye-center')!;
+  assert.ok(Math.abs(leftEye[0] + rightEye[0]) < 1e-9, 'front-facing eye landmarks must remain horizontally symmetric');
+  assert.ok(Math.abs(leftEye[1] - rightEye[1]) < 1e-9, 'front-facing eye landmarks must share height');
+  assert.ok(Math.abs(leftEye[2] - rightEye[2]) < 1e-9, 'front-facing eye landmarks must share depth');
   assert.ok(front.masses.every((mass) => [mass.x, mass.y, mass.z, mass.strength].every(Number.isFinite)));
   assert.notDeepEqual(front.landmarks[2]?.position, turned.landmarks[2]?.position, 'cranial orientation must affect landmark geometry');
   assert.throws(
