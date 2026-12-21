@@ -104,9 +104,16 @@ type PreparedDirectionalAtlas = {
   fileName: string;
   checksum: string;
   mobileBudgetPassed: boolean;
-  sourceAnimationName: string;
+  sourceAnimationNames: readonly string[];
   spriteSheet: LiveDirectionalSpriteSheet;
 };
+
+const GAMEPLAY_DIRECTIONAL_ANIMATION_STATES = [
+  { key: 'idle', clipName: 'Idle', loop: true },
+  { key: 'walk', clipName: 'Walk', loop: true },
+  { key: 'jump', clipName: 'Jump', loop: false },
+  { key: 'attack', clipName: 'Attack', loop: false },
+] as const;
 
 function assertSafeEmbeddedGlb(bytes: Uint8Array, code: string): void {
   const report = preflightGltf(bytes, { requireEmbeddedResources: true });
@@ -714,7 +721,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         fileName: `${baseName}_${clipSlug}_directional_atlas.${encodedAtlas.mime === 'image/webp' ? 'webp' : 'png'}`,
         checksum: atlasChecksum,
         mobileBudgetPassed,
-        sourceAnimationName: selectedAnimation,
+        sourceAnimationNames: [selectedAnimation],
         spriteSheet,
       };
       if (mountedRef.current) {
@@ -752,7 +759,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       setStatus('DIRECTIONAL_ATLAS_EXCEEDS_512_KIB_MOBILE_SPRITE_BUDGET');
       return;
     }
-    if (prepared.sourceAnimationName !== selectedAnimation || prepared.spriteSheet.loop !== animationLoop) {
+    const sourceClipsStillExist = prepared.sourceAnimationNames.every((name) =>
+      asset?.animations.some((clip) => clip.name === name));
+    const singleClipSettingsMatch = prepared.spriteSheet.schemaVersion === 1
+      ? prepared.sourceAnimationNames[0] === selectedAnimation && prepared.spriteSheet.loop === animationLoop
+      : true;
+    if (!sourceClipsStillExist || !singleClipSettingsMatch) {
       setStatus('DIRECTIONAL_ATLAS_STALE_REEXPORT_REQUIRED');
       return;
     }
@@ -918,10 +930,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               type="button"
               onClick={bindDirectionalAtlasToHero}
               disabled={!preparedDirectionalAtlas.mobileBudgetPassed || busy ||
-                preparedDirectionalAtlas.sourceAnimationName !== selectedAnimation ||
-                preparedDirectionalAtlas.spriteSheet.loop !== animationLoop}
+                !preparedDirectionalAtlas.sourceAnimationNames.every((name) => asset?.animations.some((clip) => clip.name === name)) ||
+                (preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 &&
+                  (preparedDirectionalAtlas.sourceAnimationNames[0] !== selectedAnimation ||
+                   preparedDirectionalAtlas.spriteSheet.loop !== animationLoop))}
               className="min-h-9 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
-              title="Explicitly replace the active 2D Hero slot with the generated 8-direction atlas"
+              title="Explicitly replace the active 2D Hero slot with the generated eight-direction atlas"
             >
               Bind atlas to 2D Hero
             </button>
