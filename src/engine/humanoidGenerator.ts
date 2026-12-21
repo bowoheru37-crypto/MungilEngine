@@ -1354,8 +1354,21 @@ export function resetHumanoidRestPose(asset: Pick<HumanoidAsset, 'root' | 'skele
   asset.root.updateMatrixWorld(true);
 }
 
-/** Exports a validated, portable GLB 2.0 with skin, inverse bind matrices and named clips. */
-export async function exportHumanoidGlb(asset: HumanoidAsset): Promise<Uint8Array> {
+export interface HumanoidGlbExportOptions {
+  /** Include the eight named directional cameras as real glTF camera nodes. */
+  includeDirectionalCameras?: boolean;
+  /** Applied only when includeDirectionalCameras is enabled. */
+  cameraOptions?: HumanoidDirectionalCameraOptions;
+}
+
+/**
+ * Exports a validated, portable GLB 2.0 with skin, inverse bind matrices and named clips.
+ * Directional camera nodes are opt-in to preserve the existing compact export contract.
+ */
+export async function exportHumanoidGlb(
+  asset: HumanoidAsset,
+  options: HumanoidGlbExportOptions = {},
+): Promise<Uint8Array> {
   const before = validateHumanoidAsset(asset);
   if (!before.valid) throw new Error(`HUMANOID_EXPORT_SOURCE_INVALID:${before.issues.join(',')}`);
   const snapshots = asset.skeleton.bones.map((bone) => ({
@@ -1364,8 +1377,14 @@ export async function exportHumanoidGlb(asset: HumanoidAsset): Promise<Uint8Arra
     quaternion: bone.quaternion.clone(),
     scale: bone.scale.clone(),
   }));
+  const directionalCameras: HumanoidDirectionalView[] = [];
   try {
     resetHumanoidRestPose(asset);
+    asset.root.updateMatrixWorld(true);
+    if (options.includeDirectionalCameras) {
+      directionalCameras.push(...buildHumanoidDirectionalCameraSet(asset, options.cameraOptions));
+      for (const view of directionalCameras) asset.mesh.attach(view.camera);
+    }
     const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
     const exporter = new GLTFExporter();
     asset.root.updateMatrixWorld(true);
@@ -1388,10 +1407,30 @@ export async function exportHumanoidGlb(asset: HumanoidAsset): Promise<Uint8Arra
     if (!Number.isInteger(firstSkin.inverseBindMatrices)) throw new Error('HUMANOID_EXPORT_INVERSE_BIND_MATRICES_MISSING');
     const exportedNames = animations.map((item) => (item as { name?: string }).name ?? '');
     for (const required of before.animationNames) {
-      if (!exportedNames.includes(required)) throw new Error(`HUMANOID_EXPORT_ANIMATION_MISSING:${required}`);
+      if (!exportedNames.includes(required)) throw new Error('HUMANOID_EXPORT_ANIMATION_MISSING:' + required);
+    }
+    if (options.includeDirectionalCameras) {
+      const nodes = Array.isArray(json.nodes) ? json.nodes as Array<Record<string, unknown>> : [];
+      const cameraNodes = nodes.filter((node) => Number.isInteger(node.camera));
+      const expectedDirections = HUMANOID_DIRECTIONS.map(({ direction }) => direction);
+      const exportedDirections = cameraNodes.map((node) => {
+        const extras = node.extras && typeof node.extras === 'object'
+          ? node.extras as Record<string, unknown>
+          : {};
+        return extras.direction;
+      });
+      if (cameraNodes.length !== expectedDirections.length) {
+        throw new Error('HUMANOID_EXPORT_DIRECTIONAL_CAMERA_COUNT_INVALID');
+      }
+      for (const direction of expectedDirections) {
+        if (!exportedDirections.includes(direction)) {
+          throw new Error('HUMANOID_EXPORT_DIRECTIONAL_CAMERA_MISSING:' + direction);
+        }
+      }
     }
     return bytes;
   } finally {
+    for (const view of directionalCameras) view.camera.removeFromParent();
     for (const snapshot of snapshots) {
       snapshot.bone.position.copy(snapshot.position);
       snapshot.bone.quaternion.copy(snapshot.quaternion);
