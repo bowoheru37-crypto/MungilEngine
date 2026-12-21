@@ -844,6 +844,141 @@ export interface HumanoidLodSet {
   lod2: HumanoidAsset;
 }
 
+
+export type HumanoidFacingDirection =
+  | 'front' | 'front-right' | 'right' | 'back-right'
+  | 'back' | 'back-left' | 'left' | 'front-left';
+
+export interface HumanoidDirectionalCameraOptions {
+  /** Camera orbit is independent of the subject's facing yaw. 0° looks from +Z. */
+  cameraOrbitAzimuthDeg?: number;
+  elevationDeg?: number;
+  aspectRatio?: number;
+  /** 35 mm-style vertical sensor model; 50 mm + 24 mm sensor height is the default. */
+  focalLengthMm?: number;
+  sensorHeightMm?: number;
+  /** Explicit vertical FOV overrides focal-length-derived FOV. */
+  verticalFovDeg?: number;
+  /** Multiplier applied to the measured bounding-sphere framing. */
+  framingPadding?: number;
+  projection?: 'perspective' | 'orthographic';
+}
+
+export interface HumanoidDirectionalView {
+  direction: HumanoidFacingDirection;
+  subjectFacingYawDeg: number;
+  subjectRotation: THREE.Quaternion;
+  cameraOrbitAzimuthDeg: number;
+  elevationDeg: number;
+  projection: 'perspective' | 'orthographic';
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  target: THREE.Vector3;
+}
+
+const HUMANOID_DIRECTIONS: ReadonlyArray<{ direction: HumanoidFacingDirection; yawDeg: number }> = [
+  { direction: 'front', yawDeg: 0 },
+  { direction: 'front-right', yawDeg: 45 },
+  { direction: 'right', yawDeg: 90 },
+  { direction: 'back-right', yawDeg: 135 },
+  { direction: 'back', yawDeg: 180 },
+  { direction: 'back-left', yawDeg: 225 },
+  { direction: 'left', yawDeg: 270 },
+  { direction: 'front-left', yawDeg: 315 },
+];
+
+/**
+ * Builds eight subject-facing poses with a shared, independently configurable camera.
+ * This returns real Three.js camera matrices and subject quaternions; it does not claim
+ * that pixels have been rendered. The caller renders each descriptor and validates bytes.
+ */
+export function buildHumanoidDirectionalCameraSet(
+  asset: HumanoidAsset,
+  options: HumanoidDirectionalCameraOptions = {},
+): HumanoidDirectionalView[] {
+  if (!asset?.root || !asset.mesh) throw new TypeError('HUMANOID_DIRECTIONAL_ASSET_REQUIRED');
+  const cameraOrbitAzimuthDeg = options.cameraOrbitAzimuthDeg ?? 0;
+  const elevationDeg = options.elevationDeg ?? 25;
+  const aspectRatio = options.aspectRatio ?? 1;
+  const focalLengthMm = options.focalLengthMm ?? 50;
+  const sensorHeightMm = options.sensorHeightMm ?? 24;
+  const verticalFovDeg = options.verticalFovDeg ?? THREE.MathUtils.radToDeg(2 * Math.atan(sensorHeightMm / (2 * focalLengthMm)));
+  const framingPadding = options.framingPadding ?? 1.15;
+  const projection = options.projection ?? 'orthographic';
+  for (const [name, value] of Object.entries({ cameraOrbitAzimuthDeg, elevationDeg, aspectRatio, focalLengthMm, sensorHeightMm, verticalFovDeg, framingPadding })) {
+    if (!Number.isFinite(value)) throw new RangeError(`HUMANOID_CAMERA_${name.toUpperCase()}_MUST_BE_FINITE`);
+  }
+  if (elevationDeg <= -89 || elevationDeg >= 89) throw new RangeError('HUMANOID_CAMERA_ELEVATION_OUT_OF_RANGE');
+  if (aspectRatio <= 0 || aspectRatio > 16) throw new RangeError('HUMANOID_CAMERA_ASPECT_RATIO_OUT_OF_RANGE');
+  if (focalLengthMm <= 1 || focalLengthMm > 1000 || sensorHeightMm <= 1 || sensorHeightMm > 100) throw new RangeError('HUMANOID_CAMERA_SENSOR_MODEL_OUT_OF_RANGE');
+  if (verticalFovDeg <= 1 || verticalFovDeg >= 120) throw new RangeError('HUMANOID_CAMERA_FOV_OUT_OF_RANGE');
+  if (framingPadding < 1 || framingPadding > 4) throw new RangeError('HUMANOID_CAMERA_FRAMING_PADDING_OUT_OF_RANGE');
+  if (projection !== 'perspective' && projection !== 'orthographic') throw new RangeError('HUMANOID_CAMERA_PROJECTION_UNSUPPORTED');
+
+  asset.root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(asset.root);
+  if (bounds.isEmpty()) throw new Error('HUMANOID_CAMERA_BOUNDS_EMPTY');
+  const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+  if (!Number.isFinite(sphere.radius) || sphere.radius <= 0) throw new Error('HUMANOID_CAMERA_BOUNDS_INVALID');
+  const target = sphere.center.clone();
+  const azimuth = THREE.MathUtils.degToRad(cameraOrbitAzimuthDeg);
+  const elevation = THREE.MathUtils.degToRad(elevationDeg);
+  const horizontal = Math.cos(elevation);
+  const direction = new THREE.Vector3(
+    Math.sin(azimuth) * horizontal,
+    Math.sin(elevation),
+    Math.cos(azimuth) * horizontal,
+  ).normalize();
+  const perspectiveDistance = (sphere.radius * framingPadding) / Math.sin(THREE.MathUtils.degToRad(verticalFovDeg / 2));
+  const cameraPosition = target.clone().addScaledVector(direction, perspectiveDistance);
+  const near = Math.max(0.001, perspectiveDistance - sphere.radius * framingPadding * 1.5);
+  const far = Math.max(near + 1, perspectiveDistance + sphere.radius * framingPadding * 1.5);
+
+  return HUMANOID_DIRECTIONS.map(({ direction: facingDirection, yawDeg }) => {
+    let camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    if (projection === 'perspective') {
+      camera = new THREE.PerspectiveCamera(verticalFovDeg, aspectRatio, near, far);
+    } else {
+      const halfHeight = sphere.radius * framingPadding;
+      camera = new THREE.OrthographicCamera(
+        -halfHeight * aspectRatio, halfHeight * aspectRatio, halfHeight, -halfHeight, near, far,
+      );
+    }
+    camera.name = `MUNGIL_${facingDirection.toUpperCase().replaceAll('-', '_')}_${projection.toUpperCase()}`;
+    camera.position.copy(cameraPosition);
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    camera.userData = {
+      generator: 'MUNGIL_DIRECTIONAL_CAMERA_SET_V1',
+      direction: facingDirection,
+      subjectFacingYawDeg: yawDeg,
+      cameraOrbitAzimuthDeg,
+      elevationDeg,
+      projection,
+      verticalFovDeg: projection === 'perspective' ? verticalFovDeg : null,
+      focalLengthMm: projection === 'perspective' ? focalLengthMm : null,
+      sensorHeightMm: projection === 'perspective' ? sensorHeightMm : null,
+      sensorFit: 'vertical',
+      orthographicHeight: projection === 'orthographic' ? sphere.radius * framingPadding * 2 : null,
+      aspectRatio,
+      framingPadding,
+      target: target.toArray(),
+      worldBounds: { min: bounds.min.toArray(), max: bounds.max.toArray() },
+    };
+    const subjectRotation = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, THREE.MathUtils.degToRad(yawDeg));
+    return {
+      direction: facingDirection,
+      subjectFacingYawDeg: yawDeg,
+      subjectRotation,
+      cameraOrbitAzimuthDeg,
+      elevationDeg,
+      projection,
+      camera,
+      target: target.clone(),
+    };
+  });
+}
+
 /** Creates compatible high/medium/low topology variants with an identical humanoid bone contract. */
 export function generateHumanoidLodSet(options: HumanoidGenerationOptions): HumanoidLodSet {
   const common = { ...options };
