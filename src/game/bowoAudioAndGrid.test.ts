@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  BOWO_PLAYER_ATTACK_ANIMATION_SECONDS,
+  BOWO_PLAYER_JUMP_FLIGHT_SECONDS,
+  BOWO_PLAYER_JUMP_INITIAL_VELOCITY,
+  BOWO_WORLD_GRAVITY,
   clearBowoEvents,
   createInitialBowoWorld,
+  getBowoActionAnimationElapsedMs,
   stepBowoWorld,
   type BowoInputState,
 } from './bowoSim.ts';
@@ -328,4 +333,62 @@ test('inspectorGrid helpers snap coordinates, align entities to stage anchors, a
 
   const alignedY = alignEntitiesToSelectedAxis(sampleEntities, 'player', 'y', 16);
   assert.ok(alignedY.every((e) => e.y === 272));
+});
+
+
+test('Bowo action-local animation clocks restart one-shot clips and follow fixed-step simulation progress', () => {
+  const attackDuration = BOWO_PLAYER_ATTACK_ANIMATION_SECONDS;
+  assert.equal(
+    getBowoActionAnimationElapsedMs({ jumpVz: BOWO_PLAYER_JUMP_INITIAL_VELOCITY, slashAnimSec: attackDuration }, 'attack'),
+    0,
+  );
+  assert.equal(
+    getBowoActionAnimationElapsedMs({ jumpVz: 0, slashAnimSec: attackDuration / 2 }, 'attack'),
+    attackDuration * 500,
+  );
+  assert.equal(
+    getBowoActionAnimationElapsedMs({ jumpVz: 0, slashAnimSec: 0 }, 'attack'),
+    attackDuration * 1000,
+  );
+  assert.equal(
+    getBowoActionAnimationElapsedMs({ jumpVz: 0, slashAnimSec: attackDuration * 2 }, 'attack'),
+    0,
+    'attack progress is clamped when the countdown is above its initial value',
+  );
+
+  const initialJumpVelocity = BOWO_PLAYER_JUMP_INITIAL_VELOCITY;
+  assert.equal(
+    getBowoActionAnimationElapsedMs({ jumpVz: initialJumpVelocity, slashAnimSec: 0 }, 'jump'),
+    0,
+  );
+  const halfFlightVelocity = initialJumpVelocity - BOWO_WORLD_GRAVITY * (BOWO_PLAYER_JUMP_FLIGHT_SECONDS / 2);
+  const halfFlightElapsed = getBowoActionAnimationElapsedMs(
+    { jumpVz: halfFlightVelocity, slashAnimSec: 0 },
+    'jump',
+  );
+  assert.ok(Math.abs(halfFlightElapsed - BOWO_PLAYER_JUMP_FLIGHT_SECONDS * 500) < 1e-9);
+  assert.equal(
+    getBowoActionAnimationElapsedMs({ jumpVz: -initialJumpVelocity, slashAnimSec: 0 }, 'jump'),
+    BOWO_PLAYER_JUMP_FLIGHT_SECONDS * 1000,
+    'jump progress is clamped at the end of the simulated flight',
+  );
+
+  const world = createInitialBowoWorld({ status: 'playing', level: 1 });
+  stepBowoWorld(world, 0.016, idleInput({ attackPressed: true }));
+  assert.ok(world.player.slashAnimSec > 0);
+  const firstAttackProgress = getBowoActionAnimationElapsedMs(world.player, 'attack');
+  assert.ok(firstAttackProgress > 0 && firstAttackProgress < 32);
+  stepBowoWorld(world, 0.016, idleInput());
+  assert.ok(getBowoActionAnimationElapsedMs(world.player, 'attack') > firstAttackProgress);
+
+  world.player.slashAnimSec = BOWO_PLAYER_ATTACK_ANIMATION_SECONDS;
+  assert.equal(
+    getBowoActionAnimationElapsedMs(world.player, 'attack'),
+    0,
+    'a newly triggered attack returns to its first frame regardless of time since asset binding',
+  );
+  stepBowoWorld(world, 0.016, idleInput({ jumpPressed: true }));
+  assert.ok(world.player.jumpVz < initialJumpVelocity);
+  const firstJumpProgress = getBowoActionAnimationElapsedMs(world.player, 'jump');
+  assert.ok(firstJumpProgress > 0 && firstJumpProgress < 32);
 });
