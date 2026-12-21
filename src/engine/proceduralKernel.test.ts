@@ -23,6 +23,34 @@ test('verified procedural control points produce a bounded, deterministic triang
   ));
 });
 
+
+test('procedural surface triangles have nonzero +Y winding across supported ring sizes and seeds', () => {
+  for (let pointCount = 3; pointCount <= 16; pointCount += 1) {
+    for (const seed of [0, 1, 17, 0x7fffffff]) {
+      const artifact = buildMungilProceduralKernel({
+        seed,
+        variationIndex: pointCount,
+        pointCount,
+        radius: 64,
+      });
+      const { vertices, indices, triangleCount } = artifact.surface;
+      assert.equal(triangleCount, pointCount);
+      for (let offset = 0; offset < indices.length; offset += 3) {
+        const a = vertices[indices[offset]!]!;
+        const b = vertices[indices[offset + 1]!]!;
+        const c = vertices[indices[offset + 2]!]!;
+        const abX = b.x - a.x;
+        const abZ = b.z - a.z;
+        const acX = c.x - a.x;
+        const acZ = c.z - a.z;
+        const twiceArea = abZ * acX - abX * acZ;
+        assert.ok(Number.isSafeInteger(twiceArea) && twiceArea > 0,
+          `expected non-degenerate +Y triangle for seed=${seed}, points=${pointCount}`);
+      }
+    }
+  }
+});
+
 test('procedural surface builder rejects duplicate, non-integer and undersized control rings', async () => {
   const { buildProceduralControlSurface } = await import('./proceduralKernel.ts');
   assert.throws(() => buildProceduralControlSurface([]), /POINT_COUNT_OUT_OF_RANGE/);
