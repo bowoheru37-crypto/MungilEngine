@@ -4,6 +4,8 @@ This directory contains maintained product, architecture, implementation-contrac
 
 ## Canonical product and engineering documents
 
+- Project Wiki / onboarding guide | [Wiki source pages](wiki/Home.md) | Explanatory navigation only; canonical contracts and live status remain in their existing documents. |
+
 | Subject | Canonical owner | Boundary |
 |---|---|---|
 | Repository entry point and quick start | [Root README](../README.md) | Product overview and getting started; detailed contracts live in their subject documents. |
