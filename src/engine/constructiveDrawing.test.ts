@@ -93,6 +93,29 @@ test('prompt-selected visual focus adds specialized construction passes without 
   assert.match(plan.promptGuidance, /do not imitate a named living artist/);
 });
 
+test('photorealism profile emits structured anatomy, optics and artifact gates without claiming generation success', () => {
+  const portrait = buildConstructiveDrawingPlan(
+    'photorealistic full-body humanoid portrait, three-quarter camera, physically based skin and studio lighting',
+    2026
+  );
+  const animal = buildConstructiveDrawingPlan('hyperrealistic running wolf in natural light', 2026);
+  const stylized = buildConstructiveDrawingPlan('stylized fantasy humanoid character', 2026);
+
+  assert.equal(portrait.photorealismProfile.enabled, true);
+  assert.equal(portrait.photorealismProfile.target, 'photoreal');
+  assert.ok(portrait.photorealismProfile.anatomyLandmarks.includes('cranium-centerline'));
+  assert.ok(portrait.photorealismProfile.anatomyLandmarks.includes('finger-joints'));
+  assert.deepEqual(portrait.photorealismProfile.requiredViews, ['front', 'side', 'three-quarter']);
+  assert.ok(portrait.photorealismProfile.opticalChecks.some((check) => check.includes('Fresnel')));
+  assert.ok(portrait.photorealismProfile.acceptanceChecks.some((check) => check.includes('imported bytes')));
+  assert.equal(portrait.photorealismProfile.evidenceBoundary, 'planner-constraints-only');
+
+  assert.equal(animal.photorealismProfile.enabled, true);
+  assert.ok(animal.photorealismProfile.anatomyLandmarks.includes('scapula'));
+  assert.equal(stylized.photorealismProfile.enabled, false);
+  assert.equal(stylized.photorealismProfile.target, 'stylized');
+});
+
 test('construction planner validates runtime inputs and bounds prompt analysis', () => {
   assert.throws(() => buildConstructiveDrawingPlan(null as never), {
     name: 'TypeError', message: 'DRAWING_PROMPT_MUST_BE_A_STRING',
