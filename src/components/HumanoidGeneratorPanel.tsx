@@ -618,6 +618,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             {conceptDraft && (conceptDraft.intent === 'character' || conceptDraft.intent === 'hybrid') && (
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => {
                   const options = toHumanoidGenerationOptions(conceptDraft, seed);
                   setPrompt(options.prompt);
@@ -632,6 +633,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             )}
             <button
               type="button"
+              disabled={busy}
               onClick={generate}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
             >
@@ -645,6 +647,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           Character prompt
           <textarea
             value={prompt}
+            disabled={busy}
             onChange={(event) => setPrompt(event.target.value)}
             rows={3}
             maxLength={4000}
@@ -655,25 +658,25 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         <div className="grid grid-cols-2 gap-2.5">
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Quality
-            <select value={qualityTier} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className={inputCls}>
+            <select value={qualityTier} disabled={busy} onChange={(event) => setQualityTier(event.target.value as HumanoidQualityTier)} className={inputCls}>
               {QUALITY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Style
-            <select value={artStyle} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className={inputCls}>
+            <select value={artStyle} disabled={busy} onChange={(event) => setArtStyle(event.target.value as HumanoidArtStyle)} className={inputCls}>
               {STYLE_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Proportions
-            <select value={bodyType} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className={inputCls}>
+            <select value={bodyType} disabled={busy} onChange={(event) => setBodyType(event.target.value as HumanoidBodyType)} className={inputCls}>
               {BODY_OPTIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
             Slot
-            <select value={slot} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className={inputCls}>
+            <select value={slot} disabled={busy} onChange={(event) => setSlot(event.target.value as LiveGameplaySlotId)} className={inputCls}>
               <option value="3d_hero">3D Hero</option>
               <option value="3d_npc">3D NPC / Boss</option>
             </select>
@@ -682,11 +685,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <label className="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
-            <input type="checkbox" checked={rootMotion} onChange={(event) => setRootMotion(event.target.checked)} className="accent-amber-500" />
+            <input type="checkbox" checked={rootMotion} disabled={busy} onChange={(event) => setRootMotion(event.target.checked)} className="accent-amber-500" />
             Root motion
           </label>
           <button
             type="button"
+            disabled={busy}
             onClick={() => setSeed((value) => value + 1)}
             className="min-h-9 rounded-lg border border-slate-200 px-2.5 font-mono text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300 cursor-pointer"
           >
@@ -756,6 +760,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             <select
               aria-label="Animation clip"
               value={selectedAnimation}
+              disabled={busy}
               onChange={(event) => setSelectedAnimation(event.target.value)}
               className="min-h-10 min-w-[160px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
             >
@@ -765,6 +770,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             </select>
             <button
               type="button"
+              disabled={busy}
               onClick={() => setAnimationPlaying((value) => !value)}
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 px-3 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
             >
@@ -772,7 +778,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
               <span>{animationPlaying ? 'Pause' : 'Play'}</span>
             </button>
             <label className="flex min-h-10 items-center gap-1.5 px-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input type="checkbox" checked={animationLoop} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-amber-500" />
+              <input type="checkbox" checked={animationLoop} disabled={busy} onChange={(event) => setAnimationLoop(event.target.checked)} className="accent-amber-500" />
               Loop
             </label>
           </div>
