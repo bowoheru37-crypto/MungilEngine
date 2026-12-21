@@ -814,8 +814,8 @@ export async function composeDirectionalAnimationAtlasRgba(
   if (!Number.isSafeInteger(frameCount) || frameCount! < 2 || frameCount! > 8) {
     throw new RangeError('DIRECTIONAL_ATLAS_FRAME_SET_INCOMPLETE');
   }
-  const inferredNames = options.animationNames ?? (frames.some((frame) => typeof frame.animationName === 'string')
-    ? [...new Set(frames.map((frame) => frame.animationName))]
+  const inferredNames: readonly string[] = options.animationNames ?? (frames.some((frame) => typeof frame.animationName === 'string')
+    ? [...new Set(frames.map((frame) => frame.animationName).filter((name): name is string => typeof name === 'string'))]
     : ['default']);
   if (!Array.isArray(inferredNames) || inferredNames.length < 1 || inferredNames.length > 4 ||
       inferredNames.some((name) => typeof name !== 'string' || !/^[A-Za-z0-9 _-]{1,48}$/.test(name)) ||
