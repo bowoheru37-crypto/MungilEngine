@@ -5,6 +5,7 @@ import {
   buildHumanoidDirectionalCameraSet,
   buildHumanoidCameraCoverageSet,
   renderHumanoidDirectionalViews,
+  renderHumanoidAnimationDirectionalViews,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
   generateHumanoidLodSet,
@@ -237,6 +238,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   const priorRenderTarget = { name: 'editor-preview-target' } as unknown as THREE.WebGLRenderTarget;
   let activeRenderTarget: THREE.WebGLRenderTarget | null = priorRenderTarget;
   const renderedCameras: THREE.Camera[] = [];
+  const renderedLegPoses: number[][] = [];
   const renderer = {
     domElement: canvas,
     getSize(target: THREE.Vector2) { return target.set(width, height); },
@@ -261,6 +263,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
       assert.deepEqual(activeScissor.toArray(), [0, 0, width, height], 'capture must use full-canvas scissor bounds');
       assert.equal(activeScissorTest, false, 'capture must not inherit editor clipping');
       renderedCameras.push(camera);
+      renderedLegPoses.push(asset.bones.get('LeftUpperLeg')!.quaternion.toArray());
     },
   } as unknown as THREE.WebGLRenderer;
 
@@ -303,6 +306,38 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.ok(renderedCameras.slice(8).every((camera) => camera instanceof THREE.PerspectiveCamera));
   assert.ok(renderedCameras.slice(8).every((camera) => Math.abs((camera as unknown as THREE.PerspectiveCamera).aspect - 2) < 1e-9));
   assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12));
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
+
+  const leftLeg = asset.bones.get('LeftUpperLeg')!;
+  const leftLegBeforeAnimation = leftLeg.quaternion.clone();
+  const animationRenderStart = renderedLegPoses.length;
+  const animationArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
+    clipNames: ['Walk'],
+    frameCount: 2,
+    loop: true,
+    width: 128,
+    height: 128,
+    projection: 'orthographic',
+    cameraOrbitMode: 'fixed',
+    elevationDeg: 10,
+    maxBytesPerView: 2 * 1024 * 1024,
+    maxTotalBytes: 4 * 1024 * 1024,
+  });
+  assert.equal(animationArtifacts.length, 16);
+  assert.deepEqual([...new Set(animationArtifacts.map((item) => item.frameIndex))], [0, 1]);
+  assert.deepEqual([...new Set(animationArtifacts.map((item) => item.direction))], [
+    'front', 'front-right', 'right', 'back-right', 'back', 'back-left', 'left', 'front-left',
+  ]);
+  assert.ok(animationArtifacts.every((item) => item.animationName === 'Walk' && item.frameCount === 2 && item.looped));
+  assert.deepEqual([...new Set(animationArtifacts.map((item) => item.sampleTimeSec))], [0, 0.5]);
+  assert.equal(new Set(animationArtifacts.map((item) => item.artifactId)).size, 16);
+  assert.ok(animationArtifacts.every((item) => item.sha256.length === 64 && item.byteLength > 0));
+  const firstFramePose = renderedLegPoses[animationRenderStart]!;
+  const secondFramePose = renderedLegPoses[animationRenderStart + 8]!;
+  assert.ok(firstFramePose.some((value, index) => Math.abs(value - secondFramePose[index]!) > 1e-4),
+    'different Walk frame times must render different skeletal poses');
+  assert.ok(leftLeg.quaternion.toArray().every((value, index) => Math.abs(value - leftLegBeforeAnimation.toArray()[index]!) < 1e-12),
+    'the original skeletal pose must be restored after animation sprite rendering');
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
 
   corruptDimensions = true;
