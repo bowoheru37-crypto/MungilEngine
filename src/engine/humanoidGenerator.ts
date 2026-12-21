@@ -1096,6 +1096,9 @@ export async function renderHumanoidDirectionalViews(
         if (!verification.ok) {
           throw new Error(`HUMANOID_DIRECTIONAL_ARTIFACT_INVALID:${view.direction}:${verification.error}`);
         }
+        if (verification.metrics.width !== width || verification.metrics.height !== height) {
+          throw new Error(`HUMANOID_DIRECTIONAL_ARTIFACT_DIMENSIONS_MISMATCH:${view.direction}`);
+        }
         const totalBytes = artifacts.reduce((total, artifact) => total + artifact.byteLength, 0) + bytes.byteLength;
         if (totalBytes > maxTotalBytes) {
           throw new Error('HUMANOID_DIRECTIONAL_TOTAL_BYTE_BUDGET_EXCEEDED');
