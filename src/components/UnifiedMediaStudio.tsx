@@ -436,7 +436,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       height: initial.height,
       rgba: initial.rgba,
       dataUrl: initial.dataUrl,
-      sourceLabel: 'Instant Pixel Forge',
+      sourceLabel: 'Offline Procedural Raster',
       forgedAsset: initial,
     };
   });
@@ -710,7 +710,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       height: created.height,
       rgba: created.rgba,
       dataUrl: created.dataUrl,
-      sourceLabel: 'Instant Pixel Forge',
+      sourceLabel: 'Offline Procedural Raster',
       forgedAsset: created,
     });
     setImageNotice({ tone: 'ok', text: `${preset.label} ready.` });
@@ -771,16 +771,16 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       });
       setRasterAndResetDerived({
         id: created.id,
-        label: created.variantSignature || 'Generated Sprite',
+        label: created.variantSignature || 'Generated Image',
         prompt: cleanPrompt,
         width: created.width,
         height: created.height,
         rgba: created.rgba,
         dataUrl: created.dataUrl,
-        sourceLabel: 'Instant Pixel Forge',
+        sourceLabel: 'Offline Procedural Raster',
         forgedAsset: created,
       });
-      setImageNotice({ tone: 'ok', text: `Generated ${created.width}x${created.height} sprite.` });
+      setImageNotice({ tone: 'ok', text: `Generated ${created.width}x${created.height} image.` });
       return;
     }
 
@@ -1941,7 +1941,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   }}
                   className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                 >
-                  <option value="local-fast-raster">Instant Pixel Forge (Offline)</option>
+                  <option value="local-fast-raster">Offline Procedural Raster (Offline)</option>
                   <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image</option>
                   <option value="gemini-nano-banana-3">Gemini Nano Banana 3</option>
                 </select>
@@ -1961,13 +1961,13 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
                 {imageModel === 'local-fast-raster' ? (
                   <select
-                    aria-label="Sprite size"
+                    aria-label="Preview size"
                     value={localSize}
                     onChange={(e) => setLocalSize(Number(e.target.value) === 128 ? 128 : 64)}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
-                    <option value={64}>64px Sprite</option>
-                    <option value={128}>128px Sprite</option>
+                    <option value={64}>64px Preview</option>
+                    <option value={128}>128px Preview</option>
                   </select>
                 ) : (
                   <select
@@ -2066,7 +2066,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 <img
                   src={activeRaster.dataUrl}
                   alt={activeRaster.label}
-                  className={`pixel-crisp object-contain ${
+                  className={`${
+                    activeRaster.forgedAsset?.renderingMode === 'pixel-grid' || activeStyleId === 'pixel' || activeStyleId === 'retro' || activeStyleId === 'raycast' ? 'pixel-crisp' : ''
+                  } object-contain ${
                     activeRaster.width <= 128 && activeRaster.height <= 128
                       ? 'h-48 w-48 sm:h-52 sm:w-52'
                       : 'max-h-64 max-w-full'
