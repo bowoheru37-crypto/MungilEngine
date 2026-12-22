@@ -1786,3 +1786,13 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Remaining facial gates: expression/blendshape deformation, dynamic eyelid blink and gaze, dense topology/retopology, UV texture detail, occlusion-aware face fitting, and artist review across frontal/profile/three-quarter views. The new nose/lip/ear/brow meshes are static geometric accents and do not claim to solve these gaps.
 - Build still reports the existing large WABT worker and Three.js vendor chunks. Mobile bundle splitting and physical low-end Android profiling remain separate acceptance tasks.
 - Not merged. Exact-head Web/TypeScript, CodeQL, Dependency Review, Android scope and Cloud Run container smoke must pass before merge. Android API 21 CI path skips are not physical device acceptance; production remains HOLD.
+
+## Runtime eye-pose controls — 23 December 2026
+
+- Working branch: `feat/humanoid-eye-pose-controls-2026-12-23`, based on canonical `main` after PR #630 merge (`2a9496c37da42ba6247b43130eccc3158a1472af`).
+- Added `applyHumanoidEyePose()` to the existing humanoid generator owner. It applies bounded horizontal/vertical gaze rotation (±30°/±20°) and independent left/right blink weights [0,1] to the existing realistic eye assemblies, stores only current pose values in runtime object metadata, and restores the exact neutral quaternion/scale when called with an empty pose.
+- Input values are checked for finite numbers and clamped to the supported range. Non-realistic assets do not allocate the PBR eye assembly; explicit pose application to those styles fails with a stable unsupported-style error.
+- Regression coverage verifies gaze changes, independent blink controls, clamping, exact neutral reset and non-finite input rejection.
+- Local validation: humanoid suite 33/33 passed; full repository suite 1,018 passed, 0 failed, 6 skipped; TypeScript `tsc --noEmit` passed; production Vite build passed; `git diff --check` passed.
+- The current blink control scales the eye assembly vertically; it is a bounded runtime pose primitive, not anatomically correct eyelid-surface deformation. No camera inference, face tracking, expression recognition, facial identity recognition or biometric storage is implemented. Blendshape/expression deformation and UI controls remain separate tasks.
+- Production remains HOLD pending exact-head CI and broader visual/device acceptance.

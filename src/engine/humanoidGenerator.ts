@@ -16,6 +16,16 @@ export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
 export type HumanoidBodyType = 'athletic' | 'slender' | 'broad' | 'heavy' | 'chibi';
 
+export interface HumanoidEyePose {
+  /** Horizontal eye aim relative to the generated neutral head pose. */
+  gazeYawDeg?: number;
+  /** Vertical eye aim relative to the generated neutral head pose. */
+  gazePitchDeg?: number;
+  /** Closed-eye amount in [0, 1], applied independently to each eye. */
+  blinkLeft?: number;
+  blinkRight?: number;
+}
+
 export interface HumanoidGenerationOptions {
   prompt: string;
   seed?: number;
@@ -683,6 +693,8 @@ function createProceduralEyeDetails(input: {
     eye.name = 'MUNGIL_Eye_' + side;
     eye.position.copy(input.headBone.worldToLocal(eyeWorldPosition));
     eye.quaternion.copy(eyeOrientation);
+    eye.userData.mungilRestQuaternion = eyeOrientation.toArray();
+    eye.userData.mungilEyePose = { gazeYawDeg: 0, gazePitchDeg: 0, blink: 0 };
     eyeRoot.add(eye);
 
     const sclera = new THREE.Mesh(scleraGeometry, scleraMaterial);
@@ -772,6 +784,50 @@ function createProceduralEyeDetails(input: {
 
   input.headBone.updateWorldMatrix(true, true);
   return { geometries, materials, eyeCount, facialFeatureCount };
+}
+
+/**
+ * Applies a bounded, non-biometric runtime eye pose to the generated PBR eye
+ * assemblies. This is animation control only; it does not infer identity or
+ * facial expression from a camera or source image.
+ */
+export function applyHumanoidEyePose(asset: HumanoidAsset, pose: HumanoidEyePose = {}): void {
+  if (!asset?.root || !asset.bones?.get('Head')) throw new TypeError('HUMANOID_EYE_POSE_ASSET_REQUIRED');
+  if (!pose || typeof pose !== 'object' || Array.isArray(pose)) throw new TypeError('HUMANOID_EYE_POSE_INPUT_INVALID');
+  const readFinite = (name: keyof HumanoidEyePose, value: number | undefined, fallback: number): number => {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new RangeError('HUMANOID_EYE_POSE_' + String(name).toUpperCase() + '_INVALID');
+    return value;
+  };
+  const yawDeg = THREE.MathUtils.clamp(readFinite('gazeYawDeg', pose.gazeYawDeg, 0), -30, 30);
+  const pitchDeg = THREE.MathUtils.clamp(readFinite('gazePitchDeg', pose.gazePitchDeg, 0), -20, 20);
+  const blinkBySide = {
+    left: THREE.MathUtils.clamp(readFinite('blinkLeft', pose.blinkLeft, 0), 0, 1),
+    right: THREE.MathUtils.clamp(readFinite('blinkRight', pose.blinkRight, 0), 0, 1),
+  } as const;
+  const head = asset.bones.get('Head')!;
+  const faceRoot = head.getObjectByName('MUNGIL_ProceduralEyeDetails');
+  if (!faceRoot) {
+    if (pose.gazeYawDeg === undefined && pose.gazePitchDeg === undefined && pose.blinkLeft === undefined && pose.blinkRight === undefined) return;
+    throw new Error('HUMANOID_EYE_POSE_UNSUPPORTED_FOR_ART_STYLE');
+  }
+  const yaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(yawDeg));
+  const pitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), THREE.MathUtils.degToRad(pitchDeg));
+  for (const side of ['left', 'right'] as const) {
+    const eye = faceRoot.getObjectByName('MUNGIL_Eye_' + side);
+    if (!eye) throw new Error('HUMANOID_EYE_POSE_ASSEMBLY_MISSING:' + side);
+    const rest = eye.userData.mungilRestQuaternion;
+    if (!Array.isArray(rest) || rest.length !== 4 || !rest.every((part) => typeof part === 'number' && Number.isFinite(part))) {
+      throw new Error('HUMANOID_EYE_POSE_REST_TRANSFORM_MISSING:' + side);
+    }
+    eye.quaternion.fromArray(rest as number[]).multiply(yaw).multiply(pitch);
+    const blink = blinkBySide[side];
+    // Scale only the eye assembly vertically; the eye group and all source
+    // geometry remain unchanged and the neutral pose is exactly reproducible.
+    eye.scale.set(1, 1 - blink * 0.92, 1);
+    eye.userData.mungilEyePose = { gazeYawDeg: yawDeg, gazePitchDeg: pitchDeg, blink };
+  }
+  asset.root.updateMatrixWorld(true);
 }
 
 
