@@ -134,6 +134,8 @@ function createTexture(bytes: Uint8Array, size: number, colorSpace: THREE.ColorS
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
+  // A small anisotropic budget preserves continuous detail at oblique camera angles.
+  texture.anisotropy = 4;
   texture.flipY = false;
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;
