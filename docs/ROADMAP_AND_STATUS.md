@@ -1664,3 +1664,13 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Exact-head CI: Node 22/24/26 passed; Dependency Review passed; individual CodeQL C/C++, JavaScript/TypeScript, Python and Actions jobs passed (aggregate CodeQL summary was neutral); Cloud Run container build/smoke passed; Android scope passed. Android build/instrumentation/API 21 jobs were path-skipped, and actual Cloud Run deployment was skipped because deployment configuration was unavailable.
 - Acceptance boundary: this removes the coarse pixel-grid default/fallback in the existing 2D sprite owner. It is not artist-grade photorealism, does not replace the 3D humanoid/GLB path, and does not certify eight-facing visual quality, anatomical deformation, physical Android API 21 performance or production deployment. The 2D construction grammar still uses a bounded 32-unit design space rendered at higher output resolution.
 - Next gates remain visual artist review of facial features/hands/feet/materials, complete 3D anatomical topology/deformation, eight-facing and animation atlas artifact review, all-genre/runtime binding, physical API 21 profiling and production security acceptance under #110.
+
+
+## Humanoid appendage surface refinement — 22 December 2026
+
+- [PR #617](https://github.com/bowoheru37-crypto/MungilEngine/pull/617) merged to canonical `main` as `9c94de4dbedc67acf41ad39e9bb1c12d5717f832`.
+- Realistic/semi-realistic hand and foot details now encode a two-segment thumb/hallux and three-segment remaining digits, joint-transition volumes, nail plates, and GLB-exported per-digit metadata. Aggregate surface-segment counts: 28 across both hands and 28 across both feet.
+- Existing 29-bone skeleton, four-influence skinning, animation library and GLB joint contract remain unchanged. This is surface segmentation, not independent finger/toe articulation or tendon/skin simulation.
+- Exact-head local validation: lint passed; humanoid suite 31/31; full suite 1,008 passed, 0 failed, 6 skipped; production build passed; GLB validation and metadata round-trip passed.
+- Exact-head CI: Node 22/24/26 passed; CodeQL JS/TS, C/C++, Python and Actions passed; Dependency Review passed; Cloud Run image build/smoke passed; Android scope passed. Android API 21 and instrumentation jobs were path-skipped, and Cloud Run deployment was skipped because deployment configuration was unavailable.
+- Remaining acceptance: independent finger/toe rigging and animation, artist-reviewed anatomical proportions/topology, facial expression deformation, skin/hair/cloth quality, all-direction visual review, physical Android API 21 profiling and production deployment/security acceptance. Issue #382 remains OPEN; release remains HOLD.
