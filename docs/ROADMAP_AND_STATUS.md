@@ -3,7 +3,7 @@
 ## Current verified checkpoint
 
 **Canonical repository:** bowoheru37-crypto/MungilEngine
-**Canonical main:** 9a5bedb4db732631e94621588b1789492bbaf624
+**Canonical main:** aee04dd4b586c34c4dea9cf066b93c70722754f0
 
 This checkpoint supersedes older point-in-time status statements below where they conflict. Historical entries remain as audit evidence and are not the current PR inventory.
 
@@ -17,10 +17,10 @@ This checkpoint supersedes older point-in-time status statements below where the
 
 ### Current prompt-to-playable work
 
-- **PR #652 — OPEN / CI pending:** add a deterministic 30-fixed-step gameplay smoke test to the existing 2D/2.5D PromptPlayable factory. It validates runtime boot, fixed-step progress, finite player/entity state, bounded pools, movement/dash response and source-world immutability before launch.
+- **PR #652 — MERGED as aee04dd4b586c34c4dea9cf066b93c70722754f0:** add a deterministic 30-fixed-step gameplay smoke test to the existing 2D/2.5D PromptPlayable factory. It validates runtime boot, fixed-step progress, finite player/entity state, bounded pools, movement/dash response and source-world immutability before launch.
 - This is headless simulation evidence only. It does not verify generated/imported media bytes, screenshot/render quality, external asset generation, or arbitrary 3D blueprint gameplay rules.
 - Local validation on the current worktree: TypeScript passed; 1,036 tests total, 1,030 passed, 0 failed, 6 skipped; production build passed; git diff check passed.
-- Local Node is 25.9.0, outside the supported Node 22/24/26 matrix. GitHub CI on supported Node versions is required before merge.
+- Local Node is 25.9.0, outside the supported Node 22/24/26 matrix; GitHub CI on all three supported Node versions passed. CodeQL C/C++, Actions, Python and JavaScript/TypeScript plus Dependency Review passed. Cloud Run image build/smoke passed. Android jobs were skipped because this PR had no Android scope; Cloud Run deployment and the missing-config report were skipped because deployment configuration was not available.
 - Existing build warnings remain: WABT browser fs externalization and large worker/vendor chunks. No warning was silently suppressed.
 
 ### Remaining release boundaries
