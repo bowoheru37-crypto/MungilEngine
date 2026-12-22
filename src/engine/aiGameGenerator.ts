@@ -283,6 +283,9 @@ export function validateGeneratedGameHtml(html: string): GameHtmlValidationResul
   if (!/(<canvas\b|<svg\b|id=["']game|class=["'][^"']*game)/i.test(trimmed)) {
     issues.push('MISSING_GAME_SURFACE');
   }
+  if (!extractMetaContent(trimmed, 'game-genre')) issues.push('MISSING_GAME_GENRE_METADATA');
+  if (!extractMetaContent(trimmed, 'game-controls')) issues.push('MISSING_GAME_CONTROLS_METADATA');
+  if (!extractMetaContent(trimmed, 'game-summary')) issues.push('MISSING_GAME_SUMMARY_METADATA');
   const withoutInlineScriptBodies = trimmed.replace(
     /<script\b([^>]*)>[\s\S]*?<\/script\s*>/gi,
     (_full, attrs: string) => `<script${attrs}></script>`,
