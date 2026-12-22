@@ -27,6 +27,8 @@ export interface CraniofacialReferenceFit {
   readonly fittedLandmarkCount: number;
   readonly canonicalFaceWidth: 0.29;
   readonly mirrored: boolean;
+  /** In-plane roll removed from the supplied eye axis before geometric fitting. */
+  readonly referenceRollDeg: number;
 }
 
 export interface CraniofacialMetricInput {
@@ -121,14 +123,19 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
   // 234/454 are lateral face anchors; 33/133 and 362/263 are eye corners.
   const faceA = get(234);
   const faceB = get(454);
-  const faceWidthPx = Math.abs(faceB.x - faceA.x) * input.imageWidth;
+  const faceWidthPx = Math.hypot(
+    (faceB.x - faceA.x) * input.imageWidth,
+    (faceB.y - faceA.y) * input.imageHeight,
+  );
   if (!Number.isFinite(faceWidthPx) || faceWidthPx < input.imageWidth * 0.08 ||
       faceWidthPx > input.imageWidth * 0.95) {
     throw new RangeError('CRANIOFACIAL_MEDIAPIPE_FACE_WIDTH_INVALID');
   }
   const eyeA = average([33, 133]);
   const eyeB = average([362, 263]);
-  const eyeSpanPx = Math.abs(eyeB.x - eyeA.x) * input.imageWidth;
+  const eyeDeltaX = (eyeB.x - eyeA.x) * input.imageWidth;
+  const eyeDeltaY = (eyeB.y - eyeA.y) * input.imageHeight;
+  const eyeSpanPx = Math.hypot(eyeDeltaX, eyeDeltaY);
   if (eyeSpanPx < faceWidthPx * 0.12 || eyeSpanPx > faceWidthPx * 0.9) {
     throw new RangeError('CRANIOFACIAL_MEDIAPIPE_EYE_SPAN_INVALID');
   }
@@ -136,6 +143,13 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
   const eyeCenter = average([33, 133, 362, 263]);
   const scale = 0.29 / faceWidthPx;
   const mirrorSign = input.mirrored ? -1 : 1;
+  // MediaPipe landmarks may arrive from a tilted camera frame. Estimate only
+  // in-plane roll from the eye axis; do not pretend this corrects yaw/pitch.
+  let rollRad = Math.atan2(eyeDeltaY, eyeDeltaX);
+  if (rollRad > Math.PI / 2) rollRad -= Math.PI;
+  else if (rollRad < -Math.PI / 2) rollRad += Math.PI;
+  const cosRoll = Math.cos(rollRad);
+  const sinRoll = Math.sin(rollRad);
   const toLocal = (point: MediaPipeNormalizedFaceLandmark): FacePoint => {
     const px = point.x * input.imageWidth;
     const py = point.y * input.imageHeight;
@@ -143,9 +157,13 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
     const eyeX = eyeCenter.x * input.imageWidth;
     const eyeY = eyeCenter.y * input.imageHeight;
     const eyeZ = eyeCenter.z * input.imageWidth;
+    const dx = px - eyeX;
+    const dy = py - eyeY;
+    const leveledX = dx * cosRoll + dy * sinRoll;
+    const leveledY = -dx * sinRoll + dy * cosRoll;
     return [
-      clamp((px - eyeX) * scale * mirrorSign, -0.18, 0.18),
-      clamp((eyeY - py) * scale + 0.025, -0.22, 0.14),
+      clamp(leveledX * scale * mirrorSign, -0.18, 0.18),
+      clamp(-leveledY * scale + 0.025, -0.22, 0.14),
       clamp(0.145 - (pz - eyeZ) * scale, 0, 0.30),
     ];
   };
@@ -181,6 +199,7 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
       fittedLandmarkCount: Object.keys(anchors).length,
       canonicalFaceWidth: 0.29,
       mirrored: Boolean(input.mirrored),
+      referenceRollDeg: Number((rollRad * 180 / Math.PI).toFixed(3)),
     },
   };
 }
