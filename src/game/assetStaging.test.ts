@@ -41,6 +41,53 @@ test('classifyWorkshopAsset separates supported, blocked executables, and unsupp
   assert.match(fakePng.reason ?? '', /strict signature/i);
 });
 
+test('STL and PLY are reachable through strict Workshop intake and staging', async () => {
+  const stl = new Uint8Array(134);
+  const stlView = new DataView(stl.buffer);
+  stlView.setUint32(80, 1, true);
+  stlView.setFloat32(84, 0, true);
+  stlView.setFloat32(88, 0, true);
+  stlView.setFloat32(92, 1, true);
+  stlView.setFloat32(96, 0, true);
+  stlView.setFloat32(100, 0, true);
+  stlView.setFloat32(104, 0, true);
+  stlView.setFloat32(108, 1, true);
+  stlView.setFloat32(112, 0, true);
+  stlView.setFloat32(116, 0, true);
+  stlView.setFloat32(120, 0, true);
+  stlView.setFloat32(124, 1, true);
+  stlView.setFloat32(128, 0, true);
+
+  const ply = new TextEncoder().encode([
+    'ply',
+    'format ascii 1.0',
+    'element vertex 3',
+    'property float x',
+    'property float y',
+    'property float z',
+    'element face 1',
+    'property list uchar int vertex_indices',
+    'end_header',
+    '0 0 0',
+    '1 0 0',
+    '0 1 0',
+    '3 0 1 2',
+    '',
+  ].join('\n'));
+
+  assert.equal(classifyWorkshopAsset('models/triangle.stl', stl).status, 'supported');
+  assert.equal(classifyWorkshopAsset('models/triangle.ply', ply).status, 'supported');
+  assert.equal(classifyWorkshopAsset('models/fake.stl', new TextEncoder().encode('not stl')).status, 'unsupported');
+  assert.equal(classifyWorkshopAsset('models/fake.ply', new TextEncoder().encode('not ply')).status, 'unsupported');
+
+  const staged = await stageWorkshopAssetBatch([
+    { path: 'models/triangle.stl', bytes: stl },
+    { path: 'models/triangle.ply', bytes: ply },
+  ], []);
+  assert.equal(staged.ok, true);
+  assert.deepEqual(staged.stagedRecords.map((item) => item.category), ['3D', '3D']);
+});
+
 test('resolveGltfWithCompanions bundles external .bin buffer and texture image into self-contained glTF 2.0', () => {
   // 3 vertices (vec3 float32 = 36 bytes) + 3 indices (uint16 = 6 bytes) => 44 bytes aligned
   const binBytes = new Uint8Array(44);
