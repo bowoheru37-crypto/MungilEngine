@@ -57,7 +57,7 @@ export function App() {
     }
     return 'studio';
   });
-  const [vaultSection, setVaultSection] = useState<VaultSection>('assets');
+  const [vaultSection, setVaultSection] = useState<VaultSection>('projects');
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
   const [generatedWorldSeed, setGeneratedWorldSeed] = useState(4207);
   const [generatedWorldBrief, setGeneratedWorldBrief] = useState('');
@@ -517,7 +517,7 @@ export function App() {
               { id: 'explore', label: 'Explore' },
               { id: 'studio', label: 'Create' },
               { id: 'play', label: 'Play' },
-              { id: 'vault', label: 'Library' },
+              { id: 'vault', label: 'My Games' },
             ] as const
           ).map((item) => {
             const active = workspaceMode === item.id;
@@ -571,7 +571,7 @@ export function App() {
               {(
                 [
                   { id: 'assets', label: 'Assets' },
-                  { id: 'projects', label: 'Projects' },
+                  { id: 'projects', label: 'My Games' },
                   { id: 'scene', label: 'Saves' },
                   { id: 'tools', label: 'Tools' },
                 ] as const
