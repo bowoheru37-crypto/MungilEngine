@@ -592,7 +592,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const archive = createZipArchive(files, 48 * 1024 * 1024);
       triggerBlobDownload(`${baseName}_8-direction-assets.zip`, toArrayBuffer(archive), 'application/zip', 1500);
       if (mountedRef.current) {
-        setStatus(`Exported 8 gameplay PNGs + ${cameraCoverageArtifacts.length} verified 96-angle PNGs + camera-rig GLB · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP`);
+        setStatus(`Exported 8 gameplay PNGs + ${cameraCoverageArtifacts.length} verified camera-review PNGs + camera-rig GLB · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP`);
       }
     } catch (error) {
       if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_DIRECTIONAL_RENDER_FAILED');
