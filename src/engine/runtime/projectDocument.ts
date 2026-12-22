@@ -95,6 +95,7 @@ const VALID_ASSET_BINDING_SLOTS = new Set<LiveGameplaySlotId>([
   '3d_humanoid',
   '3d_npc',
   '3d_prop',
+  '3d_environment',
   '3d_texture',
   'ui_hud',
   'vfx_effect',

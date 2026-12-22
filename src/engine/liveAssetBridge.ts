@@ -37,6 +37,7 @@ export type LiveGameplaySlotId =
   | '3d_humanoid'
   | '3d_npc'
   | '3d_prop'
+  | '3d_environment'
   | '3d_texture'
   | 'ui_hud'
   | 'vfx_effect'
@@ -61,6 +62,7 @@ export const LIVE_GAMEPLAY_SLOTS: readonly LiveSlotDescriptor[] = [
   { id: '3d_humanoid', label: '3D Humanoid Rig', category: '3d', assetClass: 'humanoid', accepts: 'GLB / GLTF 2.0 / JSON', hint: 'Skinned humanoid character & rig animations' },
   { id: '3d_npc', label: '3D NPC / Boss Model', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Replaces Villager Kael (Sandbox) & Keeper (3D Arena)' },
   { id: '3d_prop', label: '3D World Prop', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Spawns standardized 3D landmark/prop near plaza' },
+  { id: '3d_environment', label: '3D Environment Preview', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Previews the generated environment in Sandbox; gameplay collision/navigation remain simulation-owned' },
   { id: '3d_texture', label: '3D Surface Texture', category: '3d', assetClass: 'image', accepts: 'PNG / SVG / WEBP', hint: 'Applies repeating terrain/plaza surface texture' },
   { id: 'ui_hud', label: 'HUD Theme / Overlay', category: '2d', assetClass: 'hud', accepts: 'JSON / PNG / SVG', hint: 'Customizes HUD accent & overlay styling' },
   { id: 'vfx_effect', label: 'VFX Particle Spec', category: '3d', assetClass: 'vfx', accepts: 'JSON / PNG / WEBP', hint: 'Customizes particle burst palette & density (<=64)' },
@@ -77,6 +79,7 @@ export const SLOT_TO_UNIFIED_CLASS: Readonly<Record<LiveGameplaySlotId, UnifiedA
   '3d_humanoid': 'humanoid',
   '3d_npc': 'glb',
   '3d_prop': 'glb',
+  '3d_environment': 'glb',
   '3d_texture': 'image',
   ui_hud: 'hud',
   vfx_effect: 'vfx',
@@ -253,7 +256,7 @@ export function isAssetCompatibleWithSlot(
   if (slotId === '2d_hero' || slotId === '2d_enemy' || slotId === '2d_companion' || slotId === '2d_backdrop') {
     return asset.kind === 'image';
   }
-  if (slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop') {
+  if (slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop' || slotId === '3d_environment') {
     return asset.kind === 'model';
   }
   if (slotId === '3d_humanoid') {
@@ -282,6 +285,7 @@ export function suggestGameplaySlot(
     return 'audio_bgm';
   }
   if (asset.kind === 'model') {
+    if (/(environment|world|terrain|landscape|scene|biome|level_map|island)/i.test(name)) return '3d_environment';
     if (/(hero|player)/i.test(name)) return '3d_hero';
     if (/(humanoid|avatar|rig|skel|biped)/i.test(name)) return '3d_humanoid';
     if (/(npc|kael|keeper|boss|villager|guard|enemy)/i.test(name)) return '3d_npc';

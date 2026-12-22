@@ -180,15 +180,26 @@ test('project documents round-trip validated gameplay asset bindings and reject 
     height: 64,
     assignedAt: '2026-12-23T00:00:00.000Z',
   };
+  const environmentBinding = {
+    slotId: '3d_environment' as const,
+    assetId: 'scene_environment_01',
+    path: 'vault/environment.glb',
+    mime: 'model/gltf-binary',
+    bytes: 4096,
+    checksum: 'b2c3d4e5',
+    triangleCount: 1200,
+    assignedAt: '2026-12-23T00:00:00.000Z',
+  };
   const doc = createProjectDocument({
     projectId: 'proj_asset_bindings_01',
-    title: 'Bound Hero',
-    assetBindings: { '2d_hero': binding },
+    title: 'Bound Hero and Environment',
+    assetBindings: { '2d_hero': binding, '3d_environment': environmentBinding },
   });
   assert.equal(doc.schemaVersion, '7.2.0');
   const restored = validateAndMigrateProjectDocument(JSON.parse(JSON.stringify(doc)));
   assert.equal(restored.ok, true);
   assert.deepEqual(restored.doc?.assetBindings?.['2d_hero'], binding);
+  assert.deepEqual(restored.doc?.assetBindings?.['3d_environment'], environmentBinding);
 
   const unsafe = JSON.parse(JSON.stringify(doc));
   unsafe.assetBindings['2d_hero'].path = '../private/hero.png';

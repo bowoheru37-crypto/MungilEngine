@@ -218,7 +218,7 @@ function buildPromptTasks(
       composition: 'Wide playable environment with depth-separated layers, readable traversal space, terrain, environmental props and consistent camera framing.',
       constraints: ['Build environment geometry and semantic props from constructive drawing plans.', 'Keep collision/play-space geometry distinct from decorative foreground.', 'Export a verified environment image and a runtime Tilemap2D layout.'],
     });
-    sceneNodes.push({ id: sceneId, kind: 'scene', label: 'Primary environment', status: 'planned', assetClass: 'glb', targetSlot: '3d_prop', sourcePrompt: scenePrompt, sourceType: 'deterministic_planner' });
+    sceneNodes.push({ id: sceneId, kind: 'scene', label: 'Primary environment', status: 'planned', assetClass: 'glb', targetSlot: '3d_environment', sourcePrompt: scenePrompt, sourceType: 'deterministic_planner' });
     tasks.push({
       id: sceneTaskId, kind: 'scene', target: 'scene_environment', prompt: scenePrompt,
       negativePrompt: 'No character-only sprite, no enlarged single asset, no unlayered flat background, no overlapping gameplay-critical geometry.',
@@ -499,7 +499,7 @@ function buildPromptTasks(
         ...scene.gameplayBeats,
       ],
     });
-    sceneNodes.push({ id, kind: 'scene', label: scene.name, status: 'planned', ...(index === 0 ? { assetClass: 'glb' as const, targetSlot: '3d_prop' as const } : {}), sourcePrompt: scenePrompt, sourceType: 'prompt_director' });
+    sceneNodes.push({ id, kind: 'scene', label: scene.name, status: 'planned', ...(index === 0 ? { assetClass: 'glb' as const, targetSlot: '3d_environment' as const } : {}), sourcePrompt: scenePrompt, sourceType: 'prompt_director' });
     tasks.push({
       id: stableId('task', scene.name + ' environment', index),
       kind: 'scene',

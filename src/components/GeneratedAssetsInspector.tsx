@@ -55,6 +55,7 @@ const INSPECTOR_SLOT_ORDER: readonly LiveGameplaySlotId[] = [
   '3d_hero',
   '3d_npc',
   '3d_prop',
+  '3d_environment',
 ];
 
 function formatBytes(bytes: number): string {
@@ -76,7 +77,7 @@ function acceptForSlot(slotId: LiveGameplaySlotId): string {
   if (slotId === 'audio_bgm' || slotId === 'audio_sfx') {
     return 'audio/wav,audio/ogg,audio/webm,audio/mpeg,.wav,.ogg,.webm,.mp3';
   }
-  if (slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop') {
+  if (slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop' || slotId === '3d_environment') {
     return '.glb,.gltf,.obj,model/gltf-binary,model/gltf+json,model/obj';
   }
   if (slotId === 'ui_hud' || slotId === 'vfx_effect') {
@@ -86,7 +87,7 @@ function acceptForSlot(slotId: LiveGameplaySlotId): string {
 }
 
 function isSceneSlot(slotId: LiveGameplaySlotId): boolean {
-  return slotId === '2d_backdrop' || slotId === '3d_texture';
+  return slotId === '2d_backdrop' || slotId === '3d_texture' || slotId === '3d_environment';
 }
 
 function isAudioSlot(slotId: LiveGameplaySlotId): boolean {
@@ -94,7 +95,7 @@ function isAudioSlot(slotId: LiveGameplaySlotId): boolean {
 }
 
 function isModel3DSlot(slotId: LiveGameplaySlotId): boolean {
-  return slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop';
+  return slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop' || slotId === '3d_environment';
 }
 
 function isImageMime(mime: string | undefined): boolean {
