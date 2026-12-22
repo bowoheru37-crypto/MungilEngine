@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import test from 'node:test';
 import {
   decodeBase64DataUrlToBytes,
@@ -10,7 +11,7 @@ import {
   removeImageBackgroundRgba,
   segmentImageObjects,
 } from '../engine/browserMediaDecoder.ts';
-import { createForgedImageFromPrompt, usesPhysicalAtelierShading } from '../engine/imageForge.ts';
+import { cacheExternalGeneratedImage, createForgedImageFromPrompt, usesPhysicalAtelierShading } from '../engine/imageForge.ts';
 import { liveAssetBridge } from '../engine/liveAssetBridge.ts';
 import { MungilAssetManager } from '../engine/assetManager.ts';
 import {
@@ -231,6 +232,51 @@ test('removeImageBackgroundRgba isolates subject cleanly and segmentImageObjects
   assert.equal(seg.segments[0]?.bbox.width, 11);
   assert.equal(seg.segments[1]?.bbox.x, 20);
   assert.ok(seg.segments[0]!.rgba.byteLength === seg.segments[0]!.bbox.width * seg.segments[0]!.bbox.height * 4);
+});
+
+test('external image cache validates actual container bytes and dimensions before storing', () => {
+  const width = 16;
+  const height = 16;
+  const rgba = new Uint8ClampedArray(width * height * 4).fill(180);
+  const pngBytes = encodeRgbaToPngBytes(width, height, rgba);
+  const pngDataUrl = `data:image/png;base64,${Buffer.from(pngBytes).toString('base64')}`;
+  const base = {
+    prompt: 'provider generated test image',
+    provider: 'test-provider',
+    model: 'test-image-model',
+    seed: 7,
+    variationSalt: 19,
+    width,
+    height,
+  };
+  const key = cacheExternalGeneratedImage({ ...base, dataUrl: pngDataUrl });
+  assert.match(key, /^forge\/ai_[a-f0-9]+\.mpak7$/);
+
+  assert.throws(
+    () => cacheExternalGeneratedImage({ ...base, dataUrl: pngDataUrl, width: 32 }),
+    /dimensions do not match the encoded image bytes/,
+  );
+  assert.throws(
+    () => cacheExternalGeneratedImage({ ...base, dataUrl: pngDataUrl, width: 16.5 }),
+    /dimensions must be safe integers/,
+  );
+
+  const truncatedPng = Buffer.from(pngBytes.subarray(0, 25)).toString('base64');
+  assert.throws(
+    () => cacheExternalGeneratedImage({ ...base, dataUrl: `data:image/png;base64,${truncatedPng}` }),
+    /container structure is invalid/,
+  );
+  assert.throws(
+    () => cacheExternalGeneratedImage({
+      ...base,
+      dataUrl: `data:image/webp;base64,${Buffer.from(pngBytes).toString('base64')}`,
+    }),
+    /container structure is invalid/,
+  );
+  assert.throws(
+    () => cacheExternalGeneratedImage({ ...base, dataUrl: 'data:image/jpeg;base64,SGVsbG8=' }),
+    /JPEG container structure is invalid/,
+  );
 });
 
 test('physical atelier shading is restricted to the semi-realistic PBR art style', () => {
