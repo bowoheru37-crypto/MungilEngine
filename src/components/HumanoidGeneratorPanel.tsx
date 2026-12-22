@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
-import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidDirectionalViews, renderHumanoidAnimationDirectionalViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidDirectionalViews, renderHumanoidCameraCoverageViews, renderHumanoidAnimationDirectionalViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import {
   LIVE_DIRECTIONAL_SPRITE_ORDER,
   liveAssetBridge,
@@ -450,7 +450,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
     setBusy(true);
     exportingDirectionsRef.current = true;
-    setStatus('Rendering and verifying eight directional PNG views…');
+    setStatus('Rendering 8 gameplay directions and 96 camera-coverage review views…');
     mixerRef.current?.stopAllAction();
     const previousPreviewRotation = previewRoot.rotation.clone();
     const previousSceneBackground = scene.background;
@@ -490,6 +490,40 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         cameraCoverage.elevationsDeg.length *
         cameraCoverage.projections.length *
         cameraCoverage.cameraOrbitModes.length;
+      const cameraCoverageArtifacts = await renderHumanoidCameraCoverageViews(asset, renderer, scene, {
+        elevationsDeg: cameraCoverage.elevationsDeg,
+        projections: cameraCoverage.projections,
+        cameraOrbitModes: cameraCoverage.cameraOrbitModes,
+        aspectRatio: 1,
+        focalLengthMm: cameraCoverage.focalLengthMm,
+        sensorHeightMm: cameraCoverage.sensorHeightMm,
+        framingPadding: cameraCoverage.framingPadding,
+        width: 256,
+        height: 256,
+        mimeType: 'image/png',
+        maxBytesPerView: 512 * 1024,
+        maxTotalBytes: 16 * 1024 * 1024,
+      });
+      if (cameraCoverageArtifacts.length !== cameraCoverageViewCount) {
+        throw new Error('HUMANOID_CAMERA_COVERAGE_RENDER_SET_INCOMPLETE');
+      }
+      const cameraCoverageImageBytes = cameraCoverageArtifacts.reduce((sum, item) => sum + item.byteLength, 0);
+      const cameraCoverageImageFiles = cameraCoverageArtifacts.map((item) => ({
+        artifactId: item.artifactId,
+        coverageId: item.coverageId,
+        direction: item.direction,
+        subjectFacingYawDeg: item.subjectFacingYawDeg,
+        cameraOrbitAzimuthDeg: item.cameraOrbitAzimuthDeg,
+        cameraOrbitMode: item.cameraOrbitMode,
+        elevationDeg: item.elevationDeg,
+        projection: item.projection,
+        width: item.width,
+        height: item.height,
+        mimeType: item.mimeType,
+        byteLength: item.byteLength,
+        sha256: item.sha256,
+        path: `camera-coverage/e${item.elevationDeg}/${item.projection}/${item.cameraOrbitMode}/${item.direction}.png`,
+      }));
       const cameraRigBytes = await exportHumanoidGlb(asset, {
         includeDirectionalCameras: true,
         cameraCoverage,
@@ -525,8 +559,14 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           projections: cameraCoverage.projections,
           cameraOrbitModes: cameraCoverage.cameraOrbitModes,
           cameraCount: cameraCoverageViewCount,
+          renderedImageCount: cameraCoverageArtifacts.length,
+          renderDimensions: { width: 256, height: 256 },
+          renderMimeType: 'image/png',
+          renderByteBudget: { maxBytesPerView: 512 * 1024, maxTotalBytes: 16 * 1024 * 1024 },
+          renderedImageByteLength: cameraCoverageImageBytes,
           coverageKeyFormat: 'direction:elevation:projection:cameraOrbitMode:cameraOrbitAzimuthDeg',
         },
+        cameraCoverageViews: cameraCoverageImageFiles,
         views: artifacts.map((item) => ({
           artifactId: item.artifactId,
           direction: item.direction,
@@ -541,12 +581,18 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         })),
       };
       const files = artifacts.map((item) => ({ path: `views/${item.direction}.png`, bytes: item.bytes }));
+      cameraCoverageArtifacts.forEach((item) => {
+        files.push({
+          path: `camera-coverage/e${item.elevationDeg}/${item.projection}/${item.cameraOrbitMode}/${item.direction}.png`,
+          bytes: item.bytes,
+        });
+      });
       files.push({ path: 'character-directional-camera-rig.glb', bytes: cameraRigBytes });
       files.push({ path: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)) });
-      const archive = createZipArchive(files, 32 * 1024 * 1024);
+      const archive = createZipArchive(files, 48 * 1024 * 1024);
       triggerBlobDownload(`${baseName}_8-direction-assets.zip`, toArrayBuffer(archive), 'application/zip', 1500);
       if (mountedRef.current) {
-        setStatus(`Exported 8 verified PNG views + ${cameraCoverageViewCount} camera views · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP · SHA-256 manifest included`);
+        setStatus(`Exported 8 gameplay PNGs + ${cameraCoverageArtifacts.length} verified camera-review PNGs + camera-rig GLB · ${(archive.byteLength / 1024).toFixed(0)} KB ZIP`);
       }
     } catch (error) {
       if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_DIRECTIONAL_RENDER_FAILED');
