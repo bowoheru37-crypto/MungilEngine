@@ -219,8 +219,12 @@ A QA gate must consume the actual post-repair scene/build/runtime measurement. M
 
 ## 10. Verified-format wording correction — 22 December 2026
 
-Prompt profile output contracts are versioned independently from provider marketing claims. The generation format enum declares PNG, WebP, SVG, GLB, WAV, OGG, MPAK7, JSON and Mungil source. The current byte verifier accepts only formats with an implemented signature/structure gate; MPAK7 remains rejected until a verified package signature exists. JPEG, MP3, MP4 and WebM are not accepted by the current byte contract. Therefore profile wording must not promise those unsupported containers.
+Prompt profile output contracts distinguish the generic `EngineGenerationArtifact` byte contract from dedicated modality routes. The generic enum declares PNG, WebP, SVG, GLB, WAV, OGG, MPAK7, JSON and Mungil source; MPAK7 remains rejected until a verified package signature exists. It does not accept JPEG, MP3, MP4 or WebM descriptors.
 
-PNG/WebP and WAV/OGG structural inspection is not equivalent to full codec/pixel decoding or perceptual acceptance. GLB preflight is not a substitute for complete topology, UV, skinning, animation, material or runtime-import review. Video provider output remains pending/unsupported until a video container verifier and target adapter are implemented. A storyboard or individual frame is not a completed video artifact.
+Dedicated routes have narrower checks:
+- `imageGenerationProviders.ts` accepts PNG/JPEG/WebP and checks MIME/signature, byte length, SHA-256 and bounded dimensions. JPEG uses marker-based dimension inspection; this is not full pixel decoding or visual QA.
+- `inspectAudioContainerBytes` accepts WAV/OGG with structural checks and MP3/audio-MP4/AAC with MIME/signature/size checks. MP3/AAC are not fully decoded by that gate.
+- `inspectVideoContainerBytes` accepts MP4/WebM with MIME/signature/size checks only. It does not demux/decode frames, prove duration/continuity or validate playback.
+- PNG/WebP/WAV/OGG generic inspection is bounded structural validation, not full pixel/codec decode or perceptual acceptance. GLB preflight is not complete topology, UV, skinning, animation, material or runtime-import review.
 
-The canonical profile version is `2026.12.2`. Offline regression tests assert that profile contracts remain aligned with the accepted artifact formats and explicitly preserve the remaining validation boundaries.
+The canonical profile version is `2026.12.2`. Offline regression tests assert that profile prompts describe the correct route-specific boundary and do not overstate what the validators prove.
