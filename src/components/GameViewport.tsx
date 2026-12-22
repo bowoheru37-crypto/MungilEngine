@@ -690,6 +690,12 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           const customEnemyBinding = liveAssetBridge.getBinding('2d_enemy');
           const customEnemyDirectionalSheet = customEnemyBinding?.directionalSpriteSheet ?? null;
           const customEnemyElapsedMs = getLiveBindingElapsedMs(customEnemyBinding?.assignedAt, Date.now());
+          const customEnemyAttackState = customEnemyDirectionalSheet?.schemaVersion === 2
+            ? customEnemyDirectionalSheet.animationStates?.find((state) => state.key === 'attack')
+            : undefined;
+          const customEnemyAttackDurationMs = customEnemyAttackState
+            ? customEnemyAttackState.frameDurationMs * customEnemyDirectionalSheet!.frameCount
+            : BOWO_ENEMY_TELEGRAPH_SECONDS * 1000;
           const customHeroImg = liveAssetBridge.getLive2DImage('2d_hero');
           const customHeroBinding = liveAssetBridge.getBinding('2d_hero');
           const customHeroDirectionalSheet = customHeroBinding?.directionalSpriteSheet ?? null;
@@ -711,8 +717,9 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               const animationKey = e.telegraph > 0 ? 'attack' : moving ? 'walk' : 'idle';
               const directionX = moving ? e.vx : sim.player.x - e.x;
               const directionY = moving ? e.vy : sim.player.y - e.y;
+              const attackProgress = 1 - Math.max(0, Math.min(1, e.telegraph / BOWO_ENEMY_TELEGRAPH_SECONDS));
               const elapsedMs = animationKey === 'attack'
-                ? Math.max(0, Math.min(BOWO_ENEMY_TELEGRAPH_SECONDS, BOWO_ENEMY_TELEGRAPH_SECONDS - e.telegraph)) * 1000
+                ? attackProgress * customEnemyAttackDurationMs
                 : customEnemyElapsedMs;
               const source = resolveLiveDirectionalSpriteFrame(
                 customEnemyDirectionalSheet,
