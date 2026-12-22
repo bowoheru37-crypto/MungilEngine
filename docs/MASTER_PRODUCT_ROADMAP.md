@@ -43,6 +43,8 @@ For first-time browser visits, initialize the primary workspace to `Create` so t
 
 The product should remain mobile-first and progressive: the first screen must explain the creation task, the core prompt-to-playable path must remain usable on touch devices, and optional image/3D/video/provider tooling must not block the initial authoring experience. Keep heavy renderers and provider SDKs lazy-loaded, measure initial route transfer and interaction latency, and preserve the API 21 Android host compatibility boundary.
 
+The Explore workspace may initially surface only verified built-in playable experiences. Each card must launch the corresponding existing runtime path; do not invent community creators, play counts, ratings, or public uploads. Community discovery and user-published games remain gated on a real catalog API, owner/public visibility rules, moderation, abuse controls and verified publication lifecycle.
+
 ## Historical verified baseline — retained for provenance
 
 - Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`.
