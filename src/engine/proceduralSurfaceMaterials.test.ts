@@ -14,7 +14,7 @@ test('procedural PBR maps are deterministic for a fixed seed and material profil
     assert.equal(first.seed, 42);
     assert.equal(first.size, 64);
     assert.equal(first.profile, 'stone');
-    for (const key of ['baseColorMap', 'normalMap', 'roughnessMap', 'metalnessMap'] as const) {
+    for (const key of ['baseColorMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) {
       assert.deepEqual(pixels(first[key]), pixels(replay[key]), key + ' must replay byte-for-byte');
       assert.equal(first[key].image.width, 64);
       assert.equal(first[key].image.height, 64);
@@ -34,7 +34,7 @@ test('material profiles and seeds produce distinct maps while retaining valid ch
     assert.notDeepEqual(pixels(skin.baseColorMap), pixels(otherSeed.baseColorMap));
     assert.notDeepEqual(pixels(skin.roughnessMap), pixels(metal.roughnessMap));
     for (const map of [skin, metal, otherSeed]) {
-      for (const key of ['baseColorMap', 'normalMap', 'roughnessMap', 'metalnessMap'] as const) {
+      for (const key of ['baseColorMap', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) {
         const data = pixels(map[key]);
         for (let i = 0; i < data.length; i += 4) {
           assert.equal(data[i + 3], 255, 'all generated texels must be opaque');
@@ -148,5 +148,36 @@ test('procedural PBR surface maps include deterministic linear cavity aoMap in v
   } finally {
     first.dispose();
     replay.dispose();
+  }
+});
+
+
+test('skin and organic material albedo maps retain deterministic low-amplitude chromatic response', () => {
+  const skin = createProceduralPbrSurfaceMaps({ seed: 20261223, size: 64, profile: 'skin' });
+  const skinReplay = createProceduralPbrSurfaceMaps({ seed: 20261223, size: 64, profile: 'skin' });
+  const cloth = createProceduralPbrSurfaceMaps({ seed: 20261223, size: 64, profile: 'cloth' });
+  try {
+    const skinPixels = pixels(skin.baseColorMap);
+    const replayPixels = pixels(skinReplay.baseColorMap);
+    const clothPixels = pixels(cloth.baseColorMap);
+    assert.deepEqual(skinPixels, replayPixels, 'chromatic skin response must be seed deterministic');
+    let redGreenDifference = 0;
+    let greenBlueDifference = 0;
+    let clothRedBlueDifference = 0;
+    for (let i = 0; i < skinPixels.length; i += 4) {
+      redGreenDifference += Math.abs(skinPixels[i]! - skinPixels[i + 1]!);
+      greenBlueDifference += Math.abs(skinPixels[i + 1]! - skinPixels[i + 2]!);
+      clothRedBlueDifference += Math.abs(clothPixels[i]! - clothPixels[i + 2]!);
+      assert.equal(skinPixels[i + 3], 255);
+      assert.equal(clothPixels[i + 3], 255);
+    }
+    const texelCount = skinPixels.length / 4;
+    assert.ok(redGreenDifference / texelCount > 1.5, 'skin map should retain a restrained warm channel bias');
+    assert.ok(greenBlueDifference / texelCount > 2.5, 'skin map should retain a restrained red-to-blue response');
+    assert.ok(clothRedBlueDifference / texelCount < 8, 'cloth modulation should remain near-neutral over authored swatches');
+  } finally {
+    skin.dispose();
+    skinReplay.dispose();
+    cloth.dispose();
   }
 });
