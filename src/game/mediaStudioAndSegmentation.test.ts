@@ -261,21 +261,35 @@ test('external image cache validates actual container bytes and dimensions befor
     /dimensions must be safe integers/,
   );
 
-  const truncatedPng = Buffer.from(pngBytes.subarray(0, 25)).toString('base64');
+  const truncatedPng = Buffer.from(pngBytes.subarray(0, 7)).toString('base64');
   assert.throws(
     () => cacheExternalGeneratedImage({ ...base, dataUrl: `data:image/png;base64,${truncatedPng}` }),
-    /container structure is invalid/,
+    /signature or dimensions could not be verified/,
   );
   assert.throws(
     () => cacheExternalGeneratedImage({
       ...base,
       dataUrl: `data:image/webp;base64,${Buffer.from(pngBytes).toString('base64')}`,
     }),
-    /container structure is invalid/,
+    /signature or dimensions could not be verified/,
+  );
+
+  const jpegBytes = new Uint8Array([
+    0xff, 0xd8,
+    0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10, 0x03,
+    0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+    0xff, 0xd9,
+  ]);
+  const jpegDataUrl = `data:image/jpeg;base64,${Buffer.from(jpegBytes).toString('base64')}`;
+  const jpegKey = cacheExternalGeneratedImage({ ...base, dataUrl: jpegDataUrl });
+  assert.match(jpegKey, /^forge\/ai_[a-f0-9]+\.mpak7$/);
+  assert.throws(
+    () => cacheExternalGeneratedImage({ ...base, dataUrl: jpegDataUrl, width: 32 }),
+    /dimensions do not match the encoded image bytes/,
   );
   assert.throws(
     () => cacheExternalGeneratedImage({ ...base, dataUrl: 'data:image/jpeg;base64,SGVsbG8=' }),
-    /JPEG container structure is invalid/,
+    /signature or dimensions could not be verified/,
   );
 });
 
