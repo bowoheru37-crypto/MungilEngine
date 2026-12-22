@@ -196,3 +196,19 @@ The canonical implementation remains in `assetIntake.ts`, `assetStaging.ts`, the
 PR #561 is merged to `main` as `0eb23d3dee3d8852586854b43e46ab48791d45dc`. The existing `mediaFormatDecoders.ts` BMP decoder now supports bounded 16-bit and 32-bit `BI_BITFIELDS` using validated contiguous, non-overlapping channel masks and correct channel scaling. It reads optional alpha masks from supported V3/V4/V5 headers and treats the fourth byte of 32-bit `BI_RGB` as reserved/opaque unless an explicit alpha mask is present. Existing 24-bit `BI_RGB` behavior is retained; malformed bitfield layouts fail closed. Regression coverage includes RGB565, explicit 32-bit alpha, reserved `BI_RGB` alpha and overlapping masks.
 
 Exact PR-head Web CI passed Node 22/24/26, dependency review, JavaScript/TypeScript and C/C++/Python/Actions CodeQL, repository security checks, production web build, multi-platform failover smoke and Cloud Run container build/start/health/frontend smoke. Android scope classification passed; Android build, instrumentation and API 21 jobs were skipped because this was a web media decoder change. This merge therefore adds no Android API 21 or physical-device acceptance evidence.
+
+
+## Private project archive authorization foundation — 23 December 2026
+
+The current security foundation adds checked-in Firebase emulator configuration and owner-only rules for the future private My Games archive path:
+
+- Firestore project metadata is scoped to users/{uid}/projects/{projectId} and requires a verified Firebase account whose UID matches the path.
+- Project metadata has an exact field allowlist, bounded title/schema/archive/asset counts, SHA-256 archive identity, immutable owner/project identity, and a strictly monotonic revision (existing.revision + 1).
+- Storage archive objects use content-addressed paths under users/{uid}/projects/{projectId}/archives/{sha256}. Archive writes are create-only, capped at 64 MiB, require application/zip, and require exact owner/project/hash custom metadata. Updates are denied.
+- Individual project asset objects use the parallel /assets/{sha256} path, are capped at 24 MiB, require a MIME allowlist and the same exact metadata, and are also immutable.
+- Unverified, anonymous, cross-account and unrecognized paths are denied by default.
+- src/engine/firebaseRules.test.ts runs against the Firestore and Storage emulators and covers owner-only reads/writes, cross-account denial, revision checks, immutable object behavior, MIME policy and forged metadata rejection. The Web CI workflow runs this suite on Node 24 with Java 25.
+
+**Boundary:** this is an authorization/rules foundation, not a completed My Games cloud feature. It does not yet upload project archives from the UI, synchronize the local project index, restore remote archives, deploy rules to the production Firebase project, verify the production bucket, or provide cross-device recovery. Those claims remain blocked until the authenticated resumable client transport, SHA-256 read-back verification, transactional revision handling, existing archive import/export integration, offline recovery and production bucket/rules acceptance are implemented and tested.
+
+The intended next step is to connect the existing deterministic project ZIP exporter/importer to Firebase Storage's resumable SDK and this owner-scoped rules contract. Do not use the shared Base44 personal access token as a substitute for per-user project authorization.
