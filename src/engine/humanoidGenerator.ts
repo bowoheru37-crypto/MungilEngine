@@ -508,8 +508,8 @@ interface ProceduralEyeResources {
   readonly eyeCount: number;
 }
 
-/** Resolves an explicit prompt eye-color hint, with a seeded natural default. */
-function resolveProceduralIrisColor(prompt: string, _seed: number, side: 'left' | 'right'): THREE.Color {
+/** Resolves an explicit prompt eye-color hint, with a restrained brown default. */
+function resolveProceduralIrisColor(prompt: string, side: 'left' | 'right'): THREE.Color {
   const text = prompt.toLowerCase();
   if (/\b(blue|biru) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(biru|blue)\b/.test(text)) return new THREE.Color(0x416d9b);
   if (/\b(brown|cokelat|coklat) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(brown|cokelat|coklat)\b/.test(text)) return new THREE.Color(0x493022);
@@ -569,13 +569,13 @@ function createProceduralEyeDetails(input: {
   });
   const irisRimMaterial = new THREE.MeshStandardMaterial({ color: 0x201a17, roughness: 0.42, metalness: 0 });
   const leftIrisMaterial = new THREE.MeshStandardMaterial({
-    color: resolveProceduralIrisColor(input.prompt, input.seed, 'left'),
+    color: resolveProceduralIrisColor(input.prompt, 'left'),
     roughness: 0.32,
     metalness: 0,
   });
   const rightIrisMaterial = /\bheterochromia|different-colored eyes|mata berbeda warna\b/i.test(input.prompt)
     ? new THREE.MeshStandardMaterial({
-        color: resolveProceduralIrisColor(input.prompt, input.seed, 'right'),
+        color: resolveProceduralIrisColor(input.prompt, 'right'),
         roughness: 0.32,
         metalness: 0,
       })
