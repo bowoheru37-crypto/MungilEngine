@@ -690,6 +690,21 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   const animationBounds = renderedCameraBounds.slice(animationBoundsStart, animationBoundsStart + 16);
   assert.equal(animationBounds.length, 16);
   assert.equal(new Set(animationBounds).size, 1, 'all directions and timestamps must share one deformation-aware world framing box');
+  const sharedBoundsData = JSON.parse(animationBounds[0]!) as { min: number[]; max: number[] };
+  const sharedBounds = new THREE.Box3(
+    new THREE.Vector3().fromArray(sharedBoundsData.min),
+    new THREE.Vector3().fromArray(sharedBoundsData.max),
+  );
+  const handDetailBounds = new THREE.Box3().setFromObject(
+    asset.bones.get('LeftHand')!.getObjectByName('HandDigits_Left')!,
+  );
+  const footDetailBounds = new THREE.Box3().setFromObject(
+    asset.bones.get('RightToes')!.getObjectByName('FootDigits_Right')!,
+  );
+  assert.ok(sharedBounds.containsBox(handDetailBounds),
+    'shared animation framing must include bone-parented finger meshes');
+  assert.ok(sharedBounds.containsBox(footDetailBounds),
+    'shared animation framing must include bone-parented toe meshes');
   const oneShotArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
     clipNames: ['Attack'],
     frameCount: 2,
