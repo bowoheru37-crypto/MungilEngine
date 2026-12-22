@@ -1900,6 +1900,22 @@ export async function renderHumanoidAnimationDirectionalViews(
     // clip/time sample and all eight subject-facing yaws. SkinnedMesh.computeBoundingBox
     // uses getVertexPosition(), so this prepass measures the actually deformed vertices.
     const sharedFramingBounds = new THREE.Box3().makeEmpty();
+    // SkinnedMesh.computeBoundingBox() measures only its own vertex stream.
+    // Keep local bounds for rigid detail meshes (eyes, fingers, nails, toes)
+    // so bone-parented accessories cannot be clipped by the shared atlas frame.
+    const attachedDetailBounds: Array<{ mesh: THREE.Mesh; localBounds: THREE.Box3 }> = [];
+    asset.root.traverse((object) => {
+      const detailMesh = object as THREE.Mesh;
+      if (!detailMesh.isMesh || object === asset.mesh) return;
+      const position = detailMesh.geometry.getAttribute('position');
+      if (!position || position.count === 0) return;
+      const localBounds = new THREE.Box3().makeEmpty();
+      const point = new THREE.Vector3();
+      for (let index = 0; index < position.count; index += 1) {
+        localBounds.expandByPoint(point.fromBufferAttribute(position, index));
+      }
+      if (!localBounds.isEmpty()) attachedDetailBounds.push({ mesh: detailMesh, localBounds });
+    });
     const directions = HUMANOID_DIRECTIONS;
     for (const clip of selectedClips) {
       const clipLooped = isLooped(clip.name);
@@ -1934,6 +1950,9 @@ export async function renderHumanoidAnimationDirectionalViews(
           asset.root.updateMatrixWorld(true);
           asset.mesh.skeleton.update();
           sharedFramingBounds.union(deformedLocalBounds.clone().applyMatrix4(asset.mesh.matrixWorld));
+          for (const detail of attachedDetailBounds) {
+            sharedFramingBounds.union(detail.localBounds.clone().applyMatrix4(detail.mesh.matrixWorld));
+          }
         }
       }
     }
