@@ -595,6 +595,10 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     let disposed = false;
     let contextLost = false;
     let resizeObserver: ResizeObserver | null = null;
+    let animationMixer: THREE.AnimationMixer | null = null;
+    let animationFrameId: number | null = null;
+    let animationClock: THREE.Clock | null = null;
+    let lastAnimationFrameAt = 0;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0b1220);
@@ -728,6 +732,22 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
           return;
         }
         scene.add(loadedModel.group);
+        if (loadedModel.animations.length > 0) {
+          // Play the first authored clip in the existing preview scene. Keep the
+          // animation loop local to this active preview and throttle rendering to 30 FPS.
+          animationMixer = new THREE.AnimationMixer(loadedModel.group);
+          animationMixer.clipAction(loadedModel.animations[0]!).reset().play();
+          animationClock = new THREE.Clock();
+          const animate = (timestamp: number) => {
+            if (disposed || contextLost || !renderer || !animationMixer || !animationClock) return;
+            animationFrameId = window.requestAnimationFrame(animate);
+            if (timestamp - lastAnimationFrameAt < 1000 / 30) return;
+            lastAnimationFrameAt = timestamp;
+            animationMixer.update(Math.min(animationClock.getDelta(), 0.05));
+            renderer.render(scene, camera);
+          };
+          animationFrameId = window.requestAnimationFrame(animate);
+        }
         const box = new THREE.Box3().setFromObject(loadedModel.group);
         const sphere = new THREE.Sphere();
         box.getBoundingSphere(sphere);
@@ -788,7 +808,13 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       window.removeEventListener('resize', resize);
       controls?.removeEventListener('change', render);
       controls?.dispose();
+      if (animationFrameId !== null) {
+        window.cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+      animationMixer?.stopAllAction();
       if (model) {
+        animationMixer?.uncacheRoot(model.group);
         scene.remove(model.group);
         model.dispose();
         model = null;
