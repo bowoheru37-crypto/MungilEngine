@@ -109,6 +109,8 @@ test('extractGameMetadataFromHtml and buildAiGamePackage extract clean title, ge
 test('prompt builders separate initial creation from iterative refinement and include NO pixel grid for non-pixel styles', () => {
   const sysInitial = buildAiGameSystemInstruction({ dimension: '3D', artStyle: 'anime_cel' });
   assert.match(sysInitial, /COMPLETELY ORIGINAL/i);
+  assert.match(sysInitial, /Do NOT select, reskin, remix/i);
+  assert.match(sysInitial, /ORIGINALITY GATE/i);
   assert.match(sysInitial, /3D/);
   assert.match(sysInitial, /NO pixel grid/i);
   assert.match(sysInitial, /ZERO external dependencies/i);
@@ -125,4 +127,22 @@ test('prompt builders separate initial creation from iterative refinement and in
   });
   assert.match(userRefine, /Add nitro boost pads/);
   assert.match(userRefine, /EXISTING GAME HTML/);
+
+  const originalA = buildAiGameUserPrompt({
+    prompt: 'A courier pilots a magnetic submarine through a flooded archive to recover lost memories.',
+    dimension: '2.5D',
+    artStyle: 'watercolor_hand',
+    variationSalt: 'creative-run-a',
+  });
+  const originalB = buildAiGameUserPrompt({
+    prompt: 'A courier pilots a magnetic submarine through a flooded archive to recover lost memories.',
+    dimension: '2.5D',
+    artStyle: 'watercolor_hand',
+    variationSalt: 'creative-run-b',
+  });
+  assert.match(originalA, /from first principles/i);
+  assert.match(originalA, /do not remix a stock template/i);
+  assert.match(originalA, /creative-run-a/);
+  assert.match(originalB, /creative-run-b/);
+  assert.notEqual(originalA, originalB);
 });
