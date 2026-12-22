@@ -830,8 +830,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             ctx.globalAlpha = 0.55;
           }
           if (customHeroImg && customHeroDirectionalSheet && customHeroBinding) {
-            const assignedAtMs = Date.parse(customHeroBinding.assignedAt);
-            const bindingElapsedMs = Number.isFinite(assignedAtMs) ? Math.max(0, Date.now() - assignedAtMs) : 0;
+            const bindingElapsedMs = getLiveBindingElapsedMs(customHeroBinding.assignedAt, Date.now());
             const moving = Math.abs(p.vx) + Math.abs(p.vy) > 12;
             const animationKey = p.slashAnimSec > 0
               ? 'attack'
