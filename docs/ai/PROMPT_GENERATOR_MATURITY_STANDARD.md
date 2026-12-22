@@ -215,3 +215,12 @@ Do not describe the current in-memory Multi-Agent Studio event bus as durable or
 
 A QA gate must consume the actual post-repair scene/build/runtime measurement. Mutating an estimate or pass flag is not optimization and must never count as successful repair. Procedural maturity is tracked separately from modality maturity in [Issue #386](https://github.com/bowoheru37-crypto/MungilEngine/issues/386).
 
+
+
+## 10. Verified-format wording correction — 22 December 2026
+
+Prompt profile output contracts are versioned independently from provider marketing claims. The generation byte contract currently accepts PNG, WebP, SVG, GLB, WAV, OGG, JSON, MPAK7 (rejected until a verified signature exists) and Mungil source; it does not accept JPEG, MP3, MP4 or WebM. Therefore profile wording must not promise those unsupported containers.
+
+PNG/WebP and WAV/OGG structural inspection is not equivalent to full codec/pixel decoding or perceptual acceptance. GLB preflight is not a substitute for complete topology, UV, skinning, animation, material or runtime-import review. Video provider output remains pending/unsupported until a video container verifier and target adapter are implemented. A storyboard or individual frame is not a completed video artifact.
+
+The canonical profile version is `2026.12.2`. Offline regression tests assert that profile contracts remain aligned with the accepted artifact formats and explicitly preserve the remaining validation boundaries.
