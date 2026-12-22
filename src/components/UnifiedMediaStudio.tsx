@@ -395,7 +395,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   onAssetApplied,
   onSelectStyle,
 }) => {
-  const [section, setSection] = useState<StudioSection>('images');
+  const [section, setSection] = useState<StudioSection>('concept');
   const [vaultExpandTrigger, setVaultExpandTrigger] = useState(0);
   const [carouselSource, setCarouselSource] = useState<'scene' | 'raster'>('scene');
   const carouselRef = useRef<HTMLDivElement | null>(null);
@@ -1734,11 +1734,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           <div role="tablist" aria-label="Studio workspace" className="flex max-w-full flex-nowrap overflow-x-auto gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex dark:bg-[#101725]">
             {(
               [
+                { id: 'concept', label: 'Create Game', icon: <Gamepad2 className="h-4 w-4" /> },
                 { id: 'images', label: 'Images', icon: <ImageIcon className="h-4 w-4" /> },
+                { id: 'worlds', label: 'Worlds', icon: <Globe className="h-4 w-4" /> },
                 { id: 'music', label: 'Music', icon: <Music className="h-4 w-4" /> },
                 { id: 'video', label: 'Video', icon: <Film className="h-4 w-4" /> },
-                { id: 'worlds', label: 'Worlds', icon: <Globe className="h-4 w-4" /> },
-                { id: 'concept', label: 'Concept', icon: <Gamepad2 className="h-4 w-4" /> },
               ] as const
             ).map((tab) => {
               const active = section === tab.id;
@@ -3100,6 +3100,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
         {section === 'concept' && (
           <div className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#101725]">
+            <div className="mb-4">
+              <h1 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white sm:text-xl">Turn an idea into a playable game</h1>
+              <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-slate-400">Describe the player, world and core gameplay. MungilEngine will prepare a game blueprint that you can build, inspect and play.</p>
+            </div>
             <div className="flex flex-col gap-3">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                 <span className="mb-1.5 block">Game world &amp; hero concept</span>
