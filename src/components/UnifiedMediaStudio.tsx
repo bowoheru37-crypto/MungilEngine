@@ -761,7 +761,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     const nextSalt = remix ? allocateVariationSalt() : salt;
     if (remix) setSalt(nextSalt);
 
-    if (imageModel === 'local-fast-raster' && mode === 'create') {
+    if (imageModel === 'local-fast-raster') {
+      if (mode !== 'create') {
+        setImageNotice({
+          tone: 'info',
+          text: 'AI Edit requires an online image provider. No remote request was sent; use the local editing tools or select a Gemini provider.',
+        });
+        return;
+      }
       const created = createForgedImageFromPrompt({
         prompt: cleanPrompt,
         context: contextForStyle,
@@ -805,12 +812,12 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         body: JSON.stringify({
           prompt: cleanPrompt || activeRaster.prompt,
           mode,
-          model: imageModel === 'local-fast-raster' ? 'gemini-3.1-flash-lite-image' : imageModel,
+          model: imageModel,
           aspectRatio,
           imageSize: imageModel === 'gemini-nano-banana-3' && geminiSize === '512' ? '1K' : geminiSize,
           transparentBackground: transparentBg || mode === 'remove_bg',
           seed,
-          ...(imageModel !== 'local-fast-raster' ? { camera, lens, focalLengthMm, aperture } : {}),
+          camera, lens, focalLengthMm, aperture,
           ...(sourceImageBase64 ? { sourceImageBase64, sourceMimeType: 'image/png' } : {}),
           ...(referenceImages.length > 0 ? { referenceImages } : {}),
         }),
@@ -1888,10 +1895,12 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   </button>
                   <button
                     type="button"
-                    disabled={imageBusy}
+                    disabled={imageBusy || imageModel === 'local-fast-raster'}
                     onClick={() => void handleGenerateImage('edit', false)}
-                    aria-label="AI Edit"
-                    title="Edit current image with Gemini"
+                    aria-label="AI Edit (online provider)"
+                    title={imageModel === 'local-fast-raster'
+                      ? 'Select an online image model to enable AI Edit'
+                      : 'Edit current image with Gemini'}
                     className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 whitespace-nowrap cursor-pointer"
                   >
                     <Sparkles className="h-4 w-4 text-amber-500" />
@@ -1993,6 +2002,12 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <span>Transparent</span>
                 </label>
               </div>
+
+              {imageModel === 'local-fast-raster' && (
+                <p role="note" className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                  Offline mode never calls an image provider. AI Edit is available only after selecting an online model; local edit tools remain available below.
+                </p>
+              )}
 
               {imageModel === 'gemini-nano-banana-3' && (
                 <section aria-label="Image reference inputs" className="rounded-xl border border-violet-500/30 bg-violet-500/[0.035] p-3 dark:border-violet-500/25">

@@ -1738,3 +1738,11 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Corrected the existing `imageForge.ts` style gate: physical Atelier shading (5-value model, ambient occlusion, subsurface scattering, silhouette cleanup and antialiasing) is now selected only for `semi_realistic_pbr`. `watercolor_hand` no longer inherits skin/PBR shading flags merely because it is a continuous art style.
 - Added a regression test for the style-to-shading contract covering semi-realistic PBR, watercolor, anime and pixel art. This is a profile-selection correctness fix; it does not claim watercolor pigment simulation, offline photorealism or artist-grade visual fidelity.
 - Validation is pending exact-head CI; no local Bun execution is claimed in this checkpoint.
+
+
+## Offline image provider isolation — 22 December 2026
+
+- Fixed the existing Unified Media Studio route so selecting `Offline Procedural Raster` cannot fall through to Gemini for Edit or background-removal requests. Non-create provider operations now stop before any network request and display a clear explanation; the AI Edit control is disabled while the offline model is selected.
+- Removed the implicit substitution of `local-fast-raster` with `gemini-3.1-flash-lite-image` in the outbound request. Online operations now carry the explicitly selected model, preserving provider transparency and avoiding an undisclosed remote call.
+- Local pixel/palette/background/segmentation edit tools remain available; selecting an online image model is an explicit user action. This fixes route integrity only and does not claim the local raster forge can reproduce a remote model's fidelity.
+- Exact-head Web/TypeScript, CodeQL, Dependency Review and container smoke are required before merge. Android/API21 physical behavior is not changed by this frontend-only correction.
