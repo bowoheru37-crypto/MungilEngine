@@ -201,7 +201,7 @@ export interface ProjectImportDocumentCommitResult {
  */
 export async function commitImportedProjectArchive(
   assets: ReadonlyArray<ImportedArchiveAsset>,
-  commitDocument: () => ProjectImportDocumentCommitResult,
+  commitDocument: () => ProjectImportDocumentCommitResult | Promise<ProjectImportDocumentCommitResult>,
   registry: ImportedArchiveAssetRegistryPort = DEFAULT_IMPORTED_ARCHIVE_ASSET_REGISTRY,
 ): Promise<void> {
   const rollbackPaths: string[] = [];
@@ -325,7 +325,7 @@ export async function commitImportedProjectArchive(
   }
 
   try {
-    const documentResult = commitDocument();
+    const documentResult = await commitDocument();
     if (!documentResult || documentResult.ok !== true) {
       throw new Error(documentResult?.reason ?? 'PROJECT_DOCUMENT_PERSIST_FAILED');
     }
@@ -1000,7 +1000,7 @@ function parseJsonProject(raw: Record<string, unknown>, filename: string): Engin
         preferredDimension: dim,
         projectDocument: res.doc,
         stats: computeStats(res.doc.entities),
-        warnings: res.migrated ? ['Migrated project schema to v7.1.0.'] : [],
+        warnings: res.migrated ? ['Migrated project schema to v7.2.0.'] : [],
         summary: `Mungil Project "${res.doc.title}" loaded (${res.doc.entities.length} entities).`,
         conversionReport: buildConversionReport({
           engineId: 'mungil',
@@ -1443,7 +1443,7 @@ async function parseMungilZipBundle(bytes: Uint8Array, _filename: string): Promi
   const doc = validated.doc;
   const dim = doc.renderMode === '3D' ? '3D' : doc.renderMode === '2D' ? '2D' : '2.5D';
   const warnings: string[] = [];
-  if (validated.migrated) warnings.push('Migrated project schema to v7.1.0.');
+  if (validated.migrated) warnings.push('Migrated project schema to v7.2.0.');
   const skippedList = Array.isArray(manifestObj.skippedAssets)
     ? manifestObj.skippedAssets
         .filter((item): item is { path: string; reason: string; size?: number } =>

@@ -28,6 +28,13 @@ import {
 import {
   computeProjectDocumentChecksum,
   createProjectDocument,
+  clearProjectDocumentLocal,
+  deleteProjectFromLibraryLocal,
+  loadProjectDocumentFromLibrary,
+  loadProjectDocumentLocal,
+  saveProjectDocumentLocal,
+  readProjectLibraryIndex,
+  saveProjectToLibraryLocal,
   validateAndMigrateProjectDocument,
 } from '../engine/runtime/projectDocument.ts';
 import { loadGameSlot, saveGameSlot } from '../engine/storage.ts';
@@ -159,6 +166,66 @@ test('MungilProjectDocument preserves legacy checksums when tilemap is omitted a
   const polluted = validateAndMigrateProjectDocument(JSON.parse('{"__proto__":{"x":1},"entities":[]}'));
   assert.equal(polluted.ok, false);
   assert.equal(polluted.error, 'UNSAFE_PROJECT_DOCUMENT_KEYS');
+});
+
+test('project documents round-trip validated gameplay asset bindings and reject unsafe paths', () => {
+  const binding = {
+    slotId: '2d_hero' as const,
+    assetId: 'hero_asset_01',
+    path: 'vault/hero.png',
+    mime: 'image/png',
+    bytes: 1024,
+    checksum: 'a1b2c3d4',
+    width: 64,
+    height: 64,
+    assignedAt: '2026-12-23T00:00:00.000Z',
+  };
+  const doc = createProjectDocument({
+    projectId: 'proj_asset_bindings_01',
+    title: 'Bound Hero',
+    assetBindings: { '2d_hero': binding },
+  });
+  assert.equal(doc.schemaVersion, '7.2.0');
+  const restored = validateAndMigrateProjectDocument(JSON.parse(JSON.stringify(doc)));
+  assert.equal(restored.ok, true);
+  assert.deepEqual(restored.doc?.assetBindings?.['2d_hero'], binding);
+
+  const unsafe = JSON.parse(JSON.stringify(doc));
+  unsafe.assetBindings['2d_hero'].path = '../private/hero.png';
+  const rejected = validateAndMigrateProjectDocument(unsafe);
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error, 'INVALID_PROJECT_ASSET_BINDINGS');
+});
+
+test('local My Games project persistence stores a validated document and updates its index without duplicates', () => {
+  withMemoryLocalStorage(() => {
+    const first = createProjectDocument({
+      projectId: 'proj_library_sync_01',
+      title: 'Cloud-ready project',
+    });
+    const firstSave = saveProjectToLibraryLocal(first);
+    assert.equal(firstSave.ok, true);
+    assert.equal(readProjectLibraryIndex().length, 1);
+    assert.equal(loadProjectDocumentFromLibrary(first.projectId)?.title, 'Cloud-ready project');
+
+    const updated = createProjectDocument({
+      projectId: first.projectId,
+      title: 'Cloud-ready project updated',
+      createdAt: first.createdAt,
+      updatedAt: '2026-12-23T12:00:00.000Z',
+    });
+    assert.equal(saveProjectToLibraryLocal(updated).ok, true);
+    assert.equal(readProjectLibraryIndex().length, 1);
+    assert.equal(readProjectLibraryIndex()[0]?.title, 'Cloud-ready project updated');
+    assert.equal(loadProjectDocumentFromLibrary(first.projectId)?.title, 'Cloud-ready project updated');
+    assert.equal(deleteProjectFromLibraryLocal(first.projectId).ok, true);
+    assert.equal(readProjectLibraryIndex().length, 0);
+    assert.equal(loadProjectDocumentFromLibrary(first.projectId), null);
+    assert.equal(saveProjectDocumentLocal(updated).ok, true);
+    assert.equal(loadProjectDocumentLocal()?.projectId, first.projectId);
+    assert.equal(clearProjectDocumentLocal().ok, true);
+    assert.equal(loadProjectDocumentLocal(), null);
+  });
 });
 
 test('corrupted save slot checksum is rejected fail-closed during recovery', () => {
