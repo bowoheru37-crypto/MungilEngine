@@ -15,9 +15,12 @@ import type {
 import { safeJsonStorageRead, safeJsonStorageWrite } from './core';
 import { validateAndNormalizeTilemap } from './levelEditor';
 import type { Tilemap2D } from './tilemap2d';
+import type { LiveDirectionalSpriteSheet, LiveGameplaySlotId, LiveSlotBinding } from '../liveAssetBridge';
 
-export const MUNGIL_PROJECT_SCHEMA_VERSION = '7.1.0';
+export const MUNGIL_PROJECT_SCHEMA_VERSION = '7.2.0';
 export const MUNGIL_LOCAL_PROJECT_KEY = 'mungil_active_project_doc';
+export const MUNGIL_PROJECT_LIBRARY_KEY = 'mungil_project_library_v1';
+export const MUNGIL_PROJECT_LIBRARY_LIMIT = 32;
 
 export interface MungilProjectDocument {
   schemaVersion: string;
@@ -31,6 +34,7 @@ export interface MungilProjectDocument {
   targetTier: string;
   entities: SceneEntityNode[];
   eventRules: EventSheetRule[];
+  assetBindings?: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>>;
   tilemap?: Tilemap2D;
   createdAt: string;
   updatedAt: string;
@@ -48,6 +52,7 @@ export interface CreateProjectDocumentInput {
   targetTier?: string;
   entities?: SceneEntityNode[];
   eventRules?: EventSheetRule[];
+  assetBindings?: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>>;
   tilemap?: Tilemap2D;
   createdAt?: string;
   updatedAt?: string;
@@ -80,6 +85,102 @@ const VALID_CONNECTORS = new Set<PerspectiveConnectorId>([
   'first_person_3d',
   'third_person_3d',
 ]);
+
+const VALID_ASSET_BINDING_SLOTS = new Set<LiveGameplaySlotId>([
+  '2d_hero',
+  '2d_enemy',
+  '2d_companion',
+  '2d_backdrop',
+  '3d_hero',
+  '3d_humanoid',
+  '3d_npc',
+  '3d_prop',
+  '3d_texture',
+  'ui_hud',
+  'vfx_effect',
+  'audio_bgm',
+  'audio_sfx',
+]);
+
+const VALID_ASSET_BINDING_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/svg+xml',
+  'image/ktx2',
+  'model/gltf-binary',
+  'model/gltf+json',
+  'application/json',
+  'audio/wav',
+  'audio/ogg',
+  'audio/webm',
+  'audio/mpeg',
+]);
+
+function normalizeProjectAssetBindings(
+  raw: unknown,
+): Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const entries = Object.entries(raw as Record<string, unknown>);
+  if (entries.length > VALID_ASSET_BINDING_SLOTS.size) return null;
+  const normalized: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = {};
+
+  for (const [slotKey, value] of entries) {
+    if (!VALID_ASSET_BINDING_SLOTS.has(slotKey as LiveGameplaySlotId) ||
+        !value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const slotId = slotKey as LiveGameplaySlotId;
+    const rec = value as Record<string, unknown>;
+    const path = rec.path;
+    const assignedAt = rec.assignedAt;
+    if (
+      rec.slotId !== slotId ||
+      typeof rec.assetId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(rec.assetId) ||
+      typeof path !== 'string' || path.length < 1 || path.length > 180 ||
+      path.startsWith('/') || path.includes('..') || path.includes(String.fromCharCode(92)) || [...path].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
+      typeof rec.mime !== 'string' || !VALID_ASSET_BINDING_MIMES.has(rec.mime) ||
+      typeof rec.bytes !== 'number' || !Number.isFinite(rec.bytes) || rec.bytes < 1 || rec.bytes > 32 * 1024 * 1024 ||
+      typeof rec.checksum !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(rec.checksum) ||
+      typeof assignedAt !== 'string' || assignedAt.length < 1 || assignedAt.length > 64 ||
+      !Number.isFinite(Date.parse(assignedAt))
+    ) return null;
+
+    const width = rec.width;
+    const height = rec.height;
+    const triangleCount = rec.triangleCount;
+    if (width !== undefined && (typeof width !== 'number' || !Number.isFinite(width) || width < 1 || width > 8192)) return null;
+    if (height !== undefined && (typeof height !== 'number' || !Number.isFinite(height) || height < 1 || height > 8192)) return null;
+    if (triangleCount !== undefined && (typeof triangleCount !== 'number' || !Number.isFinite(triangleCount) || triangleCount < 0 || triangleCount > 10_000_000)) return null;
+
+    let directionalSpriteSheet: LiveDirectionalSpriteSheet | undefined;
+    if (rec.directionalSpriteSheet !== undefined) {
+      const sheet = rec.directionalSpriteSheet;
+      if (!sheet || typeof sheet !== 'object' || Array.isArray(sheet)) return null;
+      try {
+        const serialized = JSON.stringify(sheet);
+        if (!serialized || serialized.length > 8192) return null;
+      } catch {
+        return null;
+      }
+      directionalSpriteSheet = sheet as LiveDirectionalSpriteSheet;
+    }
+
+    normalized[slotId] = {
+      slotId,
+      assetId: rec.assetId,
+      path,
+      mime: rec.mime,
+      bytes: rec.bytes,
+      checksum: rec.checksum,
+      ...(typeof width === 'number' ? { width } : {}),
+      ...(typeof height === 'number' ? { height } : {}),
+      ...(typeof triangleCount === 'number' ? { triangleCount } : {}),
+      ...(directionalSpriteSheet ? { directionalSpriteSheet } : {}),
+      assignedAt,
+    };
+  }
+  return normalized;
+}
 
 function sanitizeDocText(raw: unknown, fallback: string, maxLen = 64): string {
   if (typeof raw !== 'string') return fallback;
@@ -188,12 +289,22 @@ export function computeProjectDocumentChecksum(
   if (doc.tilemap !== undefined) {
     canonicalObj.tilemap = doc.tilemap;
   }
+  if (doc.assetBindings !== undefined) {
+    canonicalObj.assetBindings = doc.assetBindings;
+  }
   return computeChecksum(JSON.stringify(canonicalObj));
 }
 
 export function createProjectDocument(input: CreateProjectDocumentInput): MungilProjectDocument {
   const now = new Date().toISOString();
   const normalizedTilemap = input.tilemap !== undefined ? validateAndNormalizeTilemap(input.tilemap) : null;
+  const normalizedAssetBindings = input.assetBindings !== undefined
+    ? normalizeProjectAssetBindings(input.assetBindings)
+    : undefined;
+  if (input.assetBindings !== undefined && normalizedAssetBindings === null) {
+    throw new Error('INVALID_PROJECT_ASSET_BINDINGS');
+  }
+  const safeAssetBindings = normalizedAssetBindings === null ? undefined : normalizedAssetBindings;
   const base: Omit<MungilProjectDocument, 'checksum'> = {
     schemaVersion: MUNGIL_PROJECT_SCHEMA_VERSION,
     projectId: sanitizeDocText(input.projectId, `proj_${Date.now().toString(36)}`, 64),
@@ -212,6 +323,7 @@ export function createProjectDocument(input: CreateProjectDocumentInput): Mungil
     targetTier: sanitizeDocText(input.targetTier, 'T1', 16),
     entities: (input.entities ?? []).slice(0, 256).map((e, i) => normalizeEntity(e, i)).filter((e): e is SceneEntityNode => e !== null),
     eventRules: (input.eventRules ?? []).slice(0, 128).map((r, i) => normalizeEventRule(r, i)).filter((r): r is EventSheetRule => r !== null),
+    ...(safeAssetBindings !== undefined ? { assetBindings: safeAssetBindings } : {}),
     ...(normalizedTilemap ? { tilemap: normalizedTilemap } : {}),
     createdAt: typeof input.createdAt === 'string' && input.createdAt ? input.createdAt : now,
     updatedAt: typeof input.updatedAt === 'string' && input.updatedAt ? input.updatedAt : now,
@@ -262,6 +374,12 @@ export function validateAndMigrateProjectDocument(raw: unknown): {
     : [];
 
   const normalizedTilemap = rec.tilemap !== undefined ? validateAndNormalizeTilemap(rec.tilemap) : null;
+  const normalizedAssetBindings = rec.assetBindings !== undefined
+    ? normalizeProjectAssetBindings(rec.assetBindings)
+    : undefined;
+  if (rec.assetBindings !== undefined && normalizedAssetBindings === null) {
+    return { ok: false, error: 'INVALID_PROJECT_ASSET_BINDINGS' };
+  }
   // Validation and schema normalization are reads, not user edits. Preserve stable
   // source timestamps so loading/exporting a project does not rewrite its revision.
   const stableCreatedAt =
@@ -284,6 +402,7 @@ export function validateAndMigrateProjectDocument(raw: unknown): {
     targetTier: typeof rec.targetTier === 'string' ? rec.targetTier : 'T1',
     entities,
     eventRules,
+    ...(normalizedAssetBindings && normalizedAssetBindings !== null ? { assetBindings: normalizedAssetBindings } : {}),
     ...(normalizedTilemap ? { tilemap: normalizedTilemap } : {}),
     createdAt: stableCreatedAt,
     updatedAt: stableUpdatedAt,
@@ -298,6 +417,79 @@ export function saveProjectDocumentLocal(doc: MungilProjectDocument): {
   reason?: string;
 } {
   return safeJsonStorageWrite(MUNGIL_LOCAL_PROJECT_KEY, doc);
+}
+
+export interface MungilProjectLibraryEntry {
+  projectId: string;
+  title: string;
+  genreId: string;
+  renderMode: string;
+  updatedAt: string;
+}
+
+export function readProjectLibraryIndex(): MungilProjectLibraryEntry[] {
+  const raw = safeJsonStorageRead<unknown>(MUNGIL_PROJECT_LIBRARY_KEY);
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MUNGIL_PROJECT_LIBRARY_LIMIT).filter((entry): entry is MungilProjectLibraryEntry => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+    const value = entry as Record<string, unknown>;
+    return typeof value.projectId === 'string' && /^proj_[a-zA-Z0-9_-]{1,56}$/.test(value.projectId) &&
+      typeof value.title === 'string' && typeof value.updatedAt === 'string';
+  }).map((entry) => ({
+    projectId: entry.projectId,
+    title: entry.title.slice(0, 64),
+    genreId: typeof entry.genreId === 'string' ? entry.genreId.slice(0, 40) : 'action-rpg',
+    renderMode: typeof entry.renderMode === 'string' ? entry.renderMode.slice(0, 16) : '2.5D',
+    updatedAt: entry.updatedAt,
+  }));
+}
+
+export function saveProjectToLibraryLocal(doc: MungilProjectDocument): {
+  ok: boolean;
+  bytes: number;
+  reason?: string;
+} {
+  if (!/^proj_[a-zA-Z0-9_-]{1,56}$/.test(doc.projectId) || doc.projectId === 'proj_active_workspace') {
+    return { ok: false, bytes: 0, reason: 'INVALID_LIBRARY_PROJECT_ID' };
+  }
+  const index = readProjectLibraryIndex();
+  const exists = index.some((entry) => entry.projectId === doc.projectId);
+  if (!exists && index.length >= MUNGIL_PROJECT_LIBRARY_LIMIT) {
+    return { ok: false, bytes: 0, reason: 'PROJECT_LIBRARY_LIMIT_REACHED' };
+  }
+
+  const projectKey = 'mungil_project_' + doc.projectId;
+  const previousDoc = safeJsonStorageRead<unknown>(projectKey);
+  const projectWrite = safeJsonStorageWrite(projectKey, doc);
+  if (!projectWrite.ok) return projectWrite;
+
+  const nextIndex: MungilProjectLibraryEntry[] = [{
+    projectId: doc.projectId,
+    title: doc.title,
+    genreId: doc.genreId,
+    renderMode: doc.renderMode,
+    updatedAt: doc.updatedAt,
+  }, ...index.filter((entry) => entry.projectId !== doc.projectId)].slice(0, MUNGIL_PROJECT_LIBRARY_LIMIT);
+  const indexWrite = safeJsonStorageWrite(MUNGIL_PROJECT_LIBRARY_KEY, nextIndex);
+  if (!indexWrite.ok) {
+    try {
+      if (typeof window !== 'undefined') {
+        if (previousDoc === null) window.localStorage.removeItem(projectKey);
+        else window.localStorage.setItem(projectKey, JSON.stringify(previousDoc));
+      }
+    } catch {
+      // Best-effort rollback when browser storage is unavailable.
+    }
+    return indexWrite;
+  }
+  return projectWrite;
+}
+
+export function loadProjectDocumentFromLibrary(projectId: string): MungilProjectDocument | null {
+  if (!/^proj_[a-zA-Z0-9_-]{1,56}$/.test(projectId)) return null;
+  const raw = safeJsonStorageRead<unknown>('mungil_project_' + projectId);
+  const result = validateAndMigrateProjectDocument(raw);
+  return result.ok && result.doc && result.doc.projectId === projectId ? result.doc : null;
 }
 
 export function loadProjectDocumentLocal(): MungilProjectDocument | null {

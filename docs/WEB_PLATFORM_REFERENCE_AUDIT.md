@@ -22,6 +22,7 @@
 | [Phaser](https://github.com/phaserjs/phaser) | MIT; public; 41k+ stars at audit | Mature browser 2D framework and examples | Reference browser input, lifecycle, rendering and performance techniques only. Do not add Phaser as a parallel runtime while the existing 2D runtime owns Play. |
 | [PlayCanvas Engine](https://github.com/playcanvas/engine) | MIT; public; 17k+ stars at audit | WebGPU/WebGL2 3D engine and asset/runtime techniques | Reference GLB, rendering, lifecycle and WebGPU/WebGL compatibility techniques. Do not replace the existing 3D runtime or add an overlapping engine without an approved architecture decision. |
 | [glTF-Transform](https://github.com/donmccurdy/glTF-Transform) | MIT; public; ~2.2k stars at audit | glTF 2.0 read/write, inspect, optimize and transform assets | Strong candidate for an isolated build-time optimization adapter (mesh/texture transforms and validation fixtures). Do not ship its full dependency graph in the low-end browser runtime without bundle and memory profiling. |
+| [Khronos glTF-Validator](https://github.com/KhronosGroup/glTF-Validator) | Apache-2.0; public; 500+ stars at audit | Official glTF structural/specification validation | Use as an authoritative CI/server ingestion gate alongside existing bounded preflightGltf; preserve error budgets and never instantiate untrusted files before preflight. |
 | [glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) | Public; repository-level license not asserted; per-asset licensing must be checked | Khronos sample models covering glTF features and edge cases | Use as validation/test fixtures only after reviewing each asset's own license and attribution. Never treat the entire sample repository as uniformly licensed. |
 | [KTX-Software](https://github.com/KhronosGroup/KTX-Software) | NOASSERTION in repository metadata | KTX/KTX2 texture container tools | Useful format reference; no source copying until the exact file and license/NOTICE are verified. |
 | [Basis Universal](https://github.com/BinomialLLC/basis_universal) | Apache-2.0; public; ~3.2k stars at audit | GPU texture supercompression and transcoding | Candidate for optional offline/build-time KTX2/Basis conversion. Keep transcoding off the initial mobile critical path; verify patent, NOTICE and WASM size implications. |
@@ -30,6 +31,14 @@
 | [Babylon.js](https://github.com/BabylonJS/Babylon.js) | Apache-2.0; public; ~26.7k stars at audit | Full browser 3D engine, asset importers and tooling | Reference importer/rendering lifecycle techniques only. Do not introduce as a second runtime. |
 
 Star counts are a point-in-time repository metadata observation, not a quality or maturity certification. The AI game-studio examples are smaller projects; their workflows are useful references but must not be described as production-proven simply because they are public.
+
+## Asset pipeline integration decisions
+
+- Keep AssetRegistry, liveAssetBridge, projectArchiveExport, projectImporters and the existing Three.js GLTFLoader as the single runtime/persistence path.
+- Use existing bounded preflightGltf for fast client-side rejection. The official Khronos validator is a separate conformance gate for CI/server ingestion; do not move its Node-only package into the browser bundle.
+- Evaluate glTF-Transform as a controlled offline/worker optimization stage for quantization, mesh compression, texture resize/transcode and metadata cleanup. Record source hash, transformed hash, options, tool version and validation report so transformations are reproducible and reversible.
+- Evaluate Basis/KTX2 only behind an explicit asset-pipeline capability and hardware tier. Require texture quality comparison, decode compatibility, memory caps and API 21 fallback before enabling it by default.
+- Treat sample asset repositories as test fixtures with per-file license review, not a pool of unlicensed production content.
 
 ## Integration map
 

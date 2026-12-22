@@ -9,6 +9,7 @@ const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePa
 const LibraryDashboardPanel = React.lazy(() => import('./components/LibraryDashboardPanel').then((m) => ({ default: m.LibraryDashboardPanel })));
 const SandboxViewport = React.lazy(() => import('./components/SandboxViewport').then((m) => ({ default: m.SandboxViewport })));
 import { assetManager } from './engine/assetManager';
+import { liveAssetBridge } from './engine/liveAssetBridge';
 import { cloudSaveManager } from './engine/cloudSaveSync';
 import { initializePersistentDiagnostics, mungilDiagnostics } from './engine/diagnostics/logStorage';
 import { commitImportedProjectArchive, type EngineImportResult } from './engine/projectImporters';
@@ -16,6 +17,7 @@ import {
   createProjectDocument,
   loadProjectDocumentLocal,
   saveProjectDocumentLocal,
+  saveProjectToLibraryLocal,
   type MungilProjectDocument,
 } from './engine/runtime/projectDocument';
 import {
@@ -99,6 +101,7 @@ export function App() {
   const settingsMountedRef = useRef(false);
   const lastRemoteSyncAtRef = useRef<string | null>(null);
   const lastAppliedSettingsChecksumRef = useRef<string>('');
+  const assetBindingSyncSuppressedRef = useRef(false);
   const resolvedTheme = themePreference === 'system' ? (systemDark ? 'dark' : 'light') : themePreference;
 
   const worldRef = useRef<BowoWorldState>(
@@ -118,6 +121,59 @@ export function App() {
   const [, setHudVersion] = useState(0);
 
   const assetsActive = workspaceMode === 'vault' && vaultSection === 'assets';
+
+  useEffect(() => {
+    let active = true;
+    assetBindingSyncSuppressedRef.current = true;
+    const initialBindings = activeProjectDoc?.assetBindings ?? {};
+    void liveAssetBridge.restoreBindings(initialBindings).then(async (result) => {
+      if (active && !result.ok) {
+        console.warn('Saved project asset bindings could not be restored:', result.error);
+        await liveAssetBridge.restoreBindings({});
+      }
+    }).finally(() => {
+      if (active) assetBindingSyncSuppressedRef.current = false;
+    });
+    return () => {
+      active = false;
+      assetBindingSyncSuppressedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => liveAssetBridge.subscribe(() => {
+    if (assetBindingSyncSuppressedRef.current) return;
+    setActiveProjectDoc((current) => {
+      if (!current) return current;
+      const assetBindings = liveAssetBridge.getBindings();
+      if (JSON.stringify(current.assetBindings ?? {}) === JSON.stringify(assetBindings)) return current;
+      const updated = createProjectDocument({
+        projectId: current.projectId,
+        title: current.title,
+        genreId: current.genreId,
+        styleId: current.styleId,
+        renderMode: current.renderMode,
+        physicsMode: current.physicsMode,
+        perspectiveConnector: current.perspectiveConnector,
+        targetTier: current.targetTier,
+        entities: current.entities,
+        eventRules: current.eventRules,
+        assetBindings,
+        ...(current.tilemap ? { tilemap: current.tilemap } : {}),
+        createdAt: current.createdAt,
+        updatedAt: new Date().toISOString(),
+      });
+      const activeSaved = saveProjectDocumentLocal(updated);
+      const librarySaved = current.projectId === 'proj_active_workspace'
+        ? { ok: true }
+        : saveProjectToLibraryLocal(updated);
+      if (!activeSaved.ok || !librarySaved.ok) {
+        console.warn('Project asset bindings could not be persisted locally.');
+        saveProjectDocumentLocal(current);
+        return current;
+      }
+      return updated;
+    });
+  }), []);
 
   useEffect(() => {
     if (assetsActive) {
@@ -353,10 +409,30 @@ export function App() {
   const handleImportEngineProject = async (result: Extract<EngineImportResult, { ok: true }>, switchToPlay = false) => {
     const doc = result.projectDocument;
     if (!switchToPlay) {
-      await commitImportedProjectArchive(
-        result.importedArchiveAssets ?? [],
-        () => saveProjectDocumentLocal(doc),
-      );
+      const previousBindings = liveAssetBridge.getBindings();
+      assetBindingSyncSuppressedRef.current = true;
+      try {
+        await commitImportedProjectArchive(
+          result.importedArchiveAssets ?? [],
+          async () => {
+            const restored = await liveAssetBridge.restoreBindings(doc.assetBindings ?? {});
+            if (!restored.ok) {
+              await liveAssetBridge.restoreBindings(previousBindings);
+              return { ok: false, reason: restored.error ?? 'PROJECT_ASSET_BINDINGS_RESTORE_FAILED' };
+            }
+            const activeSave = saveProjectDocumentLocal(doc);
+            const librarySave = doc.projectId === 'proj_active_workspace' ? { ok: true, bytes: 0 } : saveProjectToLibraryLocal(doc);
+            if (!activeSave.ok || !librarySave.ok) {
+              await liveAssetBridge.restoreBindings(previousBindings);
+              if (!activeSave.ok) return { ok: false, reason: activeSave.reason ?? 'ACTIVE_PROJECT_SAVE_FAILED' };
+              return { ok: false, reason: librarySave.reason ?? 'PROJECT_LIBRARY_SAVE_FAILED' };
+            }
+            return { ok: true };
+          },
+        );
+      } finally {
+        assetBindingSyncSuppressedRef.current = false;
+      }
     }
     setActiveProjectDoc(doc);
     setGameTitle(doc.title);
@@ -452,10 +528,12 @@ export function App() {
       targetTier: qualityTier,
       entities: syncedEntities,
       eventRules: activeProjectDoc?.eventRules ?? [],
+      assetBindings: liveAssetBridge.getBindings(),
       tilemap: nextMap,
       createdAt: activeProjectDoc?.createdAt,
     });
     saveProjectDocumentLocal(updatedDoc);
+    if (updatedDoc.projectId !== 'proj_active_workspace') saveProjectToLibraryLocal(updatedDoc);
     setActiveProjectDoc(updatedDoc);
     setHudVersion((v) => v + 1);
     if (switchToPlay) {
@@ -466,8 +544,16 @@ export function App() {
     return result;
   };
 
-  const handleOpenLibraryProject = (doc: MungilProjectDocument) => {
+  const handleOpenLibraryProject = async (doc: MungilProjectDocument) => {
+    assetBindingSyncSuppressedRef.current = true;
+    const restored = await liveAssetBridge.restoreBindings(doc.assetBindings ?? {});
+    if (!restored.ok) {
+      console.warn('Project asset bindings were unavailable; opening without stale bindings:', restored.error);
+      await liveAssetBridge.restoreBindings({});
+    }
+    assetBindingSyncSuppressedRef.current = false;
     saveProjectDocumentLocal(doc);
+    saveProjectToLibraryLocal(doc);
     setActiveProjectDoc(doc);
     setGameTitle(doc.title);
     setStyleId(doc.styleId);
@@ -695,6 +781,7 @@ export function App() {
                 }
                 onOpenAssets={() => setVaultSection('assets')}
                 onOpenProject={handleOpenLibraryProject}
+                onRestoreProject={handleImportEngineProject}
               />
             )}
             {workspaceMode === 'vault' && vaultSection === 'scene' && (

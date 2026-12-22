@@ -332,6 +332,10 @@ function isValidStoredBinding(slotId: string, raw: unknown): raw is LiveSlotBind
     typeof rec.path === 'string' &&
     rec.path.length > 0 &&
     rec.path.length <= 180 &&
+    !rec.path.startsWith('/') &&
+    !rec.path.includes('..') &&
+    !rec.path.includes(String.fromCharCode(92)) &&
+    ![...rec.path].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) &&
     typeof rec.mime === 'string' &&
     SAFE_SLOT_MIMES.has(rec.mime) &&
     typeof rec.bytes === 'number' &&
@@ -362,6 +366,7 @@ export class BoundedLiveAssetBridge {
   private readonly imageLoadEpoch = new Map<string, number>();
   private readonly unifiedRegistry = new Map<string, UnifiedAssetContract>();
   private hydrated = false;
+  private bindingRestoreEpoch = 0;
   private readonly maxBytesEntries: number;
   private readonly maxBytesTotal: number;
   private readonly maxImageEntries: number;
@@ -603,14 +608,101 @@ export class BoundedLiveAssetBridge {
   }
 
   getBindings(): Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> {
-    return { ...this.bindings };
+    return JSON.parse(JSON.stringify(this.bindings)) as Partial<Record<LiveGameplaySlotId, LiveSlotBinding>>;
+  }
+
+  async restoreBindings(raw: unknown): Promise<{ ok: boolean; error?: string; missingAssetIds?: string[] }> {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { ok: false, error: 'PROJECT_ASSET_BINDINGS_INVALID' };
+    }
+    const restoreEpoch = ++this.bindingRestoreEpoch;
+    const next: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = {};
+    const loadedAssets: Array<{ binding: LiveSlotBinding; bytes: Uint8Array }> = [];
+
+    for (const [slotKey, value] of Object.entries(raw as Record<string, unknown>)) {
+      if (!isValidStoredBinding(slotKey, value)) {
+        return { ok: false, error: 'PROJECT_ASSET_BINDING_INVALID' };
+      }
+      const slotId = slotKey as LiveGameplaySlotId;
+      const binding = JSON.parse(JSON.stringify(value)) as LiveSlotBinding;
+      next[slotId] = binding;
+
+      const fileName = binding.path.split('/').pop() || 'asset.bin';
+      const inspectBoundBytes = (bytes: Uint8Array) => inspectAssetBytes(bytes, fileName, {
+        maxSingleBytes: 32 * 1024 * 1024,
+        maxImageDimension: LIVE_BRIDGE_MAX_IMAGE_DIM,
+      });
+      let loaded = await this.ensureBytes(binding.assetId, next);
+      let inspected = loaded ? inspectBoundBytes(loaded.bytes) : null;
+      const matchesBinding = Boolean(
+        inspected?.ok &&
+        inspected.asset.checksum === binding.checksum &&
+        inspected.asset.mime === binding.mime &&
+        inspected.asset.bytes === binding.bytes &&
+        isAssetCompatibleWithSlot(inspected.asset, slotId)
+      );
+      if (!matchesBinding) {
+        this.evictBytesEntry(binding.assetId);
+        loaded = await this.ensureBytes(binding.assetId, next);
+        inspected = loaded ? inspectBoundBytes(loaded.bytes) : null;
+      }
+      if (restoreEpoch !== this.bindingRestoreEpoch) {
+        return { ok: false, error: 'PROJECT_ASSET_BINDING_RESTORE_SUPERSEDED' };
+      }
+      if (!loaded) {
+        return { ok: false, error: 'PROJECT_ASSET_BINDING_ASSET_MISSING', missingAssetIds: [binding.assetId] };
+      }
+      if (
+        !inspected?.ok ||
+        inspected.asset.checksum !== binding.checksum ||
+        inspected.asset.mime !== binding.mime ||
+        inspected.asset.bytes !== binding.bytes ||
+        !isAssetCompatibleWithSlot(inspected.asset, slotId)
+      ) {
+        return { ok: false, error: 'PROJECT_ASSET_BINDING_INTEGRITY_FAILED', missingAssetIds: [binding.assetId] };
+      }
+      if (
+        binding.directionalSpriteSheet &&
+        (!['2d_hero', '2d_enemy', '2d_companion'].includes(slotId) ||
+          (binding.mime !== 'image/png' && binding.mime !== 'image/webp') ||
+          !validateLiveDirectionalSpriteSheet(binding.directionalSpriteSheet, inspected.asset.width, inspected.asset.height))
+      ) {
+        return { ok: false, error: 'PROJECT_DIRECTIONAL_SPRITE_CONTRACT_INVALID' };
+      }
+      if (
+        inspected.asset.kind === 'model' &&
+        (inspected.asset.mime === 'model/gltf-binary' || inspected.asset.mime === 'model/gltf+json') &&
+        !preflightGltf(loaded.bytes).ok
+      ) {
+        return { ok: false, error: 'PROJECT_ASSET_BINDING_MODEL_INVALID', missingAssetIds: [binding.assetId] };
+      }
+      loadedAssets.push({ binding, bytes: loaded.bytes });
+    }
+
+    if (restoreEpoch !== this.bindingRestoreEpoch) {
+      return { ok: false, error: 'PROJECT_ASSET_BINDING_RESTORE_SUPERSEDED' };
+    }
+
+    this.bindings = next;
+    this.persistBindings();
+    for (const entry of loadedAssets) this.cacheBytes(entry.binding.assetId, entry.bytes);
+    for (const entry of loadedAssets) {
+      if (entry.binding.slotId.startsWith('2d_')) {
+        await this.ensureImageLoaded(entry.binding.assetId, entry.binding.mime);
+      }
+    }
+    this.notify();
+    return { ok: true };
   }
 
   getBinding(slotId: LiveGameplaySlotId): LiveSlotBinding | null {
     return this.bindings[slotId] ?? null;
   }
 
-  private async ensureBytes(assetId: string): Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null> {
+  private async ensureBytes(
+    assetId: string,
+    bindings: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = this.bindings,
+  ): Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null> {
     const cached = this.bytesCache.get(assetId);
     if (cached) {
       this.bytesCache.delete(assetId);
@@ -628,7 +720,7 @@ export class BoundedLiveAssetBridge {
       return { bytes: entry.bytesData, meta: entry };
     }
     if (isAssetRegistryAvailable()) {
-      const boundPath = Object.values(this.bindings).find((b) => b?.assetId === assetId)?.path;
+      const boundPath = Object.values(bindings).find((b) => b?.assetId === assetId)?.path;
       const candidateId = boundPath || assetId;
       try {
         const regBytes = await getRegisteredAssetBytes(candidateId);

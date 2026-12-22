@@ -389,6 +389,20 @@ test('generateAutoCharacterSpriteSheet builds multi-state PNG sprite sheet and i
   if (bridged.ok) {
     assert.equal(bridged.slotApplied, '2d_hero');
     assert.equal(bridged.asset.mime, 'image/png');
+    const savedBindings = liveAssetBridge.getBindings();
+    liveAssetBridge.clearSlot('2d_hero');
+    const restoredBindings = await liveAssetBridge.restoreBindings(savedBindings);
+    assert.equal(restoredBindings.ok, true, restoredBindings.error);
+    assert.equal(liveAssetBridge.getBinding('2d_hero')?.checksum, bridged.asset.checksum);
+
+    const beforeRejectedRestore = liveAssetBridge.getBindings();
+    const forgedBindings = {
+      ...savedBindings,
+      '2d_hero': { ...savedBindings['2d_hero']!, checksum: 'forged-checksum' },
+    };
+    const rejectedRestore = await liveAssetBridge.restoreBindings(forgedBindings);
+    assert.equal(rejectedRestore.ok, false);
+    assert.deepEqual(liveAssetBridge.getBindings(), beforeRejectedRestore);
   }
   liveAssetBridge.clearSlot('2d_hero');
 });
