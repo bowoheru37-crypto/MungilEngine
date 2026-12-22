@@ -492,8 +492,8 @@ export function App() {
           {(
             [
               { id: 'play', label: 'Play' },
-              { id: 'studio', label: 'Studio' },
-              { id: 'vault', label: 'Vault' },
+              { id: 'studio', label: 'Create' },
+              { id: 'vault', label: 'Library' },
             ] as const
           ).map((item) => {
             const active = workspaceMode === item.id;
@@ -535,7 +535,7 @@ export function App() {
             className="min-h-[44px] rounded-lg bg-amber-500 px-2.5 sm:px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span className="sm:hidden">{workspaceMode === 'play' ? 'Create' : 'Play'}</span>
-            <span className="hidden sm:inline">{workspaceMode === 'play' ? 'Create Media' : 'Open Play'}</span>
+            <span className="hidden sm:inline">{workspaceMode === 'play' ? 'Create Game' : 'Open Play'}</span>
           </button>
         </div>
       </header>
