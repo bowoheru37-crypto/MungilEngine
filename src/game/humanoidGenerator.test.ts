@@ -436,9 +436,19 @@ test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural cra
 
   const mirrored = buildCraniofacialConstruction({
     headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
-    referenceFace: { ...referenceFace, mirrored: true },
+    referenceFace: {
+      ...referenceFace,
+      landmarks: referenceFace.landmarks.map((point) => ({ ...point, x: 1 - point.x })),
+      mirrored: true,
+    },
   });
   assert.equal(mirrored.referenceFit?.mirrored, true);
+  for (const name of canonicalLandmarkNames) {
+    const expected = fitted.landmarks.find((item) => item.name === name)!.position;
+    const actual = mirrored.landmarks.find((item) => item.name === name)!.position;
+    assert.ok(actual.every((value, index) => Math.abs(value - expected[index]!) < 1e-6),
+      `mirrored reference must preserve canonical landmark ${name}`);
+  }
 
   const legacy468 = buildCraniofacialConstruction({
     headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
