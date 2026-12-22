@@ -587,3 +587,30 @@ Selection note: these ten repositories were selected for domain coverage, sustai
 - Each hand and foot exposes validated mesh metadata with the phalanges-per-digit pattern [2, 3, 3, 3, 3] and a 14-segment count; both hands and both feet report 28 segments each. The existing 29-bone humanoid skeleton and GLB joint contract remain unchanged.
 - This is surface-level anatomical segmentation attached to the existing hand/toes bones. It is **not** independent finger/toe skeletal articulation, tendon simulation, deformable skin or artist-approved anatomy. Those remain separate acceptance requirements.
 - Non-realistic styles allocate none of the additional geometry. Mobile/hero/cinematic detail density continues to follow the existing quality-tier sphere tessellation.
+
+## 9.13 Research refresh — 23 December 2026
+
+A focused review of additional repositories found several useful references that complement the existing ten-repository architecture audit:
+
+| Repository | Observed capability | Adoption boundary |
+|---|---|---|
+| [MakeHuman Community MPFB2](https://github.com/makehumancommunity/mpfb2) | Parametric human modeling, body/face morphs, rig choices, IK/FK, procedural skin/eyes and asset libraries. | GPL-3.0 source. Use as a separately installed artist-authoring/benchmark tool; do not transplant source or bundled assets into the TypeScript runtime without a specific license review. |
+| [CharacterCreator](https://github.com/kblood/CharacterCreator) | Blender/MPFB-to-GLB character pipeline, clothing, cloth physics, animation and Three.js viewer. | Repository identifies GPL-3.0. Study the GLB sidecar, morph/joint-offset and validation workflow; no code/assets copied. |
+| [SpriteCast](https://github.com/Sunghwan0112/spritecast) | 3D mannequin-guided pose consistency for eight-direction character sprites and props. | Verify the exact license, model terms and dependency provenance before reuse. Study pose-control and per-direction visual review only. |
+| [3D-to-2D Sprite Pipeline](https://github.com/HardRockTech/3d-to-2d-sprite-pipeline) | Blender/Unity multi-view sprite capture with normal, height and shadow masks plus frame metadata. | Verify source and asset licenses at the exact commit. The useful pattern is a typed multi-pass render manifest, not a new Mungil renderer. |
+| [SpriteKiln](https://github.com/LucasJRamos/spritekiln) | Declarative procedural 3D character specs, eight-direction animation rendering, normal/emissive layers and engine-specific exports. | Verify current license and asset terms before copying. Compare schema, timing, attachment-point and atlas acceptance contracts with existing Mungil owners. |
+| [3D Gen TU](https://github.com/gustavtk/3d-gen-TU) | MakeHuman-derived parametric body morphs, corrective shapes, proxies, clothing/hair and multi-format export. | Dataset and base-mesh provenance are critical; verify the precise license and source assets before any reuse. External benchmark/reference only for now. |
+
+These references reinforce a clear division of responsibility: parametric source meshes and artist-authored corrective shapes are stronger foundations for realistic human anatomy than adding more low-resolution metaball masses; 3D-guided multi-view capture is a robust way to preserve silhouette and pose identity across eight directions; and every output pass should carry a manifest, stable frame timing, view transform, artifact hash and importer validation.
+
+No source code, datasets, models, weights, meshes, textures or other third-party assets from these repositories were copied or merged in this refresh. This is a reference review only. Popularity, README claims and example renders are not evidence of MungilEngine compatibility or production quality.
+
+### Face landmark and privacy boundary
+
+The current optional MediaPipe Face Landmarker adapter consumes caller-supplied 468/478-point geometry after explicit consent. It canonicalizes a single face's pose and fits bounded geometric anchors into the existing craniofacial scaffold. It is **not facial identity recognition, person identification, identity verification or biometric-template matching**. Those capabilities are not required to generate a game character and must not be inferred from geometry fitting. Raw source images and landmark arrays are not retained in generated asset metadata. Reference capture remains opt-in; applications must explain the purpose and obtain consent before processing.
+
+### Current procedural-material increment
+
+The existing proceduralSurfaceMaterials.ts owner now adds restrained profile-specific RGB channel bias and deterministic low-amplitude chromatic modulation to the existing base-color texture. Skin, cloth, leather, hair, metal and stone profiles retain their existing vertex-color swatches as the authored material hue; the generated map is a subtle modulation layer. Tests verify deterministic replay, bounded opaque channels and distinct warm skin response without introducing a new material system.
+
+This is not a scanned-skin substitute and does not generate pores, freckles, micro-wrinkles, subsurface thickness, photo-derived albedo or artist-authored UV detail. Those require separate texture-authoring/baking and perceptual-review evidence. The existing smooth-metaball/MarchingCubes body remains a geometry limitation until production topology, retopology, UV and deformation work is completed.

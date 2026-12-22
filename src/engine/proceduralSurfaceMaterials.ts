@@ -174,19 +174,23 @@ const PROFILES: Record<ProceduralSurfaceProfile, {
   micro: number;
   grain: number;
   direction: number;
+  /** Subtle channel bias; vertex colors still carry the authored material hue. */
+  albedoTint: readonly [number, number, number];
+  /** Bounded chromatic mottling, not a substitute for scanned/photo texture data. */
+  chromaVariation: number;
 }> = {
-  neutral: { relief: 1, roughnessVariation: 1, metalVariation: 1, roughnessDefault: 0.68, macro: 0.48, meso: 0.29, micro: 0.16, grain: 0.07, direction: 0 },
-  skin: { relief: 0.34, roughnessVariation: 0.55, metalVariation: 0.15, roughnessDefault: 0.48, macro: 0.56, meso: 0.30, micro: 0.11, grain: 0.03, direction: 0 },
-  cloth: { relief: 0.82, roughnessVariation: 0.72, metalVariation: 0.1, roughnessDefault: 0.88, macro: 0.22, meso: 0.22, micro: 0.30, grain: 0.26, direction: 0.78 },
-  leather: { relief: 1.12, roughnessVariation: 0.85, metalVariation: 0.12, roughnessDefault: 0.72, macro: 0.46, meso: 0.32, micro: 0.16, grain: 0.06, direction: 0.18 },
-  metal: { relief: 0.24, roughnessVariation: 0.42, metalVariation: 0.08, roughnessDefault: 0.28, macro: 0.18, meso: 0.22, micro: 0.42, grain: 0.18, direction: 0.42 },
-  hair: { relief: 0.72, roughnessVariation: 0.62, metalVariation: 0.05, roughnessDefault: 0.58, macro: 0.16, meso: 0.24, micro: 0.26, grain: 0.34, direction: 0.92 },
-  stone: { relief: 1.3, roughnessVariation: 0.9, metalVariation: 0.05, roughnessDefault: 0.92, macro: 0.58, meso: 0.27, micro: 0.12, grain: 0.03, direction: 0.08 },
+  neutral: { relief: 1, roughnessVariation: 1, metalVariation: 1, roughnessDefault: 0.68, macro: 0.48, meso: 0.29, micro: 0.16, grain: 0.07, direction: 0, albedoTint: [1, 1, 1], chromaVariation: 0.004 },
+  skin: { relief: 0.34, roughnessVariation: 0.55, metalVariation: 0.15, roughnessDefault: 0.48, macro: 0.56, meso: 0.30, micro: 0.11, grain: 0.03, direction: 0, albedoTint: [1, 0.982, 0.952], chromaVariation: 0.014 },
+  cloth: { relief: 0.82, roughnessVariation: 0.72, metalVariation: 0.1, roughnessDefault: 0.88, macro: 0.22, meso: 0.22, micro: 0.30, grain: 0.26, direction: 0.78, albedoTint: [0.99, 0.995, 1], chromaVariation: 0.008 },
+  leather: { relief: 1.12, roughnessVariation: 0.85, metalVariation: 0.12, roughnessDefault: 0.72, macro: 0.46, meso: 0.32, micro: 0.16, grain: 0.06, direction: 0.18, albedoTint: [1, 0.976, 0.94], chromaVariation: 0.012 },
+  metal: { relief: 0.24, roughnessVariation: 0.42, metalVariation: 0.08, roughnessDefault: 0.28, macro: 0.18, meso: 0.22, micro: 0.42, grain: 0.18, direction: 0.42, albedoTint: [0.995, 0.998, 1], chromaVariation: 0.006 },
+  hair: { relief: 0.72, roughnessVariation: 0.62, metalVariation: 0.05, roughnessDefault: 0.58, macro: 0.16, meso: 0.24, micro: 0.26, grain: 0.34, direction: 0.92, albedoTint: [1, 0.976, 0.948], chromaVariation: 0.012 },
+  stone: { relief: 1.3, roughnessVariation: 0.9, metalVariation: 0.05, roughnessDefault: 0.92, macro: 0.58, meso: 0.27, micro: 0.12, grain: 0.03, direction: 0.08, albedoTint: [0.995, 0.995, 0.99], chromaVariation: 0.01 },
 };
 
 /**
- * Builds four seamless, deterministic maps. The 32–256 texture-size ceiling
- * bounds peak typed-array working memory to approximately 1.25 MiB at 256×256: four RGBA Uint8Array maps (1 MiB) and one Float32Array height field (0.25 MiB).
+ * Builds five seamless, deterministic maps. The 32–256 texture-size ceiling
+ * bounds peak typed-array working memory to approximately 1.5 MiB at 256×256: five RGBA Uint8Array maps (1.25 MiB) and one Float32Array height field (0.25 MiB).
  * Results are CPU-generated DataTextures; callers own and must dispose them.
  */
 export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOptions = {}): ProceduralSurfaceMapSet {
@@ -259,6 +263,7 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
       const p = i * 4;
       const h = height[i]!;
       const broad = Math.fround(sampleOctaveAt(tBroad, x, y, seedBroad));
+      const mesoColor = Math.fround(sampleOctaveAt(tMeso, x, y, seedMeso));
       const fine = Math.fround(sampleOctaveAt(tFine, x, y, seedFine));
       const dirVal = tDirection !== null ? Math.fround(sampleOctaveAt(tDirection, x, y, seedDirection)) : 0.5;
       const anisotropic = dirWeight * (dirVal - 0.5) * 0.035;
@@ -291,8 +296,17 @@ export function createProceduralPbrSurfaceMaps(options: ProceduralSurfaceMapOpti
         (fine - 0.5) * 0.07 * roughVar + Math.abs(anisotropic), 0.08, 1);
       const metalNoise = Math.fround(sampleOctaveAt(tMetal, x, y, seedMetal));
       const m = clamp(metalnessBase + (metalNoise - 0.5) * 0.025 * metalVar, 0, 1);
-      const srgb = Math.round(albedo * 255);
-      base[p] = srgb; base[p + 1] = srgb; base[p + 2] = srgb; base[p + 3] = 255;
+      // Keep this texture a gentle modulation over authored vertex swatches.
+      // Organic profiles receive restrained channel variation; this is not a
+      // pore/freckle model and does not replace scanned or authored albedo.
+      const chroma = profileConfig.chromaVariation;
+      const red = clamp(albedo * profileConfig.albedoTint[0] + (broad - 0.5) * chroma, 0, 1);
+      const green = clamp(albedo * profileConfig.albedoTint[1] + (mesoColor - 0.5) * chroma, 0, 1);
+      const blue = clamp(albedo * profileConfig.albedoTint[2] + (fine - 0.5) * chroma, 0, 1);
+      base[p] = Math.round(red * 255);
+      base[p + 1] = Math.round(green * 255);
+      base[p + 2] = Math.round(blue * 255);
+      base[p + 3] = 255;
       normal[p] = Math.round((nx * 0.5 + 0.5) * 255);
       normal[p + 1] = Math.round((ny * 0.5 + 0.5) * 255);
       normal[p + 2] = Math.round((nz * 0.5 + 0.5) * 255);
