@@ -502,6 +502,155 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
   };
 }
 
+interface ProceduralEyeResources {
+  readonly geometries: THREE.BufferGeometry[];
+  readonly materials: THREE.Material[];
+  readonly eyeCount: number;
+}
+
+/** Resolves an explicit prompt eye-color hint, with a seeded natural default. */
+function resolveProceduralIrisColor(prompt: string, seed: number, side: 'left' | 'right'): THREE.Color {
+  const text = prompt.toLowerCase();
+  if (/\b(blue|biru) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(biru|blue)\b/.test(text)) return new THREE.Color(0x416d9b);
+  if (/\b(green|hijau) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(hijau|green)\b/.test(text)) return new THREE.Color(0x547b5c);
+  if (/\b(hazel|amber) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(hazel|amber)\b/.test(text)) return new THREE.Color(0x9a7142);
+  if (/\b(gray|grey|abu-abu) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(gray|grey|abu-abu)\b/.test(text)) return new THREE.Color(0x78858d);
+  if (/\b(violet|purple|ungu) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(violet|purple|ungu)\b/.test(text)) return new THREE.Color(0x74618f);
+  if (/\bheterochromia|different-colored eyes|mata berbeda warna\b/.test(text)) {
+    return side === 'left' ? new THREE.Color(0x4f6e88) : new THREE.Color(0x947044);
+  }
+  const natural = [0x493022, 0x63442e, 0x657b57, 0x496c88] as const;
+  return new THREE.Color(natural[(seed >>> 3) % natural.length]!);
+}
+
+/**
+ * Adds low-cost, independently shaded sclera/iris/pupil/corneal-highlight
+ * assemblies to the existing Head bone. This is a visual detail layer, not a
+ * facial identity system, expression rig, or replacement face topology.
+ */
+function createProceduralEyeDetails(input: {
+  headBone: THREE.Bone;
+  landmarks: readonly { name: string; position: readonly [number, number, number] }[];
+  bodyScale: { x: number; y: number; z: number };
+  verticalScale: number;
+  cranialYawDeg: number;
+  cranialPitchDeg: number;
+  qualityTier: HumanoidQualityTier;
+  artStyle: HumanoidArtStyle;
+  prompt: string;
+  seed: number;
+}): ProceduralEyeResources {
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const realistic = input.artStyle === 'realistic' || input.artStyle === 'semi_realistic';
+  if (!realistic) return { geometries, materials, eyeCount: 0 };
+
+  const radialSegments = input.qualityTier === 'mobile' ? 12 : input.qualityTier === 'hero' ? 18 : 24;
+  const verticalSegments = Math.max(8, Math.floor(radialSegments * 0.7));
+  const bodyUnitScale = Math.min(input.bodyScale.x, input.verticalScale, input.bodyScale.z);
+  const cranialScale = Math.max(0.78, Math.min(1.22, 7.5 / 7.5));
+  const eyeRadius = 0.018 * bodyUnitScale * cranialScale;
+  const landmarkByName = new Map(input.landmarks.map((landmark) => [landmark.name, landmark.position]));
+  const scleraGeometry = new THREE.SphereGeometry(1, radialSegments, verticalSegments);
+  const irisGeometry = new THREE.SphereGeometry(1, radialSegments, verticalSegments);
+  const irisRimGeometry = new THREE.TorusGeometry(1, 0.13, 6, radialSegments);
+  const pupilGeometry = new THREE.SphereGeometry(1, radialSegments, verticalSegments);
+  const highlightGeometry = new THREE.SphereGeometry(1, Math.max(8, radialSegments >> 1), Math.max(6, verticalSegments >> 1));
+  geometries.push(scleraGeometry, irisGeometry, irisRimGeometry, pupilGeometry, highlightGeometry);
+
+  const scleraMaterial = new THREE.MeshPhysicalMaterial({
+    color: 0xf1eee7,
+    roughness: 0.23,
+    metalness: 0,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.16,
+  });
+  const irisRimMaterial = new THREE.MeshStandardMaterial({ color: 0x201a17, roughness: 0.42, metalness: 0 });
+  const leftIrisMaterial = new THREE.MeshStandardMaterial({
+    color: resolveProceduralIrisColor(input.prompt, input.seed, 'left'),
+    roughness: 0.32,
+    metalness: 0,
+  });
+  const rightIrisMaterial = /\bheterochromia|different-colored eyes|mata berbeda warna\b/i.test(input.prompt)
+    ? new THREE.MeshStandardMaterial({
+        color: resolveProceduralIrisColor(input.prompt, input.seed, 'right'),
+        roughness: 0.32,
+        metalness: 0,
+      })
+    : leftIrisMaterial;
+  const pupilMaterial = new THREE.MeshPhysicalMaterial({ color: 0x08090c, roughness: 0.13, clearcoat: 0.7 });
+  const highlightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  materials.push(scleraMaterial, irisRimMaterial, leftIrisMaterial, pupilMaterial, highlightMaterial);
+  if (rightIrisMaterial !== leftIrisMaterial) materials.push(rightIrisMaterial);
+
+  input.headBone.updateWorldMatrix(true, false);
+  const eyeRoot = new THREE.Group();
+  eyeRoot.name = 'MUNGIL_ProceduralEyeDetails';
+  input.headBone.add(eyeRoot);
+  const yaw = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(0, 1, 0),
+    -THREE.MathUtils.degToRad(input.cranialYawDeg),
+  );
+  const pitch = new THREE.Quaternion().setFromAxisAngle(
+    new THREE.Vector3(1, 0, 0),
+    THREE.MathUtils.degToRad(input.cranialPitchDeg),
+  );
+  const eyeOrientation = yaw.multiply(pitch);
+  let eyeCount = 0;
+
+  for (const side of ['left', 'right'] as const) {
+    const point = landmarkByName.get(side + '-eye-center') ??
+      (side === 'left' ? [-0.052, 1.815, 0.145] as const : [0.052, 1.815, 0.145] as const);
+    // The landmark adapter bounds input coordinates; clamp the final centers again
+    // so a difficult oblique reference cannot detach an eye from the cranial mass.
+    const eyeWorldPosition = new THREE.Vector3(
+      clamp(point[0], -0.095, 0.095) * input.bodyScale.x,
+      clamp(point[1], 1.76, 1.86) * input.verticalScale,
+      clamp(point[2], 0.105, 0.19) * input.bodyScale.z,
+    );
+    const eye = new THREE.Group();
+    eye.name = 'MUNGIL_Eye_' + side;
+    eye.position.copy(input.headBone.worldToLocal(eyeWorldPosition));
+    eye.quaternion.copy(eyeOrientation);
+    eyeRoot.add(eye);
+
+    const sclera = new THREE.Mesh(scleraGeometry, scleraMaterial);
+    sclera.name = 'Sclera_' + side;
+    sclera.scale.setScalar(eyeRadius);
+    sclera.castShadow = true;
+    sclera.receiveShadow = true;
+    eye.add(sclera);
+
+    const irisRadius = eyeRadius * 0.46;
+    const irisRim = new THREE.Mesh(irisRimGeometry, irisRimMaterial);
+    irisRim.name = 'IrisRim_' + side;
+    irisRim.scale.set(irisRadius, irisRadius, irisRadius);
+    irisRim.position.z = eyeRadius * 0.79;
+    eye.add(irisRim);
+
+    const iris = new THREE.Mesh(irisGeometry, side === 'left' ? leftIrisMaterial : rightIrisMaterial);
+    iris.name = 'Iris_' + side;
+    iris.scale.setScalar(irisRadius);
+    iris.position.z = eyeRadius * 0.80;
+    eye.add(iris);
+
+    const pupil = new THREE.Mesh(pupilGeometry, pupilMaterial);
+    pupil.name = 'Pupil_' + side;
+    pupil.scale.setScalar(eyeRadius * 0.205);
+    pupil.position.z = eyeRadius * 1.12;
+    eye.add(pupil);
+
+    const highlight = new THREE.Mesh(highlightGeometry, highlightMaterial);
+    highlight.name = 'CornealHighlight_' + side;
+    highlight.scale.setScalar(eyeRadius * 0.075);
+    highlight.position.set(-eyeRadius * 0.11, eyeRadius * 0.17, eyeRadius * 1.23);
+    eye.add(highlight);
+    eyeCount += 1;
+  }
+  input.headBone.updateWorldMatrix(true, true);
+  return { geometries, materials, eyeCount };
+}
+
 export function generateHumanoidAsset(options: HumanoidGenerationOptions): HumanoidAsset {
   if (!options || typeof options.prompt !== 'string') throw new TypeError('HUMANOID_PROMPT_MUST_BE_A_STRING');
   if (options.seed !== undefined && !Number.isSafeInteger(options.seed)) throw new RangeError('HUMANOID_SEED_MUST_BE_A_SAFE_INTEGER');
@@ -921,6 +1070,28 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   mesh.userData.humanoid = true;
   mesh.userData.skinningInfluences = 4;
 
+  const headBone = rig.map.get('Head');
+  const eyeResources = headBone ? createProceduralEyeDetails({
+    headBone,
+    landmarks: craniofacialConstruction.landmarks,
+    bodyScale,
+    verticalScale,
+    cranialYawDeg: loomis.cranialYawDeg,
+    cranialPitchDeg: loomis.cranialPitchDeg,
+    qualityTier,
+    artStyle,
+    prompt,
+    seed,
+  }) : { geometries: [] as THREE.BufferGeometry[], materials: [] as THREE.Material[], eyeCount: 0 };
+  root.userData.faceDetailPipeline = eyeResources.eyeCount > 0 ? 'MUNGIL_PBR_PROCEDURAL_EYES_V1' : 'none';
+  root.userData.proceduralEyeCount = eyeResources.eyeCount;
+  mesh.userData.faceDetailPipeline = root.userData.faceDetailPipeline;
+  mesh.userData.proceduralEyeCount = eyeResources.eyeCount;
+
+  const disposeEyeResources = () => {
+    eyeResources.geometries.forEach((geometry) => geometry.dispose());
+    eyeResources.materials.forEach((material) => material.dispose());
+  };
   const baseAnimations = createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91);
   const existingClipNames = new Set(baseAnimations.map((clip) => clip.name));
   const animations = [
@@ -934,6 +1105,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   if (!report.valid) {
     mesh.geometry.dispose();
     materials.forEach((material) => material.dispose());
+    disposeEyeResources();
     throw new Error(`HUMANOID_GENERATION_VALIDATION_FAILED:${report.issues.join(',')}`);
   }
   if (usePhysicalSurfaceMaps) {
@@ -973,6 +1145,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       surfaceMaps = null;
       mesh.geometry.dispose();
       materials.forEach((material) => material.dispose());
+      disposeEyeResources();
       skeleton.dispose();
       throw error;
     }
@@ -985,6 +1158,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       mesh.geometry.dispose();
       materials.forEach((material) => material.dispose());
       disposeSurfaceMaps();
+      disposeEyeResources();
       skeleton.dispose();
     },
   };
