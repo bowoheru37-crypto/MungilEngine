@@ -41,6 +41,11 @@ const Bowo3DViewport = React.lazy(() =>
 
 export type PlayExperienceMode = 'story' | 'solo' | 'coplay' | 'vs' | 'arena3d';
 
+function getLiveBindingElapsedMs(assignedAt: string | undefined, nowMs: number): number {
+  const assignedAtMs = typeof assignedAt === 'string' ? Date.parse(assignedAt) : Number.NaN;
+  return Number.isFinite(assignedAtMs) ? Math.max(0, nowMs - assignedAtMs) : 0;
+}
+
 interface GameViewportProps {
   worldRef: React.MutableRefObject<BowoWorldState>;
   styleId: ArtStyleId;
