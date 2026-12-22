@@ -534,6 +534,7 @@ function createProceduralEyeDetails(input: {
   landmarks: readonly { name: string; position: readonly [number, number, number] }[];
   bodyScale: { x: number; y: number; z: number };
   headUnits: number;
+  skinColor: THREE.Color;
   verticalScale: number;
   cranialYawDeg: number;
   cranialPitchDeg: number;
@@ -558,7 +559,23 @@ function createProceduralEyeDetails(input: {
   const irisRimGeometry = new THREE.TorusGeometry(1, 0.13, 6, radialSegments);
   const pupilGeometry = new THREE.SphereGeometry(1, radialSegments, verticalSegments);
   const highlightGeometry = new THREE.SphereGeometry(1, Math.max(8, radialSegments >> 1), Math.max(6, verticalSegments >> 1));
-  geometries.push(scleraGeometry, irisGeometry, irisRimGeometry, pupilGeometry, highlightGeometry);
+  const upperLidCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.78, 0, 0.56),
+    new THREE.Vector3(-0.48, 0.30, 0.83),
+    new THREE.Vector3(0, 0.40, 0.92),
+    new THREE.Vector3(0.48, 0.30, 0.83),
+    new THREE.Vector3(0.78, 0, 0.56),
+  ].map((point) => point.multiplyScalar(eyeRadius)));
+  const lowerLidCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.78, 0, 0.56),
+    new THREE.Vector3(-0.48, -0.18, 0.82),
+    new THREE.Vector3(0, -0.25, 0.90),
+    new THREE.Vector3(0.48, -0.18, 0.82),
+    new THREE.Vector3(0.78, 0, 0.56),
+  ].map((point) => point.multiplyScalar(eyeRadius)));
+  const upperLidGeometry = new THREE.TubeGeometry(upperLidCurve, 12, eyeRadius * 0.075, 5, false);
+  const lowerLidGeometry = new THREE.TubeGeometry(lowerLidCurve, 12, eyeRadius * 0.065, 5, false);
+  geometries.push(scleraGeometry, irisGeometry, irisRimGeometry, pupilGeometry, highlightGeometry, upperLidGeometry, lowerLidGeometry);
 
   const scleraMaterial = new THREE.MeshPhysicalMaterial({
     color: 0xf1eee7,
@@ -582,7 +599,8 @@ function createProceduralEyeDetails(input: {
     : leftIrisMaterial;
   const pupilMaterial = new THREE.MeshPhysicalMaterial({ color: 0x08090c, roughness: 0.13, clearcoat: 0.7 });
   const highlightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-  materials.push(scleraMaterial, irisRimMaterial, leftIrisMaterial, pupilMaterial, highlightMaterial);
+  const eyelidMaterial = new THREE.MeshStandardMaterial({ color: input.skinColor, roughness: 0.72, metalness: 0 });
+  materials.push(scleraMaterial, irisRimMaterial, leftIrisMaterial, pupilMaterial, highlightMaterial, eyelidMaterial);
   if (rightIrisMaterial !== leftIrisMaterial) materials.push(rightIrisMaterial);
 
   input.headBone.updateWorldMatrix(true, false);
@@ -647,6 +665,13 @@ function createProceduralEyeDetails(input: {
     highlight.scale.setScalar(eyeRadius * 0.075);
     highlight.position.set(-eyeRadius * 0.11, eyeRadius * 0.17, eyeRadius * 1.23);
     eye.add(highlight);
+
+    const upperLid = new THREE.Mesh(upperLidGeometry, eyelidMaterial);
+    upperLid.name = 'UpperEyelidContour_' + side;
+    eye.add(upperLid);
+    const lowerLid = new THREE.Mesh(lowerLidGeometry, eyelidMaterial);
+    lowerLid.name = 'LowerEyelidContour_' + side;
+    eye.add(lowerLid);
     eyeCount += 1;
   }
   input.headBone.updateWorldMatrix(true, true);
@@ -1081,6 +1106,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     landmarks: craniofacialConstruction.landmarks,
     bodyScale,
     headUnits: loomis.headUnits,
+    skinColor,
     verticalScale,
     cranialYawDeg: loomis.cranialYawDeg,
     cranialPitchDeg: loomis.cranialPitchDeg,
