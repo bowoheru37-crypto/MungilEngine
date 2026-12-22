@@ -11,7 +11,6 @@ const SandboxViewport = React.lazy(() => import('./components/SandboxViewport').
 import { assetManager } from './engine/assetManager';
 import { cloudSaveManager } from './engine/cloudSaveSync';
 import { initializePersistentDiagnostics, mungilDiagnostics } from './engine/diagnostics/logStorage';
-import { bootstrapFirebaseCloudSave } from './engine/firebaseClient';
 import { commitImportedProjectArchive, type EngineImportResult } from './engine/projectImporters';
 import {
   createProjectDocument,
@@ -169,7 +168,16 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const unsubBoot = bootstrapFirebaseCloudSave();
+    let disposed = false;
+    let unsubscribeBootstrap: (() => void) | null = null;
+    const bootstrapTimer = window.setTimeout(() => {
+      void import('./engine/firebaseClient').then(({ bootstrapFirebaseCloudSave }) => {
+        if (disposed) return;
+        unsubscribeBootstrap = bootstrapFirebaseCloudSave();
+      }).catch((error: unknown) => {
+        console.warn('Cloud account services could not be initialized yet.', error);
+      });
+    }, 1200);
     const unsubSync = cloudSaveManager.subscribe(() => {
       const snap = cloudSaveManager.getSnapshot();
       const s = snap.record.settings;
@@ -189,8 +197,10 @@ export function App() {
       }
     });
     return () => {
+      disposed = true;
+      window.clearTimeout(bootstrapTimer);
       unsubSync();
-      unsubBoot();
+      unsubscribeBootstrap?.();
     };
   }, []);
 

@@ -45,6 +45,8 @@ The product should remain mobile-first and progressive: the first screen must ex
 
 The Explore workspace may initially surface only verified built-in playable experiences. Each card must launch the corresponding existing runtime path; do not invent community creators, play counts, ratings, or public uploads. Community discovery and user-published games remain gated on a real catalog API, owner/public visibility rules, moderation, abuse controls and verified publication lifecycle. Support a stable `?view=explore` entry URL for direct links to this workspace, while keeping explicit Play launch parameters higher priority. The primary `My Games` navigation entry should open the existing owner-local project collection by default; assets, scene saves and developer tools remain secondary Library sections. Support `?view=my-games` for direct links to the project collection.
 
+The first InstaPlay-style navigation slice is now implemented on main: Explore, Create, Play, and My Games are distinct entry points; Explore launches two existing built-in experiences through their existing runtime owners; My Games opens the existing project collection. This is a verified UI/routing foundation, not yet a public creator catalog or cross-device project library. The current project index and project documents remain browser-local. Authenticated cloud project ownership, conflict-safe project synchronization, real catalog/publication APIs, moderation and public sharing remain separate acceptance-gated work. See [Web Platform Reference Audit](WEB_PLATFORM_REFERENCE_AUDIT.md) for the reviewed technical references and reuse policy.
+
 ## Historical verified baseline — retained for provenance
 
 - Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`.
