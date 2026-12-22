@@ -10,7 +10,7 @@ import {
   removeImageBackgroundRgba,
   segmentImageObjects,
 } from '../engine/browserMediaDecoder.ts';
-import { createForgedImageFromPrompt } from '../engine/imageForge.ts';
+import { createForgedImageFromPrompt, usesPhysicalAtelierShading } from '../engine/imageForge.ts';
 import { liveAssetBridge } from '../engine/liveAssetBridge.ts';
 import { MungilAssetManager } from '../engine/assetManager.ts';
 import {
@@ -231,6 +231,13 @@ test('removeImageBackgroundRgba isolates subject cleanly and segmentImageObjects
   assert.equal(seg.segments[0]?.bbox.width, 11);
   assert.equal(seg.segments[1]?.bbox.x, 20);
   assert.ok(seg.segments[0]!.rgba.byteLength === seg.segments[0]!.bbox.width * seg.segments[0]!.bbox.height * 4);
+});
+
+test('physical atelier shading is restricted to the semi-realistic PBR art style', () => {
+  assert.equal(usesPhysicalAtelierShading('semi_realistic_pbr'), true);
+  assert.equal(usesPhysicalAtelierShading('watercolor_hand'), false);
+  assert.equal(usesPhysicalAtelierShading('anime_cel'), false);
+  assert.equal(usesPhysicalAtelierShading('pixel_art'), false);
 });
 
 test('local image forge preserves continuous non-pixel output and explicit pixel-grid mode', () => {
