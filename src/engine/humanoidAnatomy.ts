@@ -397,8 +397,9 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
     limitations: [
       'Procedural proportion scaffold only; not identity recognition or identity matching.',
       referenceFit
-        ? 'MediaPipe facial landmarks adjust a bounded subset of geometric masses; raw landmarks and source images are not retained.'
+        ? 'MediaPipe facial landmarks use a bounded 3D eye/chin/nose basis to canonicalize reference yaw, pitch and in-plane roll; only fitted geometry and minimal pose provenance are retained, never raw landmarks or source images.'
         : 'Landmarks are geometric guides and are not fitted to a reference image.',
+      'Sparse pose estimates remain sensitive to occlusion, extreme profile views and expression changes; this is not a camera-calibrated morphable face model.',
       'Photorealistic facial detail still requires production topology, UVs, textures, hair, skin shading and perceptual review.',
     ],
   };
