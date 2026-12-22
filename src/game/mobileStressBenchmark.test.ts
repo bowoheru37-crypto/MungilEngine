@@ -129,3 +129,31 @@ test('runMobileStressBenchmark passes all itel A70 30 FPS eco RAM & frame-pacing
   assert.ok(report.metrics.levelHistoryPeakPast <= MAX_LEVEL_HISTORY_STEPS);
   assert.ok(report.metrics.htmlExportBytes <= 96 * 1024);
 });
+
+test('runExtendedMobileAndroidBenchmark measures frame pacing, GLB budgets, atlas throughput, and labels evidence scope honestly', async () => {
+  const { runExtendedMobileAndroidBenchmark } = await import('../engine/mobileStressBenchmark.ts');
+  const report = await runExtendedMobileAndroidBenchmark({
+    simTicks: 90,
+    spriteBatchCount: 72,
+    levelEditIterations: 36,
+    dimensionMode: '2.5d',
+    atlasIterations: 24,
+  });
+
+  assert.equal(report.evidenceScope, 'local-js-runtime-benchmark');
+  assert.match(report.disclaimer, /NOT physical|Physical low-end Android/i);
+  assert.equal(report.passed, true, JSON.stringify(report.checks, null, 2));
+  assert.ok(report.extendedMetrics.envGlbBytes > 0);
+  assert.ok(report.extendedMetrics.envGlbBytes <= 2 * 1024 * 1024);
+  assert.ok(report.extendedMetrics.envGlbTriangles > 0);
+  assert.ok(report.extendedMetrics.envGlbTriangles <= 4000);
+  assert.equal(report.extendedMetrics.directionalAtlasSamples, 24 * 8 * 4);
+  assert.ok(
+    report.extendedMetrics.heapMemoryStatus === 'measured' ||
+    report.extendedMetrics.heapMemoryStatus === 'unavailable',
+  );
+  assert.ok(report.checks.some((c) => c.id === 'sim_frame_pacing_30hz'));
+  assert.ok(report.checks.some((c) => c.id === 'env_glb_mobile_budget'));
+  assert.ok(report.checks.some((c) => c.id === 'directional_atlas_throughput'));
+});
+

@@ -8,6 +8,8 @@ const DeveloperToolsPanel = React.lazy(() => import('./components/DeveloperTools
 const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePanel').then((m) => ({ default: m.InspectorSavePanel })));
 const LibraryDashboardPanel = React.lazy(() => import('./components/LibraryDashboardPanel').then((m) => ({ default: m.LibraryDashboardPanel })));
 const SandboxViewport = React.lazy(() => import('./components/SandboxViewport').then((m) => ({ default: m.SandboxViewport })));
+const AiGamePlayer = React.lazy(() => import('./components/AiGamePlayer').then((m) => ({ default: m.AiGamePlayer })));
+import type { AiGeneratedGamePackage } from './engine/aiGameGenerator';
 import { assetManager } from './engine/assetManager';
 import { liveAssetBridge } from './engine/liveAssetBridge';
 import { cloudSaveManager } from './engine/cloudSaveSync';
@@ -64,15 +66,21 @@ export function App() {
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
   const [generatedWorldSeed, setGeneratedWorldSeed] = useState(4207);
   const [generatedWorldBrief, setGeneratedWorldBrief] = useState('');
+  const [studioSeedRequest, setStudioSeedRequest] = useState<{
+    id: number;
+    prompt: string;
+    dimension: '2D' | '2.5D' | '3D';
+  } | null>(null);
   const [styleId, setStyleId] = useState<ArtStyleId>('pixel');
   const [preferredDimension, setPreferredDimension] = useState<'2D' | '2.5D' | '3D'>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === '3d' ? '3D' : '2.5D'
   );
-  const [playExperience, setPlayExperience] = useState<'sandbox' | 'classic'>(() => {
+  const [playExperience, setPlayExperience] = useState<'sandbox' | 'classic' | 'ai_game'>(() => {
     if (typeof window === 'undefined') return 'sandbox';
     const m = new URLSearchParams(window.location.search).get('mode');
     return m === '2d' || m === '3d' ? 'classic' : 'sandbox';
   });
+  const [activeAiGame, setActiveAiGame] = useState<AiGeneratedGamePackage | null>(null);
   const [eco30Fps, setEco30Fps] = useState(true);
   const [sunlightContrast, setSunlightContrast] = useState(false);
   const [qualityTier, setQualityTier] = useState<'low' | 'balanced' | 'high'>('balanced');
@@ -337,6 +345,14 @@ export function App() {
       setHudVersion((value) => value + 1);
     }
 
+    setWorkspaceMode('play');
+  };
+
+  const handleLaunchAiGame = (game: AiGeneratedGamePackage) => {
+    setActiveAiGame(game);
+    setGameTitle(game.title);
+    setPreferredDimension(game.dimension);
+    setPlayExperience('ai_game');
     setWorkspaceMode('play');
   };
 
@@ -633,12 +649,12 @@ export function App() {
 
   return (
     <div className="mungil-shell flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
-      <header className="mungil-header z-30 flex h-11 sm:h-12 shrink-0 items-center justify-between gap-2 sm:gap-6 border-b border-slate-200 bg-white px-2.5 sm:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]">
+      <header className="mungil-header z-30 flex h-11 sm:h-12 shrink-0 items-center justify-between gap-1.5 sm:gap-6 border-b border-slate-200 bg-white px-2 sm:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]">
         <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
           Mungil<span className="hidden sm:inline">Engine</span>
         </span>
 
-        <nav aria-label="Primary navigation" className="flex items-center gap-3 sm:gap-6">
+        <nav aria-label="Primary navigation" className="flex min-w-0 items-center gap-1 sm:gap-6">
           {(
             [
               { id: 'explore', label: 'Explore' },
@@ -654,7 +670,7 @@ export function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => handleSelectWorkspace(item.id)}
-                className={`min-h-[44px] min-w-[44px] px-1.5 text-xs sm:text-sm font-medium transition whitespace-nowrap shrink-0 cursor-pointer border-b-2 text-center ${
+                className={`min-h-[44px] px-1.5 sm:px-2 text-[11px] sm:text-sm font-medium transition whitespace-nowrap shrink-0 cursor-pointer border-b-2 text-center ${
                   active
                     ? 'border-amber-500 text-slate-950 dark:text-white font-semibold'
                     : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -675,7 +691,7 @@ export function App() {
             }
             aria-label={`Layout: ${layoutMode}`}
             title={`Layout: ${layoutMode}`}
-            className="inline-flex min-h-[44px] min-w-[44px] sm:px-2.5 items-center justify-center gap-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:px-2.5 items-center justify-center gap-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
           >
             <Smartphone className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline capitalize">{layoutMode}</span>
@@ -683,10 +699,9 @@ export function App() {
           <button
             type="button"
             onClick={handlePrimaryHeaderAction}
-            className="min-h-[44px] rounded-lg bg-amber-500 px-2.5 sm:px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
+            className="hidden sm:inline-flex min-h-[44px] items-center justify-center rounded-lg bg-amber-500 px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="sm:hidden">{workspaceMode === 'studio' ? 'Play' : 'Create'}</span>
-            <span className="hidden sm:inline">{workspaceMode === 'studio' ? 'Open Play' : 'Create Game'}</span>
+            <span>{workspaceMode === 'studio' ? 'Open Play' : 'Create Game'}</span>
           </button>
         </div>
       </header>
@@ -756,8 +771,32 @@ export function App() {
             {workspaceMode === 'explore' && (
               <ExploreDashboardPanel
                 onCreate={() => setWorkspaceMode('studio')}
+                onCreateWithPrompt={(prompt, dimension) => {
+                  setPreferredDimension(dimension);
+                  setStudioSeedRequest({ id: Date.now(), prompt, dimension });
+                  setWorkspaceMode('studio');
+                }}
                 onPlayStory={handleExplorePlayStory}
                 onPlaySandbox={handleExplorePlaySandbox}
+              />
+            )}
+            {workspaceMode === 'play' && playExperience === 'ai_game' && activeAiGame && (
+              <AiGamePlayer
+                game={activeAiGame}
+                onGameUpdated={(next) => {
+                  setActiveAiGame(next);
+                  setGameTitle(next.title);
+                }}
+                onBackToCreate={() => setWorkspaceMode('studio')}
+              />
+            )}
+            {workspaceMode === 'play' && playExperience === 'ai_game' && !activeAiGame && (
+              <SandboxViewport
+                autoStart={autoStart || Boolean(generatedWorldBrief)}
+                styleId={styleId}
+                initialSeed={generatedWorldSeed}
+                initialBrief={generatedWorldBrief}
+                onSwitchToClassicModes={() => setPlayExperience('classic')}
               />
             )}
             {workspaceMode === 'play' && playExperience === 'sandbox' && (
@@ -785,7 +824,9 @@ export function App() {
               <UnifiedMediaStudio
                 activeStyleId={styleId}
                 preferredDimension={preferredDimension}
+                initialConceptSeed={studioSeedRequest}
                 onApplyBlueprint={handleApplyBlueprint}
+                onLaunchAiGame={handleLaunchAiGame}
                 onAssetApplied={() => setHudVersion((v) => v + 1)}
                 onSelectStyle={(next) => {
                   setStyleId(next);

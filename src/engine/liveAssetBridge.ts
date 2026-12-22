@@ -1,3 +1,8 @@
+import {
+  assetManager,
+  detectDefaultAssetTier,
+  type AssetDeviceTier,
+} from './assetManager.ts';
 import type { MungilAudioBus } from './audio.ts';
 import {
   buildUnifiedAssetContract,
@@ -332,10 +337,6 @@ function isValidStoredBinding(slotId: string, raw: unknown): raw is LiveSlotBind
     typeof rec.path === 'string' &&
     rec.path.length > 0 &&
     rec.path.length <= 180 &&
-    !rec.path.startsWith('/') &&
-    !rec.path.includes('..') &&
-    !rec.path.includes(String.fromCharCode(92)) &&
-    ![...rec.path].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) &&
     typeof rec.mime === 'string' &&
     SAFE_SLOT_MIMES.has(rec.mime) &&
     typeof rec.bytes === 'number' &&
@@ -354,6 +355,63 @@ export const LIVE_BRIDGE_MAX_BYTES_TOTAL = 24 * 1024 * 1024;
 export const LIVE_BRIDGE_MAX_IMAGE2D_ENTRIES = 24;
 const LIVE_BRIDGE_MAX_IMAGE_DIM = 4096;
 
+export interface LiveBridgeTierLimits {
+  maxBytesEntries: number;
+  maxBytesTotal: number;
+  maxImageEntries: number;
+  releaseEncodedImageBytesAfterDecode: boolean;
+}
+
+export function getLiveBridgeTierLimits(tier: AssetDeviceTier): LiveBridgeTierLimits {
+  if (tier === 0) {
+    return {
+      maxBytesEntries: 12,
+      maxBytesTotal: 4 * 1024 * 1024,
+      maxImageEntries: 8,
+      releaseEncodedImageBytesAfterDecode: true,
+    };
+  }
+  if (tier === 1) {
+    return {
+      maxBytesEntries: 16,
+      maxBytesTotal: 8 * 1024 * 1024,
+      maxImageEntries: 12,
+      releaseEncodedImageBytesAfterDecode: true,
+    };
+  }
+  if (tier === 2) {
+    return {
+      maxBytesEntries: 24,
+      maxBytesTotal: 16 * 1024 * 1024,
+      maxImageEntries: 16,
+      releaseEncodedImageBytesAfterDecode: false,
+    };
+  }
+  return {
+    maxBytesEntries: LIVE_BRIDGE_MAX_BYTES_ENTRIES,
+    maxBytesTotal: LIVE_BRIDGE_MAX_BYTES_TOTAL,
+    maxImageEntries: LIVE_BRIDGE_MAX_IMAGE2D_ENTRIES,
+    releaseEncodedImageBytesAfterDecode: false,
+  };
+}
+
+function toBlobPartBytes(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return bytes as Uint8Array<ArrayBuffer>;
+  }
+  return new Uint8Array(bytes);
+}
+
+export interface LiveBridgeTrimResult {
+  evictedBytesEntries: number;
+  bytesFreed: number;
+  evictedImageEntries: number;
+}
+
 export class BoundedLiveAssetBridge {
   private bindings: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = {};
   private readonly listeners = new Set<() => void>();
@@ -361,38 +419,101 @@ export class BoundedLiveAssetBridge {
   private bytesCacheTotalBytes = 0;
   private readonly image2dCache = new Map<string, HTMLImageElement>();
   private readonly loadingImages = new Set<string>();
+  private readonly inFlightBytes = new Map<
+    string,
+    Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null>
+  >();
   /** Epochs stop older asynchronous reads/decodes from overwriting a newer same-ID import. */
   private readonly assetBytesEpoch = new Map<string, number>();
   private readonly imageLoadEpoch = new Map<string, number>();
   private readonly unifiedRegistry = new Map<string, UnifiedAssetContract>();
   private hydrated = false;
-  private bindingRestoreEpoch = 0;
-  private readonly maxBytesEntries: number;
-  private readonly maxBytesTotal: number;
-  private readonly maxImageEntries: number;
+  private activeTier: AssetDeviceTier;
+  private maxBytesEntries: number;
+  private maxBytesTotal: number;
+  private maxImageEntries: number;
+  private releaseEncodedImageBytesAfterDecode: boolean;
 
   constructor(
-    maxBytesEntries = LIVE_BRIDGE_MAX_BYTES_ENTRIES,
-    maxBytesTotal = LIVE_BRIDGE_MAX_BYTES_TOTAL,
-    maxImageEntries = LIVE_BRIDGE_MAX_IMAGE2D_ENTRIES
+    maxBytesEntries?: number,
+    maxBytesTotal?: number,
+    maxImageEntries?: number,
+    tier?: AssetDeviceTier,
   ) {
-    this.maxBytesEntries = maxBytesEntries;
-    this.maxBytesTotal = maxBytesTotal;
-    this.maxImageEntries = maxImageEntries;
+    this.activeTier = tier ?? detectDefaultAssetTier();
+    const tierLimits = getLiveBridgeTierLimits(this.activeTier);
+    this.maxBytesEntries = maxBytesEntries ?? tierLimits.maxBytesEntries;
+    this.maxBytesTotal = maxBytesTotal ?? tierLimits.maxBytesTotal;
+    this.maxImageEntries = maxImageEntries ?? tierLimits.maxImageEntries;
+    this.releaseEncodedImageBytesAfterDecode = tierLimits.releaseEncodedImageBytesAfterDecode;
     this.loadBindingsFromStorage();
   }
 
-  private evictBytesEntry(assetId: string): void {
+  getTier(): AssetDeviceTier {
+    return this.activeTier;
+  }
+
+  setTier(tier: AssetDeviceTier): LiveBridgeTrimResult {
+    this.activeTier = tier;
+    const limits = getLiveBridgeTierLimits(tier);
+    this.maxBytesEntries = limits.maxBytesEntries;
+    this.maxBytesTotal = limits.maxBytesTotal;
+    this.maxImageEntries = limits.maxImageEntries;
+    this.releaseEncodedImageBytesAfterDecode = limits.releaseEncodedImageBytesAfterDecode;
+    return this.enforceCurrentLimits();
+  }
+
+  private enforceCurrentLimits(): LiveBridgeTrimResult {
+    let evictedBytesEntries = 0;
+    let bytesFreed = 0;
+    let evictedImageEntries = 0;
+    while (
+      this.bytesCache.size > this.maxBytesEntries ||
+      this.bytesCacheTotalBytes > this.maxBytesTotal
+    ) {
+      const oldestKey = this.bytesCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      const freed = this.evictBytesEntry(oldestKey);
+      evictedBytesEntries += 1;
+      bytesFreed += freed;
+    }
+    while (this.image2dCache.size > this.maxImageEntries) {
+      const oldestKey = this.image2dCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      if (this.image2dCache.delete(oldestKey)) {
+        evictedImageEntries += 1;
+      }
+    }
+    return { evictedBytesEntries, bytesFreed, evictedImageEntries };
+  }
+
+  private collectBoundAssetIds(filter: 'all' | 'non2d' | '2d'): Set<string> {
+    const ids = new Set<string>();
+    for (const slotId of Object.keys(this.bindings) as LiveGameplaySlotId[]) {
+      const binding = this.bindings[slotId];
+      if (!binding) continue;
+      const is2d = slotId.startsWith('2d_');
+      if (filter === 'all' || (filter === '2d' && is2d) || (filter === 'non2d' && !is2d)) {
+        ids.add(binding.assetId);
+      }
+    }
+    return ids;
+  }
+
+  private evictBytesEntry(assetId: string): number {
     const existing = this.bytesCache.get(assetId);
-    if (!existing) return;
+    if (!existing) return 0;
+    const freed = existing.byteLength;
     this.bytesCache.delete(assetId);
-    this.bytesCacheTotalBytes = Math.max(0, this.bytesCacheTotalBytes - existing.byteLength);
+    this.bytesCacheTotalBytes = Math.max(0, this.bytesCacheTotalBytes - freed);
+    return freed;
   }
 
   private invalidateAssetCachesForReplacement(assetId: string): void {
     this.assetBytesEpoch.set(assetId, (this.assetBytesEpoch.get(assetId) ?? 0) + 1);
     this.imageLoadEpoch.set(assetId, (this.imageLoadEpoch.get(assetId) ?? 0) + 1);
     this.loadingImages.delete(assetId);
+    this.inFlightBytes.delete(assetId);
     this.image2dCache.delete(assetId);
   }
 
@@ -433,6 +554,76 @@ export class BoundedLiveAssetBridge {
       bytesTotal: this.bytesCacheTotalBytes,
       imageEntries: this.image2dCache.size,
     };
+  }
+
+  getMemoryStats(): {
+    tier: AssetDeviceTier;
+    bytesEntries: number;
+    bytesTotal: number;
+    maxBytesEntries: number;
+    maxBytesTotal: number;
+    imageEntries: number;
+    maxImageEntries: number;
+    inFlightBytesCount: number;
+    loadingImagesCount: number;
+  } {
+    return {
+      tier: this.activeTier,
+      bytesEntries: this.bytesCache.size,
+      bytesTotal: this.bytesCacheTotalBytes,
+      maxBytesEntries: this.maxBytesEntries,
+      maxBytesTotal: this.maxBytesTotal,
+      imageEntries: this.image2dCache.size,
+      maxImageEntries: this.maxImageEntries,
+      inFlightBytesCount: this.inFlightBytes.size,
+      loadingImagesCount: this.loadingImages.size,
+    };
+  }
+
+  /**
+   * Trims cached encoded bytes and decoded 2D bitmaps in response to OS/visibility memory pressure.
+   * Moderate keeps currently bound active assets while dropping stale/duplicate caches;
+   * critical reclaims 100% of cached bridge RAM (slots re-hydrate lazily on next access).
+   */
+  trimMemoryCache(level: 'moderate' | 'critical' = 'moderate'): LiveBridgeTrimResult {
+    if (level === 'critical') {
+      const evictedBytesEntries = this.bytesCache.size;
+      const bytesFreed = this.bytesCacheTotalBytes;
+      const evictedImageEntries = this.image2dCache.size;
+      this.bytesCache.clear();
+      this.bytesCacheTotalBytes = 0;
+      this.image2dCache.clear();
+      this.unifiedRegistry.clear();
+      return { evictedBytesEntries, bytesFreed, evictedImageEntries };
+    }
+
+    const activeNon2dIds = this.collectBoundAssetIds('non2d');
+    const active2dIds = this.collectBoundAssetIds('2d');
+    let evictedBytesEntries = 0;
+    let bytesFreed = 0;
+    let evictedImageEntries = 0;
+
+    for (const assetId of [...this.bytesCache.keys()]) {
+      if (activeNon2dIds.has(assetId)) continue;
+      bytesFreed += this.evictBytesEntry(assetId);
+      evictedBytesEntries += 1;
+    }
+    for (const assetId of [...this.image2dCache.keys()]) {
+      if (active2dIds.has(assetId)) continue;
+      if (this.image2dCache.delete(assetId)) {
+        evictedImageEntries += 1;
+      }
+    }
+    if (this.unifiedRegistry.size > 16) {
+      const dropCount = this.unifiedRegistry.size - 16;
+      let dropped = 0;
+      for (const key of this.unifiedRegistry.keys()) {
+        if (dropped >= dropCount) break;
+        this.unifiedRegistry.delete(key);
+        dropped += 1;
+      }
+    }
+    return { evictedBytesEntries, bytesFreed, evictedImageEntries };
   }
 
   registerProceduralContract(
@@ -608,135 +799,64 @@ export class BoundedLiveAssetBridge {
   }
 
   getBindings(): Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> {
-    return JSON.parse(JSON.stringify(this.bindings)) as Partial<Record<LiveGameplaySlotId, LiveSlotBinding>>;
-  }
-
-  async restoreBindings(raw: unknown): Promise<{ ok: boolean; error?: string; missingAssetIds?: string[] }> {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return { ok: false, error: 'PROJECT_ASSET_BINDINGS_INVALID' };
-    }
-    const restoreEpoch = ++this.bindingRestoreEpoch;
-    const next: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = {};
-    const loadedAssets: Array<{ binding: LiveSlotBinding; bytes: Uint8Array }> = [];
-
-    for (const [slotKey, value] of Object.entries(raw as Record<string, unknown>)) {
-      if (!isValidStoredBinding(slotKey, value)) {
-        return { ok: false, error: 'PROJECT_ASSET_BINDING_INVALID' };
-      }
-      const slotId = slotKey as LiveGameplaySlotId;
-      const binding = JSON.parse(JSON.stringify(value)) as LiveSlotBinding;
-      next[slotId] = binding;
-
-      const fileName = binding.path.split('/').pop() || 'asset.bin';
-      const inspectBoundBytes = (bytes: Uint8Array) => inspectAssetBytes(bytes, fileName, {
-        maxSingleBytes: 32 * 1024 * 1024,
-        maxImageDimension: LIVE_BRIDGE_MAX_IMAGE_DIM,
-      });
-      let loaded = await this.ensureBytes(binding.assetId, next);
-      let inspected = loaded ? inspectBoundBytes(loaded.bytes) : null;
-      const matchesBinding = Boolean(
-        inspected?.ok &&
-        inspected.asset.checksum === binding.checksum &&
-        inspected.asset.mime === binding.mime &&
-        inspected.asset.bytes === binding.bytes &&
-        isAssetCompatibleWithSlot(inspected.asset, slotId)
-      );
-      if (!matchesBinding) {
-        this.evictBytesEntry(binding.assetId);
-        loaded = await this.ensureBytes(binding.assetId, next);
-        inspected = loaded ? inspectBoundBytes(loaded.bytes) : null;
-      }
-      if (restoreEpoch !== this.bindingRestoreEpoch) {
-        return { ok: false, error: 'PROJECT_ASSET_BINDING_RESTORE_SUPERSEDED' };
-      }
-      if (!loaded) {
-        return { ok: false, error: 'PROJECT_ASSET_BINDING_ASSET_MISSING', missingAssetIds: [binding.assetId] };
-      }
-      if (
-        !inspected?.ok ||
-        inspected.asset.checksum !== binding.checksum ||
-        inspected.asset.mime !== binding.mime ||
-        inspected.asset.bytes !== binding.bytes ||
-        !isAssetCompatibleWithSlot(inspected.asset, slotId)
-      ) {
-        return { ok: false, error: 'PROJECT_ASSET_BINDING_INTEGRITY_FAILED', missingAssetIds: [binding.assetId] };
-      }
-      if (
-        binding.directionalSpriteSheet &&
-        (!['2d_hero', '2d_enemy', '2d_companion'].includes(slotId) ||
-          (binding.mime !== 'image/png' && binding.mime !== 'image/webp') ||
-          !validateLiveDirectionalSpriteSheet(binding.directionalSpriteSheet, inspected.asset.width, inspected.asset.height))
-      ) {
-        return { ok: false, error: 'PROJECT_DIRECTIONAL_SPRITE_CONTRACT_INVALID' };
-      }
-      if (
-        inspected.asset.kind === 'model' &&
-        (inspected.asset.mime === 'model/gltf-binary' || inspected.asset.mime === 'model/gltf+json') &&
-        !preflightGltf(loaded.bytes).ok
-      ) {
-        return { ok: false, error: 'PROJECT_ASSET_BINDING_MODEL_INVALID', missingAssetIds: [binding.assetId] };
-      }
-      loadedAssets.push({ binding, bytes: loaded.bytes });
-    }
-
-    if (restoreEpoch !== this.bindingRestoreEpoch) {
-      return { ok: false, error: 'PROJECT_ASSET_BINDING_RESTORE_SUPERSEDED' };
-    }
-
-    this.bindings = next;
-    this.persistBindings();
-    for (const entry of loadedAssets) this.cacheBytes(entry.binding.assetId, entry.bytes);
-    for (const entry of loadedAssets) {
-      if (entry.binding.slotId.startsWith('2d_')) {
-        await this.ensureImageLoaded(entry.binding.assetId, entry.binding.mime);
-      }
-    }
-    this.notify();
-    return { ok: true };
+    return { ...this.bindings };
   }
 
   getBinding(slotId: LiveGameplaySlotId): LiveSlotBinding | null {
     return this.bindings[slotId] ?? null;
   }
 
-  private async ensureBytes(
-    assetId: string,
-    bindings: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = this.bindings,
-  ): Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null> {
+  private async ensureBytes(assetId: string): Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null> {
     const cached = this.bytesCache.get(assetId);
     if (cached) {
       this.bytesCache.delete(assetId);
       this.bytesCache.set(assetId, cached);
       return { bytes: cached };
     }
+    const existingFlight = this.inFlightBytes.get(assetId);
+    if (existingFlight) {
+      return existingFlight;
+    }
+
     const readEpoch = this.assetBytesEpoch.get(assetId) ?? 0;
-    const entry = await localAssetVault.getEntry(assetId);
-    if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
-      const newest = this.bytesCache.get(assetId);
-      return newest ? { bytes: newest } : null;
-    }
-    if (entry && entry.bytesData instanceof Uint8Array) {
-      this.cacheBytes(assetId, entry.bytesData);
-      return { bytes: entry.bytesData, meta: entry };
-    }
-    if (isAssetRegistryAvailable()) {
-      const boundPath = Object.values(bindings).find((b) => b?.assetId === assetId)?.path;
-      const candidateId = boundPath || assetId;
-      try {
-        const regBytes = await getRegisteredAssetBytes(candidateId);
-        if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
-          const newest = this.bytesCache.get(assetId);
-          return newest ? { bytes: newest } : null;
-        }
-        if (regBytes) {
-          this.cacheBytes(assetId, regBytes);
-          return { bytes: regBytes };
-        }
-      } catch {
-        // ignore IndexedDB read errors cleanly
+    const flight: Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null> = (async () => {
+      const entry = await localAssetVault.getEntry(assetId);
+      if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
+        const newest = this.bytesCache.get(assetId);
+        return newest ? { bytes: newest } : null;
       }
-    }
-    return null;
+      if (entry && entry.bytesData instanceof Uint8Array) {
+        this.cacheBytes(assetId, entry.bytesData);
+        return { bytes: entry.bytesData, meta: entry };
+      }
+      if (isAssetRegistryAvailable()) {
+        const boundPath = Object.values(this.bindings).find((b) => b?.assetId === assetId)?.path;
+        const candidateId = boundPath || assetId;
+        try {
+          const regBytes = await getRegisteredAssetBytes(candidateId);
+          if (readEpoch !== (this.assetBytesEpoch.get(assetId) ?? 0)) {
+            const newest = this.bytesCache.get(assetId);
+            return newest ? { bytes: newest } : null;
+          }
+          if (regBytes) {
+            this.cacheBytes(assetId, regBytes);
+            return { bytes: regBytes };
+          }
+        } catch {
+          // ignore IndexedDB read errors cleanly
+        }
+      }
+      return null;
+    })();
+
+    this.inFlightBytes.set(assetId, flight);
+    const clearFlight = () => {
+      if (this.inFlightBytes.get(assetId) === flight) {
+        this.inFlightBytes.delete(assetId);
+      }
+    };
+    flight.then(clearFlight, clearFlight);
+    return flight;
   }
 
   private async ensureImageLoaded(assetId: string, mime: string): Promise<HTMLImageElement | null> {
@@ -751,7 +871,7 @@ export class BoundedLiveAssetBridge {
       const loaded = await this.ensureBytes(assetId);
       if (!loaded || loadEpoch !== (this.imageLoadEpoch.get(assetId) ?? 0)) return null;
       const safeMime = SAFE_SLOT_MIMES.has(mime) && mime.startsWith('image/') ? mime : 'image/png';
-      const blob = new Blob([new Uint8Array(loaded.bytes)], { type: safeMime });
+      const blob = new Blob([toBlobPartBytes(loaded.bytes)], { type: safeMime });
       const url = URL.createObjectURL(blob);
       const img = await new Promise<HTMLImageElement | null>((resolve) => {
         const el = new Image();
@@ -778,6 +898,14 @@ export class BoundedLiveAssetBridge {
       });
       if (img && loadEpoch === (this.imageLoadEpoch.get(assetId) ?? 0)) {
         this.cacheImage2d(assetId, img);
+        // On low-memory Android tiers, drop raw encoded image bytes once decoded into Canvas bitmap
+        // unless another non-2D slot (e.g. 3D texture) still shares this assetId.
+        if (
+          this.releaseEncodedImageBytesAfterDecode &&
+          !this.collectBoundAssetIds('non2d').has(assetId)
+        ) {
+          this.evictBytesEntry(assetId);
+        }
         this.notify();
         return img;
       }
@@ -801,6 +929,30 @@ export class BoundedLiveAssetBridge {
     }
     void this.ensureImageLoaded(binding.assetId, binding.mime);
     return null;
+  }
+
+  /**
+   * Resolves the active directional sprite atlas frame rectangle for a 2D gameplay slot.
+   * Returns null when no valid directional sprite sheet is bound to the slot.
+   */
+  resolveSlotDirectionalFrame(
+    slotId: '2d_hero' | '2d_enemy' | '2d_companion',
+    velocityX: number,
+    velocityY: number,
+    facing: number,
+    elapsedMs: number,
+    animationKey: LiveDirectionalAnimationKey = 'idle',
+  ): LiveDirectionalSpriteFrameRect | null {
+    const sheet = this.bindings[slotId]?.directionalSpriteSheet;
+    if (!sheet) return null;
+    return resolveLiveDirectionalSpriteFrame(
+      sheet,
+      velocityX,
+      velocityY,
+      facing,
+      elapsedMs,
+      animationKey,
+    );
   }
 
   async getSlotBytes(
@@ -1187,6 +1339,14 @@ export class BoundedLiveAssetBridge {
 }
 
 export const liveAssetBridge = new BoundedLiveAssetBridge();
+
+assetManager.registerMemoryPressureTrimHook((level) => {
+  const result = liveAssetBridge.trimMemoryCache(level);
+  return {
+    bytesFreed: result.bytesFreed,
+    evictedEntries: result.evictedBytesEntries + result.evictedImageEntries,
+  };
+});
 
 /**
  * Synchronizes custom uploaded BGM/SFX slots with an active MungilAudioBus

@@ -408,3 +408,57 @@ test('default offline production DAG verifies actual raster and WAV bytes before
     assert.ok(record.verifiedArtifacts.length > 0, `task ${record.target} has no verified raw artifact`);
   }
 });
+
+test('routes scene_environment through online sceneProvider with comparison and explicit compositor fallback on failure', async () => {
+  const validPng = Uint8Array.from(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  );
+  const compiled = compileGameProductionRequest({
+    prompt: 'Lantern temple arena with mossy stone walls and waterfall backdrop',
+    seed: 2027,
+    platform: 'web',
+  });
+
+  const validPngSha = (await computeBytesSha256Hex(validPng)) ?? '';
+  let providerCalls = 0;
+  const onlineReport = await executeProductionPipeline(compiled, {
+    maxAttempts: 2,
+    sceneProviderCompare: true,
+    sceneProvider: async () => {
+      providerCalls += 1;
+      return {
+        ok: true,
+        provider: 'cloudflare-workers-ai',
+        model: 'flux-2',
+        format: 'png',
+        bytes: validPng,
+        width: 1,
+        height: 1,
+        sha256: validPngSha,
+        latencyMs: 420,
+        decodeStatus: 'decoded',
+      };
+    },
+  });
+  assert.equal(onlineReport.ok, true, onlineReport.error);
+  assert.ok(providerCalls >= 1, 'online sceneProvider hook must be invoked for scene tasks');
+  const onlineScene = onlineReport.records.find((r) => r.kind === 'scene');
+  assert.equal(onlineScene?.status, 'succeeded');
+  assert.ok(onlineScene?.summary?.includes('cloudflare-workers-ai'), onlineScene?.summary);
+
+  const fallbackReport = await executeProductionPipeline(compiled, {
+    maxAttempts: 2,
+    sceneProvider: async () => {
+      throw new Error('PROVIDER_OFFLINE');
+    },
+  });
+  assert.equal(fallbackReport.ok, true, fallbackReport.error);
+  const fallbackScene = fallbackReport.records.find((r) => r.kind === 'scene');
+  assert.equal(fallbackScene?.status, 'succeeded');
+  assert.ok(fallbackScene?.verifiedArtifacts.some((a) => a.format === 'png' || a.format === 'svg'));
+  assert.match(fallbackScene?.summary ?? '', /fallback|compositor|deterministic/i);
+});
+

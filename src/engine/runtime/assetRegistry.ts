@@ -191,8 +191,10 @@ export async function getRegisteredAssetBytes(id: string): Promise<Uint8Array | 
     const record = await requestResult(tx.objectStore(STORE_NAME).get(id)) as AssetRegistryRecord | undefined;
     if (!record) return null;
     const rawBytes: unknown = record.bytes;
-    if (rawBytes instanceof Uint8Array) return rawBytes.slice();
-    if (rawBytes instanceof ArrayBuffer) return new Uint8Array(rawBytes.slice(0));
+    // IndexedDB structured clone already returns an isolated copy owned by the caller;
+    // returning it directly avoids doubling peak RAM on low-entry Android devices.
+    if (rawBytes instanceof Uint8Array) return rawBytes;
+    if (rawBytes instanceof ArrayBuffer) return new Uint8Array(rawBytes);
     return null;
   } finally {
     db.close();

@@ -4,7 +4,9 @@ import {
   compileSceneArtifact,
   composeProceduralScene,
   createSceneMaterialMaps,
+  exportSceneEnvironmentGlb,
 } from "./sceneCompositor.ts";
+import { preflightGltf } from "./gltfPreflight.ts";
 
 test("scene compositor creates a multi-plane environment and playable tilemap", () => {
   const scene = composeProceduralScene({
@@ -112,3 +114,35 @@ test("scene artifact compiler hashes and structurally verifies exported scene by
   assert.equal(artifact.height, 64);
   assert.ok(artifact.format === "png" || artifact.format === "svg");
 });
+
+test("exportSceneEnvironmentGlb exports preflight-validated binary GLB across 2d, 2.5d, and 3d modes", async () => {
+  const scene = composeProceduralScene({
+    prompt: "forest temple courtyard with stone buildings, lanterns, waterfall and crystal rocks",
+    seed: 404,
+    width: 160,
+    height: 96,
+  });
+
+  for (const mode of ["2d", "2.5d", "3d"] as const) {
+    const glb = await exportSceneEnvironmentGlb(scene, {
+      dimensionMode: mode,
+      terrainResolution: 12,
+    });
+    assert.equal(glb.format, "glb");
+    assert.equal(glb.dimensionMode, mode);
+    assert.equal(glb.verificationStatus, "artifact-validated");
+    assert.ok(glb.byteLength > 0);
+    assert.equal(glb.bytes.byteLength, glb.byteLength);
+    assert.match(glb.sha256, /^[a-f0-9]{64}$/);
+    assert.ok(glb.triangleCount > 0);
+    assert.ok(glb.objectCount >= 1);
+    const check = preflightGltf(glb.bytes);
+    assert.equal(check.ok, true, JSON.stringify(check));
+  }
+
+  const repeatA = await exportSceneEnvironmentGlb(scene, { dimensionMode: "2.5d", terrainResolution: 10 });
+  const repeatB = await exportSceneEnvironmentGlb(scene, { dimensionMode: "2.5d", terrainResolution: 10 });
+  assert.equal(repeatA.byteLength, repeatB.byteLength);
+  assert.equal(repeatA.triangleCount, repeatB.triangleCount);
+});
+

@@ -19,12 +19,20 @@ import {
   Scissors,
   Sparkles,
   Square,
+  Trash2,
   Upload,
   Volume2,
   VolumeX,
   Wand2,
   X,
 } from 'lucide-react';
+import { requestAiGeneratedGame, type AiGameStreamProgress } from '../engine/aiGameClient';
+import type { AiGeneratedGamePackage } from '../engine/aiGameGenerator';
+import {
+  loadSavedAiGames,
+  removeAiGameFromLibrary,
+  saveAiGameToLibrary,
+} from '../engine/aiGameLibrary';
 import { ART_STYLES } from '../engine/artStyles';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
@@ -82,6 +90,17 @@ import {
 import { compileImageToMungilAsset, type MungilImageAssetRole } from '../engine/mungilImageCompiler';
 import { isAssetRegistryAvailable, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import {
+  ART_STYLE_TO_ENGINE,
+  ENGINE_TO_ART_STYLE,
+  buildTypedImagePrompt,
+  generateProceduralSceneAsset,
+  generateProceduralSpriteAsset,
+  generateProceduralTextureAsset,
+  isPixelArtStyleId,
+  type ImageAssetKind,
+} from '../engine/studioImagePipeline';
+import { GeneratedAssetsInspector } from './GeneratedAssetsInspector';
 import type { ArtStyle, ArtStyleId, GameBlueprint, GenerationContext } from '../engine/types';
 import { validatePromptDirectorPackage, type PromptDirectorPackage } from '../engine/promptDirector';
 import type { UniversalStateName } from '../engine/universalMovementSystem';
@@ -155,6 +174,8 @@ interface ActiveRasterState {
   rgba: Uint8ClampedArray;
   dataUrl: string;
   sourceLabel: string;
+  kind?: ImageAssetKind;
+  renderingMode?: 'continuous' | 'pixel-grid';
   forgedAsset?: ForgedImageAsset;
 }
 
@@ -176,12 +197,14 @@ interface GeneratedVideoState {
 interface UnifiedMediaStudioProps {
   activeStyleId: ArtStyleId;
   preferredDimension: '2D' | '2.5D' | '3D';
+  initialConceptSeed?: { id: number; prompt: string; dimension: '2D' | '2.5D' | '3D' } | null;
   onApplyBlueprint: (blueprint: GameBlueprint, playableWorld?: BowoWorldState) => void;
+  onLaunchAiGame?: (game: AiGeneratedGamePackage) => void;
   onAssetApplied?: (slotId: LiveGameplaySlotId) => void;
   onSelectStyle?: (styleId: ArtStyleId) => void;
 }
 
-const IMAGE_PRESETS: ReadonlyArray<{
+const SPRITE_PRESETS: ReadonlyArray<{
   id: string;
   label: string;
   prompt: string;
@@ -209,13 +232,13 @@ const IMAGE_PRESETS: ReadonlyArray<{
     transparent: true,
   },
   {
-    id: 'tile',
-    label: 'Tile Texture',
-    prompt: 'Seamless mossy cobblestone sanctum floor texture, flat top-down orthographic view',
-    slot: '3d_texture',
-    role: 'tile',
+    id: 'companion',
+    label: 'Spirit Companion',
+    prompt: 'Friendly glowing lantern fox spirit companion hovering gently, game ally sprite',
+    slot: '2d_companion',
+    role: 'npc',
     aspect: '1:1',
-    transparent: false,
+    transparent: true,
   },
   {
     id: 'hud',
@@ -226,16 +249,65 @@ const IMAGE_PRESETS: ReadonlyArray<{
     aspect: '1:1',
     transparent: true,
   },
+];
+
+const SCENE_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  prompt: string;
+  slot: LiveGameplaySlotId;
+  role: MungilImageAssetRole;
+  aspect: '1:1' | '16:9' | '4:3';
+  transparent: boolean;
+}> = [
   {
-    id: 'backdrop',
-    label: 'Arena Backdrop',
-    prompt: 'Misty emerald bamboo valley and ancient stone torii gate at sunset, game backdrop',
+    id: 'bamboo_sunset',
+    label: 'Bamboo Valley',
+    prompt: 'Misty emerald bamboo valley and ancient stone torii gate at golden sunset, layered game backdrop',
     slot: '2d_backdrop',
     role: 'background',
     aspect: '16:9',
     transparent: false,
   },
+  {
+    id: 'mountain_sanctum',
+    label: 'Mountain Shrine',
+    prompt: 'Floating mountain sanctuary with cascading waterfall and glowing lanterns, atmospheric dusk',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+  {
+    id: 'coastal_ruins',
+    label: 'Coastal Ruins',
+    prompt: 'Sunlit tropical coastal shore with ancient mossy temple arches and sparkling turquoise sea',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+  {
+    id: 'forest_night',
+    label: 'Moonlit Forest',
+    prompt: 'Enchanted deep forest clearing with fireflies, silver moonlight, and towering stone monoliths',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+  {
+    id: 'tile_floor',
+    label: 'Ground Texture',
+    prompt: 'Seamless mossy cobblestone sanctum floor texture, rich natural lighting and fine stone detail',
+    slot: '3d_texture',
+    role: 'tile',
+    aspect: '1:1',
+    transparent: false,
+  },
 ];
+
+const IMAGE_PRESETS = [...SPRITE_PRESETS, ...SCENE_PRESETS];
 
 const VIDEO_KINDS: ReadonlyArray<{ id: VideoContentKind; label: string; placeholder: string; sample: string }> = [
   {
@@ -323,31 +395,23 @@ const VIDEO_IMAGE_PRESETS: ReadonlyArray<{
 ];
 
 const ART_STYLE_LIST: ReadonlyArray<{ id: ArtStyle; label: string }> = [
-  { id: 'pixel_art', label: 'Pixel Art' },
   { id: 'anime_cel', label: 'Anime Cel' },
-  { id: 'cyberpunk_neon', label: 'Cyberpunk Neon' },
   { id: 'watercolor_hand', label: 'Watercolor' },
+  { id: 'semi_realistic_pbr', label: 'Nature PBR' },
+  { id: 'cyberpunk_neon', label: 'Cyberpunk Neon' },
   { id: 'clay_pastel', label: 'Clay Pastel' },
   { id: 'dark_gothic', label: 'Dark Gothic' },
+  { id: 'flat_vector', label: 'Flat Vector' },
   { id: 'isometric_tactical', label: 'Isometric' },
-  { id: 'semi_realistic_pbr', label: 'Nature PBR' },
+  { id: 'pixel_art', label: 'Pixel Art' },
+  { id: 'retro_8bit', label: 'Retro 8-Bit' },
+  { id: 'retro_raycast', label: 'Retro Raycast' },
 ];
 
-const ENGINE_TO_ART_STYLE: Partial<Record<ArtStyleId, ArtStyle>> = {
-  pixel: 'pixel_art',
-  retro: 'retro_8bit',
-  anime: 'anime_cel',
-  clay: 'clay_pastel',
-  cyberpunk: 'cyberpunk_neon',
-  dark: 'dark_gothic',
-  flat: 'flat_vector',
-  watercolor: 'watercolor_hand',
-  isometric: 'isometric_tactical',
-  realistis: 'semi_realistic_pbr',
-  raycast: 'retro_raycast',
-};
-
-const SLOT_CHOICES = LIVE_GAMEPLAY_SLOTS.filter((s) => s.category === '2d' || s.id === '3d_texture');
+const SCENE_SLOT_CHOICES = LIVE_GAMEPLAY_SLOTS.filter((s) => s.id === '2d_backdrop' || s.id === '3d_texture');
+const SPRITE_SLOT_CHOICES = LIVE_GAMEPLAY_SLOTS.filter(
+  (s) => s.id === '2d_hero' || s.id === '2d_enemy' || s.id === '2d_companion' || s.id === 'ui_hud' || s.id === 'vfx_effect'
+);
 
 const ANIM_STATE_LABELS: Partial<Record<UniversalStateName, string>> = {
   idle: 'Idle',
@@ -391,7 +455,9 @@ function slotToRole(slot: LiveGameplaySlotId): MungilImageAssetRole {
 export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   activeStyleId,
   preferredDimension,
+  initialConceptSeed = null,
   onApplyBlueprint,
+  onLaunchAiGame,
   onAssetApplied,
   onSelectStyle,
 }) => {
@@ -401,8 +467,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [carouselSource, setCarouselSource] = useState<'scene' | 'raster'>('scene');
   const carouselRef = useRef<HTMLDivElement | null>(null);
 
-  // --- Image Studio State ---
-  const [imagePrompt, setImagePrompt] = useState(IMAGE_PRESETS[0]!.prompt);
+  // --- Image Studio State (strictly separated Scene vs Sprite generators) ---
+  const [imageKind, setImageKind] = useState<ImageAssetKind>('sprite');
+  const [imagePrompt, setImagePrompt] = useState(SPRITE_PRESETS[0]!.prompt);
   const [imageModel, setImageModel] = useState<ImageModelChoice>('local-fast-raster');
   const [imageReferenceImages, setImageReferenceImages] = useState<AttachedMediaImage[]>([]);
   const imageReferenceUploadRef = useRef<HTMLInputElement | null>(null);
@@ -422,23 +489,25 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeRaster, setActiveRaster] = useState<ActiveRasterState>(() => {
-    const initial = createForgedImageFromPrompt({
-      prompt: IMAGE_PRESETS[0]!.prompt,
-      context: { ...DEFAULT_GENERATION_CONTEXT, ArtStyle: ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art' },
+    const initial = generateProceduralSpriteAsset({
+      prompt: SPRITE_PRESETS[0]!.prompt,
+      styleId: activeStyleId,
       seed: 2026,
       salt: 17,
-      size: 64,
+      size: isPixelArtStyleId(activeStyleId) ? 64 : 256,
     });
     return {
       id: initial.id,
-      label: initial.variantSignature || 'Hero Sprite',
+      label: initial.forgedAsset.variantSignature || 'Hero Sprite',
       prompt: initial.prompt,
       width: initial.width,
       height: initial.height,
       rgba: initial.rgba,
       dataUrl: initial.dataUrl,
-      sourceLabel: 'Offline Procedural Raster',
-      forgedAsset: initial,
+      sourceLabel: initial.sourceLabel,
+      kind: 'sprite',
+      renderingMode: initial.renderingMode,
+      forgedAsset: initial.forgedAsset,
     };
   });
 
@@ -609,6 +678,31 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [conceptSalt, setConceptSalt] = useState(() => allocateVariationSalt());
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptFeedback, setConceptFeedback] = useState('');
+  const [gameGenEngine, setGameGenEngine] = useState<'ai_custom' | 'classic_engine'>('ai_custom');
+  const [aiGenProgress, setAiGenProgress] = useState<AiGameStreamProgress | null>(null);
+  const [aiGenError, setAiGenError] = useState<string | null>(null);
+  const [savedAiGames, setSavedAiGames] = useState<AiGeneratedGamePackage[]>(() => loadSavedAiGames());
+  const aiGenAbortRef = useRef<AbortController | null>(null);
+  const [autoGenerateAssetsSignal, setAutoGenerateAssetsSignal] = useState(0);
+  const lastRenderedStyleRef = useRef<ArtStyleId>(activeStyleId);
+
+  useEffect(() => {
+    return () => {
+      aiGenAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    setConceptStyle(ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art');
+  }, [activeStyleId]);
+
+  useEffect(() => {
+    if (!initialConceptSeed) return;
+    setSection('concept');
+    setConceptPrompt(initialConceptSeed.prompt);
+    setConceptDim(initialConceptSeed.dimension);
+    setConceptFeedback('Prompt loaded from Explore — click Generate to build and play.');
+  }, [initialConceptSeed?.id]);
 
   const contextForStyle = useMemo<GenerationContext>(
     () => ({
@@ -636,11 +730,142 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     carouselRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
   };
 
+  const renderLocalAssetForKind = (
+    kind: ImageAssetKind,
+    promptText: string,
+    styleId: ArtStyleId,
+    nextSalt: number,
+    aspect: '1:1' | '16:9' | '9:16' | '4:3' | '3:4' = aspectRatio,
+    labelOverride?: string,
+    slotOverride: LiveGameplaySlotId = targetSlot,
+    transparentOverride: boolean = transparentBg,
+  ) => {
+    if (kind === 'scene' && slotOverride === '3d_texture') {
+      const tex = generateProceduralTextureAsset({
+        prompt: promptText,
+        styleId,
+        seed,
+        salt: nextSalt,
+        size: isPixelArtStyleId(styleId) ? 64 : 256,
+      });
+      setRasterAndResetDerived({
+        id: tex.id,
+        label: labelOverride || 'Ground Surface Texture',
+        prompt: promptText,
+        width: tex.width,
+        height: tex.height,
+        rgba: tex.rgba,
+        dataUrl: tex.dataUrl,
+        sourceLabel: tex.sourceLabel,
+        kind: 'scene',
+        renderingMode: tex.renderingMode,
+      });
+      return tex;
+    }
+    if (kind === 'scene') {
+      const scene = generateProceduralSceneAsset({
+        prompt: promptText,
+        styleId,
+        seed,
+        salt: nextSalt,
+        aspectRatio: aspect,
+      });
+      setRasterAndResetDerived({
+        id: scene.id,
+        label: labelOverride || 'Scene Backdrop',
+        prompt: promptText,
+        width: scene.width,
+        height: scene.height,
+        rgba: scene.rgba,
+        dataUrl: scene.dataUrl,
+        sourceLabel: scene.sourceLabel,
+        kind: 'scene',
+        renderingMode: scene.renderingMode,
+      });
+      return scene;
+    }
+    const sprite = generateProceduralSpriteAsset({
+      prompt: promptText,
+      styleId,
+      seed,
+      salt: nextSalt,
+      size: localSize,
+      transparentBackground: transparentOverride,
+    });
+    setRasterAndResetDerived({
+      id: sprite.id,
+      label: labelOverride || sprite.forgedAsset.variantSignature || 'Sprite Asset',
+      prompt: promptText,
+      width: sprite.width,
+      height: sprite.height,
+      rgba: sprite.rgba,
+      dataUrl: sprite.dataUrl,
+      sourceLabel: sprite.sourceLabel,
+      kind: 'sprite',
+      renderingMode: sprite.renderingMode,
+      forgedAsset: sprite.forgedAsset,
+    });
+    return sprite;
+  };
+
+  const handleSwitchImageKind = (nextKind: ImageAssetKind, slotOverride?: LiveGameplaySlotId) => {
+    setImageKind(nextKind);
+    setCarouselSource(nextKind === 'scene' ? 'scene' : 'raster');
+    const preset = nextKind === 'scene' ? SCENE_PRESETS[0]! : SPRITE_PRESETS[0]!;
+    const nextSlot = slotOverride ?? preset.slot;
+    const nextAspect = nextKind === 'scene' ? (nextSlot === '3d_texture' ? '1:1' : '16:9') : '1:1';
+    const nextTransparent = nextKind === 'sprite';
+    setTargetSlot(nextSlot);
+    setAspectRatio(nextAspect);
+    setTransparentBg(nextTransparent);
+    setImagePrompt(preset.prompt);
+    const nextSalt = nextForgeSalt();
+    setSalt(nextSalt);
+    if (imageModel === 'local-fast-raster') {
+      const rendered = renderLocalAssetForKind(nextKind, preset.prompt, activeStyleId, nextSalt, nextAspect, preset.label, nextSlot, nextTransparent);
+      setImageNotice({
+        tone: 'ok',
+        text: `Switched to ${nextKind === 'scene' ? 'Scene Generator' : 'Sprite Generator'} (${rendered.width}x${rendered.height} · ${rendered.renderingMode}).`,
+      });
+    } else {
+      setImageNotice({
+        tone: 'info',
+        text: `Switched to ${nextKind === 'scene' ? 'Scene Generator' : 'Sprite Generator'}. Ready to generate with Gemini.`,
+      });
+    }
+  };
+
   const handleSelectStyleFilter = (styleId: ArtStyleId, label: string) => {
+    lastRenderedStyleRef.current = styleId;
     onSelectStyle?.(styleId);
     setConceptStyle(ENGINE_TO_ART_STYLE[styleId] ?? 'pixel_art');
+    if (section === 'images' && imageModel === 'local-fast-raster') {
+      const nextSalt = nextForgeSalt();
+      setSalt(nextSalt);
+      const rendered = renderLocalAssetForKind(imageKind, imagePrompt, styleId, nextSalt, aspectRatio);
+      setImageNotice({
+        tone: 'ok',
+        text: `Style: ${label} · ${rendered.renderingMode === 'pixel-grid' ? 'pixel-grid' : 'smooth continuous'} (${rendered.width}x${rendered.height})`,
+      });
+      return;
+    }
     setImageNotice({ tone: 'ok', text: `Style: ${label}` });
   };
+
+  useEffect(() => {
+    if (lastRenderedStyleRef.current === activeStyleId) return;
+    lastRenderedStyleRef.current = activeStyleId;
+    if (imageModel !== 'local-fast-raster') return;
+    const isLocalSource =
+      activeRaster.sourceLabel.startsWith('Sprite Forge') ||
+      activeRaster.sourceLabel.startsWith('Scene Compositor') ||
+      activeRaster.sourceLabel.startsWith('Tileable Surface') ||
+      activeRaster.sourceLabel.startsWith('PBR Ground Surface');
+    if (!isLocalSource) return;
+    const nextSalt = nextForgeSalt();
+    setSalt(nextSalt);
+    renderLocalAssetForKind(imageKind, imagePrompt, activeStyleId, nextSalt, aspectRatio);
+  }, [activeStyleId]);
 
   // Animate Auto-Character Sprite Sheet preview cleanly at ~8fps without React state churn
   useEffect(() => {
@@ -689,32 +914,19 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setAutoSheet(null);
   };
 
-  const applyPreset = (preset: (typeof IMAGE_PRESETS)[number]) => {
+  const applyPreset = (preset: (typeof IMAGE_PRESETS)[number], presetKind: ImageAssetKind = imageKind) => {
+    setImageKind(presetKind);
     setImagePrompt(preset.prompt);
     setTargetSlot(preset.slot);
     setAspectRatio(preset.aspect);
     setTransparentBg(preset.transparent);
     const nextSalt = nextForgeSalt();
     setSalt(nextSalt);
-    const created = createForgedImageFromPrompt({
-      prompt: preset.prompt,
-      context: contextForStyle,
-      seed,
-      salt: nextSalt,
-      size: localSize,
+    const rendered = renderLocalAssetForKind(presetKind, preset.prompt, activeStyleId, nextSalt, preset.aspect, preset.label, preset.slot, preset.transparent);
+    setImageNotice({
+      tone: 'ok',
+      text: `${preset.label} ready (${rendered.width}x${rendered.height} · ${rendered.renderingMode}).`,
     });
-    setRasterAndResetDerived({
-      id: created.id,
-      label: preset.label,
-      prompt: preset.prompt,
-      width: created.width,
-      height: created.height,
-      rgba: created.rgba,
-      dataUrl: created.dataUrl,
-      sourceLabel: 'Offline Procedural Raster',
-      forgedAsset: created,
-    });
-    setImageNotice({ tone: 'ok', text: `${preset.label} ready.` });
   };
 
   const handleUploadImageReferences = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -770,25 +982,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         });
         return;
       }
-      const created = createForgedImageFromPrompt({
-        prompt: cleanPrompt,
-        context: contextForStyle,
-        seed,
-        salt: nextSalt,
-        size: localSize,
+      const rendered = renderLocalAssetForKind(imageKind, cleanPrompt, activeStyleId, nextSalt, aspectRatio);
+      setImageNotice({
+        tone: 'ok',
+        text: `Generated ${imageKind === 'scene' ? 'Scene' : 'Sprite'} ${rendered.width}x${rendered.height} (${rendered.renderingMode}).`,
       });
-      setRasterAndResetDerived({
-        id: created.id,
-        label: created.variantSignature || 'Generated Image',
-        prompt: cleanPrompt,
-        width: created.width,
-        height: created.height,
-        rgba: created.rgba,
-        dataUrl: created.dataUrl,
-        sourceLabel: 'Offline Procedural Raster',
-        forgedAsset: created,
-      });
-      setImageNotice({ tone: 'ok', text: `Generated ${created.width}x${created.height} image.` });
       return;
     }
 
@@ -807,16 +1005,24 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       if (combinedImageBase64Chars > IMAGE_REFERENCE_MAX_TOTAL_BASE64_CHARS) {
         throw new Error('Source and reference images exceed the combined 2.4 MB upload budget.');
       }
+      const styledPrompt = mode === 'create'
+        ? buildTypedImagePrompt({
+            prompt: cleanPrompt,
+            kind: imageKind,
+            styleId: activeStyleId,
+            transparentBg,
+          })
+        : cleanPrompt || activeRaster.prompt;
       const resp = await backendFetch('/api/images/gemini', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          prompt: cleanPrompt || activeRaster.prompt,
+          prompt: styledPrompt,
           mode,
           model: imageModel,
           aspectRatio,
           imageSize: imageModel === 'gemini-nano-banana-3' && geminiSize === '512' ? '1K' : geminiSize,
-          transparentBackground: transparentBg || mode === 'remove_bg',
+          transparentBackground: imageKind === 'sprite' ? (transparentBg || mode === 'remove_bg') : mode === 'remove_bg',
           seed,
           camera, lens, focalLengthMm, aperture,
           ...(sourceImageBase64 ? { sourceImageBase64, sourceMimeType: 'image/png' } : {}),
@@ -840,15 +1046,17 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
       setRasterAndResetDerived({
         id: payload.id || `gem_${Date.now().toString(36)}`,
-        label: mode === 'edit' ? 'Gemini Edit' : mode === 'remove_bg' ? 'AI Cutout' : 'Gemini Image',
+        label: mode === 'edit' ? 'Gemini Edit' : mode === 'remove_bg' ? 'AI Cutout' : imageKind === 'scene' ? 'Gemini Scene' : 'Gemini Sprite',
         prompt: cleanPrompt,
         width: decoded.width,
         height: decoded.height,
         rgba: decoded.rgba,
-        dataUrl: encodeRgbaToCrispDataUrl(decoded.width, decoded.height, decoded.rgba),
+        dataUrl: encodeRgbaToCrispDataUrl(decoded.width, decoded.height, decoded.rgba, 'continuous'),
         sourceLabel: payload.model || 'Gemini',
+        kind: imageKind,
+        renderingMode: isPixelArtStyleId(activeStyleId) ? 'pixel-grid' : 'continuous',
       });
-      setImageNotice({ tone: 'ok', text: `${mode === 'edit' ? 'Edited' : 'Generated'} with ${payload.model}.` });
+      setImageNotice({ tone: 'ok', text: `${mode === 'edit' ? 'Edited' : `Generated ${imageKind}`} with ${payload.model}.` });
     } catch (err) {
       setImageNotice({
         tone: 'err',
@@ -1487,13 +1695,57 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     }
   };
 
-  const handleLaunchConcept = async () => {
+  const handleLaunchConcept = async (forceClassic = false) => {
     if (conceptBusy) return;
     const prompt = conceptPrompt.trim() || 'Lantern Guardian';
     const nextSalt = allocateVariationSalt();
     setConceptSalt(nextSalt);
     setConceptBusy(true);
-    setConceptFeedback('Preparing a playable game from your prompt…');
+    setAiGenError(null);
+    setAiGenProgress(null);
+
+    if (!forceClassic && gameGenEngine === 'ai_custom' && onLaunchAiGame) {
+      const controller = new AbortController();
+      aiGenAbortRef.current = controller;
+      setConceptFeedback('Generating custom playable HTML5 game with AI…');
+      setAiGenProgress({
+        phase: 'generating',
+        message: 'Connecting to AI game generator…',
+        chars: 0,
+        bytes: 0,
+        elapsedMs: 0,
+      });
+      try {
+        const game = await requestAiGeneratedGame({
+          prompt,
+          dimension: conceptDim,
+          artStyle: conceptStyle,
+          signal: controller.signal,
+          onProgress: (progress) => setAiGenProgress(progress),
+        });
+        setSavedAiGames(saveAiGameToLibrary(game));
+        setConceptFeedback(`AI game ready: ${game.title} (${game.genre}, ${game.dimension}) · launching sandboxed player…`);
+        onLaunchAiGame(game);
+        setAutoGenerateAssetsSignal((n) => n + 1);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          setConceptFeedback('AI game generation cancelled.');
+        } else {
+          const message = error instanceof Error
+            ? error.message
+            : 'AI game generation failed. Please retry or switch to Classic Engine.';
+          setAiGenError(message);
+          setConceptFeedback(`AI game generation stopped: ${message.slice(0, 180)}`);
+        }
+      } finally {
+        aiGenAbortRef.current = null;
+        setAiGenProgress(null);
+        setConceptBusy(false);
+      }
+      return;
+    }
+
+    setConceptFeedback('Preparing a playable game in Classic Built-in Engine…');
 
     let director: PromptDirectorPackage | null = null;
     try {
@@ -1591,6 +1843,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       }
 
       onApplyBlueprint(bp, playableWorld);
+      setAutoGenerateAssetsSignal((n) => n + 1);
     } catch (error) {
       setConceptFeedback(error instanceof Error
         ? `Build could not start: ${error.message.slice(0, 180)}`
@@ -1850,7 +2103,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     alt={`${preview.label} preview`}
                     width={72}
                     height={54}
-                    className="pixel-crisp h-[48px] w-[72px] rounded-lg object-cover bg-slate-900"
+                    className={`${isPixelArtStyleId(preview.styleId) ? 'pixel-crisp' : ''} h-[48px] w-[72px] rounded-lg object-cover bg-slate-900`}
                   />
                   <span className="max-w-full truncate text-[10px] font-semibold leading-tight">
                     {preview.label}
@@ -1865,12 +2118,52 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         {section === 'images' && (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+                <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-[#090d16]" role="tablist" aria-label="Image generator type">
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="image-mode-scene"
+                    aria-selected={imageKind === 'scene'}
+                    onClick={() => handleSwitchImageKind('scene')}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition cursor-pointer ${
+                      imageKind === 'scene'
+                        ? 'bg-white text-slate-950 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>Scene Generator</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="image-mode-sprite"
+                    aria-selected={imageKind === 'sprite'}
+                    onClick={() => handleSwitchImageKind('sprite')}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition cursor-pointer ${
+                      imageKind === 'sprite'
+                        ? 'bg-white text-slate-950 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    }`}
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>Sprite Generator</span>
+                  </button>
+                </div>
+                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {imageKind === 'scene'
+                    ? 'Wide environments, backdrops & textures'
+                    : 'Isolated characters, enemies & HUD icons'}
+                </span>
+              </div>
+
               <div className="flex flex-wrap gap-1.5">
-                {IMAGE_PRESETS.map((preset) => (
+                {(imageKind === 'scene' ? SCENE_PRESETS : SPRITE_PRESETS).map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => applyPreset(preset)}
+                    onClick={() => applyPreset(preset, imageKind)}
                     className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition hover:border-amber-500 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
                   >
                     {preset.label}
@@ -1883,8 +2176,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   type="text"
                   value={imagePrompt}
                   onChange={(e) => setImagePrompt(e.target.value)}
-                  aria-label="Image prompt"
-                  placeholder="Describe character, prop, edit instruction, or tile..."
+                  aria-label={imageKind === 'scene' ? 'Scene prompt' : 'Sprite prompt'}
+                  placeholder={imageKind === 'scene' ? 'Describe the environment, sky, landmarks, lighting & mood...' : 'Describe the character, enemy, companion, prop, or HUD icon...'}
                   className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-800 dark:bg-[#090d16] dark:text-white dark:placeholder:text-slate-500"
                 />
                 <div className="flex items-center gap-2 shrink-0">
@@ -2087,43 +2380,49 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   src={activeRaster.dataUrl}
                   alt={activeRaster.label}
                   className={`${
-                    activeRaster.forgedAsset?.renderingMode === 'pixel-grid' || activeStyleId === 'pixel' || activeStyleId === 'retro' || activeStyleId === 'raycast' ? 'pixel-crisp' : ''
-                  } object-contain ${
-                    activeRaster.width <= 128 && activeRaster.height <= 128
-                      ? 'h-48 w-48 sm:h-52 sm:w-52'
-                      : 'max-h-64 max-w-full'
+                    activeRaster.renderingMode === 'pixel-grid' ? 'pixel-crisp' : ''
+                  } ${
+                    imageKind === 'scene' && activeRaster.width > activeRaster.height
+                      ? 'max-h-72 w-full rounded-lg object-cover'
+                      : activeRaster.width <= 128 && activeRaster.height <= 128
+                        ? 'h-48 w-48 sm:h-52 sm:w-52 object-contain'
+                        : 'max-h-64 max-w-full object-contain'
                   }`}
                 />
                 <div className="absolute bottom-2.5 left-3 rounded-lg bg-slate-950/75 px-2.5 py-1 text-[11px] font-mono text-slate-200 tabular-nums">
-                  {activeRaster.width}x{activeRaster.height} · {activeRaster.sourceLabel}
+                  {activeRaster.width}x{activeRaster.height} · {activeRaster.renderingMode === 'pixel-grid' ? 'pixel-grid' : 'smooth'} · {activeRaster.sourceLabel}
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleRemoveBackground}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 hover:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
-                >
-                  <Eraser className="h-3.5 w-3.5" />
-                  <span>Remove BG</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSegmentObjects}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 hover:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
-                >
-                  <Scissors className="h-3.5 w-3.5" />
-                  <span>Segment</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAutoAnimate}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
-                >
-                  <Clapperboard className="h-3.5 w-3.5" />
-                  <span>Auto-Animate</span>
-                </button>
+                {imageKind === 'sprite' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleRemoveBackground}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 hover:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                    >
+                      <Eraser className="h-3.5 w-3.5" />
+                      <span>Remove BG</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSegmentObjects}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-800 hover:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200 cursor-pointer"
+                    >
+                      <Scissors className="h-3.5 w-3.5" />
+                      <span>Segment</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAutoAnimate}
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 cursor-pointer"
+                    >
+                      <Clapperboard className="h-3.5 w-3.5" />
+                      <span>Auto-Animate</span>
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   onClick={() => handlePixelOp('outline_boost')}
@@ -2208,7 +2507,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   onChange={(e) => setTargetSlot(e.target.value as LiveGameplaySlotId)}
                   className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
                 >
-                  {SLOT_CHOICES.map((slot) => (
+                  {(imageKind === 'scene' ? SCENE_SLOT_CHOICES : SPRITE_SLOT_CHOICES).map((slot) => (
                     <option key={slot.id} value={slot.id}>
                       {slot.label}
                     </option>
@@ -3103,6 +3402,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         )}
 
         {section === 'concept' && (
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
           <div className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#101725]">
             <div className="mb-4">
               <h1 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white sm:text-xl">Turn an idea into a playable game</h1>
@@ -3126,8 +3426,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 <label className="block text-xs text-slate-600 dark:text-slate-400">
                   <span className="mb-1 block font-medium">Art style</span>
                   <select
+                    aria-label="Art style"
                     value={conceptStyle}
-                    onChange={(e) => setConceptStyle(e.target.value as ArtStyle)}
+                    onChange={(e) => {
+                      const nextStyle = e.target.value as ArtStyle;
+                      setConceptStyle(nextStyle);
+                      const mappedEngine = ART_STYLE_TO_ENGINE[nextStyle];
+                      if (mappedEngine) onSelectStyle?.(mappedEngine);
+                    }}
                     className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
                   >
                     {ART_STYLE_LIST.map((s) => (
@@ -3209,7 +3515,110 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 )}
               </div>
 
-              {conceptFeedback && (
+              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090d16]/80">
+                <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between">
+                  <div className="min-w-0 text-xs">
+                    <span className="font-semibold text-slate-900 dark:text-white">Engine Mode</span>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {gameGenEngine === 'ai_custom'
+                        ? 'Generates a unique playable HTML5 game for any genre & mechanic.'
+                        : 'Offline built-in engine (Lantern Guardian / 3D Island Sandbox).'}
+                    </p>
+                  </div>
+                  <div className="inline-flex shrink-0 self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#101725] sm:self-auto" role="group" aria-label="Game generation engine mode">
+                    <button
+                      type="button"
+                      data-testid="engine-mode-ai"
+                      onClick={() => { setGameGenEngine('ai_custom'); setAiGenError(null); }}
+                      disabled={conceptBusy}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold transition cursor-pointer ${
+                        gameGenEngine === 'ai_custom'
+                          ? 'bg-amber-500 text-slate-950'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      AI Custom Game
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="engine-mode-classic"
+                      onClick={() => { setGameGenEngine('classic_engine'); setAiGenError(null); }}
+                      disabled={conceptBusy}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-[11px] font-semibold transition cursor-pointer ${
+                        gameGenEngine === 'classic_engine'
+                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      <Gamepad2 className="h-3.5 w-3.5" />
+                      Classic Engine
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {conceptBusy && aiGenProgress && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-slate-900 dark:text-amber-100"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <LoaderCircle className="h-4 w-4 animate-spin text-amber-500" />
+                      <span>{aiGenProgress.message}</span>
+                    </div>
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      <span>{(aiGenProgress.bytes / 1024).toFixed(1)} KB</span>
+                      <span>{(aiGenProgress.elapsedMs / 1000).toFixed(1)}s</span>
+                      <button
+                        type="button"
+                        onClick={() => aiGenAbortRef.current?.abort()}
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-[11px] font-bold text-white hover:bg-rose-500 cursor-pointer"
+                      >
+                        <Square className="h-3 w-3 fill-current" /> Cancel
+                      </button>
+                    </div>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-amber-500/20">
+                    <div
+                      className="h-full rounded-full bg-amber-500 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(95, Math.max(8, (aiGenProgress.bytes / 45_000) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {aiGenError && !conceptBusy && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200"
+                >
+                  <p className="font-semibold">AI game generation could not complete</p>
+                  <p className="mt-1 text-[11px] opacity-90">{aiGenError}</p>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleLaunchConcept(false)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Retry AI Generate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleLaunchConcept(true)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      <Gamepad2 className="h-3.5 w-3.5" /> Play in Classic Engine
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {conceptFeedback && !aiGenError && !(conceptBusy && aiGenProgress) && (
                 <p role="status" aria-live="polite" className="text-[11px] text-slate-500 dark:text-slate-400">{conceptFeedback}</p>
               )}
               {conceptPipelineReport?.records
@@ -3232,16 +3641,78 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
-                  onClick={() => void handleLaunchConcept()}
+                  data-testid="build-and-play-btn"
+                  onClick={() => void handleLaunchConcept(false)}
                   disabled={conceptBusy}
                   aria-busy={conceptBusy}
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-amber-500 px-5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 disabled:opacity-60 cursor-pointer"
                 >
                   {conceptBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
-                  <span>{conceptBusy ? 'Building…' : 'Build & Play'}</span>
+                  <span>
+                    {conceptBusy
+                      ? gameGenEngine === 'ai_custom'
+                        ? 'Generating AI Game…'
+                        : 'Building…'
+                      : 'Build & Play'}
+                  </span>
                 </button>
               </div>
             </div>
+          </div>
+
+          {savedAiGames.length > 0 && onLaunchAiGame && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#101725]">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">Recent AI Games</h3>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{savedAiGames.length} saved locally</span>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {savedAiGames.map((game) => (
+                  <article
+                    key={game.id}
+                    className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-[#090d16]/70"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900 dark:text-white">{game.title}</p>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {game.genre} · {game.dimension} · v{game.version} · {(game.byteLength / 1024).toFixed(1)} KB
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onLaunchAiGame(game)}
+                        className="inline-flex min-h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-3 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+                      >
+                        <Play className="h-3 w-3 fill-current" /> Play
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${game.title}`}
+                        onClick={() => setSavedAiGames(removeAiGameFromLibrary(game.id))}
+                        className="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:border-rose-400 hover:text-rose-500 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-400 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <GeneratedAssetsInspector
+            conceptPrompt={conceptPrompt}
+            activeStyleId={activeStyleId}
+            dimension={conceptDim}
+            seed={conceptSeed}
+            autoGenerateSignal={autoGenerateAssetsSignal}
+            onAssetApplied={onAssetApplied}
+            onOpenSlotInStudio={(slotId, kind) => {
+              setSection('images');
+              handleSwitchImageKind(kind, slotId);
+            }}
+          />
           </div>
         )}
         {accountVaultRequested && (

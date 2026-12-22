@@ -784,3 +784,348 @@ export async function compileSceneArtifact(
     verificationStatus: "artifact-validated",
   };
 }
+
+export interface SceneEnvironmentGlbOptions {
+  readonly dimensionMode?: "2d" | "2.5d" | "3d";
+  /** Terrain grid subdivisions per axis (clamped 8..24 for low-end mobile triangle budget). */
+  readonly terrainResolution?: number;
+  readonly worldWidth?: number;
+  readonly worldDepth?: number;
+}
+
+export interface SceneEnvironmentGlbArtifact {
+  readonly format: "glb";
+  readonly dimensionMode: "2d" | "2.5d" | "3d";
+  readonly bytes: Uint8Array;
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly triangleCount: number;
+  readonly objectCount: number;
+  readonly materialProfiles: readonly ProceduralSurfaceProfile[];
+  readonly verificationStatus: "artifact-validated";
+}
+
+function ensureSceneNodeFileReader(): void {
+  if (typeof globalThis.FileReader !== "undefined") return;
+  class SceneNodeFileReader {
+    result: string | ArrayBuffer | null = null;
+    error: unknown = null;
+    readyState = 0;
+    onload: ((ev: unknown) => void) | null = null;
+    onloadend: ((ev: unknown) => void) | null = null;
+    onerror: ((ev: unknown) => void) | null = null;
+    readAsArrayBuffer(blob: Blob): void {
+      this.readyState = 1;
+      blob
+        .arrayBuffer()
+        .then((buf) => {
+          this.result = buf;
+          this.readyState = 2;
+          this.onload?.({});
+          this.onloadend?.({});
+        })
+        .catch((err) => {
+          this.error = err;
+          this.readyState = 2;
+          this.onerror?.({});
+          this.onloadend?.({});
+        });
+    }
+    readAsDataURL(blob: Blob): void {
+      this.readyState = 1;
+      blob
+        .arrayBuffer()
+        .then((buf) => {
+          const bytes = new Uint8Array(buf);
+          let b64: string;
+          if (typeof Buffer !== "undefined") {
+            b64 = Buffer.from(bytes).toString("base64");
+          } else {
+            let bin = "";
+            for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]!);
+            b64 = btoa(bin);
+          }
+          this.result = `data:${blob.type || "application/octet-stream"};base64,${b64}`;
+          this.readyState = 2;
+          this.onload?.({});
+          this.onloadend?.({});
+        })
+        .catch((err) => {
+          this.error = err;
+          this.readyState = 2;
+          this.onerror?.({});
+          this.onloadend?.({});
+        });
+    }
+  }
+  Object.defineProperty(globalThis, "FileReader", {
+    value: SceneNodeFileReader,
+    configurable: true,
+  });
+}
+
+function getProfileColorHex(profile: ProceduralSurfaceProfile, kind?: SceneObjectKind): number {
+  if (kind === "lantern") return 0xfbbf24;
+  if (kind === "crystal") return 0x38bdf8;
+  if (kind === "waterfall") return 0x60a5fa;
+  if (kind === "tree") return 0x3f7d4c;
+  if (profile === "metal") return 0x94a3b8;
+  if (profile === "skin") return 0xd6b08c;
+  if (profile === "cloth") return 0x475569;
+  if (profile === "hair") return 0x5b4636;
+  return 0x64748b;
+}
+
+/**
+ * Exports a SceneComposition (terrain, buildings, foliage, props, and material
+ * metadata) as a self-contained binary GLB validated via preflightGltf and SHA-256.
+ * Works identically in browser and headless Node environments.
+ */
+export async function exportSceneEnvironmentGlb(
+  composition: SceneComposition,
+  options: SceneEnvironmentGlbOptions = {},
+): Promise<SceneEnvironmentGlbArtifact> {
+  const dimensionMode = options.dimensionMode ?? "2.5d";
+  const terrainRes = Math.max(8, Math.min(24, Math.floor(options.terrainResolution ?? 14)));
+  const worldWidth = Math.max(8, Math.min(64, Number.isFinite(options.worldWidth) ? Number(options.worldWidth) : 24));
+  const worldDepth = Math.max(8, Math.min(64, Number.isFinite(options.worldDepth) ? Number(options.worldDepth) : 16));
+  const depthScale = dimensionMode === "2d" ? 0.15 : dimensionMode === "2.5d" ? 0.65 : 1.0;
+
+  ensureSceneNodeFileReader();
+  const [THREE, { GLTFExporter }, { preflightGltf }] = await Promise.all([
+    import("three"),
+    import("three/examples/jsm/exporters/GLTFExporter.js"),
+    import("./gltfPreflight.ts"),
+  ]);
+
+  const disposables: Array<{ dispose: () => void }> = [];
+  const track = <T extends { dispose: () => void }>(item: T): T => {
+    disposables.push(item);
+    return item;
+  };
+
+  try {
+    const root = new THREE.Group();
+    root.name = "MUNGIL_SceneEnvironment";
+    root.userData.environmentSpec = {
+      schemaVersion: 1,
+      dimensionMode,
+      seed: composition.seed,
+      layers: [...composition.layers],
+      objectCount: composition.objects.length,
+      materialProfiles: [...composition.materialProfiles],
+      constructionMethods: [...composition.constructionMethods.slice(0, 12)],
+      tilemapSize: { width: composition.tilemap.width, height: composition.tilemap.height },
+    };
+
+    const mood = sceneMood(composition.prompt);
+    const groundColor = mood === "cool" ? 0x3b4e63 : mood === "warm" ? 0x6f5a3e : mood === "dramatic" ? 0x2d333b : 0x455a44;
+
+    // 1. Height-modulated Terrain mesh derived from tilemap & seed
+    const terrainGeo = track(new THREE.PlaneGeometry(worldWidth, worldDepth, terrainRes, terrainRes));
+    terrainGeo.rotateX(-Math.PI / 2);
+    const pos = terrainGeo.getAttribute("position");
+    const sampleHeight = (wx: number, wz: number): number => {
+      if (dimensionMode === "2d") return 0;
+      const nx = (wx / worldWidth) + 0.5;
+      const nz = (wz / worldDepth) + 0.5;
+      const ridge = Math.sin((nx * 3.1 + hash(composition.seed, 17) * 6) * Math.PI) *
+        Math.cos((nz * 2.3 + hash(composition.seed, 31) * 4) * Math.PI) * 0.45;
+      const slope = Math.max(0, 0.4 - nz) * 1.4;
+      return (ridge + slope) * depthScale;
+    };
+    for (let i = 0; i < pos.count; i += 1) {
+      const wx = pos.getX(i);
+      const wz = pos.getZ(i);
+      pos.setY(i, sampleHeight(wx, wz));
+    }
+    terrainGeo.computeVertexNormals();
+    const terrainMat = track(new THREE.MeshStandardMaterial({
+      name: "terrain_material",
+      color: groundColor,
+      roughness: 0.92,
+      metalness: 0.02,
+      flatShading: true,
+    }));
+    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+    terrainMesh.name = "terrain_ground";
+    terrainMesh.userData.layer = "play-space";
+    root.add(terrainMesh);
+
+    // 2. Semantic objects (buildings, foliage, props, lighting landmarks)
+    const materialCache = new Map<string, InstanceType<typeof THREE.MeshStandardMaterial>>();
+    const getMat = (key: string, color: number, roughness: number, metalness: number, emissive?: number, opacity?: number) => {
+      const cached = materialCache.get(key);
+      if (cached) return cached;
+      const mat = track(new THREE.MeshStandardMaterial({
+        name: key,
+        color,
+        roughness,
+        metalness,
+        flatShading: true,
+        ...(emissive !== undefined ? { emissive, emissiveIntensity: 0.85 } : {}),
+        ...(opacity !== undefined ? { transparent: true, opacity } : {}),
+      }));
+      materialCache.set(key, mat);
+      return mat;
+    };
+
+    const layerZ = (layer: SceneLayerKind): number => {
+      if (dimensionMode === "2d") return layer === "midground" ? -0.4 : layer === "foreground" ? 0.4 : 0;
+      if (layer === "far-background") return -worldDepth * 0.38;
+      if (layer === "midground") return -worldDepth * 0.2;
+      if (layer === "foreground") return worldDepth * 0.28;
+      return 0;
+    };
+
+    for (let i = 0; i < composition.objects.length; i += 1) {
+      const obj = composition.objects[i]!;
+      const wx = ((obj.x / Math.max(1, composition.width)) - 0.5) * worldWidth * 0.86;
+      const wz = layerZ(obj.layer) + (hash(obj.seed, i + 7) - 0.5) * (dimensionMode === "2d" ? 0.1 : 2.2);
+      const wy = sampleHeight(wx, wz);
+      const s = clamp(obj.scale, 0.45, 2.2);
+      const group = new THREE.Group();
+      group.name = `${obj.kind}_${obj.id}`;
+      group.position.set(wx, wy, wz);
+      group.userData.sceneObjectId = obj.id;
+      group.userData.kind = obj.kind;
+      group.userData.layer = obj.layer;
+      group.userData.materialProfile = obj.material;
+
+      if (obj.kind === "tree") {
+        const trunk = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.14 * s, 0.22 * s, 1.3 * s, 7)),
+          getMat("tree_trunk", 0x5c4033, 0.9, 0.02),
+        );
+        trunk.position.y = 0.65 * s;
+        group.add(trunk);
+        const canopyLower = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.95 * s, 1.5 * s, 7)),
+          getMat("foliage_dark", 0x2f6841, 0.82, 0.02),
+        );
+        canopyLower.position.y = 1.65 * s;
+        group.add(canopyLower);
+        const canopyUpper = new THREE.Mesh(
+          track(new THREE.ConeGeometry(0.68 * s, 1.15 * s, 7)),
+          getMat("foliage_light", 0x4b8f59, 0.78, 0.02),
+        );
+        canopyUpper.position.y = 2.4 * s;
+        group.add(canopyUpper);
+      } else if (obj.kind === "building") {
+        const plinth = new THREE.Mesh(
+          track(new THREE.BoxGeometry(2.6 * s, 0.35 * s, 2.1 * s)),
+          getMat("stone_plinth", 0x4b5563, 0.88, 0.06),
+        );
+        plinth.position.y = 0.175 * s;
+        group.add(plinth);
+        const walls = new THREE.Mesh(
+          track(new THREE.BoxGeometry(2.2 * s, 1.9 * s, 1.8 * s)),
+          getMat(`building_${obj.material}`, getProfileColorHex(obj.material, "building"), 0.8, 0.08),
+        );
+        walls.position.y = 1.3 * s;
+        group.add(walls);
+        const roof = new THREE.Mesh(
+          track(new THREE.ConeGeometry(1.95 * s, 1.15 * s, 4)),
+          getMat("roof_terracotta", 0x8b3a2e, 0.72, 0.05),
+        );
+        roof.rotation.y = Math.PI / 4;
+        roof.position.y = 2.8 * s;
+        group.add(roof);
+      } else if (obj.kind === "lantern") {
+        const post = new THREE.Mesh(
+          track(new THREE.CylinderGeometry(0.06 * s, 0.09 * s, 1.5 * s, 6)),
+          getMat("lantern_post", 0x334155, 0.45, 0.72),
+        );
+        post.position.y = 0.75 * s;
+        group.add(post);
+        const lamp = new THREE.Mesh(
+          track(new THREE.OctahedronGeometry(0.24 * s, 0)),
+          getMat("lantern_glow", 0xfbbf24, 0.25, 0.1, 0xf59e0b),
+        );
+        lamp.position.y = 1.62 * s;
+        group.add(lamp);
+      } else if (obj.kind === "crystal") {
+        const shard = new THREE.Mesh(
+          track(new THREE.OctahedronGeometry(0.65 * s, 0)),
+          getMat("crystal_mat", 0x38bdf8, 0.18, 0.15, 0x0284c7, 0.88),
+        );
+        shard.scale.set(0.7, 1.6, 0.7);
+        shard.position.y = 0.9 * s;
+        group.add(shard);
+      } else if (obj.kind === "platform") {
+        const slab = new THREE.Mesh(
+          track(new THREE.BoxGeometry(2.8 * s, 0.42 * s, 1.6 * s)),
+          getMat("platform_stone", 0x64748b, 0.84, 0.08),
+        );
+        slab.position.y = 0.21 * s;
+        group.add(slab);
+      } else if (obj.kind === "waterfall") {
+        const sheet = new THREE.Mesh(
+          track(new THREE.BoxGeometry(1.5 * s, 2.6 * s, 0.25 * s)),
+          getMat("water_flow", 0x60a5fa, 0.12, 0.08, 0x1d4ed8, 0.72),
+        );
+        sheet.position.y = 1.3 * s;
+        group.add(sheet);
+      } else {
+        const rock = new THREE.Mesh(
+          track(new THREE.DodecahedronGeometry(0.6 * s, 0)),
+          getMat("rock_mat", 0x6b7280, 0.92, 0.04),
+        );
+        rock.scale.set(1.2, 0.78, 1.0);
+        rock.position.y = 0.35 * s;
+        group.add(rock);
+      }
+      root.add(group);
+    }
+
+    root.updateMatrixWorld(true);
+    let triangleCount = 0;
+    root.traverse((node) => {
+      if ((node as { isMesh?: boolean }).isMesh) {
+        const mesh = node as InstanceType<typeof THREE.Mesh>;
+        const geo = mesh.geometry;
+        if (geo.index) triangleCount += Math.floor(geo.index.count / 3);
+        else {
+          const p = geo.getAttribute("position");
+          if (p) triangleCount += Math.floor(p.count / 3);
+        }
+      }
+    });
+
+    const exporter = new GLTFExporter();
+    const exported = await exporter.parseAsync(root, {
+      binary: true,
+      trs: true,
+      onlyVisible: true,
+    });
+    if (!(exported instanceof ArrayBuffer)) {
+      throw new Error("SCENE_GLB_BINARY_REQUIRED");
+    }
+    const bytes = new Uint8Array(exported);
+    const preflight = preflightGltf(bytes);
+    if (!preflight.ok) {
+      throw new Error("SCENE_GLB_PREFLIGHT_FAILED:" + (preflight.issues[0]?.code ?? "UNKNOWN"));
+    }
+    const sha256 = await computeBytesSha256Hex(bytes);
+    if (!sha256) throw new Error("SCENE_GLB_HASH_UNAVAILABLE");
+    return {
+      format: "glb",
+      dimensionMode,
+      bytes,
+      byteLength: bytes.byteLength,
+      sha256,
+      triangleCount,
+      objectCount: composition.objects.length,
+      materialProfiles: [...composition.materialProfiles],
+      verificationStatus: "artifact-validated",
+    };
+  } finally {
+    for (const item of disposables) {
+      try {
+        item.dispose();
+      } catch {
+        // Ignore disposal errors during cleanup.
+      }
+    }
+  }
+}

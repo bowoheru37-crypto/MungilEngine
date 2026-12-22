@@ -987,13 +987,19 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               const moving = Math.hypot(e.vx, e.vy) > 8;
               const directionX = moving ? e.vx : arena.player.x - e.x;
               const directionY = moving ? e.vy : arena.player.y - e.y;
-              const source = resolveLiveDirectionalSpriteFrame(
-                customArenaEnemyDirectionalSheet,
+              const enemyAttackThreshold = e.isBoss ? 0.9 : 1.1;
+              const enemyAnimKey = e.attackCd > enemyAttackThreshold
+                ? 'attack'
+                : moving
+                  ? 'walk'
+                  : 'idle';
+              const source = liveAssetBridge.resolveSlotDirectionalFrame(
+                '2d_enemy',
                 directionX,
                 directionY,
                 arena.player.x < e.x ? -1 : 1,
                 customArenaEnemyElapsedMs,
-                moving ? 'walk' : 'idle',
+                enemyAnimKey,
               );
               if (source) {
                 ctx.drawImage(
@@ -1046,8 +1052,8 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               const moving = Math.hypot(arena.companion.vx, arena.companion.vy) > 8;
               const directionX = moving ? arena.companion.vx : arena.player.x - arena.companion.x;
               const directionY = moving ? arena.companion.vy : arena.player.y - arena.companion.y;
-              const source = resolveLiveDirectionalSpriteFrame(
-                customArenaCompanionDirectionalSheet,
+              const source = liveAssetBridge.resolveSlotDirectionalFrame(
+                '2d_companion',
                 directionX,
                 directionY,
                 arena.player.facing,
@@ -1092,13 +1098,20 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           if (customArenaHero && customArenaHeroDirectionalSheet) {
             ctx.imageSmoothingEnabled = true;
             const moving = Math.hypot(arena.player.vx, arena.player.vy) > 8;
-            const source = resolveLiveDirectionalSpriteFrame(
-              customArenaHeroDirectionalSheet,
+            const heroAnimKey = arena.player.attackCd > 0.14
+              ? 'attack'
+              : arena.player.dashCd > 0.55
+                ? 'jump'
+                : moving
+                  ? 'walk'
+                  : 'idle';
+            const source = liveAssetBridge.resolveSlotDirectionalFrame(
+              '2d_hero',
               moving ? arena.player.vx : arena.player.facing,
               moving ? arena.player.vy : 0,
               arena.player.facing,
               customArenaHeroElapsedMs,
-              moving ? 'walk' : 'idle',
+              heroAnimKey,
             );
             if (source) {
               ctx.drawImage(

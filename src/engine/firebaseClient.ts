@@ -1,7 +1,13 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  browserSessionPersistence,
   getAuth,
+  inMemoryPersistence,
+  indexedDBLocalPersistence,
+  initializeAuth,
   onAuthStateChanged,
   signInWithPopup,
   signInWithRedirect,
@@ -101,6 +107,10 @@ function hasValidConfig(): boolean {
   return isValidFirebaseClientConfig(firebaseConfig);
 }
 
+export function isFirebaseConfigured(): boolean {
+  return hasValidConfig();
+}
+
 function createFirestoreInstance(app: FirebaseApp, databaseId: string): Firestore {
   try {
     return initializeFirestore(
@@ -120,12 +130,30 @@ function createFirestoreInstance(app: FirebaseApp, databaseId: string): Firestor
   }
 }
 
+function createAuthInstance(app: FirebaseApp): Auth {
+  try {
+    // Do NOT attach popupRedirectResolver eagerly: on mobile/Safari Firebase Auth
+    // proactively opens the hidden __/auth/iframe on startup, which triggers
+    // auth/network-request-failed when the iframe ping times out or is blocked.
+    return initializeAuth(app, {
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+        inMemoryPersistence,
+      ],
+    });
+  } catch {
+    return getAuth(app);
+  }
+}
+
 function getFirebaseServices(): { app: FirebaseApp; db: Firestore; auth: Auth } | null {
   if (typeof window === 'undefined' || !hasValidConfig()) return null;
   if (!appInstance) {
     appInstance = initializeApp(firebaseConfig);
     dbInstance = createFirestoreInstance(appInstance, firebaseConfig.firestoreDatabaseId);
-    authInstance = getAuth(appInstance);
+    authInstance = createAuthInstance(appInstance);
   }
   return appInstance && dbInstance && authInstance
     ? { app: appInstance, db: dbInstance, auth: authInstance }
@@ -714,7 +742,7 @@ export function formatGoogleSignInError(error: unknown, hostname?: string): stri
     return 'Permintaan login sebelumnya dibatalkan. Silakan tekan Login Google kembali.';
   }
   if (code === 'auth/network-request-failed') {
-    return 'Koneksi ke layanan login Google gagal. Periksa jaringan lalu coba lagi.';
+    return `Koneksi ke layanan login Google (${firebaseConfig.authDomain}) gagal atau terblokir. Periksa jaringan, nonaktifkan pemblokir pelacak untuk firebaseapp.com, atau buka aplikasi di tab browser biasa lalu coba lagi.`;
   }
   return error instanceof Error ? error.message : 'Google Sign-In failed.';
 }
@@ -724,15 +752,21 @@ export async function signInWithGoogleForCloudSave(): Promise<{ ok: boolean; err
   if (!services) {
     return { ok: false, error: 'Firebase configuration unavailable.' };
   }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return {
+      ok: false,
+      error: formatGoogleSignInError(Object.assign(new Error('offline'), { code: 'auth/network-request-failed' })),
+    };
+  }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   try {
-    await signInWithPopup(services.auth, provider);
+    await signInWithPopup(services.auth, provider, browserPopupRedirectResolver);
     return { ok: true };
   } catch (error) {
     if (shouldUseGoogleRedirectFallback(error)) {
       try {
-        await signInWithRedirect(services.auth, provider);
+        await signInWithRedirect(services.auth, provider, browserPopupRedirectResolver);
         return { ok: true };
       } catch (redirectError) {
         return { ok: false, error: formatGoogleSignInError(redirectError) };

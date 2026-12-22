@@ -133,6 +133,7 @@ export function createForgedImageFromPrompt(input: {
   seed?: number;
   salt?: number;
   size?: 64 | 128 | 256;
+  transparentBackground?: boolean;
 }): ForgedImageAsset {
   const ctx: GenerationContext = { ...DEFAULT_GENERATION_CONTEXT, ...input.context };
   const salt = input.salt ?? nextForgeSalt();
@@ -168,8 +169,9 @@ export function createForgedImageFromPrompt(input: {
   const rgba = new Uint8ClampedArray(targetSize * targetSize * 4);
   const srcW = sprite.width;
   const srcH = sprite.height;
+  const keepTransparent = Boolean(input.transparentBackground);
 
-  // Render subtle stylized backdrop vignette modulated by harmonic triad + sprite blit
+  // Render subtle stylized backdrop vignette modulated by harmonic triad + sprite blit (unless cutout transparency is requested)
   const bgRgb = parseHexRgb(styleSpec.palette[0] ?? '#0d1424');
   const accentRgb = parseHexRgb(diversification.harmonicTriad.glowHex || styleSpec.palette[5] || '#ff9e2c');
   for (let y = 0; y < targetSize; y++) {
@@ -185,7 +187,7 @@ export function createForgedImageFromPrompt(input: {
           rgba[dstIdx + 1] = sprite.rgba[srcIdx + 1]!;
           rgba[dstIdx + 2] = sprite.rgba[srcIdx + 2]!;
           rgba[dstIdx + 3] = a;
-        } else {
+        } else if (!keepTransparent) {
           const dx = (x - targetSize * 0.5) / (targetSize * 0.5);
           const dy = (y - targetSize * 0.5) / (targetSize * 0.5);
           const radial = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
@@ -226,13 +228,14 @@ export function createForgedImageFromPrompt(input: {
       const green = (sprite.rgba[i00 + 1]! * wa00) + (sprite.rgba[i10 + 1]! * wa10) + (sprite.rgba[i01 + 1]! * wa01) + (sprite.rgba[i11 + 1]! * wa11);
       const blue = (sprite.rgba[i00 + 2]! * wa00) + (sprite.rgba[i10 + 2]! * wa10) + (sprite.rgba[i01 + 2]! * wa01) + (sprite.rgba[i11 + 2]! * wa11);
       const a = clampByte(alpha * 255);
-      // Vignette atmosphere when the premultiplied-alpha sample is transparent.
-      if (alpha > 0.047) {
+      // Keep clean feathered alpha cutout when requested; otherwise paint stylized backdrop vignette.
+      const threshold = keepTransparent ? 0.02 : 0.047;
+      if (alpha > threshold) {
         rgba[dstIdx] = clampByte(red / alpha);
         rgba[dstIdx + 1] = clampByte(green / alpha);
         rgba[dstIdx + 2] = clampByte(blue / alpha);
         rgba[dstIdx + 3] = a;
-      } else {
+      } else if (!keepTransparent) {
         const dx = (x - targetSize * 0.5) / (targetSize * 0.5);
         const dy = (y - targetSize * 0.5) / (targetSize * 0.5);
         const radial = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));

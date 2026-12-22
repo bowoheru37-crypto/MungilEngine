@@ -44,6 +44,18 @@ import {
   validatePromptDirectorPackage,
   validatePromptDirectorPackageDetailed,
 } from './src/engine/promptDirector.ts';
+import {
+  MAX_AI_GAME_EXISTING_HTML_BYTES,
+  MAX_AI_GAME_PROMPT_CHARS,
+  MAX_AI_GAME_REFINE_CHARS,
+  buildAiGamePackage,
+  buildAiGameSystemInstruction,
+  buildAiGameUserPrompt,
+  extractHtmlDocument,
+  injectSandboxCspAndHardening,
+  validateGeneratedGameHtml,
+  type AiGameDimension,
+} from './src/engine/aiGameGenerator.ts';
 import { buildMungilProductionPrompt } from './src/engine/promptTemplates.ts';
 import { handleMetaMcpMessage } from './src/engine/metaMcp.ts';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.ts';
@@ -435,6 +447,7 @@ export async function createApp(options: {
   const generationRateStore = createRateLimitStore('generation', 60);
   const guideRateStore = createRateLimitStore('guide', 60);
   const promptDirectorRateStore = createRateLimitStore('prompt-director', 12);
+  const aiGameGenRateStore = createRateLimitStore('ai-game-gen', 10);
   const providerRegistryRateStore = createRateLimitStore('provider-registry', 60);
   const webSearchRateStore = createRateLimitStore('web-search', 30);
   const metaMcpRateStore = createRateLimitStore('meta-mcp', 10);
@@ -1049,6 +1062,7 @@ export async function createApp(options: {
   app.use('/v1/generations', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: generationRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(MAX_GENERATION_IN_FLIGHT), express.json({ limit: MAX_GENERATION_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/guide', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: guideRateStore, message: { error: 'Rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(MAX_GUIDE_IN_FLIGHT), express.json({ limit: MAX_GUIDE_HTTP_BODY_BYTES, inflate: false }), sanitizeJsonBody);
   app.use('/api/ai/prompt-director', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: promptDirectorRateStore, message: { error: 'Prompt director rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(2), express.json({ limit: '32kb', inflate: false }), sanitizeJsonBody);
+  app.post('/api/ai/generate-game', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: aiGameGenRateStore, message: { error: 'AI game generation rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(2), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
   app.post('/api/ai/decisions', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: decisionsRateStore, message: { error: 'Decisions API rate limit exceeded. Please wait before retrying.' } }), requireAiAppAuth, createInFlightMiddleware(4), express.json({ limit: '16mb', inflate: false }), sanitizeJsonBody);
   app.post('/api/ai/compile-production', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: compileProdRateStore, message: { error: 'Compile production rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
   app.post('/api/canonical/validate', noStoreMiddleware, rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: 'draft-8', legacyHeaders: false, ipv6Subnet: 56, store: canonicalRateStore, message: { error: 'Canonical validation rate limit exceeded.' } }), requireBrowserOrApiToken, createInFlightMiddleware(4), express.json({ limit: '256kb', inflate: false }), sanitizeJsonBody);
@@ -2563,6 +2577,246 @@ export async function createApp(options: {
       });
     } finally {
       res.removeListener('close', abortDirectorOnClose);
+      release();
+    }
+  });
+
+  app.post('/api/ai/generate-game', async (req: Request, res: Response) => {
+    if (!isPlainJsonObject(req.body)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const safeBody = stripUnsafeKeysDeep(req.body);
+    if (!isPlainJsonObject(safeBody)) {
+      res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
+      return;
+    }
+    const prompt = typeof safeBody.prompt === 'string' ? safeBody.prompt.trim() : '';
+    if (prompt.length < 1 || prompt.length > MAX_AI_GAME_PROMPT_CHARS) {
+      res.status(400).json({
+        error: `Prompt is required and must be 1-${MAX_AI_GAME_PROMPT_CHARS} characters.`,
+        code: 'INVALID_PROMPT',
+      });
+      return;
+    }
+    const dimension: AiGameDimension =
+      safeBody.dimension === '2D' || safeBody.dimension === '3D' || safeBody.dimension === '2.5D'
+        ? safeBody.dimension
+        : '2.5D';
+    const artStyle =
+      typeof safeBody.artStyle === 'string' && /^[a-z0-9_]{2,40}$/i.test(safeBody.artStyle.trim())
+        ? safeBody.artStyle.trim()
+        : 'anime_cel';
+    const existingHtml = typeof safeBody.existingHtml === 'string' ? safeBody.existingHtml.trim() : '';
+    const refinementPrompt = typeof safeBody.refinementPrompt === 'string' ? safeBody.refinementPrompt.trim() : '';
+    const isRefine = Boolean(existingHtml && refinementPrompt);
+    if (existingHtml && Buffer.byteLength(existingHtml, 'utf8') > MAX_AI_GAME_EXISTING_HTML_BYTES) {
+      res.status(400).json({ error: 'Existing game HTML exceeds maximum allowed size.', code: 'EXISTING_HTML_TOO_LARGE' });
+      return;
+    }
+    if (refinementPrompt.length > MAX_AI_GAME_REFINE_CHARS) {
+      res.status(400).json({ error: `Refinement prompt must be <= ${MAX_AI_GAME_REFINE_CHARS} characters.`, code: 'REFINE_PROMPT_TOO_LONG' });
+      return;
+    }
+    const requestedVersion =
+      typeof safeBody.version === 'number' && Number.isSafeInteger(safeBody.version) && safeBody.version >= 1 && safeBody.version <= 999
+        ? safeBody.version
+        : 1;
+    const gameId =
+      typeof safeBody.gameId === 'string' && /^[a-zA-Z0-9_-]{4,64}$/.test(safeBody.gameId)
+        ? safeBody.gameId
+        : `aigame_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
+    const wantsStream =
+      safeBody.stream === true || String(req.headers.accept ?? '').includes('text/event-stream');
+
+    const gameProviderCtx = await resolveScopedRequestProviderContext(req, res, ['GEMINI_API_KEY']);
+    if (gameProviderCtx.aborted) return;
+    const ai = getGeminiClient(undefined, gameProviderCtx.env);
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets to generate custom AI games.',
+        code: 'GEMINI_NOT_CONFIGURED',
+      });
+      return;
+    }
+    const budget = await consumeServerUpstreamBudget(!gameProviderCtx.usedPersonalCredential);
+    if (!budget.allowed) {
+      res.setHeader('Retry-After', String(budget.retryAfterSec));
+      res.status(429).json({
+        error: 'Hourly server AI budget exceeded. Please retry later.',
+        code: 'AI_UPSTREAM_BUDGET_EXCEEDED',
+      });
+      return;
+    }
+    const release = aiConcurrencyGuard.tryAcquire();
+    if (!release) {
+      res.setHeader('Retry-After', '3');
+      res.status(503).json({ error: 'AI game generator queue is busy. Retry shortly.', code: 'AI_QUEUE_BUSY' });
+      return;
+    }
+
+    const model = 'gemini-helium';
+    const systemInstruction = buildAiGameSystemInstruction({
+      dimension,
+      artStyle,
+      ...(isRefine ? { existingHtml } : {}),
+    });
+    const userPrompt = buildAiGameUserPrompt({
+      prompt,
+      dimension,
+      artStyle,
+      ...(isRefine ? { existingHtml, refinementPrompt } : {}),
+    });
+
+    const abortController = new AbortController();
+    const abortOnClose = () => {
+      if (!res.writableEnded) abortController.abort();
+    };
+    res.once('close', abortOnClose);
+
+    const writeSse = (event: string, data: unknown) => {
+      if (res.writableEnded) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    const startedAt = Date.now();
+    try {
+      if (wantsStream) {
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.flushHeaders?.();
+        writeSse('status', {
+          phase: isRefine ? 'refining' : 'generating',
+          message: isRefine ? 'Applying your updates to the live game…' : `Crafting custom ${dimension} game with Gemini…`,
+          model,
+        });
+      }
+
+      const runGenerationPass = async (inputText: string): Promise<string> => {
+        if (!wantsStream) {
+          const interaction = await withTimeout(
+            ai.interactions.create({
+              model,
+              input: inputText,
+              system_instruction: systemInstruction,
+              generation_config: { thinking_level: 'low' },
+              store: false,
+            }),
+            150_000,
+            'ai-game-generate',
+          );
+          return interaction.output_text ?? '';
+        }
+
+        const stream = await ai.interactions.create({
+          model,
+          input: inputText,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: 'low' },
+          stream: true,
+          store: false,
+        });
+        let fullText = '';
+        let lastEmitAt = 0;
+        for await (const event of stream) {
+          if (abortController.signal.aborted) break;
+          if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
+            fullText += event.delta.text;
+            const now = Date.now();
+            if (now - lastEmitAt >= 140) {
+              lastEmitAt = now;
+              writeSse('progress', {
+                chars: fullText.length,
+                bytes: Buffer.byteLength(fullText, 'utf8'),
+                elapsedMs: now - startedAt,
+              });
+            }
+          }
+        }
+        return fullText;
+      };
+
+      let rawText = await runGenerationPass(userPrompt);
+      if (abortController.signal.aborted) return;
+
+      if (wantsStream) {
+        writeSse('status', { phase: 'validating', message: 'Hardening & validating playable HTML5 bundle…', model });
+      }
+      let extracted = extractHtmlDocument(rawText);
+      let hardened = injectSandboxCspAndHardening(extracted);
+      let validation = validateGeneratedGameHtml(hardened);
+
+      // Single targeted repair attempt if first draft was incomplete or missed required game markup.
+      if (!validation.ok && !abortController.signal.aborted && !validation.issues.some((i) => i.startsWith('HTML_TOO_LARGE:'))) {
+        if (wantsStream) {
+          writeSse('status', { phase: 'repairing', message: 'Polishing HTML5 structure for instant play…', model });
+        }
+        const repairPrompt = [
+          `Your previous draft failed validation: ${validation.issues.join(', ')}.`,
+          `Return the COMPLETE, fixed, self-contained HTML5 game document starting with <!DOCTYPE html> and ending with </html>.`,
+          `Original request: ${isRefine ? refinementPrompt : prompt}`,
+          `Draft excerpt (end): ${extracted.slice(-2_000)}`,
+        ].join('\n\n');
+        rawText = await runGenerationPass(repairPrompt);
+        if (abortController.signal.aborted) return;
+        extracted = extractHtmlDocument(rawText);
+        hardened = injectSandboxCspAndHardening(extracted);
+        validation = validateGeneratedGameHtml(hardened);
+      }
+
+      if (!validation.ok) {
+        const msg = `Generated game failed validation (${validation.issues.join(', ')}). Please retry.`;
+        if (wantsStream) {
+          writeSse('error', { error: msg, code: 'GAME_VALIDATION_FAILED', issues: validation.issues });
+          res.end();
+        } else {
+          res.status(502).json({ error: msg, code: 'GAME_VALIDATION_FAILED', issues: validation.issues });
+        }
+        return;
+      }
+
+      const gamePkg = buildAiGamePackage({
+        id: gameId,
+        prompt,
+        dimension,
+        artStyle,
+        html: validation.html,
+        model,
+        version: isRefine ? requestedVersion + 1 : requestedVersion,
+      });
+
+      if (wantsStream) {
+        writeSse('game', { game: gamePkg, elapsedMs: Date.now() - startedAt });
+        res.end();
+      } else {
+        res.json({ game: gamePkg, elapsedMs: Date.now() - startedAt });
+      }
+    } catch (err) {
+      if (abortController.signal.aborted && res.writableEnded) return;
+      const errMsg = sanitizeSafeErrorMessage(err, 'Upstream AI game generation failed.');
+      const status = /429|RESOURCE_EXHAUSTED|quota/i.test(errMsg) ? 429 : /403|401|API_KEY_INVALID|PERMISSION_DENIED/i.test(errMsg) ? 403 : 502;
+      const code = status === 429 ? 'AI_RATE_LIMITED' : status === 403 ? 'AI_AUTH_ERROR' : 'AI_GAME_GEN_FAILED';
+      serverLogStore.append({
+        severity: 'warning',
+        category: 'integration',
+        code: 'AI.GAME_GEN_ERROR',
+        message: 'AI game generation request failed.',
+        fields: { status, code, dimension, isRefine },
+      }, 'server');
+      if (wantsStream) {
+        if (!res.headersSent) {
+          res.status(status).json({ error: errMsg, code });
+        } else {
+          writeSse('error', { error: errMsg, code });
+          res.end();
+        }
+      } else {
+        res.status(status).json({ error: errMsg, code });
+      }
+    } finally {
+      res.removeListener('close', abortOnClose);
       release();
     }
   });

@@ -23,6 +23,7 @@ export interface AssetTierPolicy {
   maxIdleAgeMs: number;
   deferCorePrePool: boolean;
   maxConcurrentLoads: number;
+  maxQueuedLoads: number;
 }
 
 export const ASSET_TIER_POLICIES: Readonly<Record<AssetDeviceTier, AssetTierPolicy>> = Object.freeze({
@@ -38,6 +39,7 @@ export const ASSET_TIER_POLICIES: Readonly<Record<AssetDeviceTier, AssetTierPoli
     maxIdleAgeMs: 15_000,
     deferCorePrePool: true,
     maxConcurrentLoads: 2,
+    maxQueuedLoads: 8,
   },
   1: {
     tier: 1,
@@ -51,6 +53,7 @@ export const ASSET_TIER_POLICIES: Readonly<Record<AssetDeviceTier, AssetTierPoli
     maxIdleAgeMs: 30_000,
     deferCorePrePool: true,
     maxConcurrentLoads: 3,
+    maxQueuedLoads: 12,
   },
   2: {
     tier: 2,
@@ -64,6 +67,7 @@ export const ASSET_TIER_POLICIES: Readonly<Record<AssetDeviceTier, AssetTierPoli
     maxIdleAgeMs: 45_000,
     deferCorePrePool: true,
     maxConcurrentLoads: 4,
+    maxQueuedLoads: 16,
   },
   3: {
     tier: 3,
@@ -77,6 +81,7 @@ export const ASSET_TIER_POLICIES: Readonly<Record<AssetDeviceTier, AssetTierPoli
     maxIdleAgeMs: 60_000,
     deferCorePrePool: false,
     maxConcurrentLoads: 6,
+    maxQueuedLoads: 24,
   },
   4: {
     tier: 4,
@@ -90,6 +95,7 @@ export const ASSET_TIER_POLICIES: Readonly<Record<AssetDeviceTier, AssetTierPoli
     maxIdleAgeMs: 90_000,
     deferCorePrePool: false,
     maxConcurrentLoads: 8,
+    maxQueuedLoads: 32,
   },
 });
 
@@ -627,6 +633,42 @@ export interface AssetManagerStats {
   texturePoolHits: number;
   texturePoolMisses: number;
   texturePoolDisposed: number;
+  peakUsedBytes: number;
+  peakQueuedLoads: number;
+  inFlightLoadCount: number;
+  queuedLoadCount: number;
+  abortedLoads: number;
+  queueRejections: number;
+}
+
+export interface MemoryPressureTrimHookResult {
+  bytesFreed?: number;
+  evictedEntries?: number;
+}
+
+export type MemoryPressureTrimHook = (
+  level: 'moderate' | 'critical'
+) => MemoryPressureTrimHookResult | void;
+
+export interface LoadAssetOptions {
+  signal?: AbortSignal;
+}
+
+export interface PrefetchAssetsOptions {
+  maxCount?: number;
+  maxBytes?: number;
+  signal?: AbortSignal;
+}
+
+interface LoadWaiterEntry {
+  start: () => void;
+  cancel: (reason: Error) => void;
+}
+
+function createAbortError(message = 'Asset load aborted.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
 }
 
 export interface AssetDiagnosticEvent {
@@ -658,10 +700,15 @@ export class MungilAssetManager {
   private readonly refCounts = new Map<string, number>();
   private readonly inFlightLoads = new Map<string, Promise<Mpak7BinaryEntry | null>>();
   private activeAsyncLoads = 0;
-  private readonly loadWaiters: Array<() => void> = [];
+  private readonly loadWaiters: LoadWaiterEntry[] = [];
+  private readonly memoryPressureTrimHooks = new Set<MemoryPressureTrimHook>();
   private lazyLoads = 0;
   private cacheHits = 0;
   private tierEvictions = 0;
+  private peakUsedBytes = 0;
+  private peakQueuedLoads = 0;
+  private abortedLoads = 0;
+  private queueRejections = 0;
   private diagnosticSink?: (event: AssetDiagnosticEvent) => void;
 
   constructor(options: MungilAssetManagerOptions | AssetDeviceTier = {}) {
@@ -675,6 +722,17 @@ export class MungilAssetManager {
 
   setDiagnosticSink(sink?: (event: AssetDiagnosticEvent) => void): void {
     this.diagnosticSink = sink;
+  }
+
+  /**
+   * Registers a non-circular memory-pressure hook invoked when trimForMemoryPressure runs
+   * (used by sibling caches such as BoundedLiveAssetBridge to stay within low-end RAM budgets).
+   */
+  registerMemoryPressureTrimHook(hook: MemoryPressureTrimHook): () => void {
+    this.memoryPressureTrimHooks.add(hook);
+    return () => {
+      this.memoryPressureTrimHooks.delete(hook);
+    };
   }
 
   getTier(): AssetDeviceTier {
@@ -837,12 +895,17 @@ export class MungilAssetManager {
       throw new RangeError(`Asset "${normalizedKey}" exceeds Tier-${this.policy.tier} memory budget (${effectiveBudget} B).`);
     }
     this.trimToBudget(incomingSize);
-    return this.cache.put(normalizedKey, kind, data, {
+    const stored = this.cache.put(normalizedKey, kind, data, {
       width,
       height,
       pinned: opts.pinned,
       declaredSizeBytes: opts.declaredSizeBytes,
     });
+    const usedAfter = this.cache.getStats().usedBytes;
+    if (usedAfter > this.peakUsedBytes) {
+      this.peakUsedBytes = usedAfter;
+    }
+    return stored;
   }
 
   /**
@@ -867,29 +930,72 @@ export class MungilAssetManager {
     });
   }
 
-  private acquireLoadSlot(): Promise<void> {
+  private acquireLoadSlot(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+      this.abortedLoads += 1;
+      return Promise.reject(createAbortError('Asset load aborted before scheduling.'));
+    }
     if (this.activeAsyncLoads < this.policy.maxConcurrentLoads) {
       this.activeAsyncLoads += 1;
       return Promise.resolve();
     }
-    return new Promise((resolve) => {
-      this.loadWaiters.push(() => {
-        this.activeAsyncLoads += 1;
-        resolve();
+    if (this.loadWaiters.length >= this.policy.maxQueuedLoads) {
+      this.queueRejections += 1;
+      this.diagnosticSink?.({
+        severity: 'warning',
+        code: 'ASSET.LOAD_QUEUE_FULL',
+        message: `Asset load queue reached Tier-${this.policy.tier} cap (${this.policy.maxQueuedLoads}).`,
+        fields: { tier: this.policy.tier, maxQueuedLoads: this.policy.maxQueuedLoads },
       });
+      return Promise.reject(new RangeError('ASSET_LOAD_QUEUE_FULL'));
+    }
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        const idx = this.loadWaiters.indexOf(waiter);
+        if (idx >= 0) {
+          this.loadWaiters.splice(idx, 1);
+        }
+        this.abortedLoads += 1;
+        reject(createAbortError('Asset load aborted while queued.'));
+      };
+      const waiter: LoadWaiterEntry = {
+        start: () => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener('abort', onAbort);
+          this.activeAsyncLoads += 1;
+          resolve();
+        },
+        cancel: (reason) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener('abort', onAbort);
+          this.abortedLoads += 1;
+          reject(reason);
+        },
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      this.loadWaiters.push(waiter);
+      if (this.loadWaiters.length > this.peakQueuedLoads) {
+        this.peakQueuedLoads = this.loadWaiters.length;
+      }
     });
   }
 
   private releaseLoadSlot(): void {
     this.activeAsyncLoads = Math.max(0, this.activeAsyncLoads - 1);
     const next = this.loadWaiters.shift();
-    if (next) next();
+    if (next) next.start();
   }
 
   /**
-   * Deduplicated, tier-concurrency-bounded async lazy loader.
+   * Deduplicated, tier-concurrency-bounded async lazy loader with bounded waiter queue
+   * and optional AbortSignal cancellation before scheduling.
    */
-  async loadAsset(key: string): Promise<Mpak7BinaryEntry | null> {
+  async loadAsset(key: string, options?: LoadAssetOptions): Promise<Mpak7BinaryEntry | null> {
     const normalizedKey = normalizeAssetKey(key);
     const cached = this.cache.get(normalizedKey);
     if (cached) {
@@ -907,9 +1013,20 @@ export class MungilAssetManager {
       return null;
     }
 
+    if (options?.signal?.aborted) {
+      this.abortedLoads += 1;
+      throw createAbortError(`Asset "${normalizedKey}" load aborted.`);
+    }
+
     const promise = (async () => {
-      await this.acquireLoadSlot();
+      let acquiredSlot = false;
       try {
+        await this.acquireLoadSlot(options?.signal);
+        acquiredSlot = true;
+        if (options?.signal?.aborted) {
+          this.abortedLoads += 1;
+          throw createAbortError(`Asset "${normalizedKey}" load aborted.`);
+        }
         const recheck = this.cache.get(normalizedKey);
         if (recheck) {
           this.cacheHits += 1;
@@ -932,7 +1049,9 @@ export class MungilAssetManager {
           },
         );
       } finally {
-        this.releaseLoadSlot();
+        if (acquiredSlot) {
+          this.releaseLoadSlot();
+        }
         this.inFlightLoads.delete(normalizedKey);
       }
     })();
@@ -941,13 +1060,41 @@ export class MungilAssetManager {
     return promise;
   }
 
-  async prefetchAssets(keys: readonly string[], maxCount = 4): Promise<number> {
+  async prefetchAssets(
+    keys: readonly string[],
+    maxCountOrOptions: number | PrefetchAssetsOptions = 4,
+  ): Promise<number> {
+    const opts: PrefetchAssetsOptions =
+      typeof maxCountOrOptions === 'number' ? { maxCount: maxCountOrOptions } : maxCountOrOptions;
+    const maxCount = opts.maxCount ?? 4;
     const bounded = keys.slice(0, Math.max(0, Math.min(16, Math.floor(maxCount))));
+    const stopBytes = Math.min(
+      this.policy.evictTargetBytes,
+      typeof opts.maxBytes === 'number' && Number.isFinite(opts.maxBytes)
+        ? Math.max(0, Math.floor(opts.maxBytes))
+        : this.policy.evictTargetBytes,
+    );
     let loaded = 0;
     for (const rawKey of bounded) {
-      if (this.cache.getStats().usedBytes >= this.policy.evictTargetBytes) break;
-      const entry = await this.loadAsset(rawKey);
-      if (entry) loaded += 1;
+      if (opts.signal?.aborted) break;
+      const usedBytes = this.cache.getStats().usedBytes;
+      if (usedBytes >= stopBytes) break;
+      const normalized = normalizeAssetKey(rawKey);
+      const descriptor = this.lazyRegistry.get(normalized);
+      if (
+        descriptor?.declaredSizeBytes &&
+        !this.cache.has(normalized) &&
+        usedBytes + descriptor.declaredSizeBytes > stopBytes
+      ) {
+        continue;
+      }
+      try {
+        const entry = await this.loadAsset(normalized, { signal: opts.signal });
+        if (entry) loaded += 1;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') break;
+        throw err;
+      }
     }
     return loaded;
   }
@@ -971,25 +1118,28 @@ export class MungilAssetManager {
     return next;
   }
 
-  private unloadUnusedCacheEntries(includePinned: boolean): number {
+  private unloadUnusedCacheEntries(includePinned: boolean): { count: number; bytesFreed: number } {
     let freed = 0;
+    let bytesFreed = 0;
     for (const key of this.listMaterializedKeys()) {
       if ((this.refCounts.get(key) ?? 0) > 0) continue;
       const entry = this.peekEntryWithoutTouch(key);
       if (!entry) continue;
       if (entry.pinned && !includePinned) continue;
+      const entryBytes = entry.declaredSizeBytes;
       if (this.cache.delete(key)) {
         freed += 1;
+        bytesFreed += entryBytes;
         this.tierEvictions += 1;
       }
     }
-    return freed;
+    return { count: freed, bytesFreed };
   }
 
   unloadUnused(options: { includePinned?: boolean } = {}): number {
-    const freed = this.unloadUnusedCacheEntries(Boolean(options.includePinned));
+    const { count } = this.unloadUnusedCacheEntries(Boolean(options.includePinned));
     return (
-      freed +
+      count +
       this.texturePool.trimIdle(0, options.includePinned ? 0 : Math.floor(this.policy.maxIdlePooledTextures / 2))
     );
   }
@@ -1018,16 +1168,46 @@ export class MungilAssetManager {
     unloadedAssets: number;
     trimmedTextures: number;
     clearedSpriteCacheEntries: number;
+    bytesFreed: number;
+    externalTrimmedEntries: number;
+    externalBytesFreed: number;
   } {
     const includePinned = level === 'critical';
-    const unloadedAssets = this.unloadUnusedCacheEntries(includePinned);
+    const { count: unloadedAssets, bytesFreed: assetBytesFreed } = this.unloadUnusedCacheEntries(includePinned);
+    const texIdleBytesBefore = this.texturePool.getStats().idleBytes;
     const trimmedTextures = this.texturePool.trimIdle(0, includePinned ? 0 : 1);
+    const texBytesFreed = Math.max(0, texIdleBytesBefore - this.texturePool.getStats().idleBytes);
     let clearedSpriteCacheEntries = 0;
     if (level === 'critical') {
       clearedSpriteCacheEntries = getPixelSpriteCacheStats().size;
       clearPixelSpriteCache();
     }
-    return { unloadedAssets, trimmedTextures, clearedSpriteCacheEntries };
+    let externalTrimmedEntries = 0;
+    let externalBytesFreed = 0;
+    for (const hook of this.memoryPressureTrimHooks) {
+      try {
+        const res = hook(level);
+        if (res && typeof res === 'object') {
+          if (typeof res.evictedEntries === 'number' && Number.isFinite(res.evictedEntries)) {
+            externalTrimmedEntries += Math.max(0, Math.floor(res.evictedEntries));
+          }
+          if (typeof res.bytesFreed === 'number' && Number.isFinite(res.bytesFreed)) {
+            externalBytesFreed += Math.max(0, Math.floor(res.bytesFreed));
+          }
+        }
+      } catch {
+        // isolate subscriber errors during memory pressure reclamation
+      }
+    }
+    const bytesFreed = assetBytesFreed + texBytesFreed + externalBytesFreed;
+    return {
+      unloadedAssets,
+      trimmedTextures,
+      clearedSpriteCacheEntries,
+      bytesFreed,
+      externalTrimmedEntries,
+      externalBytesFreed,
+    };
   }
 
   disposePools(): void {
@@ -1035,15 +1215,23 @@ export class MungilAssetManager {
   }
 
   resetForTesting(): void {
+    while (this.loadWaiters.length > 0) {
+      this.loadWaiters.shift()?.cancel(createAbortError('Asset manager reset.'));
+    }
     this.cache.clear();
     this.texturePool.disposeAll();
     this.lazyRegistry.clear();
     this.refCounts.clear();
     this.inFlightLoads.clear();
+    this.activeAsyncLoads = 0;
     this.prePooledReady = false;
     this.lazyLoads = 0;
     this.cacheHits = 0;
     this.tierEvictions = 0;
+    this.peakUsedBytes = 0;
+    this.peakQueuedLoads = 0;
+    this.abortedLoads = 0;
+    this.queueRejections = 0;
   }
 
   getStats(): AssetManagerStats {
@@ -1069,6 +1257,12 @@ export class MungilAssetManager {
       texturePoolHits: texStats.hits,
       texturePoolMisses: texStats.misses,
       texturePoolDisposed: texStats.disposed,
+      peakUsedBytes: Math.max(this.peakUsedBytes, s.usedBytes),
+      peakQueuedLoads: this.peakQueuedLoads,
+      inFlightLoadCount: this.inFlightLoads.size,
+      queuedLoadCount: this.loadWaiters.length,
+      abortedLoads: this.abortedLoads,
+      queueRejections: this.queueRejections,
     };
   }
 }

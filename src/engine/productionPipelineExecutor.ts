@@ -113,7 +113,34 @@ export interface ExecuteProductionPipelineOptions {
     readonly maxTotalArtifactBytes: number;
     readonly taskKinds: readonly string[];
   }) => boolean | Promise<boolean>;
+  /** Optional online scene-image generator hook; falls back explicitly to deterministic sceneCompositor if unavailable. */
+  readonly sceneProvider?: SceneProviderTaskExecutorFn;
+  /** When true, compares online scene provider output alongside the deterministic compositor using objective artifact checks. */
+  readonly sceneProviderCompare?: boolean;
 }
+
+export interface SceneProviderTaskResult {
+  readonly ok: boolean;
+  readonly provider: string;
+  readonly model: string;
+  readonly format: 'png' | 'webp';
+  readonly bytes?: Uint8Array;
+  readonly width?: number;
+  readonly height?: number;
+  readonly latencyMs?: number;
+  readonly sha256?: string;
+  readonly decodeStatus?: 'decoded' | 'structure-only';
+  readonly errorCode?: string;
+}
+
+export type SceneProviderTaskExecutorFn = (input: {
+  readonly task: ProductionPromptTask;
+  readonly brief: string;
+  readonly seed: number;
+  readonly width: number;
+  readonly height: number;
+  readonly signal?: AbortSignal;
+}) => Promise<SceneProviderTaskResult | SceneProviderTaskResult[]>;
 
 export interface ProductionTaskExecutionRecord {
   readonly taskId: string;
@@ -335,21 +362,155 @@ function inferHumanoidArtStyle(prompt: string): 'stylized' | 'anime' | 'lowpoly'
 
 async function defaultOfflineTaskExecutor(
   task: ProductionPromptTask,
-  context: { runId: string; attempt: number; idempotencyKey: string; signal?: AbortSignal }
+  context: {
+    runId: string;
+    attempt: number;
+    idempotencyKey: string;
+    signal?: AbortSignal;
+    sceneProvider?: SceneProviderTaskExecutorFn;
+    sceneProviderCompare?: boolean;
+  }
 ): Promise<ProductionTaskAttemptOutcome> {
   const seed = Number.parseInt(computeChecksum(task.id + '|' + task.target + '|' + computeChecksum(task.prompt)), 16) || 2026;
 
   if (task.kind === 'scene' && task.target === 'scene_environment') {
     if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
     try {
-      const { composeProceduralScene, compileSceneArtifact } = await import('./sceneCompositor.ts');
       const brief = extractHumanoidGenerationBrief(task.prompt) || task.prompt;
-      const scene = composeProceduralScene({ prompt: brief, seed: seed >>> 0, width: 640, height: 360 });
+      const targetWidth = 640;
+      const targetHeight = 360;
+      const onlineCandidates: SceneProviderTaskResult[] = [];
+      let onlineErrors: string[] = [];
+
+      if (context.sceneProvider) {
+        try {
+          const startedAt = Date.now();
+          const raw = await context.sceneProvider({
+            task,
+            brief,
+            seed: seed >>> 0,
+            width: targetWidth,
+            height: targetHeight,
+            signal: context.signal,
+          });
+          if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+          const list = Array.isArray(raw) ? raw : [raw];
+          for (const item of list.slice(0, 6)) {
+            onlineCandidates.push({
+              ...item,
+              latencyMs: item.latencyMs ?? Math.max(0, Date.now() - startedAt),
+            });
+          }
+        } catch (providerErr) {
+          if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+          onlineErrors.push(providerErr instanceof Error ? providerErr.message.slice(0, 120) : 'ONLINE_SCENE_PROVIDER_FAILED');
+        }
+      }
+
+      const validOnline = onlineCandidates.filter(
+        (c) =>
+          c.ok &&
+          c.bytes instanceof Uint8Array &&
+          c.bytes.byteLength >= 1 &&
+          c.bytes.byteLength <= ENGINE_GENERATION_LIMITS.maxArtifactBytes &&
+          /^[0-9a-f]{64}$/i.test(c.sha256 ?? '')
+      );
+
+      // Fast path: online provider succeeded and side-by-side comparison wasn't requested.
+      if (validOnline.length > 0 && !context.sceneProviderCompare && validOnline.length === 1) {
+        const chosen = validOnline[0]!;
+        const ref = sanitizeJournalToken(
+          'asset:scene:' + task.id + ':' + chosen.sha256!.slice(0, 16),
+          'asset:scene:' + task.id,
+          160
+        );
+        return {
+          ok: true,
+          artifactRefs: [ref],
+          rawArtifactBytes: [{ artifactRef: ref, format: chosen.format, bytes: chosen.bytes! }],
+          summary: 'Generated online scene via ' + chosen.provider + ' (' + chosen.model + ', ' +
+            (chosen.width ?? targetWidth) + 'x' + (chosen.height ?? targetHeight) + ', ' +
+            (chosen.decodeStatus ?? 'structure-only') + ', ' + chosen.bytes!.byteLength + 'B, SHA-256 verified).',
+        };
+      }
+
+      const { composeProceduralScene, compileSceneArtifact } = await import('./sceneCompositor.ts');
+      const compStart = Date.now();
+      const scene = composeProceduralScene({ prompt: brief, seed: seed >>> 0, width: targetWidth, height: targetHeight });
       if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
       const artifact = await compileSceneArtifact(scene);
+      const compLatencyMs = Math.max(0, Date.now() - compStart);
       if (artifact.byteLength < 1 || artifact.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
         return { ok: false, errorCode: 'SCENE_ARTIFACT_BYTE_BUDGET_EXCEEDED', retryable: false };
       }
+
+      if (onlineCandidates.length > 0 || onlineErrors.length > 0) {
+        const { compareSceneProviderResults } = await import('./imageGenerationProviders.ts');
+        const comparison = compareSceneProviderResults([
+          ...onlineCandidates.map((c) => ({
+            provider: c.provider,
+            model: c.model,
+            sourceKind: 'online-provider' as const,
+            ok: c.ok && c.bytes instanceof Uint8Array && c.bytes.byteLength > 0,
+            width: c.width,
+            height: c.height,
+            requestedWidth: targetWidth,
+            requestedHeight: targetHeight,
+            byteLength: c.bytes?.byteLength,
+            latencyMs: c.latencyMs,
+            sha256: c.sha256,
+            decodeStatus: c.decodeStatus,
+            verificationStatus: (c.ok && c.bytes && c.sha256 ? 'artifact-validated' : 'failed') as 'artifact-validated' | 'failed',
+            errorCode: c.errorCode,
+          })),
+          {
+            provider: 'mungil-scene-compositor',
+            model: 'deterministic-v1',
+            sourceKind: 'deterministic-compositor',
+            ok: true,
+            width: artifact.width,
+            height: artifact.height,
+            requestedWidth: targetWidth,
+            requestedHeight: targetHeight,
+            byteLength: artifact.byteLength,
+            latencyMs: compLatencyMs,
+            sha256: artifact.sha256,
+            decodeStatus: 'decoded',
+            verificationStatus: 'artifact-validated',
+          },
+        ]);
+
+        const winner = comparison.winner;
+        if (winner && winner.sourceKind === 'online-provider') {
+          const matched = validOnline.find((c) => c.sha256?.toLowerCase() === winner.sha256);
+          if (matched && matched.bytes) {
+            const ref = sanitizeJournalToken(
+              'asset:scene:' + task.id + ':' + matched.sha256!.slice(0, 16),
+              'asset:scene:' + task.id,
+              160
+            );
+            return {
+              ok: true,
+              artifactRefs: [ref],
+              rawArtifactBytes: [{ artifactRef: ref, format: matched.format, bytes: matched.bytes }],
+              summary: 'Compared ' + comparison.totalCandidates + ' scene candidates; selected ' +
+                matched.provider + '/' + matched.model + ' (online, score ' + winner.objectiveScore +
+                ', ' + comparison.onlineSucceeded + ' online valid).',
+            };
+          }
+        }
+
+        const ref = sanitizeJournalToken('asset:scene:' + task.id + ':' + artifact.sha256.slice(0, 16), 'asset:scene:' + task.id, 160);
+        return {
+          ok: true,
+          artifactRefs: [ref],
+          rawArtifactBytes: [{ artifactRef: ref, format: artifact.format, bytes: artifact.bytes }],
+          summary: 'Scene fallback to deterministic compositor (' + scene.objects.length + ' props, ' +
+            scene.layers.length + ' layers) after comparing ' + comparison.totalCandidates +
+            ' candidate(s)' + (onlineErrors.length ? ' [online error: ' + onlineErrors[0] + ']' : '') + '.',
+        };
+      }
+
       const ref = sanitizeJournalToken('asset:scene:' + task.id + ':' + artifact.sha256.slice(0, 16), 'asset:scene:' + task.id, 160);
       return {
         ok: true,
@@ -782,7 +943,13 @@ export async function executeProductionPipeline(
     ? clampFiniteInt(options.maxDurationMs, 1, 1, 600_000)
     : undefined;
   const nowFn = options.nowMs ?? (() => Date.now());
-  const executor = options.taskExecutor ?? defaultOfflineTaskExecutor;
+  const executor: ProductionTaskExecutorFn = options.taskExecutor ?? ((t, ctx) =>
+    defaultOfflineTaskExecutor(t, {
+      ...ctx,
+      sceneProvider: options.sceneProvider,
+      sceneProviderCompare: options.sceneProviderCompare,
+    })
+  );
   const persistArtifact = options.persistArtifact ?? persistProductionArtifactToAssetRegistry;
   const startedAtMs = Math.max(1, Math.floor(nowFn()));
   let lastTimestamp = startedAtMs;

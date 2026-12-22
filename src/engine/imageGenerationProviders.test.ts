@@ -542,3 +542,78 @@ test('PNG provider artifacts must decompress to bounded RGBA pixels, not merely 
     /IMAGE_OUTPUT_DECODE_FAILED/,
   );
 });
+
+test('compareSceneProviderResults ranks validated online decoded outputs ahead of structure-only and compositor fallback', async () => {
+  const { compareSceneProviderResults } = await import('./imageGenerationProviders');
+  const shaA = 'a'.repeat(64);
+  const shaB = 'b'.repeat(64);
+  const shaC = 'c'.repeat(64);
+
+  const report = compareSceneProviderResults([
+    {
+      provider: 'scene-compositor',
+      model: 'deterministic-v1',
+      sourceKind: 'deterministic-compositor',
+      ok: true,
+      width: 512,
+      height: 512,
+      requestedWidth: 512,
+      requestedHeight: 512,
+      byteLength: 48_000,
+      latencyMs: 120,
+      sha256: shaC,
+      decodeStatus: 'decoded',
+      verificationStatus: 'artifact-validated',
+    },
+    {
+      provider: 'broken-online',
+      model: 'bad-model',
+      sourceKind: 'online-provider',
+      ok: true,
+      byteLength: 4_000,
+      verificationStatus: 'artifact-validated',
+      // missing sha256 -> ineligible
+    },
+    {
+      provider: 'cloudflare-workers-ai',
+      model: 'flux-2',
+      sourceKind: 'online-provider',
+      ok: true,
+      width: 512,
+      height: 512,
+      requestedWidth: 512,
+      requestedHeight: 512,
+      byteLength: 180_000,
+      latencyMs: 1800,
+      sha256: shaA,
+      decodeStatus: 'decoded',
+      verificationStatus: 'artifact-validated',
+    },
+    {
+      provider: 'stability-ai',
+      model: 'sd-core',
+      sourceKind: 'online-provider',
+      ok: true,
+      width: 512,
+      height: 512,
+      requestedWidth: 512,
+      requestedHeight: 512,
+      byteLength: 190_000,
+      latencyMs: 2400,
+      sha256: shaB,
+      decodeStatus: 'structure-only',
+      verificationStatus: 'artifact-validated',
+    },
+  ]);
+
+  assert.equal(report.totalCandidates, 4);
+  assert.equal(report.onlineSucceeded, 2);
+  assert.equal(report.usedFallback, false);
+  assert.equal(report.winner?.provider, 'cloudflare-workers-ai');
+  assert.equal(report.ranked[1]?.provider, 'stability-ai');
+  assert.equal(report.ranked[2]?.provider, 'scene-compositor');
+  assert.equal(report.ranked[3]?.provider, 'broken-online');
+  assert.equal(report.ranked[3]?.eligible, false);
+  assert.match(report.note, /Objective artifact comparison only/i);
+});
+

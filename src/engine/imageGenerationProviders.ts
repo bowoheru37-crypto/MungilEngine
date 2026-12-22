@@ -768,3 +768,130 @@ export async function generateImageWithProvider(
   }
   throw new Error('NO_IMAGE_PROVIDER_SUCCEEDED:' + failures.join(' | ').slice(0, 1_200));
 }
+
+export interface SceneProviderComparisonCandidate {
+  readonly provider: string;
+  readonly model: string;
+  readonly sourceKind: 'online-provider' | 'deterministic-compositor';
+  readonly ok: boolean;
+  readonly width?: number;
+  readonly height?: number;
+  readonly requestedWidth?: number;
+  readonly requestedHeight?: number;
+  readonly byteLength?: number;
+  readonly latencyMs?: number;
+  readonly sha256?: string;
+  readonly decodeStatus?: 'decoded' | 'structure-only';
+  readonly verificationStatus?: 'artifact-validated' | 'failed';
+  readonly errorCode?: string;
+}
+
+export interface SceneProviderComparisonEntry {
+  readonly rank: number;
+  readonly provider: string;
+  readonly model: string;
+  readonly sourceKind: 'online-provider' | 'deterministic-compositor';
+  readonly eligible: boolean;
+  readonly decodeStatus: 'decoded' | 'structure-only' | 'none';
+  readonly dimensionMatch: boolean;
+  readonly byteLength: number;
+  readonly latencyMs: number;
+  readonly objectiveScore: number;
+  readonly sha256?: string;
+  readonly reason: string;
+}
+
+export interface SceneProviderComparisonReport {
+  readonly winner: SceneProviderComparisonEntry | null;
+  readonly ranked: readonly SceneProviderComparisonEntry[];
+  readonly totalCandidates: number;
+  readonly onlineSucceeded: number;
+  readonly usedFallback: boolean;
+  readonly note: string;
+}
+
+/**
+ * Ranks scene generation outputs from multiple providers/models using strictly
+ * objective artifact evidence (validation, pixel decode, resolution match,
+ * byte efficiency, and latency). Never fabricates subjective aesthetic scores.
+ */
+export function compareSceneProviderResults(
+  candidates: readonly SceneProviderComparisonCandidate[],
+): SceneProviderComparisonReport {
+  if (!Array.isArray(candidates)) {
+    throw new TypeError('SCENE_COMPARISON_CANDIDATES_MUST_BE_AN_ARRAY');
+  }
+  const scored: Omit<SceneProviderComparisonEntry, 'rank'>[] = candidates.slice(0, 12).map((c) => {
+    const byteLength = typeof c.byteLength === 'number' && Number.isFinite(c.byteLength) && c.byteLength > 0
+      ? Math.floor(c.byteLength)
+      : 0;
+    const latencyMs = typeof c.latencyMs === 'number' && Number.isFinite(c.latencyMs) && c.latencyMs >= 0
+      ? Math.round(c.latencyMs)
+      : 0;
+    const hasHash = typeof c.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(c.sha256);
+    const eligible = Boolean(c.ok && c.verificationStatus === 'artifact-validated' && byteLength > 0 && hasHash);
+    const decodeStatus: 'decoded' | 'structure-only' | 'none' = eligible
+      ? (c.decodeStatus ?? 'structure-only')
+      : 'none';
+    const dimensionMatch = eligible &&
+      typeof c.width === 'number' && typeof c.height === 'number' &&
+      c.width > 0 && c.height > 0 &&
+      (c.requestedWidth === undefined || c.width === c.requestedWidth) &&
+      (c.requestedHeight === undefined || c.height === c.requestedHeight);
+
+    let objectiveScore = 0;
+    if (eligible) {
+      objectiveScore += 100;
+      if (c.sourceKind === 'online-provider') objectiveScore += 40;
+      if (decodeStatus === 'decoded') objectiveScore += 30;
+      if (dimensionMatch) objectiveScore += 20;
+      // Bounded byte & latency efficiency tie-breakers (max +10 combined)
+      if (byteLength <= 512 * 1024) objectiveScore += 5;
+      else if (byteLength <= 2 * 1024 * 1024) objectiveScore += 3;
+      if (latencyMs <= 3_000) objectiveScore += 5;
+      else if (latencyMs <= 12_000) objectiveScore += 2;
+    }
+
+    const reason = !eligible
+      ? (c.errorCode || 'ARTIFACT_VALIDATION_MISSING')
+      : `${c.sourceKind}; ${decodeStatus}; ${dimensionMatch ? 'exact-size' : 'resized'}; ${byteLength}B; ${latencyMs}ms`;
+
+    return {
+      provider: String(c.provider || 'unknown').slice(0, 64),
+      model: String(c.model || 'unknown').slice(0, 96),
+      sourceKind: c.sourceKind,
+      eligible,
+      decodeStatus,
+      dimensionMatch,
+      byteLength,
+      latencyMs,
+      objectiveScore,
+      ...(hasHash ? { sha256: c.sha256!.toLowerCase() } : {}),
+      reason,
+    };
+  });
+
+  scored.sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+    if (b.objectiveScore !== a.objectiveScore) return b.objectiveScore - a.objectiveScore;
+    if (a.latencyMs !== b.latencyMs) return a.latencyMs - b.latencyMs;
+    if (a.byteLength !== b.byteLength) return a.byteLength - b.byteLength;
+    return a.provider.localeCompare(b.provider) || a.model.localeCompare(b.model);
+  });
+
+  const ranked: SceneProviderComparisonEntry[] = scored.map((entry, idx) => ({
+    rank: idx + 1,
+    ...entry,
+  }));
+  const winner = ranked.find((r) => r.eligible) ?? null;
+  const onlineSucceeded = ranked.filter((r) => r.eligible && r.sourceKind === 'online-provider').length;
+  const usedFallback = Boolean(winner && winner.sourceKind === 'deterministic-compositor');
+  return {
+    winner,
+    ranked,
+    totalCandidates: ranked.length,
+    onlineSucceeded,
+    usedFallback,
+    note: 'Objective artifact comparison only; visual aesthetics require human/device review.',
+  };
+}

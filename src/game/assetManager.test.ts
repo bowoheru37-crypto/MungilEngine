@@ -314,3 +314,123 @@ test('Mpak7 keys/peek preserve LRU order, trimForMemoryPressure frees assets, an
   assert.equal(tooLarge.ok, false);
 });
 
+test('assetManager bounds Tier-0 load queue, supports AbortSignal cancellation, and records peak streaming metrics', async () => {
+  const manager = createAssetManager({
+    tier: 0,
+    cache: new Mpak7BinaryAssetCache(8 * 1024 * 1024, 4 * 1024 * 1024),
+  });
+
+  const blockers: Array<() => void> = [];
+  const totalSpecs = ASSET_TIER_POLICIES[0].maxConcurrentLoads + ASSET_TIER_POLICIES[0].maxQueuedLoads + 2;
+  for (let i = 0; i < totalSpecs; i++) {
+    manager.registerLazyAsset({
+      key: `stream/item_${i}.mpak7`,
+      kind: 'sprite',
+      width: 32,
+      height: 32,
+      load: () => new Promise<Uint8Array>((resolve) => {
+        blockers.push(() => resolve(new Uint8Array([i, 1, 2, 3])));
+      }),
+    });
+  }
+
+  // Fill active slots (2) + entire Tier-0 waiter queue (8)
+  const accepted: Array<Promise<unknown>> = [];
+  for (let i = 0; i < ASSET_TIER_POLICIES[0].maxConcurrentLoads + ASSET_TIER_POLICIES[0].maxQueuedLoads; i++) {
+    accepted.push(manager.loadAsset(`stream/item_${i}.mpak7`));
+  }
+
+  // Next queued request beyond Tier-0 maxQueuedLoads (8) must reject cleanly with ASSET_LOAD_QUEUE_FULL
+  await assert.rejects(
+    manager.loadAsset(`stream/item_${totalSpecs - 2}.mpak7`),
+    /ASSET_LOAD_QUEUE_FULL/,
+  );
+
+  // Abort a pre-aborted call cleanly
+  const preAborted = new AbortController();
+  preAborted.abort();
+  await assert.rejects(
+    manager.loadAsset(`stream/item_${totalSpecs - 1}.mpak7`, { signal: preAborted.signal }),
+    (err: unknown) => err instanceof Error && err.name === 'AbortError',
+  );
+
+  // Release all blocked loads with a bounded safety loop
+  for (let tick = 0; tick < 50; tick++) {
+    while (blockers.length > 0) {
+      blockers.shift()?.();
+    }
+    await new Promise((r) => setTimeout(r, 5));
+    if (blockers.length === 0 && manager.getStats().inFlightLoadCount === 0) break;
+  }
+  await Promise.all(accepted);
+
+  // Key that previously hit ASSET_LOAD_QUEUE_FULL must NOT stay stuck in inFlightLoads
+  const retryPromise = manager.loadAsset(`stream/item_${totalSpecs - 2}.mpak7`);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(blockers.length, 1);
+  blockers.shift()?.();
+  const retryEntry = await retryPromise;
+  assert.ok(retryEntry);
+
+
+  const stats = manager.getStats();
+  assert.equal(stats.queueRejections, 1);
+  assert.equal(stats.abortedLoads, 1);
+  assert.equal(stats.peakQueuedLoads, ASSET_TIER_POLICIES[0].maxQueuedLoads);
+  assert.ok(stats.peakUsedBytes > 0);
+  assert.equal(stats.queuedLoadCount, 0);
+  assert.equal(stats.inFlightLoadCount, 0);
+});
+
+test('assetManager prefetchAssets respects maxBytes headroom and trimForMemoryPressure invokes external trim hooks', async () => {
+  const manager = createAssetManager({
+    tier: 0,
+    cache: new Mpak7BinaryAssetCache(8 * 1024 * 1024, 4 * 1024 * 1024),
+  });
+
+  manager.registerLazyAsset({
+    key: 'stream/small_a.mpak7',
+    kind: 'sprite',
+    declaredSizeBytes: 512,
+    load: async () => new Uint8Array(64),
+  });
+  manager.registerLazyAsset({
+    key: 'stream/huge_b.mpak7',
+    kind: 'texture',
+    declaredSizeBytes: 4096,
+    load: async () => new Uint8Array(128),
+  });
+  manager.registerLazyAsset({
+    key: 'stream/small_c.mpak7',
+    kind: 'sprite',
+    declaredSizeBytes: 512,
+    load: async () => new Uint8Array(64),
+  });
+
+  const prefetched = await manager.prefetchAssets(
+    ['stream/small_a.mpak7', 'stream/huge_b.mpak7', 'stream/small_c.mpak7'],
+    { maxCount: 3, maxBytes: 1200 },
+  );
+  assert.equal(prefetched, 2);
+  assert.equal(manager.cache.has('stream/small_a.mpak7'), true);
+  assert.equal(manager.cache.has('stream/huge_b.mpak7'), false);
+  assert.equal(manager.cache.has('stream/small_c.mpak7'), true);
+
+  let hookLevel: string | null = null;
+  const unsub = manager.registerMemoryPressureTrimHook((level) => {
+    hookLevel = level;
+    return { evictedEntries: 3, bytesFreed: 2048 };
+  });
+
+  const trim = manager.trimForMemoryPressure('moderate');
+  assert.equal(hookLevel, 'moderate');
+  assert.equal(trim.unloadedAssets, 2);
+  assert.equal(trim.externalTrimmedEntries, 3);
+  assert.equal(trim.externalBytesFreed, 2048);
+  assert.equal(trim.bytesFreed, 512 + 512 + 2048);
+
+  unsub();
+  hookLevel = null;
+  manager.trimForMemoryPressure('critical');
+  assert.equal(hookLevel, null);
+});

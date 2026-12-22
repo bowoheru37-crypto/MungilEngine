@@ -118,10 +118,9 @@ test('formatGoogleSignInError gives actionable domain registration steps for aut
     formatGoogleSignInError(Object.assign(new Error('closed'), { code: 'auth/popup-closed-by-user' })),
     /ditutup/,
   );
-  assert.match(
-    formatGoogleSignInError(Object.assign(new Error('net'), { code: 'auth/network-request-failed' })),
-    /Koneksi/,
-  );
+  const netMsg = formatGoogleSignInError(Object.assign(new Error('net'), { code: 'auth/network-request-failed' }));
+  assert.match(netMsg, /Koneksi/);
+  assert.match(netMsg, /firebaseapp\.com/);
   assert.equal(formatGoogleSignInError(new Error('Other failure')), 'Other failure');
 });
 

@@ -1,0 +1,328 @@
+/**
+ * Pure, deterministic helpers for true AI-generated standalone HTML5 games.
+ * Shared cleanly between server.ts (Node 22 native strip-types compatible: .ts imports, no enums)
+ * and the browser client.
+ */
+
+export type AiGameDimension = '2D' | '2.5D' | '3D';
+
+export interface AiGeneratedGamePackage {
+  id: string;
+  title: string;
+  genre: string;
+  summary: string;
+  controls: string;
+  dimension: AiGameDimension;
+  artStyle: string;
+  prompt: string;
+  html: string;
+  model: string;
+  byteLength: number;
+  createdAtMs: number;
+  version: number;
+}
+
+export const MAX_AI_GAME_PROMPT_CHARS = 4_000;
+export const MAX_AI_GAME_REFINE_CHARS = 2_000;
+export const MAX_AI_GAME_HTML_BYTES = 140_000;
+export const MAX_AI_GAME_EXISTING_HTML_BYTES = 140_000;
+
+/**
+ * Strict sandbox CSP injected into every AI-generated game document.
+ * Prevents outbound network requests, external script/style/font loads, form submissions,
+ * and base-tag hijacking while keeping self-contained inline Canvas/WebGL/Web Audio working.
+ */
+export const AI_GAME_SANDBOX_CSP =
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none';";
+
+export interface BuildAiGamePromptInput {
+  prompt: string;
+  dimension: AiGameDimension;
+  artStyle: string;
+  existingHtml?: string;
+  refinementPrompt?: string;
+}
+
+const ART_STYLE_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
+  pixel_art: 'Crisp retro pixel-art aesthetic using clean sharp shapes, limited cohesive palette, and chunky pixel-style effects (image-rendering: pixelated).',
+  retro_8bit: 'Authentic 8-bit arcade aesthetic with punchy primary hues, scanline accents, and snappy chip-tune Web Audio SFX.',
+  anime_cel: 'Smooth anime cel-shaded style with vibrant layered colors, bold clean ink outlines, luminous rim lighting, and expressive motion trails. NO pixel grid.',
+  clay_pastel: 'Soft handcrafted pastel diorama style with rounded forms, gentle gradients, warm contact shadows, and cozy lighting. NO pixel grid.',
+  cyberpunk_neon: 'Sleek cyberpunk neon aesthetic with deep indigo night palette, crisp cyan/magenta glow halos, atmospheric rain/grid reflections. NO pixel grid.',
+  dark_gothic: 'Moody dark fantasy illustration with chiaroscuro lighting, flickering amber torches, mist layers, and dramatic silhouettes. NO pixel grid.',
+  flat_vector: 'Modern clean flat vector aesthetic with razor-sharp geometric shapes, harmonious color blocks, and crisp UI typography. NO pixel grid.',
+  watercolor_hand: 'Warm painterly storybook aesthetic with translucent layered washes, soft edges, textured background bands, and gentle ambient particles. NO pixel grid.',
+  isometric_tactical: 'Crisp isometric 2.5D tactical aesthetic with readable diagonal depth planes, distinct tile elevation, and clean shadows. NO pixel grid.',
+  lowpoly_3d: 'Faceted stylized low-poly 3D aesthetic with directional lighting, atmospheric fog, and crisp color contrast.',
+  semi_realistic_pbr: 'Rich polished stylized-realistic aesthetic with multi-stop gradients, specular highlights, atmospheric haze, and dynamic lighting.',
+  retro_raycast: 'Classic retro raycaster / dungeon crawler aesthetic with textured vertical walls, distance fog shading, and punchy arcade HUD.',
+});
+
+function describeArtStyle(artStyle: string): string {
+  return ART_STYLE_DESCRIPTIONS[artStyle] ?? ART_STYLE_DESCRIPTIONS.anime_cel!;
+}
+
+export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput, 'dimension' | 'artStyle' | 'existingHtml'>): string {
+  const dimensionGuide =
+    input.dimension === '3D'
+      ? 'Render a genuine 3D game experience using lightweight self-contained Canvas 3D projection, isometric 3D extrusion, or a pure zero-dependency raycaster/WebGL shader (NO Three.js CDN, NO external scripts).'
+      : input.dimension === '2.5D'
+        ? 'Render a rich 2.5D experience with multi-layer parallax backgrounds, contact shadows, perspective/elevation cues, and atmospheric depth haze.'
+        : 'Render a crisp, responsive, high-craft 2D Canvas game with layered backgrounds, smooth animation, and clear figure-ground contrast.';
+
+  const modeRule = input.existingHtml
+    ? 'You are REFINING an existing complete HTML5 game. Apply the requested changes thoroughly while keeping all working gameplay, controls, audio, styling, and responsiveness intact. Return the FULL updated standalone HTML document, never a partial diff.'
+    : 'Build a COMPLETELY ORIGINAL, playable HTML5 game strictly matched to the user prompt (exact genre, mechanics, setting, theme, enemy behaviors, goal, and art style). Do NOT default to a generic platformer or reuse boilerplate if the user asked for a racer, shooter, puzzle, match-3, tower defense, RPG battle, rhythm, farming, strategy, sports, stealth, or survival game.';
+
+  return [
+    'You are an elite indie game engineer creating instant-play, single-file HTML5 web games with extraordinary polish and game feel.',
+    modeRule,
+    '',
+    'OUTPUT CONTRACT (STRICT):',
+    '- Return ONLY a single complete, self-contained HTML5 document starting with <!DOCTYPE html> and ending with </html>.',
+    '- Do NOT include explanations, prose, or markdown fences outside the HTML document.',
+    '- Include a concise descriptive <title>...</title> reflecting the exact game name.',
+    '- Include metadata tags in <head>:',
+    '  <meta name="game-genre" content="...">',
+    '  <meta name="game-controls" content="short keyboard/touch control summary">',
+    '  <meta name="game-summary" content="one sentence summary">',
+    '',
+    'VISUAL & DIMENSION DIRECTION:',
+    `- Dimension: ${input.dimension}. ${dimensionGuide}`,
+    `- Art Style (${input.artStyle}): ${describeArtStyle(input.artStyle)}`,
+    '',
+    'GAMEPLAY QUALITY & JUICE:',
+    '- Immediate visual appeal on frame 1 (animated live background/world behind a clean Start overlay with Title, short controls hint, and a prominent PLAY button).',
+    '- Complete playable loop: start -> active gameplay -> escalating challenge/waves/levels -> win/lose state -> crisp Game Over / Victory overlay with score, best score (in-memory JS variable only), and instant PLAY AGAIN button (also bound to Enter/Space/R).',
+    '- High-craft game feel: procedural Web Audio API sound effects (unlocked safely on first click/keydown, with a compact Mute button in HUD), particle bursts, hit flash/hitstop, subtle screen shake, floating score popups, smooth eased motion.',
+    '- Ensure physics/scoring/collisions are fair, bug-free, deterministic per frame, and playable immediately without soft-locks.',
+    '- Match the language of visible UI text (title, buttons, short instructions) to the language of the user prompt (Indonesian if user writes Indonesian, English if English).',
+    '',
+    'DESKTOP + MOBILE RESPONSIVENESS & OPTIMIZATION:',
+    '- Full viewport layout: html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; }.',
+    '- Cap canvas DPR for mobile efficiency: const dpr = Math.min(window.devicePixelRatio || 1, 2); resize cleanly on window resize and orient changes.',
+    '- Always clamp delta time: const dt = Math.min((now - last) / 1000, 0.05);.',
+    '- Bound particle, projectile, and enemy arrays with sensible caps, and avoid expensive per-particle canvas shadowBlur or heavy CSS backdrop-filter loops so low-entry Android devices stay smooth at 60 FPS.',
+    '- Keep code crisp, well-structured, and compact (target ~18 KB to 38 KB total HTML; avoid verbose redundant helpers) so generation stays fast and responsive.',
+    '- Support BOTH desktop controls (keyboard WASD/Arrows/Space and/or mouse) AND clean responsive touch controls / pointer drag / tap buttons usable on phones (390px wide).',
+    '',
+    'HARD SECURITY & SANDBOX RULES:',
+    '- ZERO external dependencies: NO <script src="...">, NO <link href="http...">, NO external fonts, images, or audio URLs.',
+    '- Do NOT call localStorage, sessionStorage, indexedDB, fetch, XMLHttpRequest, WebSocket, window.open, alert, confirm, prompt, window.parent, or window.top.',
+    '- Keep JavaScript clean, syntactically valid, wrapped in an IIFE, with zero runtime errors even if AudioContext is blocked until user gesture.',
+  ].join('\n');
+}
+
+export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
+  const cleanPrompt = input.prompt.trim();
+  if (input.existingHtml && input.refinementPrompt) {
+    return [
+      `Original game concept: ${cleanPrompt}`,
+      `Target dimension: ${input.dimension} | Art style: ${input.artStyle}`,
+      '',
+      `REQUESTED CHANGES:`,
+      input.refinementPrompt.trim(),
+      '',
+      'EXISTING GAME HTML:',
+      input.existingHtml,
+      '',
+      'Return the complete updated standalone <!DOCTYPE html>...</html> game document with the requested changes implemented cleanly.',
+    ].join('\n');
+  }
+  return [
+    `Create a complete, polished, super fun playable HTML5 game based on this idea:`,
+    cleanPrompt,
+    '',
+    `Dimension: ${input.dimension}`,
+    `Art style: ${input.artStyle}`,
+    'Make every mechanic, visual element, enemy/obstacle, progression system, and sound effect genuinely tailored to this exact prompt.',
+  ].join('\n');
+}
+
+/**
+ * Extracts a standalone HTML5 document from model output (tolerating optional markdown fences or stray prose).
+ */
+export function extractHtmlDocument(rawText: string): string {
+  const text = rawText.trim();
+  if (!text) return '';
+
+  // Prefer fenced ```html ... ``` or ``` ... ``` blocks if present.
+  const fencedMatch = /```(?:html)?\s*([\s\S]*?)```/i.exec(text);
+  const candidate = fencedMatch?.[1]?.trim() || text;
+
+  const doctypeIdx = candidate.search(/<!doctype\s+html/i);
+  const htmlStartIdx = doctypeIdx >= 0 ? doctypeIdx : candidate.search(/<html[\s>]/i);
+  if (htmlStartIdx < 0) return candidate;
+
+  const sliced = candidate.slice(htmlStartIdx);
+  const htmlEndIdx = sliced.search(/<\/html\s*>/i);
+  if (htmlEndIdx >= 0) {
+    return sliced.slice(0, htmlEndIdx + '</html>'.length).trim();
+  }
+  return sliced.trim();
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractMetaContent(html: string, metaName: string): string {
+  const escaped = escapeRegExp(metaName);
+  const reA = new RegExp(`<meta\\s+[^>]*name=["']${escaped}["'][^>]*content=["']([^"']{1,240})["'][^>]*>`, 'i');
+  const reB = new RegExp(`<meta\\s+[^>]*content=["']([^"']{1,240})["'][^>]*name=["']${escaped}["'][^>]*>`, 'i');
+  const match = reA.exec(html) || reB.exec(html);
+  return match?.[1] ? decodeBasicHtmlEntities(match[1].trim()) : '';
+}
+
+function decodeBasicHtmlEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
+/**
+ * Strips dangerous/external HTML tags and injects a strict sandbox CSP and mobile viewport header.
+ * Runs only outside `<script>` blocks for tag stripping so valid JS strings are preserved untouched.
+ */
+export function injectSandboxCspAndHardening(rawHtml: string): string {
+  let html = rawHtml.trim();
+  if (!/^<!doctype\s+html/i.test(html) && /^<html[\s>]/i.test(html)) {
+    html = `<!DOCTYPE html>\n${html}`;
+  }
+
+  // Temporarily shield inline <script> bodies so sanitization only strips external/unsafe HTML elements.
+  const scripts: string[] = [];
+  html = html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi, (_full, attrs: string, body: string) => {
+    // Drop external scripts (`src=...`).
+    if (/\bsrc\s*=/i.test(attrs)) {
+      return '';
+    }
+    const idx = scripts.push(`<script${attrs}>${body}</script>`) - 1;
+    return `<!--__MUNGIL_SCRIPT_${idx}__-->`;
+  });
+
+  // Remove external stylesheets, base hijacks, meta refresh, embedded frames/objects.
+  html = html
+    .replace(/<link\b[^>]*>/gi, '')
+    .replace(/<base\b[^>]*>/gi, '')
+    .replace(/<meta\b[^>]*http-equiv\s*=\s*["']?(?:refresh|content-security-policy)["']?[^>]*>/gi, '')
+    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe\s*>/gi, '')
+    .replace(/<iframe\b[^>]*\/?>/gi, '')
+    .replace(/<object\b[^>]*>[\s\S]*?<\/object\s*>/gi, '')
+    .replace(/<embed\b[^>]*\/?>/gi, '');
+
+  const injectedHeadTags = [
+    `<meta charset="utf-8">`,
+    `<meta http-equiv="Content-Security-Policy" content="${AI_GAME_SANDBOX_CSP}">`,
+    `<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">`,
+  ].join('\n');
+
+  // Remove duplicate charset/viewport tags before injecting canonical hardened tags.
+  html = html
+    .replace(/<meta\b[^>]*charset\s*=[^>]*>/gi, '')
+    .replace(/<meta\b[^>]*name\s*=\s*["']viewport["'][^>]*>/gi, '');
+
+  if (/<head\b[^>]*>/i.test(html)) {
+    html = html.replace(/<head\b[^>]*>/i, (tag) => `${tag}\n${injectedHeadTags}`);
+  } else if (/<html\b[^>]*>/i.test(html)) {
+    html = html.replace(/<html\b[^>]*>/i, (tag) => `${tag}\n<head>\n${injectedHeadTags}\n</head>`);
+  }
+
+  // Restore inline scripts safely using callback replacement (avoids `$&` special token expansion).
+  html = html.replace(/<!--__MUNGIL_SCRIPT_(\d+)__-->/g, (_m, idxStr: string) => scripts[Number(idxStr)] ?? '');
+
+  // Trim excessive blank lines to keep payloads lean without mutating JS logic.
+  return html.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export interface GameHtmlValidationResult {
+  ok: boolean;
+  html: string;
+  byteLength: number;
+  issues: string[];
+}
+
+export function validateGeneratedGameHtml(html: string): GameHtmlValidationResult {
+  const issues: string[] = [];
+  const trimmed = html.trim();
+  const byteLength = new TextEncoder().encode(trimmed).byteLength;
+
+  if (!trimmed) {
+    return { ok: false, html: '', byteLength: 0, issues: ['EMPTY_HTML'] };
+  }
+  if (byteLength > MAX_AI_GAME_HTML_BYTES) {
+    issues.push(`HTML_TOO_LARGE:${byteLength}>${MAX_AI_GAME_HTML_BYTES}`);
+  }
+  if (!/^<!doctype\s+html/i.test(trimmed)) {
+    issues.push('MISSING_DOCTYPE');
+  }
+  if (!/<html[\s>]/i.test(trimmed) || !/<\/html\s*>/i.test(trimmed)) {
+    issues.push('INCOMPLETE_HTML_DOCUMENT');
+  }
+  if (!/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]+?<\/script\s*>/i.test(trimmed)) {
+    issues.push('MISSING_INLINE_SCRIPT');
+  }
+  if (!/(<canvas\b|<svg\b|id=["']game|class=["'][^"']*game)/i.test(trimmed)) {
+    issues.push('MISSING_GAME_SURFACE');
+  }
+  const withoutInlineScriptBodies = trimmed.replace(
+    /<script\b([^>]*)>[\s\S]*?<\/script\s*>/gi,
+    (_full, attrs: string) => `<script${attrs}></script>`,
+  );
+  if (/<script\b[^>]*\bsrc\s*=/i.test(withoutInlineScriptBodies)) {
+    issues.push('EXTERNAL_SCRIPT_FORBIDDEN');
+  }
+
+  return {
+    ok: issues.length === 0,
+    html: trimmed,
+    byteLength,
+    issues,
+  };
+}
+
+export function extractGameMetadataFromHtml(
+  html: string,
+  fallbackPrompt: string,
+): { title: string; genre: string; controls: string; summary: string } {
+  const titleMatch = /<title[^>]*>([\s\S]{1,120}?)<\/title>/i.exec(html);
+  const rawTitle = titleMatch?.[1] ? decodeBasicHtmlEntities(titleMatch[1].replace(/\s+/g, ' ').trim()) : '';
+  const fallbackTitle = fallbackPrompt.trim().slice(0, 48) || 'AI Generated Game';
+  const title = (rawTitle || fallbackTitle).slice(0, 80);
+  const genre = extractMetaContent(html, 'game-genre') || 'Custom Arcade';
+  const controls = extractMetaContent(html, 'game-controls') || 'WASD / Arrows / Mouse / Touch';
+  const summary = extractMetaContent(html, 'game-summary') || fallbackPrompt.trim().slice(0, 180);
+  return { title, genre, controls, summary };
+}
+
+export function buildAiGamePackage(input: {
+  id: string;
+  prompt: string;
+  dimension: AiGameDimension;
+  artStyle: string;
+  html: string;
+  model: string;
+  version?: number;
+  createdAtMs?: number;
+}): AiGeneratedGamePackage {
+  const meta = extractGameMetadataFromHtml(input.html, input.prompt);
+  const byteLength = new TextEncoder().encode(input.html).byteLength;
+  return {
+    id: input.id,
+    title: meta.title,
+    genre: meta.genre,
+    summary: meta.summary,
+    controls: meta.controls,
+    dimension: input.dimension,
+    artStyle: input.artStyle,
+    prompt: input.prompt.trim().slice(0, MAX_AI_GAME_PROMPT_CHARS),
+    html: input.html,
+    model: input.model,
+    byteLength,
+    createdAtMs: input.createdAtMs ?? Date.now(),
+    version: input.version ?? 1,
+  };
+}
