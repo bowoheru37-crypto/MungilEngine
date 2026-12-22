@@ -233,6 +233,37 @@ test('removeImageBackgroundRgba isolates subject cleanly and segmentImageObjects
   assert.ok(seg.segments[0]!.rgba.byteLength === seg.segments[0]!.bbox.width * seg.segments[0]!.bbox.height * 4);
 });
 
+test('local image forge preserves continuous non-pixel output and explicit pixel-grid mode', () => {
+  const continuous = createForgedImageFromPrompt({
+    prompt: 'Photographic-style tropical forest guardian with layered linen, weathered leather and natural skin tones',
+    seed: 1337,
+    salt: 91,
+    size: 128,
+  });
+  assert.equal(continuous.renderingMode, 'continuous');
+  assert.equal(continuous.width, 128);
+  assert.equal(continuous.height, 128);
+  assert.equal(continuous.rgba.byteLength, 128 * 128 * 4);
+  assert.ok(continuous.rgba.some((value) => value !== 0));
+  const continuousData = decodeBase64DataUrlToBytes(continuous.dataUrl);
+  assert.ok(continuousData && continuousData.mime === 'image/svg+xml');
+  const continuousSvg = new TextDecoder().decode(continuousData.bytes);
+  assert.match(continuousSvg, /shape-rendering="geometricPrecision"/);
+  assert.doesNotMatch(continuousSvg, /shape-rendering="crispEdges"/);
+
+  const pixel = createForgedImageFromPrompt({
+    prompt: '8-bit pixel art forest knight sprite',
+    context: { ArtStyle: 'pixel_art' },
+    seed: 1337,
+    salt: 91,
+    size: 64,
+  });
+  assert.equal(pixel.renderingMode, 'pixel-grid');
+  const pixelData = decodeBase64DataUrlToBytes(pixel.dataUrl);
+  assert.ok(pixelData && pixelData.mime === 'image/svg+xml');
+  assert.match(new TextDecoder().decode(pixelData.bytes), /shape-rendering="crispEdges"/);
+});
+
 test('generateAutoCharacterSpriteSheet builds multi-state PNG sprite sheet and integrates with MungilImageCompiler + AssetRegistry', async () => {
   const forged = createForgedImageFromPrompt({
     prompt: 'sundanese forest knight warrior',
