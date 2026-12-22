@@ -130,7 +130,7 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
       input.existingHtml,
       '',
       'Return the complete updated standalone <!DOCTYPE html>...</html> game document with the requested changes implemented cleanly.',
-    ].join('\\n');
+    ].join('\n');
   }
 
   const variation = input.variationSalt?.trim();
@@ -146,7 +146,7 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
       `Creative variation salt (design signal, never visible game text): ${variation}`,
       'Use this salt to independently vary the core mechanic, player verbs, encounter grammar, world layout, audiovisual motifs and progression. Distinct salts must lead to distinct design decisions; the same salt should allow reproducible evaluation.',
     ] : []),
-  ].join('\\n');
+  ].join('\n');
 }
 
 /**
