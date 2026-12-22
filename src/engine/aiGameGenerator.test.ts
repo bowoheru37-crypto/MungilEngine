@@ -82,6 +82,12 @@ test('validateGeneratedGameHtml accepts valid standalone HTML5 games and rejects
   const truncated = validateGeneratedGameHtml('<!DOCTYPE html><html><head></head><body><canvas></canvas><script>const x=1;');
   assert.equal(truncated.ok, false);
   assert.ok(truncated.issues.includes('INCOMPLETE_HTML_DOCUMENT'));
+
+  const missingMetadata = validateGeneratedGameHtml(hardened.replace(/<meta name="game-(?:genre|controls|summary)"[^>]*>\n?/g, ''));
+  assert.equal(missingMetadata.ok, false);
+  assert.ok(missingMetadata.issues.includes('MISSING_GAME_GENRE_METADATA'));
+  assert.ok(missingMetadata.issues.includes('MISSING_GAME_CONTROLS_METADATA'));
+  assert.ok(missingMetadata.issues.includes('MISSING_GAME_SUMMARY_METADATA'));
 });
 
 test('extractGameMetadataFromHtml and buildAiGamePackage extract clean title, genre, controls, and summary', () => {
