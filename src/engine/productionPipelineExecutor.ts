@@ -339,6 +339,34 @@ async function defaultOfflineTaskExecutor(
 ): Promise<ProductionTaskAttemptOutcome> {
   const seed = Number.parseInt(computeChecksum(task.id + '|' + task.target + '|' + computeChecksum(task.prompt)), 16) || 2026;
 
+  if (task.kind === 'scene' && task.target === 'scene_environment') {
+    if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+    try {
+      const { composeProceduralScene, compileSceneArtifact } = await import('./sceneCompositor.ts');
+      const brief = extractHumanoidGenerationBrief(task.prompt) || task.prompt;
+      const scene = composeProceduralScene({ prompt: brief, seed: seed >>> 0, width: 640, height: 360 });
+      if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+      const artifact = await compileSceneArtifact(scene);
+      if (artifact.byteLength < 1 || artifact.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+        return { ok: false, errorCode: 'SCENE_ARTIFACT_BYTE_BUDGET_EXCEEDED', retryable: false };
+      }
+      const ref = sanitizeJournalToken('asset:scene:' + task.id + ':' + artifact.sha256.slice(0, 16), 'asset:scene:' + task.id, 160);
+      return {
+        ok: true,
+        artifactRefs: [ref],
+        rawArtifactBytes: [{ artifactRef: ref, format: artifact.format, bytes: artifact.bytes }],
+        summary: 'Composed layered environment (' + scene.objects.length + ' semantic props, ' +
+          scene.layers.length + ' depth layers, ' + scene.tilemap.width + 'x' + scene.tilemap.height +
+          ' runtime tiles); ' + artifact.format.toUpperCase() + ' structurally validated with SHA-256.',
+      };
+    } catch (error) {
+      const errorCode = error instanceof Error
+        ? sanitizeJournalToken(error.message, 'SCENE_COMPOSITION_FAILED', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength)
+        : 'SCENE_COMPOSITION_FAILED';
+      return { ok: false, errorCode, retryable: false };
+    }
+  }
+
   if (task.kind === 'model' && task.target === '3d_humanoid') {
     if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
     let asset: import('./humanoidGenerator.ts').HumanoidAsset | null = null;

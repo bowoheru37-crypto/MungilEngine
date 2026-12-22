@@ -47,7 +47,7 @@ export const GAME_PRODUCTION_GRAPH_LIMITS = Object.freeze({
 
 export type ProductionNodeKind = 'asset' | 'scene' | 'animation' | 'audio_event';
 export type ProductionEdgeKind = 'requires' | 'bound_to' | 'plays_in';
-export type ProductionTaskKind = 'image' | 'sprite' | 'model' | 'animation' | 'vfx' | 'audio' | 'voice' | 'video' | 'gameplay';
+export type ProductionTaskKind = 'image' | 'sprite' | 'model' | 'scene' | 'animation' | 'vfx' | 'audio' | 'voice' | 'video' | 'gameplay';
 
 export interface ProductionGraphNode {
   id: string;
@@ -209,6 +209,22 @@ function buildPromptTasks(
       dependsOn: [], requiredForVerticalSlice: true, status: 'planned',
     };
     tasks.push(gameplayTask);
+    const sceneId = stableId('scene', 'primary environment', 0);
+    const sceneTaskId = stableId('task', 'primary environment compositor', 0);
+    const scenePrompt = buildMungilProductionPrompt('image', {
+      title: 'Complete gameplay environment',
+      purpose: 'Generate a complete layered game environment, not a character sprite or enlarged single object.',
+      brief: 'Compose a coherent foreground, play space, midground and distant background from this game brief: ' + truncateCodePoints(prompt, 1600),
+      composition: 'Wide playable environment with depth-separated layers, readable traversal space, terrain, environmental props and consistent camera framing.',
+      constraints: ['Build environment geometry and semantic props from constructive drawing plans.', 'Keep collision/play-space geometry distinct from decorative foreground.', 'Export a verified environment image and a runtime Tilemap2D layout.'],
+    });
+    sceneNodes.push({ id: sceneId, kind: 'scene', label: 'Primary environment', status: 'planned', sourcePrompt: scenePrompt, sourceType: 'deterministic_planner' });
+    tasks.push({
+      id: sceneTaskId, kind: 'scene', target: 'scene_environment', prompt: scenePrompt,
+      negativePrompt: 'No character-only sprite, no enlarged single asset, no unlayered flat background, no overlapping gameplay-critical geometry.',
+      dependsOn: [], outputNodeId: sceneId, requiredForVerticalSlice: true, status: 'planned',
+    });
+    gameplayTask.dependsOn.push(sceneTaskId);
 
     const canonicalClassFor = (
       request: AdaptiveAssetRequest,
@@ -233,7 +249,7 @@ function buildPromptTasks(
     };
     let heroTaskId: string | undefined;
     const animationTaskIndices: number[] = [];
-    adaptivePlan.assets.slice(0, GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks - 1).forEach((request, index) => {
+    adaptivePlan.assets.slice(0, GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks - 2).forEach((request, index) => {
       const assetId = stableId('asset', request.id, index);
       const taskId = stableId('task', request.id, index);
       const requestedSlot =
@@ -465,8 +481,36 @@ function buildPromptTasks(
   }
 
   director.scenes.forEach((scene, index) => {
+    if (tasks.length >= GAME_PRODUCTION_GRAPH_LIMITS.maxPromptTasks) return;
     const id = stableId('scene', scene.name, index);
-    sceneNodes.push({ id, kind: 'scene', label: scene.name, status: 'planned', sourcePrompt: scene.visualPrompt, sourceType: 'prompt_director' });
+    const scenePrompt = buildMungilProductionPrompt('image', {
+      title: scene.name,
+      purpose: scene.narrativePurpose,
+      brief: scene.visualPrompt,
+      visualStyle: director.recommendedSettings.artStyle,
+      palette: director.visual.palette,
+      camera: director.visual.camera,
+      lighting: scene.lighting || director.visual.lighting,
+      composition: director.visual.composition,
+      constraints: [
+        'Compose an environment with distinct sky/distant/midground/play-space/foreground layers.',
+        'Derive architecture, foliage, terrain and props from constructive drawing plans.',
+        'Keep navigable collision geometry separate from decorative layers.',
+        ...scene.gameplayBeats,
+      ],
+    });
+    sceneNodes.push({ id, kind: 'scene', label: scene.name, status: 'planned', sourcePrompt: scenePrompt, sourceType: 'prompt_director' });
+    tasks.push({
+      id: stableId('task', scene.name + ' environment', index),
+      kind: 'scene',
+      target: 'scene_environment',
+      prompt: scenePrompt,
+      negativePrompt: 'No character-only sprite, no enlarged single object, no inconsistent perspective or overlapping gameplay-critical geometry.',
+      dependsOn: [],
+      outputNodeId: id,
+      requiredForVerticalSlice: index === 0,
+      status: 'planned',
+    });
   });
   // Add only explainable relationships: scene-name tokens must overlap asset name/purpose tokens.
   const meaningful = (value: string) => new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length >= 4));
