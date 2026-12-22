@@ -1731,3 +1731,10 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Renamed the local option to **Offline Procedural Raster** and its size control to **Preview** so the local deterministic raster fallback is not presented as the only image-generation path or as a photorealistic renderer. Existing online Gemini image adapters remain separate.
 - Scope is a frontend preview/display correction; it does not change provider routing, model quality, source artifact bytes, or generation algorithms. It is not evidence of photorealistic output or physical Android visual acceptance.
 - Exact-head Web CI/build and visual review remain required before merge; no local/device rendering result is claimed at this checkpoint.
+
+
+## Procedural image style isolation — 22 December 2026
+
+- Corrected the existing `imageForge.ts` style gate: physical Atelier shading (5-value model, ambient occlusion, subsurface scattering, silhouette cleanup and antialiasing) is now selected only for `semi_realistic_pbr`. `watercolor_hand` no longer inherits skin/PBR shading flags merely because it is a continuous art style.
+- Added a regression test for the style-to-shading contract covering semi-realistic PBR, watercolor, anime and pixel art. This is a profile-selection correctness fix; it does not claim watercolor pigment simulation, offline photorealism or artist-grade visual fidelity.
+- Validation is pending exact-head CI; no local Bun execution is claimed in this checkpoint.
