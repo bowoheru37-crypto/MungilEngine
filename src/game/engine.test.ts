@@ -270,6 +270,21 @@ test('Multi-Agent 12-Layer Forge, GameSpecV2, and AI Arena modes run cleanly', (
     );
   }
   assert.ok(arena.tickCount === 20);
+  assert.ok(Number.isFinite(arena.companion.vx) && Number.isFinite(arena.companion.vy));
+  assert.ok(Math.hypot(arena.companion.vx, arena.companion.vy) > 0,
+    'Co-Play companion must expose its fixed-step movement vector for eight-way sprite facing');
+
+  const rivalArena = createArenaWorld('vs', { title: 'Rival Arena', enemies: 2, items: 1 });
+  rivalArena.companion.vx = 120;
+  rivalArena.companion.vy = -60;
+  stepArenaWorld(
+    rivalArena,
+    0.033,
+    { moveX: 0, moveY: 0 },
+    { coachDirective: 'Seimbang', companionOrder: 'Ikut', speedMul: 1 }
+  );
+  assert.equal(rivalArena.companion.vx, 0, 'non-Co-Play modes must not retain stale companion velocity');
+  assert.equal(rivalArena.companion.vy, 0, 'non-Co-Play modes must not retain stale companion velocity');
 });
 
 test('RLE binary codec roundtrips runs > 255 and rejects malformed or oversized payloads', () => {
