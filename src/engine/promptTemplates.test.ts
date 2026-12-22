@@ -119,6 +119,23 @@ test('humanoid model, sprite and animation prompts carry a bounded eight-directi
   assert.doesNotMatch(prop, /HUMANOID TURNAROUND CONTRACT/);
 });
 
+test('explicit humanoid image turnaround prompts receive the eight-direction atelier contract without over-constraining portraits', () => {
+  const turnaround = buildMungilProductionPrompt('image', {
+    brief: 'Photorealistic humanoid character reference sheet, eight-direction turnaround with consistent face and costume.',
+    targetFormat: 'Eight-view character sheet',
+  });
+  assert.match(turnaround, /HUMANOID TURNAROUND CONTRACT/);
+  assert.match(turnaround, /Loomis sphere/i);
+  assert.match(turnaround, /eight subject-facing directions at 0\\/45\\/90\\/135\\/180\\/225\\/270\\/315/i);
+  assert.match(turnaround, /orthographic for sprites, 50mm perspective/i);
+  assert.match(turnaround, /do not identify a person, compare identities/i);
+
+  const portrait = buildMungilProductionPrompt('image', {
+    brief: 'Photorealistic close-up portrait of a fictional humanoid forest guardian.',
+  });
+  assert.doesNotMatch(portrait, /HUMANOID TURNAROUND CONTRACT/);
+});
+
 test('texture, 3D model, voice and SFX profiles state production-specific requirements', () => {
   const texture = buildMungilProductionPrompt('texture', {
     brief: 'Weathered basalt wall with fine rain streaks.',
