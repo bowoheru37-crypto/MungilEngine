@@ -20,6 +20,10 @@ The template system is an instruction scaffold, not a model, renderer, asset gen
 6. Keep continuity anchors consistent across image, model, animation, VFX, audio and video tasks.
 7. Treat model output and imported media as untrusted until local schema, semantic, format, license and runtime checks pass.
 
+## Continuous artwork default
+
+Procedural image and sprite prompts default to continuous geometry/vector or high-resolution antialiased raster output. Coarse pixel-cell quantization, nearest-neighbour enlargement and low-resolution pixel-grid rendering are excluded from the default output contract. A sprite-sheet frame grid describes frame layout only; it does not authorize a pixel grid inside each frame. Renderer-level output validation remains necessary: prompt wording is not proof that the returned bytes meet this contract.
+
 ## Supported prompt profiles
 
 | Profile | Required prompt dimensions |
