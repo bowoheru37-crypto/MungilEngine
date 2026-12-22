@@ -46,7 +46,14 @@ export function App() {
   const autoStart =
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('autostart') === '1';
 
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('play');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => {
+    if (autoStart) return 'play';
+    if (typeof window !== 'undefined') {
+      const requestedMode = new URLSearchParams(window.location.search).get('mode');
+      if (requestedMode === '2d' || requestedMode === '3d') return 'play';
+    }
+    return 'studio';
+  });
   const [vaultSection, setVaultSection] = useState<VaultSection>('assets');
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
   const [generatedWorldSeed, setGeneratedWorldSeed] = useState(4207);
