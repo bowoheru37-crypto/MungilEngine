@@ -1755,3 +1755,11 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - On Generate, the existing humanoid owner consumes the reference to fit craniofacial geometry. Successful generation clears the raw landmark array from component state; the generated asset retains only the existing non-biometric fit metadata, not source frames or raw landmarks. No face identification, identity comparison or biometric template is performed.
 - **Evidence boundary:** this is an opt-in import/geometry-fitting path, not a bundled camera inference pipeline. The app does not yet run MediaPipe Face Landmarker inference itself, package its model weights/WASM, or provide a live camera capture flow. Users must provide an already-computed MediaPipe result. Photorealism and visual match quality still require artist-reviewed rendered outputs.
 - Exact-head Web/TypeScript tests, type-check, production build, CodeQL, Dependency Review and Cloud Run smoke are required before merge. Android physical/API 21 validation is not claimed for this web-only import UI.
+
+
+## Provider image cache metadata verification — 22 December 2026
+
+- Hardened the existing `cacheExternalGeneratedImage` MPAK7 boundary. It now inspects the actual encoded byte signature and header dimensions for PNG, WebP and JPEG, requires a supported image MIME match, requires integer dimensions and rejects provider/payload dimension disagreement before storing.
+- Extended the existing `storage.ts` byte inspector to read JPEG SOF dimensions (bounded marker walk) so JPEG cache metadata is derived from the encoded file rather than caller declarations.
+- Added regression coverage for valid PNG/JPEG cache keys, dimension mismatches, fractional metadata, truncated PNG, MIME/signature mismatch and invalid JPEG bytes.
+- Evidence boundary: this cache check validates format signature and encoded dimensions. It is not a second full image decoder or a measure of perceptual/photorealistic quality; image-provider adapters retain their own bounded container/decode checks before the cache call. Exact-head CI is required.
