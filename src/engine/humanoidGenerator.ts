@@ -811,7 +811,9 @@ function createProceduralHandFootDetails(input: {
 
       const handInstances = makeHandInstances(sign);
       const handSkin = mergeEllipsoidInstances(source, handInstances.skin);
+      geometries.push(handSkin);
       const handNails = mergeEllipsoidInstances(source, handInstances.nails);
+      geometries.push(handNails);
       const handMesh = new THREE.Mesh(handSkin, skinMaterial);
       handMesh.name = 'HandDigits_' + side;
       handMesh.castShadow = true;
@@ -820,12 +822,13 @@ function createProceduralHandFootDetails(input: {
       handNailMesh.name = 'HandNails_' + side;
       handNailMesh.castShadow = true;
       handBone.add(handMesh, handNailMesh);
-      geometries.push(handSkin, handNails);
       handCount += 1;
 
       const toeInstances = makeToeInstances(sign);
       const toeSkin = mergeEllipsoidInstances(source, toeInstances.skin);
+      geometries.push(toeSkin);
       const toeNails = mergeEllipsoidInstances(source, toeInstances.nails);
+      geometries.push(toeNails);
       const toeMesh = new THREE.Mesh(toeSkin, skinMaterial);
       toeMesh.name = 'FootDigits_' + side;
       toeMesh.castShadow = true;
@@ -834,7 +837,6 @@ function createProceduralHandFootDetails(input: {
       toeNailMesh.name = 'ToeNails_' + side;
       toeNailMesh.castShadow = true;
       toesBone.add(toeMesh, toeNailMesh);
-      geometries.push(toeSkin, toeNails);
       footCount += 1;
     }
   } catch (error) {
