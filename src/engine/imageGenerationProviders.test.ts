@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveImageVariationSeed, generateImageWithProvider } from './imageGenerationProviders';
+import { compareImageGenerationResults } from './imageGenerationProviders';
+import { encodeRgbaToPngBytes } from './browserMediaDecoder';
+import { createHash } from 'node:crypto';
 import { computeCrc32 } from './storage';
 
 const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
@@ -617,3 +620,66 @@ test('compareSceneProviderResults ranks validated online decoded outputs ahead o
   assert.match(report.note, /Objective artifact comparison only/i);
 });
 
+test("provider selection can be configured server-side without exposing provider credentials", async () => {
+  const result = await generateImageWithProvider(
+    { prompt: "A complete game environment", seed: 7, variationSalt: 2 },
+    {
+      IMAGE_GENERATION_PROVIDER: "stable-diffusion-webui",
+      STABLE_DIFFUSION_WEBUI_URL: "http://127.0.0.1:7860",
+    },
+    async () =>
+      new Response(
+        JSON.stringify({ images: [Buffer.from(png).toString("base64")] }),
+        {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        },
+      ),
+  );
+  assert.equal(result.provider, "stable-diffusion-webui");
+  assert.equal(result.verificationStatus, "artifact-validated");
+  assert.equal(result.byteLength, png.byteLength);
+});
+
+
+test("provider comparison reports byte-verified visual diversity without ranking subjective quality", async () => {
+  const makeResult = (
+    provider: "stability-ai" | "cloudflare-workers-ai",
+    color: [number, number, number],
+  ) => {
+    const rgba = new Uint8Array(8 * 8 * 4);
+    for (let index = 0; index < 64; index++) {
+      rgba.set([...color, 255], index * 4);
+    }
+    const bytes = encodeRgbaToPngBytes(8, 8, rgba);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    return {
+      provider,
+      model:
+        provider === "stability-ai"
+          ? "stable-image-core"
+          : "@cf/black-forest-labs/flux-2-klein-4b",
+      seed: 7,
+      variationSalt: 1,
+      width: 8,
+      height: 8,
+      mimeType: "image/png",
+      dataUrl: "data:image/png;base64," + Buffer.from(bytes).toString("base64"),
+      byteLength: bytes.byteLength,
+      sha256,
+      verificationStatus: "artifact-validated" as const,
+      decodeStatus: "decoded" as const,
+      appliedParameters: {},
+      ignoredParameters: [],
+    };
+  };
+  const report = await compareImageGenerationResults([
+    makeResult("stability-ai", [240, 20, 30]),
+    makeResult("cloudflare-workers-ai", [10, 30, 240]),
+  ]);
+  assert.equal(report.outputs.length, 2);
+  assert.equal(report.pairs.length, 1);
+  assert.equal(report.pairs[0]?.sameDimensions, true);
+  assert.ok((report.pairs[0]?.pixelDifference ?? 0) > 0.5);
+  assert.ok((report.pairs[0]?.histogramDistance ?? 0) > 0.5);
+});
