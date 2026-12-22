@@ -27,8 +27,11 @@ export interface CraniofacialReferenceFit {
   readonly fittedLandmarkCount: number;
   readonly canonicalFaceWidth: 0.29;
   readonly mirrored: boolean;
-  /** In-plane roll removed from the supplied eye axis before geometric fitting. */
+  /** In-plane roll measured from the supplied eye axis. */
   readonly referenceRollDeg: number;
+  /** Approximate yaw/pitch of the reference head in camera coordinates before canonicalization. */
+  readonly referenceYawDeg: number;
+  readonly referencePitchDeg: number;
 }
 
 export interface CraniofacialMetricInput {
@@ -120,51 +123,81 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
     return { x: x / indices.length, y: y / indices.length, z: z / indices.length };
   };
 
-  // 234/454 are lateral face anchors; 33/133 and 362/263 are eye corners.
+  // Build a head-local orthonormal basis from 3D eye, chin and nose landmarks.
+  // MediaPipe x/y are normalized to image dimensions; z is scaled relative to width.
   const faceA = get(234);
   const faceB = get(454);
-  const faceWidthPx = Math.hypot(
-    (faceB.x - faceA.x) * input.imageWidth,
-    (faceB.y - faceA.y) * input.imageHeight,
-  );
+  const eyeA = average([33, 133]);
+  const eyeB = average([362, 263]);
+  const eyeCenter = average([33, 133, 362, 263]);
+  const toCameraSpace = (point: MediaPipeNormalizedFaceLandmark): FacePoint => [
+    (point.x - eyeCenter.x) * input.imageWidth,
+    (point.y - eyeCenter.y) * input.imageHeight,
+    (point.z - eyeCenter.z) * input.imageWidth,
+  ];
+  const subtract3 = (a: FacePoint, b: FacePoint): FacePoint => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot3 = (a: FacePoint, b: FacePoint): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const length3 = (value: FacePoint): number => Math.hypot(value[0], value[1], value[2]);
+  const normalize3 = (value: FacePoint, errorCode: string): FacePoint => {
+    const length = length3(value);
+    if (!Number.isFinite(length) || length < 1e-6) throw new RangeError(errorCode);
+    return [value[0] / length, value[1] / length, value[2] / length];
+  };
+  const cross3 = (a: FacePoint, b: FacePoint): FacePoint => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const addScaled3 = (a: FacePoint, b: FacePoint, scale: number): FacePoint => [
+    a[0] + b[0] * scale,
+    a[1] + b[1] * scale,
+    a[2] + b[2] * scale,
+  ];
+
+  const faceWidthPx = length3(subtract3(toCameraSpace(faceB), toCameraSpace(faceA)));
   if (!Number.isFinite(faceWidthPx) || faceWidthPx < input.imageWidth * 0.08 ||
       faceWidthPx > input.imageWidth * 0.95) {
     throw new RangeError('CRANIOFACIAL_MEDIAPIPE_FACE_WIDTH_INVALID');
   }
-  const eyeA = average([33, 133]);
-  const eyeB = average([362, 263]);
-  const eyeDeltaX = (eyeB.x - eyeA.x) * input.imageWidth;
-  const eyeDeltaY = (eyeB.y - eyeA.y) * input.imageHeight;
-  const eyeSpanPx = Math.hypot(eyeDeltaX, eyeDeltaY);
-  if (eyeSpanPx < faceWidthPx * 0.12 || eyeSpanPx > faceWidthPx * 0.9) {
+  const eyeA3 = toCameraSpace(eyeA);
+  const eyeB3 = toCameraSpace(eyeB);
+  const eyeVector = subtract3(eyeB3, eyeA3);
+  const eyeSpanPx = length3(eyeVector);
+  if (!Number.isFinite(eyeSpanPx) || eyeSpanPx < faceWidthPx * 0.12 ||
+      eyeSpanPx > faceWidthPx * 0.9) {
     throw new RangeError('CRANIOFACIAL_MEDIAPIPE_EYE_SPAN_INVALID');
   }
 
-  const eyeCenter = average([33, 133, 362, 263]);
-  const scale = 0.29 / faceWidthPx;
-  const mirrorSign = input.mirrored ? -1 : 1;
-  // MediaPipe landmarks may arrive from a tilted camera frame. Estimate only
-  // in-plane roll from the eye axis; do not pretend this corrects yaw/pitch.
+  const eyeDeltaX = (eyeB.x - eyeA.x) * input.imageWidth;
+  const eyeDeltaY = (eyeB.y - eyeA.y) * input.imageHeight;
   let rollRad = Math.atan2(eyeDeltaY, eyeDeltaX);
   if (rollRad > Math.PI / 2) rollRad -= Math.PI;
   else if (rollRad < -Math.PI / 2) rollRad += Math.PI;
-  const cosRoll = Math.cos(rollRad);
-  const sinRoll = Math.sin(rollRad);
+
+  const rightAxis = normalize3(eyeVector, 'CRANIOFACIAL_MEDIAPIPE_EYE_AXIS_INVALID');
+  const chinVector = toCameraSpace(get(152));
+  const downUnprojected = addScaled3(chinVector, rightAxis, -dot3(chinVector, rightAxis));
+  const downAxis = normalize3(downUnprojected, 'CRANIOFACIAL_MEDIAPIPE_VERTICAL_AXIS_INVALID');
+  let normalAxis = normalize3(cross3(rightAxis, downAxis), 'CRANIOFACIAL_MEDIAPIPE_FACE_NORMAL_INVALID');
+  const noseVector = toCameraSpace(get(4));
+  if (dot3(noseVector, normalAxis) > 0) {
+    normalAxis = [-normalAxis[0], -normalAxis[1], -normalAxis[2]];
+  }
+  // These are measured reference-pose metadata only. The basis below removes
+  // the reference yaw, pitch and roll from fitted geometry before canonicalization.
+  const referenceYawDeg = Math.atan2(normalAxis[0], normalAxis[2]) * 180 / Math.PI;
+  const referencePitchDeg = Math.atan2(
+    -normalAxis[1],
+    Math.hypot(normalAxis[0], normalAxis[2]),
+  ) * 180 / Math.PI;
+  const scale = 0.29 / faceWidthPx;
+  const mirrorSign = input.mirrored ? -1 : 1;
   const toLocal = (point: MediaPipeNormalizedFaceLandmark): FacePoint => {
-    const px = point.x * input.imageWidth;
-    const py = point.y * input.imageHeight;
-    const pz = point.z * input.imageWidth;
-    const eyeX = eyeCenter.x * input.imageWidth;
-    const eyeY = eyeCenter.y * input.imageHeight;
-    const eyeZ = eyeCenter.z * input.imageWidth;
-    const dx = px - eyeX;
-    const dy = py - eyeY;
-    const leveledX = dx * cosRoll + dy * sinRoll;
-    const leveledY = -dx * sinRoll + dy * cosRoll;
+    const relative = toCameraSpace(point);
     return [
-      clamp(leveledX * scale * mirrorSign, -0.18, 0.18),
-      clamp(-leveledY * scale + 0.025, -0.22, 0.14),
-      clamp(0.145 - (pz - eyeZ) * scale, 0, 0.30),
+      clamp(dot3(relative, rightAxis) * scale * mirrorSign, -0.18, 0.18),
+      clamp(-dot3(relative, downAxis) * scale + 0.025, -0.22, 0.14),
+      clamp(0.145 - dot3(relative, normalAxis) * scale, 0, 0.30),
     ];
   };
   const byX = (points: readonly FacePoint[]) => [...points].sort((a, b) => a[0] - b[0]);
@@ -200,6 +233,8 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
       canonicalFaceWidth: 0.29,
       mirrored: Boolean(input.mirrored),
       referenceRollDeg: Number((rollRad * 180 / Math.PI).toFixed(3)),
+      referenceYawDeg: Number(referenceYawDeg.toFixed(3)),
+      referencePitchDeg: Number(referencePitchDeg.toFixed(3)),
     },
   };
 }
