@@ -475,3 +475,9 @@ Regression tests cover a synthetic yaw 28° / pitch −17° / roll 21° rigid po
 
 **Capability boundary:** pose canonicalization does not make the sparse mass scaffold a dense morphable face model, camera-calibrated reconstruction, expression rig, artist-grade retopology or photorealistic accepted asset. Occlusion, extreme profiles, expression changes and relative-depth errors remain failure conditions requiring separate fixtures and visual review. This is geometric landmark fitting only, not identity recognition, identity matching, authentication or biometric-template persistence.
 
+## 2D enemy and companion directional atlas consumption — PR under review
+
+The existing `GameViewport` owner now reads the canonical `directionalSpriteSheet` metadata from existing `2d_enemy`, `2d_companion` and `2d_hero` bindings. Story enemies resolve eight directions from fixed-step Bowo enemy velocity, use the simulation's attack telegraph for the v2 Attack action when present, and select Idle/Walk through the declared per-action duration/loop metadata. Arena enemies and the Co-Play companion resolve eight directions from their simulation movement vectors; the Arena hero also consumes the same metadata. A small fixed-step velocity is added to the existing ArenaCompanion state so it faces correctly while moving; no frame-loop position differencing or second animation clock is introduced. When no validated directional metadata exists, the prior static-image and baked-sprite fallback remains intact.
+
+**Capability boundary:** this wires current 2D Story/Arena/Co-Play renderer paths. It does not certify all generated genres, every scene or runtime, 3D humanoid rigs, or visual identity quality. Existing 8×8/8×32 atlas schema validation, sprite byte ceilings and canonical asset vault/registry remain authoritative. Exact-head CI and eight-direction visual checks are required before promotion.
+
