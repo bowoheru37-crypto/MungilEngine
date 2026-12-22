@@ -2,7 +2,7 @@
 
 ## Current verified checkpoint
 
-**Canonical repository:** bowoheru37-crypto/MungilEngine  
+**Canonical repository:** bowoheru37-crypto/MungilEngine
 **Canonical main:** 9a5bedb4db732631e94621588b1789492bbaf624
 
 This checkpoint supersedes older point-in-time status statements below where they conflict. Historical entries remain as audit evidence and are not the current PR inventory.
@@ -17,7 +17,7 @@ This checkpoint supersedes older point-in-time status statements below where the
 
 ### Current prompt-to-playable work
 
-- **PR #649 — OPEN / CI pending:** add a deterministic 30-fixed-step gameplay smoke test to the existing 2D/2.5D PromptPlayable factory. It validates runtime boot, fixed-step progress, finite player/entity state, bounded pools, movement/dash response and source-world immutability before launch.
+- **PR #652 — OPEN / CI pending:** add a deterministic 30-fixed-step gameplay smoke test to the existing 2D/2.5D PromptPlayable factory. It validates runtime boot, fixed-step progress, finite player/entity state, bounded pools, movement/dash response and source-world immutability before launch.
 - This is headless simulation evidence only. It does not verify generated/imported media bytes, screenshot/render quality, external asset generation, or arbitrary 3D blueprint gameplay rules.
 - Local validation on the current worktree: TypeScript passed; 1,036 tests total, 1,030 passed, 0 failed, 6 skipped; production build passed; git diff check passed.
 - Local Node is 25.9.0, outside the supported Node 22/24/26 matrix. GitHub CI on supported Node versions is required before merge.
@@ -277,10 +277,10 @@ This live status block supersedes the 12 December snapshot below; historical rec
 >
 > **Release disposition: HOLD.** Source CI and an image smoke test are not proof of an actual production deployment, complete generated assets, physical-device certification, console certification or production security readiness. PR #330 remains Draft and divergent. PR #367 merged at `6f1a97aa524427c01e698ce2f86cd2f38364bb9d`; its post-merge mainline CI passed. PR #369 merged at `638cbc285d6284d58e10b8d977f86391f62167ed`, PR #370 at `467ff9034afedf0973e870e7037abf7ba483930f`, PR #368 at `accc441bb36d2fea442b817543509c08d316db60`, and PR #371 at `d63aaa4d72ab0050d53cd1051e7a5c431f536fb8`; their scopes and exact-head evidence are recorded below. PR #372 is an active focused LM Studio hardening review. PR #359 remains a merged supplemental audit; this canonical file remains the single live status record.
 
-**Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)  
-**Repository:** `bowoheru37-crypto/MungilEngine`  
-**Latest merged runtime/code baseline:** `d86f396cc685b4eff819a842349849d13ca22731` (PRs #388, #384 and #381); **latest main HEAD:** `20ed3d70ba85286f4a629a62ace2685385b4a121` (PR #383 documentation merged).  
-**Open issues:** 12 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386)  
+**Audit date:** 12 December 2026, live GitHub audit (Asia/Jakarta)
+**Repository:** `bowoheru37-crypto/MungilEngine`
+**Latest merged runtime/code baseline:** `d86f396cc685b4eff819a842349849d13ca22731` (PRs #388, #384 and #381); **latest main HEAD:** `20ed3d70ba85286f4a629a62ace2685385b4a121` (PR #383 documentation merged).
+**Open issues:** 12 (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #386)
 **Main branch protection:** unchanged; no ruleset/protection changes were made.
 
 This is the canonical live status record. The supplemental continuation audit preserves detailed PR activity and continuity notes. Code, exact-head CI, repository metadata and deployment status are the evidence sources. Historical RUN reports and stale PR descriptions are provenance only.
@@ -903,7 +903,7 @@ Continue in dependency order: inspect all open PRs (including Draft and stacked 
 ### Historical pull-request inventory
 
 There are **3 open PRs** at this audit:
- 
+
 | PR | Status | Verified next step |
 |---:|---|---|
 | #330 | Draft integration workspace | Divergent integration branch. Do not wholesale merge. Extract only useful deltas after canonical-owner comparison. |
@@ -1831,7 +1831,7 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - The current blink control scales the eye assembly vertically; it is a bounded runtime pose primitive, not anatomically correct eyelid-surface deformation. No camera inference, face tracking, expression recognition, facial identity recognition or biometric storage is implemented. Blendshape/expression deformation and UI controls remain separate tasks.
 - Production remains HOLD pending exact-head CI and broader visual/device acceptance.
 
- 
+
 ## Humanoid eye-pose merge verification — 23 December 2026
 
 - PR #631 merged to canonical main as `0ce934fbce882e4beb2c76e38a720886510adc9c` from exact reviewed head `8730f48ca8304e6ca5becdc4a0d46eb77adbb30d`.
