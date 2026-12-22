@@ -1,7 +1,7 @@
 /**
- * Procedural Pixel, Classical Atelier & Architectural Sprite Rasterizer (Mungil Engine V9)
+ * Procedural Pixel + Continuous Sprite Rasterizer (Mungil Engine V10)
  * Zero-external-API deterministic procedural rasterizer uniting classical fine-art
- * methodologies with pixel-art craft:
+ * construction with explicit pixel-art and continuous antialiased output modes:
  * - Andrew Loomis proportional head-unit cranium & jaw-wedge scaffold
  * - Glenn Vilppu C/S/I gesture line of action & Burne Hogarth dynamic anatomy
  * - Bridgman constructive interlocking blocks & tapered anatomical limbs
@@ -53,6 +53,8 @@ export type ConstructionStyle =
 export type PixelOutlineMode = 'selective' | 'uniform' | 'none';
 
 export interface RenderedPixelSprite {
+  /** Actual sampling path; continuous sprites are not pixel-art upscales. */
+  renderingMode: 'continuous' | 'pixel-grid';
   width: number;
   height: number;
   rgba: Uint8ClampedArray;
@@ -70,6 +72,7 @@ export interface RenderedPixelSprite {
 }
 
 export interface RenderPixelSpriteOptions {
+  renderingMode?: 'continuous' | 'pixel-grid';
   poseOverride?: CharacterAnimState;
   lowFpsMode?: boolean;
   framePhase?: number;
@@ -440,12 +443,14 @@ class Raster {
   private readonly _w: number;
   private readonly _scale: number;
   private readonly _shearX: number;
+  private readonly _continuous: boolean;
 
-  constructor(size: number, shearX = 0) {
+  constructor(size: number, shearX = 0, continuous = false) {
     this.size = size;
     this._w = size;
     this._scale = size / 32;
     this._shearX = shearX;
+    this._continuous = continuous;
     this.rgba = new Uint8ClampedArray(size * size * 4);
     this.opaque = new Uint8Array(size * size);
   }
@@ -470,9 +475,41 @@ class Raster {
     if (c[3] > 0) this.opaque[idx] = 1;
   }
 
+  private _blendNative(x: number, y: number, c: RGBA, coverage: number): void {
+    if (coverage <= 0 || x < 0 || x >= this._w || y < 0 || y >= this._w) return;
+    const p = (y * this._w + x) << 2;
+    const srcA = (c[3] / 255) * Math.min(1, coverage);
+    const dstA = this.rgba[p + 3]! / 255;
+    const outA = srcA + dstA * (1 - srcA);
+    if (outA <= 0) return;
+    for (let channel = 0; channel < 3; channel += 1) {
+      const value = (c[channel] * srcA + this.rgba[p + channel]! * dstA * (1 - srcA)) / outA;
+      this.rgba[p + channel] = clampByte(value);
+    }
+    this.rgba[p + 3] = clampByte(outA * 255);
+    this.opaque[y * this._w + x] = outA > 0 ? 1 : 0;
+  }
+
+  private _smoothDisc(cx: number, cy: number, radius: number, c: RGBA): void {
+    const x0 = Math.max(0, Math.floor(cx - radius - 1));
+    const x1 = Math.min(this._w - 1, Math.ceil(cx + radius + 1));
+    const y0 = Math.max(0, Math.floor(cy - radius - 1));
+    const y1 = Math.min(this._w - 1, Math.ceil(cy + radius + 1));
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        const distance = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
+        this._blendNative(x, y, c, Math.max(0, Math.min(1, radius + 0.5 - distance)));
+      }
+    }
+  }
+
   put(x: number, y: number, c: RGBA) {
     const ix = this._tx(x, y);
     const iy = this._ty(y);
+    if (this._continuous && this._scale > 1.05) {
+      this._smoothDisc(ix + 0.5, iy + 0.5, Math.max(0.75, this._scale * 0.48), c);
+      return;
+    }
     if (this._scale <= 1.05) {
       this._putNative(ix, iy, c);
       return;
@@ -497,7 +534,11 @@ class Raster {
     let err = dx - dy;
     let guard = this._w * 4;
     while (guard-- > 0) {
-      this._putNative(ix0, iy0, c);
+      if (this._continuous && this._scale > 1.05) {
+        this._smoothDisc(ix0 + 0.5, iy0 + 0.5, Math.max(0.65, this._scale * 0.24), c);
+      } else {
+        this._putNative(ix0, iy0, c);
+      }
       if (ix0 === ix1 && iy0 === iy1) break;
       const e2 = err << 1;
       if (e2 > -dy) {
@@ -513,6 +554,20 @@ class Raster {
 
   fillRect(x0: number, y0: number, w: number, h: number, c: RGBA) {
     if (w <= 0 || h <= 0) return;
+    if (this._continuous) {
+      const left = (x0 + (y0 - 16) * this._shearX) * this._scale;
+      const top = y0 * this._scale;
+      const right = left + w * this._scale;
+      const bottom = top + h * this._scale;
+      for (let y = Math.max(0, Math.floor(top)); y < Math.min(this._w, Math.ceil(bottom)); y += 1) {
+        const coverageY = Math.max(0, Math.min(bottom, y + 1) - Math.max(top, y));
+        for (let x = Math.max(0, Math.floor(left)); x < Math.min(this._w, Math.ceil(right)); x += 1) {
+          const coverageX = Math.max(0, Math.min(right, x + 1) - Math.max(left, x));
+          this._blendNative(x, y, c, coverageX * coverageY);
+        }
+      }
+      return;
+    }
     const nx0 = this._tx(x0, y0);
     const ny0 = this._ty(y0);
     const nw = Math.max(1, Math.round(w * this._scale));
@@ -533,16 +588,21 @@ class Raster {
     const ncy = this._ty(cy);
     const rxI = Math.max(0.5, rx * this._scale);
     const ryI = Math.max(0.5, ry * this._scale);
-    const y0 = Math.max(0, Math.floor(ncy - ryI));
-    const y1 = Math.min(this._w - 1, Math.ceil(ncy + ryI));
-    const x0 = Math.max(0, Math.floor(ncx - rxI));
-    const x1 = Math.min(this._w - 1, Math.ceil(ncx + rxI));
+    const antialias = this._continuous ? 1 : 0;
+    const y0 = Math.max(0, Math.floor(ncy - ryI - antialias));
+    const y1 = Math.min(this._w - 1, Math.ceil(ncy + ryI + antialias));
+    const x0 = Math.max(0, Math.floor(ncx - rxI - antialias));
+    const x1 = Math.min(this._w - 1, Math.ceil(ncx + rxI + antialias));
     for (let y = y0; y <= y1; y++) {
-      const ny = (y - ncy) / ryI;
+      const ny = (y + 0.5 - ncy) / ryI;
       const ny2 = ny * ny;
       for (let x = x0; x <= x1; x++) {
-        const nx = (x - ncx) / rxI;
-        if (nx * nx + ny2 <= 1) {
+        const nx = (x + 0.5 - ncx) / rxI;
+        const radial = Math.sqrt(nx * nx + ny2);
+        if (this._continuous) {
+          const coverage = Math.max(0, Math.min(1, (1 - radial) * Math.min(rxI, ryI) + 0.5));
+          this._blendNative(x, y, c, coverage);
+        } else if (radial <= 1) {
           this._putNative(x, y, c);
         }
       }
@@ -550,6 +610,34 @@ class Raster {
   }
 
   fillTriangle(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, c: RGBA) {
+    if (this._continuous) {
+      const mapX = (x: number, y: number) => (x + (y - 16) * this._shearX) * this._scale;
+      const mapY = (y: number) => y * this._scale;
+      const x1 = mapX(ax, ay); const y1 = mapY(ay);
+      const x2 = mapX(bx, by); const y2 = mapY(by);
+      const x3 = mapX(cx, cy); const y3 = mapY(cy);
+      const area = (x2 - x1) * (y3 - y1) - (y2 - y1) * (x3 - x1);
+      if (Math.abs(area) < 1e-8) return;
+      const minX = Math.max(0, Math.floor(Math.min(x1, x2, x3)));
+      const maxX = Math.min(this._w - 1, Math.ceil(Math.max(x1, x2, x3)));
+      const minY = Math.max(0, Math.floor(Math.min(y1, y2, y3)));
+      const maxY = Math.min(this._w - 1, Math.ceil(Math.max(y1, y2, y3)));
+      const inside = (px: number, py: number) => {
+        const e1 = (px - x1) * (y2 - y1) - (py - y1) * (x2 - x1);
+        const e2 = (px - x2) * (y3 - y2) - (py - y2) * (x3 - x2);
+        const e3 = (px - x3) * (y1 - y3) - (py - y3) * (x1 - x3);
+        return area > 0 ? e1 <= 1e-8 && e2 <= 1e-8 && e3 <= 1e-8 : e1 >= -1e-8 && e2 >= -1e-8 && e3 >= -1e-8;
+      };
+      const offsets = [0.25, 0.75];
+      for (let y = minY; y <= maxY; y += 1) {
+        for (let x = minX; x <= maxX; x += 1) {
+          let hits = 0;
+          for (const oy of offsets) for (const ox of offsets) if (inside(x + ox, y + oy)) hits += 1;
+          if (hits) this._blendNative(x, y, c, hits / 4);
+        }
+      }
+      return;
+    }
     let x1 = this._tx(ax, ay);
     let y1 = this._ty(ay);
     let x2 = this._tx(bx, by);
@@ -854,7 +942,12 @@ class Raster {
           const dist = Math.hypot(nx - nlx * 0.42, ny - nly * 0.42) / 1.38;
           c = this._pickTone(dist, ramp, x, y, dither);
         }
-        this._putNative(x, y, c);
+        if (this._continuous) {
+          const coverage = Math.max(0, Math.min(1, (1 - Math.sqrt(r2)) * Math.min(rxI, ryI) + 0.5));
+          this._blendNative(x, y, c, coverage);
+        } else {
+          this._putNative(x, y, c);
+        }
       }
     }
   }
@@ -913,7 +1006,14 @@ class Raster {
         } else {
           c = this._pickTone(t, ramp, x, y, dither);
         }
-        this._putNative(x, y, c);
+        if (this._continuous) {
+          const coverageX = Math.max(0, Math.min(nx0 + nw, x + 1) - Math.max(nx0, x));
+          const coverageY = Math.max(0, Math.min(ny0 + nh, y + 1) - Math.max(ny0, y));
+          this._blendNative(x, y, c, coverageX * coverageY);
+        } else {
+          this._putNative(x, y, c);
+        }
+
       }
     }
   }
@@ -1449,6 +1549,7 @@ function buildCacheKey(
     opts.enableSubsurfaceScattering === undefined ? '' : opts.enableSubsurfaceScattering ? '1' : '0',
     opts.enableCastShadow === undefined ? '' : opts.enableCastShadow ? '1' : '0',
     opts.paletteLimit ?? 0,
+    opts.renderingMode ?? '',
   ].join('|');
 }
 
@@ -1476,7 +1577,8 @@ export function renderPixelSpriteFromPrompt(
   opts: RenderPixelSpriteOptions = {}
 ): RenderedPixelSprite {
   const safePrompt = (typeof prompt === 'string' ? prompt : '').slice(0, MAX_PIXEL_SPRITE_PROMPT_CHARS);
-  const size = Math.max(24, Math.min(64, Math.floor(opts.size ?? 32)));
+  const renderingMode = opts.renderingMode ?? (styleId === 'pixel' || styleId === 'retro' || styleId === 'raycast' ? 'pixel-grid' : 'continuous');
+  const size = Math.max(24, Math.min(512, Math.floor(opts.size ?? (renderingMode === 'pixel-grid' ? 32 : 256))));
   const key = buildCacheKey(seed, safePrompt, styleId, size, opts);
   const cached = spriteCache.get(key);
   if (cached) {
@@ -1506,7 +1608,7 @@ export function renderPixelSpriteFromPrompt(
   const shapeLanguage: ShapeLanguage = opts.shapeLanguage ?? plan.shapeLanguage;
   const constructionStyle = inferConstructionStyle(opts.constructionStyle, styleId, cat, plan, lower);
   const outlineMode: PixelOutlineMode = opts.outlineMode ?? inferOutlineMode(styleId);
-  const enableDither = opts.enableDither ?? inferEnableDither(styleId, opts.brushTechnique);
+  const enableDither = opts.enableDither ?? (renderingMode === 'pixel-grid' ? inferEnableDither(styleId, opts.brushTechnique) : false);
   const enableAA = opts.enableAA ?? inferEnableAA(styleId, opts.lowFpsMode);
   const enableSilhouetteCleanup = opts.enableSilhouetteCleanup ?? (styleId !== 'flat');
 
@@ -1566,7 +1668,7 @@ export function renderPixelSpriteFromPrompt(
         ? 0.92
         : 1.0;
 
-  const r = new Raster(size, shearX);
+  const r = new Raster(size, shearX, renderingMode === 'continuous');
 
   const bobY = pose === 'jump' ? -2 : pose === 'dash' ? 1 : (phase & 1) === 1 ? -1 : 0;
   const leanX = pose === 'attack' ? 2 : pose === 'dash' ? 3 : 0;
@@ -1933,7 +2035,7 @@ export function renderPixelSpriteFromPrompt(
   }
 
   // Morphological pixel-art AA pass (before rim & outline so silhouette stays razor sharp)
-  if (enableAA) {
+  if (enableAA && renderingMode === 'pixel-grid') {
     r.applyPixelAA();
   }
 
@@ -1943,7 +2045,7 @@ export function renderPixelSpriteFromPrompt(
   }
 
   // Snapshot-safe 1px outline pass (omitted for flat minimalist style unless explicitly requested)
-  const effectiveOutlineMode = opts.outlineMode ?? (styleId === 'flat' ? 'none' : outlineMode);
+  const effectiveOutlineMode = opts.outlineMode ?? (renderingMode === 'continuous' || styleId === 'flat' ? 'none' : outlineMode);
   if (effectiveOutlineMode === 'selective') {
     r.selectiveOutline(outline, lightDir);
   } else if (effectiveOutlineMode === 'uniform') {
@@ -1962,6 +2064,7 @@ export function renderPixelSpriteFromPrompt(
 
   const validation = r.validate();
   const result: RenderedPixelSprite = {
+    renderingMode,
     width: size,
     height: size,
     rgba: r.rgba,

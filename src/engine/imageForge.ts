@@ -34,6 +34,7 @@ export interface ForgedImageAsset {
   width: number;
   height: number;
   styleId: ArtStyleId;
+  renderingMode: 'continuous' | 'pixel-grid';
   seed: number;
   salt: number;
   rgba: Uint8ClampedArray;
@@ -55,7 +56,9 @@ function rgbToHex(r: number, g: number, b: number): string {
  * Encodes an RGBA pixel buffer as a crisp SVG mosaic DataURL (works identically in Browser & Node SSR/tests
  * without needing external PNG encoders, and renders crisply on <img> or <canvas>).
  */
-export function encodeRgbaToCrispDataUrl(width: number, height: number, rgba: Uint8ClampedArray): string {
+export function encodeRgbaToCrispDataUrl(
+  width: number, height: number, rgba: Uint8ClampedArray, renderingMode: 'continuous' | 'pixel-grid' = 'continuous'
+): string {
   // If browser Canvas2D is available, output native PNG dataURL for ultra-fast GPU texture upload
   if (typeof document !== 'undefined') {
     const canvas = document.createElement('canvas');
@@ -98,7 +101,8 @@ export function encodeRgbaToCrispDataUrl(width: number, height: number, rgba: Ui
       x += run;
     }
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${rects.join('')}</svg>`;
+  const shapeRendering = renderingMode === 'pixel-grid' ? 'crispEdges' : 'geometricPrecision';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="${shapeRendering}">${rects.join('')}</svg>`;
   const base64 =
     typeof Buffer !== 'undefined'
       ? Buffer.from(svg, 'utf8').toString('base64')
@@ -115,14 +119,14 @@ export function nextForgeSalt(): number {
 }
 
 /**
- * Generates a high-craft game image/sprite buffer in <8ms with zero external paid API dependency.
+ * Generates a bounded deterministic game image/sprite buffer with zero external paid API dependency.
  */
 export function createForgedImageFromPrompt(input: {
   prompt: string;
   context?: Partial<GenerationContext>;
   seed?: number;
   salt?: number;
-  size?: 64 | 128;
+  size?: 64 | 128 | 256;
 }): ForgedImageAsset {
   const ctx: GenerationContext = { ...DEFAULT_GENERATION_CONTEXT, ...input.context };
   const salt = input.salt ?? nextForgeSalt();
@@ -143,7 +147,7 @@ export function createForgedImageFromPrompt(input: {
     diversification,
     ...(isAtelierRealistic
       ? {
-          size: 64,
+          size: 256,
           shadingModel: '5-value' as const,
           enableAmbientOcclusion: true,
           enableSubsurfaceScattering: true,
@@ -155,7 +159,7 @@ export function createForgedImageFromPrompt(input: {
   const styleSpec = getStyleSpec(loomis.styleId);
   const sprite = loomis.sprite;
 
-  const targetSize = input.size ?? 64;
+  const targetSize = input.size ?? (loomis.sprite.renderingMode === 'pixel-grid' ? 64 : 256);
   const rgba = new Uint8ClampedArray(targetSize * targetSize * 4);
   const srcW = sprite.width;
   const srcH = sprite.height;
@@ -166,16 +170,62 @@ export function createForgedImageFromPrompt(input: {
   for (let y = 0; y < targetSize; y++) {
     for (let x = 0; x < targetSize; x++) {
       const dstIdx = (y * targetSize + x) * 4;
-      const sx = Math.min(srcW - 1, Math.floor((x / targetSize) * srcW));
-      const sy = Math.min(srcH - 1, Math.floor((y / targetSize) * srcH));
-      const srcIdx = (sy * srcW + sx) * 4;
-      const a = sprite.rgba[srcIdx + 3] ?? 0;
-
-      // Vignette atmosphere when background pixel is transparent
-      if (a > 12) {
-        rgba[dstIdx] = sprite.rgba[srcIdx]!;
-        rgba[dstIdx + 1] = sprite.rgba[srcIdx + 1]!;
-        rgba[dstIdx + 2] = sprite.rgba[srcIdx + 2]!;
+      if (loomis.sprite.renderingMode === 'pixel-grid') {
+        const sx = Math.min(srcW - 1, Math.floor((x / targetSize) * srcW));
+        const sy = Math.min(srcH - 1, Math.floor((y / targetSize) * srcH));
+        const srcIdx = (sy * srcW + sx) * 4;
+        const a = sprite.rgba[srcIdx + 3] ?? 0;
+        if (a > 12) {
+          rgba[dstIdx] = sprite.rgba[srcIdx]!;
+          rgba[dstIdx + 1] = sprite.rgba[srcIdx + 1]!;
+          rgba[dstIdx + 2] = sprite.rgba[srcIdx + 2]!;
+          rgba[dstIdx + 3] = a;
+        } else {
+          const dx = (x - targetSize * 0.5) / (targetSize * 0.5);
+          const dy = (y - targetSize * 0.5) / (targetSize * 0.5);
+          const radial = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
+          const mix = radial * 0.28;
+          rgba[dstIdx] = clampByte(bgRgb[0] * (1 - mix) + accentRgb[0] * mix);
+          rgba[dstIdx + 1] = clampByte(bgRgb[1] * (1 - mix) + accentRgb[1] * mix);
+          rgba[dstIdx + 2] = clampByte(bgRgb[2] * (1 - mix) + accentRgb[2] * mix);
+          rgba[dstIdx + 3] = 255;
+        }
+        continue;
+      }
+      const gx = ((x + 0.5) * srcW) / targetSize - 0.5;
+      const gy = ((y + 0.5) * srcH) / targetSize - 0.5;
+      const x0 = Math.max(0, Math.min(srcW - 1, Math.floor(gx)));
+      const y0 = Math.max(0, Math.min(srcH - 1, Math.floor(gy)));
+      const x1 = Math.max(0, Math.min(srcW - 1, x0 + 1));
+      const y1 = Math.max(0, Math.min(srcH - 1, y0 + 1));
+      const fx = Math.max(0, Math.min(1, gx - x0));
+      const fy = Math.max(0, Math.min(1, gy - y0));
+      const i00 = (y0 * srcW + x0) * 4;
+      const i10 = (y0 * srcW + x1) * 4;
+      const i01 = (y1 * srcW + x0) * 4;
+      const i11 = (y1 * srcW + x1) * 4;
+      const w00 = (1 - fx) * (1 - fy);
+      const w10 = fx * (1 - fy);
+      const w01 = (1 - fx) * fy;
+      const w11 = fx * fy;
+      const a00 = (sprite.rgba[i00 + 3] ?? 0) / 255;
+      const a10 = (sprite.rgba[i10 + 3] ?? 0) / 255;
+      const a01 = (sprite.rgba[i01 + 3] ?? 0) / 255;
+      const a11 = (sprite.rgba[i11 + 3] ?? 0) / 255;
+      const wa00 = w00 * a00;
+      const wa10 = w10 * a10;
+      const wa01 = w01 * a01;
+      const wa11 = w11 * a11;
+      const alpha = wa00 + wa10 + wa01 + wa11;
+      const red = (sprite.rgba[i00]! * wa00) + (sprite.rgba[i10]! * wa10) + (sprite.rgba[i01]! * wa01) + (sprite.rgba[i11]! * wa11);
+      const green = (sprite.rgba[i00 + 1]! * wa00) + (sprite.rgba[i10 + 1]! * wa10) + (sprite.rgba[i01 + 1]! * wa01) + (sprite.rgba[i11 + 1]! * wa11);
+      const blue = (sprite.rgba[i00 + 2]! * wa00) + (sprite.rgba[i10 + 2]! * wa10) + (sprite.rgba[i01 + 2]! * wa01) + (sprite.rgba[i11 + 2]! * wa11);
+      const a = clampByte(alpha * 255);
+      // Vignette atmosphere when the premultiplied-alpha sample is transparent.
+      if (alpha > 0.047) {
+        rgba[dstIdx] = clampByte(red / alpha);
+        rgba[dstIdx + 1] = clampByte(green / alpha);
+        rgba[dstIdx + 2] = clampByte(blue / alpha);
         rgba[dstIdx + 3] = a;
       } else {
         const dx = (x - targetSize * 0.5) / (targetSize * 0.5);
@@ -199,10 +249,11 @@ export function createForgedImageFromPrompt(input: {
     width: targetSize,
     height: targetSize,
     styleId: loomis.styleId,
+    renderingMode: sprite.renderingMode,
     seed: effectiveSeed,
     salt,
     rgba,
-    dataUrl: encodeRgbaToCrispDataUrl(targetSize, targetSize, rgba),
+    dataUrl: encodeRgbaToCrispDataUrl(targetSize, targetSize, rgba, sprite.renderingMode),
     mpak7Key,
     provider: 'local-fast-raster-forge',
     editsApplied: [],
@@ -348,14 +399,14 @@ export function editForgedImage(
   return {
     ...source,
     rgba: next,
-    dataUrl: encodeRgbaToCrispDataUrl(width, height, next),
+    dataUrl: encodeRgbaToCrispDataUrl(width, height, next, source.renderingMode),
     mpak7Key,
     editsApplied: [...source.editsApplied, op],
   };
 }
 
 /**
- * Generates a tileable 64x64 procedural prop/terrain texture card for rapid studio reuse.
+ * Generates a bounded procedural prop/terrain preview card for rapid studio reuse.
  */
 export function renderPromptPreviewTile(
   prompt: string,
@@ -371,10 +422,11 @@ export function renderPromptPreviewTile(
     width: sprite.width,
     height: sprite.height,
     styleId: style,
+    renderingMode: sprite.renderingMode,
     seed,
     salt: 0,
     rgba,
-    dataUrl: encodeRgbaToCrispDataUrl(sprite.width, sprite.height, rgba),
+    dataUrl: encodeRgbaToCrispDataUrl(sprite.width, sprite.height, rgba, sprite.renderingMode),
     mpak7Key: `forge/tile_${(seed >>> 0).toString(36)}.mpak7`,
     provider: 'local-fast-raster-forge',
     editsApplied: [],
@@ -418,10 +470,11 @@ export function createForgedSpriteSheetFromPrompt(input: {
     frameCount: sheet.frameCount,
     poses: [...sheet.poses],
     styleId: input.styleId,
+    renderingMode: sheet.frames[0]?.renderingMode ?? 'continuous',
     seed,
     salt: 0,
     rgba,
-    dataUrl: encodeRgbaToCrispDataUrl(sheet.width, sheet.height, rgba),
+    dataUrl: encodeRgbaToCrispDataUrl(sheet.width, sheet.height, rgba, sheet.frames[0]?.renderingMode ?? 'continuous'),
     mpak7Key,
     provider: 'local-fast-raster-forge',
     editsApplied: [],

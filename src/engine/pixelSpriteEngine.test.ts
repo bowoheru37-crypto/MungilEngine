@@ -80,12 +80,24 @@ test('pixelSpriteEngine V8 preserves humanoid priority over prop/weapon/hud keyw
   }
 });
 
+test('non-pixel styles use continuous antialiased sampling while explicit pixel art remains grid-based', () => {
+  const continuous = renderPixelSpriteFromPrompt(7001, 'realistic human adventurer', 'realistis');
+  const pixel = renderPixelSpriteFromPrompt(7001, 'pixel art human adventurer', 'pixel');
+  assert.equal(continuous.renderingMode, 'continuous');
+  assert.equal(continuous.width, 256);
+  assert.equal(pixel.renderingMode, 'pixel-grid');
+  assert.equal(pixel.width, 32);
+  assert.ok(continuous.rgba.some((channel, index) => index % 4 === 3 && channel > 0 && channel < 255), 'continuous edges retain fractional alpha coverage');
+  assert.ok(continuous.validation.passed);
+  assert.ok(pixel.validation.passed);
+});
+
 test('pixelSpriteEngine V8 outline modes are snapshot-safe and never cascade-flood the canvas', () => {
   clearPixelSpriteCache();
   const none = renderPixelSpriteFromPrompt(77, 'ksatria neon armor', 'pixel', { outlineMode: 'none' });
   const selective = renderPixelSpriteFromPrompt(77, 'ksatria neon armor', 'pixel', { outlineMode: 'selective' });
   const uniform = renderPixelSpriteFromPrompt(77, 'ksatria neon armor', 'pixel', { outlineMode: 'uniform' });
-  const flatDefault = renderPixelSpriteFromPrompt(77, 'ksatria neon armor', 'flat');
+  const flatDefault = renderPixelSpriteFromPrompt(77, 'ksatria neon armor', 'flat', { renderingMode: 'pixel-grid' });
 
   assert.ok(selective.validation.opaquePixels > none.validation.opaquePixels);
   assert.ok(uniform.validation.opaquePixels > none.validation.opaquePixels);
@@ -234,7 +246,7 @@ test('renderPixelSpriteSheetFromPrompt composes multi-frame & multi-pose sheets 
   // Verify caller integrations (imageForge & ProceduralSpriteDrawingEngine)
   const tile = renderPromptPreviewTile('crystal lantern', 'cyberpunk', 55, { shadingMode: 'rim', paletteLimit: 8 });
   assert.equal(tile.styleId, 'cyberpunk');
-  assert.equal(tile.width, 32);
+  assert.equal(tile.width, 256);
 
   const loomis = proceduralSpriteEngine.generate('red fox running', 55, DEFAULT_GENERATION_CONTEXT, {
     size: 48,
@@ -359,7 +371,7 @@ test('pixelSpriteEngine V9 AO, SSS, silhouette cleanup, cast shadow, and realist
     'Grounded cast shadow must project soft floor shadow pixels'
   );
 
-  // Photorealistic 64px forge integration for semi_realistic_pbr
+  // Continuous 64px target integration for semi_realistic_pbr; visual photorealism is a separate 3D acceptance gate.
   const forged = createForgedImageFromPrompt({
     prompt: 'ksatria pendekar berjubah merah di kuil batu',
     seed: 707,
@@ -373,5 +385,10 @@ test('pixelSpriteEngine V9 AO, SSS, silhouette cleanup, cast shadow, and realist
   assert.equal(forged.width, 64);
   assert.equal(forged.height, 64);
   assert.equal(forged.styleId, 'realistis');
+  assert.equal(forged.renderingMode, 'continuous');
   assert.ok(forged.dataUrl.startsWith('data:image/'));
+  const defaultForge = createForgedImageFromPrompt({ prompt: 'forest guardian in natural armor', seed: 708, salt: 2 });
+  assert.equal(defaultForge.width, 256);
+  assert.equal(defaultForge.renderingMode, 'continuous');
+  assert.notEqual(defaultForge.styleId, 'pixel');
 });
