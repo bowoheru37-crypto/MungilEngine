@@ -145,7 +145,7 @@ test('prompt builders separate initial creation from iterative refinement and in
     variationSalt: 'creative-run-b',
   });
   assert.match(originalA, /from first principles/i);
-  assert.match(originalA, /do not remix a stock template/i);
+  assert.match(originalA, /do not select, reskin, remix.*stock template/i);
   assert.match(originalA, /creative-run-a/);
   assert.match(originalB, /creative-run-b/);
   assert.notEqual(originalA, originalB);
