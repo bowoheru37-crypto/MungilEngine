@@ -1335,6 +1335,11 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     const structuresGroup = new THREE.Group();
     scene.add(structuresGroup);
 
+    // Dedicated generated-environment preview mount; simulation ownership stays unchanged.
+    const environmentMount = new THREE.Group();
+    environmentMount.name = 'generated_environment_preview_mount';
+    scene.add(environmentMount);
+
     let resourcePool: ResourceBatchPool | null = null;
     let terrainMesh: THREE.Mesh | null = null;
     let hearthFlameRef: THREE.Object3D | null = null;
@@ -1365,12 +1370,14 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
     let customHeroLoaded: StandardizedGlbModel | null = null;
     let customNpcLoaded: StandardizedGlbModel | null = null;
     let customPropLoaded: StandardizedGlbModel | null = null;
+    let customEnvironmentLoaded: StandardizedGlbModel | null = null;
     let customTerrainTex: THREE.Texture | null = null;
     let heroMixer: THREE.AnimationMixer | null = null;
     let npcMixer: THREE.AnimationMixer | null = null;
     let lastHeroChk = '';
     let lastNpcChk = '';
     let lastPropChk = '';
+    let lastEnvironmentChk = '';
     let lastTexChk = '';
     let lastVfxChk = '';
     let sceneAlive = true;
@@ -1440,6 +1447,40 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
           }
         } else {
           npcRig.proceduralRoot.visible = true;
+        }
+      }
+
+      const environmentSlot = await liveAssetBridge.getSlotBytes('3d_environment');
+      if (!sceneAlive) return;
+      const environmentChecksum = environmentSlot?.binding.checksum ?? '';
+      if (environmentChecksum !== lastEnvironmentChk) {
+        lastEnvironmentChk = environmentChecksum;
+        while (environmentMount.children.length > 0) {
+          environmentMount.remove(environmentMount.children[0]!);
+        }
+        customEnvironmentLoaded?.dispose();
+        customEnvironmentLoaded = null;
+        worldGroup.visible = true;
+        structuresGroup.visible = true;
+        if (environmentSlot) {
+          try {
+            const loaded = await loadStandardizedGlbFromBytes(environmentSlot.bytes, {
+              targetHeight: 24,
+              scaleByMaxAxis: true,
+            });
+            if (!sceneAlive || liveAssetBridge.getBinding('3d_environment')?.checksum !== environmentChecksum) {
+              loaded.dispose();
+              return;
+            }
+            customEnvironmentLoaded = loaded;
+            environmentMount.add(loaded.group);
+            // Visual-only: grounding, collision and navigation remain simulation-owned.
+            worldGroup.visible = false;
+            structuresGroup.visible = false;
+          } catch {
+            worldGroup.visible = true;
+            structuresGroup.visible = true;
+          }
         }
       }
 
@@ -2196,6 +2237,8 @@ export const SandboxViewport: React.FC<SandboxViewportProps> = ({
         }
       }
       disposeThreeTree(customPropMount);
+      customEnvironmentLoaded?.dispose();
+      scene.remove(environmentMount);
       customHeroLoaded?.dispose();
       customNpcLoaded?.dispose();
       customPropLoaded?.dispose();

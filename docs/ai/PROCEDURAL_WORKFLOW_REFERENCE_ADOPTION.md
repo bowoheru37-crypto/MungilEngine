@@ -657,3 +657,53 @@ gameProductionCompiler.ts now converts Prompt Director scene descriptions into e
 The established humanoid subsystem remains authoritative for multi-view: buildHumanoidDirectionalCameraSet, renderHumanoidDirectionalViews, renderHumanoidAnimationDirectionalViews, buildHumanoidCameraCoverageSet, GLB directional camera export, and the existing action/direction atlas composer provide shared identity, shared bounds and distinct action rows. These are covered by the existing humanoid and media atlas tests and are not reimplemented by the scene compositor.
 
 Validation on this branch: 1,025 full-suite tests passed, 0 failed, 6 skipped; focused scene/compiler/pipeline/humanoid/media coverage passed; TypeScript and production build passed; diff check passed. Output is a deterministic procedural environment stage, not photographic environment synthesis. Visual acceptance across the 12 styles, provider-backed scene generation, full 3D environment export/runtime binding, and physical Android performance profiling remain open.
+
+
+## 9.19 Online scene provider, 3D environment GLB and identity checks — 23 December 2026
+
+Scene tasks can opt into the existing provider router by setting server-side MUNGIL_SCENE_ONLINE_GENERATION=true. IMAGE_GENERATION_PROVIDER selects auto or an explicit configured adapter. Credentials remain in server-side environment configuration. The scene task uses the canonical image prompt profile, passes the task abort signal and seed/variation salt, rejects unsupported MIME types, checks returned byte length and recomputes SHA-256 before handing the bytes to the pipeline's independent artifact verifier. Explicit online mode fails visibly on provider failure rather than silently claiming that the deterministic fallback is a provider result. With the opt-in disabled, the existing deterministic scene raster remains the offline path.
+
+compareImageGenerationResults accepts two to four already verified provider results, rechecks their bytes and hashes, decodes their pixels and reports coarse sampled pixel difference plus RGB histogram distance for same-size outputs. These metrics only indicate output diversity. They do not establish prompt fidelity, composition quality, anatomy, safety, licensing or photorealism; those require target-specific and human visual review.
+
+compileSceneGlb converts the canonical scene composition into a bounded Three.js scene containing terrain, semantic environment props, scalar PBR materials and stable node metadata. It uses the shared gltfExportSupport.ts Node Blob/FileReader compatibility helper, GLTFExporter, canonical preflightGltf, SHA-256 and the GLB structural verifier. Texture baking and complete runtime scene instantiation are not yet certified. The online provider raster and procedural GLB share the prompt but are generated independently, so exact image-to-mesh correspondence is not guaranteed. Persisted GLB artifacts use the existing asset registry; live gameplay binding remains an explicit approval through the existing 3D prop slot bridge.
+
+computeHumanoidIdentityFingerprint hashes stable skeleton topology, geometry bounds and material descriptors. verifyHumanoidDirectionalConsistency validates the full eight-direction set, expected yaws, common dimensions/MIME/projection, shared fingerprint and byte hashes. The animation directional renderer applies this verifier to each action/frame group. Animated bone transforms are deliberately excluded from the identity fingerprint; otherwise normal animation would appear as an identity change.
+
+The Android instrumentation harness records a 180-frame GLES3 sample after warm-up, frame-time percentiles, heap/PSS deltas, GPU renderer/version, GL errors and asset byte ceilings. Its SurfaceView test also records actual frame intervals. It must be run on actual API 21+ hardware; emulator CI is not a substitute for Itel A70 profiling.
+
+
+## 9.20 Provider/GLB/animation/Android acceptance boundary — 23 December 2026
+
+PR #637 has been reconciled with current canonical main at head `a2c03d8f348d204cd019a4a2e8d9d034dacb5954`. The reconciliation commit uses current main `02dd06a0f91a49c3b51b57bbcb9fa50f5d06c9df` as its first parent and preserves the previous integration head as its second parent. Git comparison reports zero commits behind main. This does not merge the PR into main; exact-head CI must complete before merge.
+
+The current provider-backed scene path is structurally integrated through the existing router and byte verifier, but automated coverage uses a mocked provider endpoint. The comparison helper re-verifies two to four provider outputs and reports coarse pixel/histogram difference; the production scene path does not yet orchestrate multiple provider/model candidates or expose comparison review/selection. Real provider calls must remain opt-in, quota/cost-aware and subject to free-only policy.
+
+The scene GLB is an independently generated semantic 3D preview asset. It currently carries scalar PBR factors, not baked image maps; the raster and mesh are not guaranteed to be geometrically aligned. Its current `3d_prop` consumer normalizes the asset as a small prop and mounts it at a fixed scene location. It must not be described as full terrain/world replacement or as updating world collision/navigation.
+
+Multi-view checks compare source skeleton/geometry/material and lighting fingerprints and verify the rendered output bytes. They do not establish visual identity fidelity, anatomical correctness, garment fit, proportion consistency or subjective lighting quality. Rendered output still needs artist/human review.
+
+The schema-v2 directional atlas uses the existing 2D Hero/Enemy/Companion gameplay slots for present Story/Arena/Co-Play paths. The 3D hero/NPC routes instead load GLB clips with the existing AnimationMixer/MovementAnimator. The current implementation does not prove that every 3D action is mapped to every gameplay state or that every genre/scene uses these paths.
+
+Android CI exercises the GLES3 harness on an emulator. Pbuffer and SurfaceView samples report frame intervals and memory/PSS/renderer/GL diagnostics, while asset-size checks currently use defined budget fixtures. They do not certify actual generated scene asset sizes or physical API 21 hardware. Run and retain a real API 21+ low-end device report (including Itel A70) before making device performance claims.
+
+Keep issue #382 OPEN. Do not close any acceptance item on the strength of descriptor metadata, fingerprints, mocked provider responses or emulator-only profiling.
+
+
+## 9.21 Scene provider candidate orchestration and comparison — 23 December 2026
+
+The existing scene task now has an opt-in multi-candidate path through MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON. It requires online scene mode and accepts two to four distinct explicit provider/model pairs. Each model is invoked through the canonical image provider router with the same scene prompt, seed, resolution and cancellation signal. Every provider must return the configured provider/model identity and a verified 1024×576 PNG/WebP image with bounded byte length and recomputed SHA-256. Each candidate image is persisted as a separate scene artifact together with the environment GLB.
+
+The first configured candidate is retained as the primary preview; the executor does not choose a winner. Existing compareImageGenerationResults is now called by the production scene path and reports pairwise sampled pixel and RGB-histogram differences. These values measure output diversity only; they are not rankings for quality, semantic fidelity, style, anatomy or suitability.
+
+Comparison config rejects malformed/oversized candidate lists, duplicate provider/model pairs and paid Stability AI/Pollinations candidates when MUNGIL_AI_FREE_ONLY is true or unset. Paid candidates require explicit opt-out from free-only policy. The environment example file documents the optional configuration, while leaving it blank by default. Regression coverage uses mocked Cloudflare model responses and verifies artifact persistence and free-only rejection.
+
+This is executable candidate comparison and persistence, not yet an image-review/selection UI or a live-provider acceptance run. Actual model credentials, quota-safe live smoke, human review and selection approval remain required. Existing GLB/world-runtime, visual multi-view and physical low-end Android acceptance boundaries remain unchanged. Issue #382 remains OPEN.
+
+
+## 9.22 Generated environment GLB in Sandbox runtime preview — 23 December 2026
+
+The generated environment GLB now has its own `3d_environment` live gameplay asset slot and a Sandbox visual preview consumer. It reuses the canonical bounded live bridge, existing GLB preflight/loader and disposal lifecycle. Asset Workshop exposes the slot through the existing slot descriptor list; filenames containing environment/world/terrain/landscape/scene/biome/level-map/island are suggested to this slot before the Hero/NPC/Prop rules. The slot is deliberately distinct from `3d_prop`, which remains a small standardized landmark.
+
+On binding, Sandbox loads the GLB at its authored 24-unit max extent and shows its generated terrain/buildings/foliage/props while hiding the procedural world/structure visuals. On unbind or load failure it restores those visuals. An async checksum guard prevents an out-of-date GLTF load from attaching after the slot has changed.
+
+This does not synchronize generated geometry with simulation grounding, collision, navigation, world editing or resource interactions. Sandbox's procedural terrain spans 160×160 whereas the current scene GLB is 24×14, so this should be treated as a visual preview layer until a canonical world-scale/coordinate/collision contract and matching simulation fixtures are implemented. Do not call this full gameplay world integration.

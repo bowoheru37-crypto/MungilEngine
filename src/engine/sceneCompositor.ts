@@ -1,3 +1,6 @@
+import * as THREE from "three";
+import { preflightGltf } from "./gltfPreflight.ts";
+import { ensureGlbBinaryFileReaderSupport } from "./gltfExportSupport.ts";
 import {
   buildConstructiveDrawingPlan,
   type ConstructiveDrawingPlan,
@@ -88,6 +91,15 @@ export interface SceneComposition {
   readonly materialProfiles: readonly ProceduralSurfaceProfile[];
   readonly constructionMethods: readonly string[];
   readonly warnings: readonly string[];
+}
+export interface SceneGlbArtifact {
+  readonly format: "glb";
+  readonly bytes: Uint8Array;
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly meshCount: number;
+  readonly materialCount: number;
+  readonly verificationStatus: "artifact-validated";
 }
 export interface SceneArtifact {
   readonly format: "png" | "svg";
@@ -783,4 +795,203 @@ export async function compileSceneArtifact(
     height: composition.height,
     verificationStatus: "artifact-validated",
   };
+}
+
+function sceneColor(profile: ProceduralSurfaceProfile): number {
+  switch (profile) {
+    case "skin":
+      return 0xd49a78;
+    case "cloth":
+      return 0x536f9b;
+    case "leather":
+      return 0x65402d;
+    case "metal":
+      return 0x9ca8b5;
+    case "hair":
+      return 0x29232a;
+    case "stone":
+      return 0x777b83;
+    default:
+      return 0x78946b;
+  }
+}
+
+/** Export a semantic 3D environment using the canonical scene plans and GLB preflight. */
+export async function compileSceneGlb(
+  composition: SceneComposition,
+): Promise<SceneGlbArtifact> {
+  if (
+    !composition ||
+    !Array.isArray(composition.objects) ||
+    composition.objects.length > 256
+  ) {
+    throw new TypeError("SCENE_GLB_COMPOSITION_INVALID");
+  }
+  const root = new THREE.Group();
+  root.name = "MungilEnvironment";
+  root.userData = {
+    schemaVersion: 1,
+    seed: composition.seed,
+    source: "mungil-procedural-scene",
+  };
+  const materials = new Map<
+    ProceduralSurfaceProfile,
+    THREE.MeshStandardMaterial
+  >();
+  const materialFor = (profile: ProceduralSurfaceProfile) => {
+    let material = materials.get(profile);
+    if (!material) {
+      material = new THREE.MeshStandardMaterial({
+        color: sceneColor(profile),
+        roughness:
+          profile === "metal" ? 0.28 : profile === "stone" ? 0.92 : 0.76,
+        metalness: profile === "metal" ? 0.82 : 0.02,
+      });
+      material.name = "Mungil_" + profile;
+      material.userData = {
+        proceduralProfile: profile,
+        seed: composition.seed,
+      };
+      materials.set(profile, material);
+    }
+    return material;
+  };
+  const worldWidth = 24;
+  const worldDepth = 14;
+  const terrainGeometry = new THREE.PlaneGeometry(
+    worldWidth,
+    worldDepth,
+    48,
+    28,
+  );
+  const positions = terrainGeometry.getAttribute("position");
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i),
+      z = positions.getY(i);
+    const wave =
+      Math.sin(x * 0.42 + composition.seed * 0.0001) * 0.24 +
+      Math.cos(z * 0.58 + composition.seed * 0.0002) * 0.18;
+    positions.setZ(i, wave);
+  }
+  terrainGeometry.rotateX(-Math.PI / 2);
+  terrainGeometry.computeVertexNormals();
+  const terrain = new THREE.Mesh(terrainGeometry, materialFor("stone"));
+  terrain.name = "Terrain";
+  terrain.userData = { semanticKind: "terrain", collisionLayer: "ground" };
+  terrain.position.y = -0.25;
+  root.add(terrain);
+
+  for (const object of composition.objects) {
+    const group = new THREE.Group();
+    group.name = object.id;
+    group.userData = {
+      semanticKind: object.kind,
+      depthLayer: object.layer,
+      constructionMethods: object.construction.masterMethods,
+      materialProfile: object.material,
+      seed: object.seed,
+    };
+    const material = materialFor(object.material);
+    const add = (
+      geometry: THREE.BufferGeometry,
+      name: string,
+      y: number,
+      scale = 1,
+    ) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = name;
+      mesh.position.y = y;
+      mesh.scale.setScalar(scale);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    };
+    const scale = Math.max(0.25, Math.min(3.5, object.scale));
+    switch (object.kind) {
+      case "tree":
+        add(new THREE.CylinderGeometry(0.12, 0.2, 1.4, 7), "Trunk", 0.7, scale);
+        add(new THREE.ConeGeometry(0.9, 2.4, 7), "Canopy", 2.25, scale);
+        break;
+      case "building":
+        add(new THREE.BoxGeometry(1.8, 1.5, 1.5), "BuildingMass", 0.75, scale);
+        add(new THREE.ConeGeometry(1.45, 0.9, 4), "Roof", 1.95, scale);
+        break;
+      case "rock":
+        add(new THREE.DodecahedronGeometry(0.75, 1), "Rock", 0.55, scale);
+        break;
+      case "lantern":
+        add(
+          new THREE.BoxGeometry(0.55, 0.75, 0.55),
+          "LanternHousing",
+          0.65,
+          scale,
+        );
+        add(new THREE.OctahedronGeometry(0.28, 1), "LanternCore", 0.65, scale);
+        break;
+      case "platform":
+        add(
+          new THREE.BoxGeometry(2.4, 0.35, 1.5),
+          "GameplayPlatform",
+          0.2,
+          scale,
+        );
+        break;
+      case "crystal":
+        add(new THREE.OctahedronGeometry(0.8, 1), "Crystal", 0.9, scale);
+        break;
+      case "waterfall":
+        add(new THREE.PlaneGeometry(1.5, 2.8), "WaterfallSurface", 1.4, scale);
+        break;
+    }
+    const x = (object.x / Math.max(1, composition.width) - 0.5) * worldWidth;
+    const z = (object.y / Math.max(1, composition.height) - 0.5) * worldDepth;
+    group.position.set(x, 0, z);
+    root.add(group);
+  }
+
+  ensureGlbBinaryFileReaderSupport();
+  try {
+    const { GLTFExporter } =
+      await import("three/examples/jsm/exporters/GLTFExporter.js");
+    const exporter = new GLTFExporter();
+    const exported = await exporter.parseAsync(root, {
+      binary: true,
+      trs: true,
+      onlyVisible: true,
+    });
+    if (!(exported instanceof ArrayBuffer))
+      throw new Error("SCENE_GLB_BINARY_REQUIRED");
+    const bytes = new Uint8Array(exported);
+    const report = preflightGltf(bytes);
+    if (!report.ok || report.stats.meshes < 1 || report.stats.materials < 1) {
+      throw new Error(
+        "SCENE_GLB_PREFLIGHT_FAILED:" +
+          (report.issues[0]?.code ?? "EMPTY_SCENE"),
+      );
+    }
+    const sha256 = await computeBytesSha256Hex(bytes);
+    if (!sha256) throw new Error("SCENE_GLB_HASH_UNAVAILABLE");
+    const inspection = inspectGenerationArtifactStructureSync(
+      "glb",
+      bytes,
+      sha256,
+    );
+    if (!inspection.ok)
+      throw new Error("SCENE_GLB_ARTIFACT_REJECTED:" + inspection.error);
+    return {
+      format: "glb",
+      bytes,
+      byteLength: bytes.byteLength,
+      sha256,
+      meshCount: report.stats.meshes,
+      materialCount: report.stats.materials,
+      verificationStatus: "artifact-validated",
+    };
+  } finally {
+    root.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh) mesh.geometry.dispose();
+    });
+    for (const material of materials.values()) material.dispose();
+  }
 }

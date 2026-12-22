@@ -15,6 +15,7 @@ import {
   inferHumanoidBoneNameMap,
   retargetHumanoidClip,
   validateHumanoidAsset,
+  verifyHumanoidDirectionalConsistency,
 } from '../engine/humanoidGenerator';
 import { preflightGltf } from '../engine/gltfPreflight';
 import { disposeThreeTree } from '../engine/glbRuntime';
@@ -942,6 +943,17 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.deepEqual([...new Set(animationArtifacts.map((item) => item.sampleTimeSec))], [0, 0.5]);
   assert.equal(new Set(animationArtifacts.map((item) => item.artifactId)).size, 16);
   assert.ok(animationArtifacts.every((item) => item.sha256.length === 64 && item.byteLength > 0));
+  const identityCheck = await verifyHumanoidDirectionalConsistency(asset, animationArtifacts.slice(0, 8));
+  assert.equal(identityCheck.valid, true, identityCheck.issues.join(','));
+  assert.match(identityCheck.identityFingerprint, /^[a-f0-9]{64}$/);
+  assert.ok(animationArtifacts.every((item) => item.identityFingerprint === identityCheck.identityFingerprint));
+  assert.ok(animationArtifacts.every((item) => /^[a-f0-9]{64}$/.test(item.lightingFingerprint ?? '')));
+  const tamperedDirection = { ...animationArtifacts[0]!, bytes: new Uint8Array(animationArtifacts[0]!.bytes) };
+  tamperedDirection.bytes[0] ^= 0xff;
+  const tamperedCheck = await verifyHumanoidDirectionalConsistency(asset, [tamperedDirection, ...animationArtifacts.slice(1, 8)]);
+  assert.equal(tamperedCheck.valid, false);
+  assert.ok(tamperedCheck.issues.includes('ARTIFACT_HASH_MISMATCH:front'));
+
   const animationBounds = renderedCameraBounds.slice(animationBoundsStart, animationBoundsStart + 16);
   assert.equal(animationBounds.length, 16);
   assert.equal(new Set(animationBounds).size, 1, 'all directions and timestamps must share one deformation-aware world framing box');

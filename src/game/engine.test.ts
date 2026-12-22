@@ -30,7 +30,7 @@ import { decimateMeshToMobileBudget, parseObjMesh, preflightGltf } from '../engi
 import { createForgedImageFromPrompt, editForgedImage } from '../engine/imageForge';
 import { RuntimeKernel } from '../engine/kernel';
 import { createSeededAgentKnowledgeBase } from '../engine/knowledgeBase';
-import { isAssetCompatibleWithSlot, suggestGameplaySlot } from '../engine/liveAssetBridge';
+import { isAssetCompatibleWithSlot, LIVE_GAMEPLAY_SLOTS, SLOT_TO_UNIFIED_CLASS, suggestGameplaySlot } from '../engine/liveAssetBridge';
 import { handleMcpJsonRpc } from '../engine/mcpRouter';
 import { runMultiAgentGamePipeline } from '../engine/multiAgentStudio';
 import { FramePacingProbe, IdlePowerGovernor, QualityGovernor } from '../engine/runtime/core';
@@ -856,4 +856,21 @@ test('Bowo 2D simulation emits bounded particle bursts when enemies are defeated
   assert.equal(targetShard.collected, true);
   const shardParticles = world.particles.filter((pt) => pt.active).length;
   assert.equal(shardParticles, 12);
+});
+
+ 
+test('generated environment GLB has a dedicated Sandbox preview slot, not the standardized prop slot', () => {
+  const sceneAsset = {
+    id: 'scene_environment_forest_village',
+    kind: 'model' as const,
+    mime: 'model/gltf-binary',
+  };
+  assert.equal(suggestGameplaySlot(sceneAsset), '3d_environment');
+  assert.equal(isAssetCompatibleWithSlot(sceneAsset, '3d_environment'), true);
+  assert.equal(isAssetCompatibleWithSlot(sceneAsset, '3d_prop'), true);
+  assert.equal(isAssetCompatibleWithSlot({ ...sceneAsset, kind: 'image' }, '3d_environment'), false);
+  assert.equal(SLOT_TO_UNIFIED_CLASS['3d_environment'], 'glb');
+  const descriptor = LIVE_GAMEPLAY_SLOTS.find(slot => slot.id === '3d_environment');
+  assert.ok(descriptor);
+  assert.match(descriptor?.hint ?? '', /collision\/navigation remain simulation-owned/);
 });
