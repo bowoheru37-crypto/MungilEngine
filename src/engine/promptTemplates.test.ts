@@ -14,6 +14,13 @@ test('modality templates preserve the source brief and add task-specific product
   assert.match(sprite, /Amber scarf, white tail tip, brass compass/);
   const exactBrief = '  preserve this spacing  ';
   assert.ok(buildMungilProductionPrompt('image', { brief: exactBrief }).includes(exactBrief));
+  const continuousImage = buildMungilProductionPrompt('image', { brief: 'A detailed forest guardian portrait.' });
+  assert.match(continuousImage, /continuous non-pixel-grid rendering/i);
+  assert.match(continuousImage, /subpixel edges/i);
+  assert.match(continuousImage, /nearest-neighbour enlargement/i);
+  const continuousSprite = buildMungilProductionPrompt('sprite', { brief: 'A full-colour hand-painted game character.' });
+  assert.match(continuousSprite, /continuous vector or high-resolution antialiased raster/i);
+  assert.match(continuousSprite, /without a coarse pixel grid/i);
 
   const animation = buildMungilProductionPrompt('animation', {
     brief: 'Fox runs, leaps and lands.', duration: '1.2 seconds', loopBehavior: 'one-shot',
@@ -193,6 +200,8 @@ test('engine generation policy keeps resource limits and prompt injection bounda
   assert.match(prompt, /128 bones/);
   assert.match(prompt, /simulation, render, HUD, and audio real-time loops/);
   assert.match(prompt, /structured JSON/i);
+  assert.match(prompt, /continuous non-pixel-grid geometry\/vector or high-resolution antialiased raster/i);
+  assert.match(prompt, /do not quantize pixels/i);
 });
 
 test('Prompt Director system contract is concise, modality-aware and truth-preserving', () => {
