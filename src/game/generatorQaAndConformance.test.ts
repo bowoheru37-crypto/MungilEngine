@@ -181,7 +181,18 @@ test('P9.7 unified asset contract integrates image, sprite, glb, humanoid, hud, 
   assert.equal(bridge.getUnifiedRegistry().length, 1);
 });
 
-test('directional sprite sheet contract validates bounded grid and resolves 8-way movement plus animation timing', () => {
+test('directional sprite sheet contract validates bounded grid, target slots and 8-way animation timing', () => {
+  const directionalTargetSlots = ['2d_hero', '2d_enemy', '2d_companion'] as const;
+  const imageMetadata = { kind: 'image' as const, mime: 'image/png' };
+  const modelMetadata = { kind: 'model' as const, mime: 'model/gltf-binary' };
+  for (const slotId of directionalTargetSlots) {
+    assert.ok(LIVE_GAMEPLAY_SLOTS.some((slot) => slot.id === slotId),
+      `${slotId} must remain a canonical gameplay slot`);
+    assert.equal(SLOT_TO_UNIFIED_CLASS[slotId], 'sprite');
+    assert.equal(isAssetCompatibleWithSlot(imageMetadata, slotId), true);
+    assert.equal(isAssetCompatibleWithSlot(modelMetadata, slotId), false);
+  }
+
   const sheet = {
     schemaVersion: 1 as const,
     layout: 'frame-columns-direction-rows' as const,
