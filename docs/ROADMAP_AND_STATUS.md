@@ -1687,7 +1687,7 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 ## Prompt artifact-contract truthfulness — 22 December 2026
 
 - Opened a narrow prompt-contract correction against the post-PR #620 mainline. The canonical `PROMPT_PROFILE_CONTRACTS` in `src/engine/promptTemplates.ts` previously described JPEG, MP3 and MP4/WebM outputs although `generationContracts.ts` does not accept those artifact formats.
-- Corrected the image/edit/cutout/sprite/texture wording to PNG/WebP; music/ambience/voice/SFX to WAV/OGG; and video to structured storyboard/shot-list JSON or individual PNG/WebP frame candidates. MP4/WebM remains explicitly pending/unsupported until a video verifier and target adapter exist.
+- Corrected modality wording to distinguish the generic artifact contract from dedicated media routes: provider image accepts PNG/JPEG/WebP with bounded dimension/hash checks; server audio routes accept WAV/OGG structurally and MP3/AAC by signature/size; server video routes accept MP4/WebM by signature/size only. None of these signature/structure gates is a full decoder or perceptual acceptance.
 - Tightened GLB wording to bounded glTF preflight and JSON procedural manifests, without implying complete topology, UV, rig, animation or runtime acceptance. Media structure checks are explicitly distinguished from full decode, pixel/audio semantics and perceptual review.
 - Bumped the prompt profile version to `2026.12.2` and added offline tests that prevent unsupported format promises from reappearing.
 - Scope is truthful contract metadata and tests only; no provider, runtime, decoder or media format support is added by this change.
