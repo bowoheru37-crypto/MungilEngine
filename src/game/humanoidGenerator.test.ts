@@ -116,6 +116,81 @@ test('generates a deterministic 29-bone humanoid with normalized four-influence 
   b.dispose();
 });
 
+test('realistic humanoids generate bounded PBR eye detail assemblies from canonical facial landmarks', async () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Photorealistic guardian with blue eyes and layered bronze armor',
+    seed: 5621,
+    qualityTier: 'mobile',
+    artStyle: 'realistic',
+  });
+  try {
+    const eyeRoot = asset.bones.get('Head')?.getObjectByName('MUNGIL_ProceduralEyeDetails');
+    assert.ok(eyeRoot, 'realistic style should attach eye details to the existing Head bone');
+    assert.equal(asset.root.userData.faceDetailPipeline, 'MUNGIL_PBR_PROCEDURAL_EYES_V1');
+    assert.equal(asset.root.userData.proceduralEyeCount, 2);
+    assert.equal(asset.mesh.userData.proceduralEyeCount, 2);
+
+    for (const side of ['left', 'right'] as const) {
+      const eye = eyeRoot.getObjectByName('MUNGIL_Eye_' + side);
+      assert.ok(eye, 'missing eye assembly: ' + side);
+      for (const part of ['Sclera_', 'IrisRim_', 'Iris_', 'Pupil_', 'CornealHighlight_']) {
+        const mesh = eye.getObjectByName(part + side);
+        assert.ok(mesh, 'missing ' + part + side);
+        assert.ok((mesh as THREE.Mesh).geometry.getAttribute('position').count > 0);
+      }
+    }
+    for (const name of ['UpperEyelidContour_left', 'LowerEyelidContour_left', 'UpperEyelidContour_right', 'LowerEyelidContour_right']) {
+      assert.ok(eyeRoot.getObjectByName(name), 'missing static eyelid contour ' + name);
+    }
+    const sclera = eyeRoot.getObjectByName('Sclera_left') as THREE.Mesh;
+    assert.ok(sclera.material instanceof THREE.MeshPhysicalMaterial);
+    const iris = eyeRoot.getObjectByName('Iris_left') as THREE.Mesh;
+    assert.ok(iris.material instanceof THREE.MeshStandardMaterial);
+    assert.equal((iris.material as THREE.MeshStandardMaterial).color.getHex(), 0x416d9b,
+      'explicit blue-eye prompt should determine iris color');
+
+    let geometryDisposed = false;
+    let materialDisposed = false;
+    sclera.geometry.addEventListener('dispose', () => { geometryDisposed = true; });
+    (sclera.material as THREE.Material).addEventListener('dispose', () => { materialDisposed = true; });
+
+    const bytes = await exportHumanoidGlb(asset);
+    const validation = await validateBytes(bytes);
+    assert.equal(validation.issues.numErrors, 0, 'GLB eye detail export must pass glTF validation');
+    const glb = readGlbJson(bytes);
+    const nodes = glb.nodes as Array<{ name?: string }>;
+    for (const name of [
+      'MUNGIL_Eye_left', 'MUNGIL_Eye_right', 'Sclera_left', 'Iris_right', 'Pupil_left',
+      'UpperEyelidContour_left', 'LowerEyelidContour_right',
+    ]) {
+      assert.ok(nodes.some((node) => node.name === name), 'GLB is missing procedural eye node ' + name);
+    }
+
+    asset.dispose();
+    assert.equal(geometryDisposed, true, 'eye geometry must be disposed with the humanoid asset');
+    assert.equal(materialDisposed, true, 'eye material must be disposed with the humanoid asset');
+  } catch (error) {
+    asset.dispose();
+    throw error;
+  }
+});
+
+test('non-realistic humanoid styles do not allocate photoreal PBR eye detail geometry', () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Pixel art guardian with blue eyes',
+    seed: 5621,
+    qualityTier: 'mobile',
+    artStyle: 'stylized',
+  });
+  try {
+    assert.equal(asset.root.userData.faceDetailPipeline, 'none');
+    assert.equal(asset.root.userData.proceduralEyeCount, 0);
+    assert.equal(asset.bones.get('Head')?.getObjectByName('MUNGIL_ProceduralEyeDetails'), undefined);
+  } finally {
+    asset.dispose();
+  }
+});
+
 test('craniofacial construction applies bounded Loomis orientation and rejects non-finite metrics', () => {
   const front = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0 });
   const turned = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 35, cranialPitchDeg: -12 });

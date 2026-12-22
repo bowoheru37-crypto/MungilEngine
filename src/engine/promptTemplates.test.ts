@@ -92,6 +92,9 @@ test('humanoid model, sprite and animation prompts carry a bounded eight-directi
     assert.match(prompt, /Bargue comparative measurement/i, profile);
     assert.match(prompt, /Gurney value/i, profile);
     assert.match(prompt, /pupil centers/i, profile);
+    assert.match(prompt, /upper\/lower eyelid contours/i, profile);
+    assert.match(prompt, /sclera exposure, iris diameter\/hue, pupil size/i, profile);
+    assert.match(prompt, /one coherent gaze target/i, profile);
     assert.match(prompt, /eight subject-facing directions at 0\/45\/90\/135\/180\/225\/270\/315/i, profile);
     assert.match(prompt, /camera elevations 10\/25\/45/i, profile);
     assert.match(prompt, /50mm perspective/i, profile);
