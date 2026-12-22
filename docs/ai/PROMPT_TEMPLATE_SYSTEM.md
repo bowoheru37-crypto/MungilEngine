@@ -22,7 +22,7 @@ The template system is an instruction scaffold, not a model, renderer, asset gen
 
 ## Continuous artwork default
 
-Procedural image and sprite prompts default to continuous geometry/vector or high-resolution antialiased raster output. Coarse pixel-cell quantization, nearest-neighbour enlargement and low-resolution pixel-grid rendering are excluded from the default output contract. A sprite-sheet frame grid describes frame layout only; it does not authorize a pixel grid inside each frame. Renderer-level output validation remains necessary: prompt wording is not proof that the returned bytes meet this contract.
+Procedural image and sprite prompts default to continuous geometry/vector or high-resolution antialiased raster output. Coarse pixel-cell quantization, nearest-neighbour enlargement and low-resolution pixel-grid rendering are excluded from the default output contract. A sprite-sheet frame grid describes frame layout only; it does not authorize a pixel grid inside each frame. Renderer-level output validation remains necessary: prompt wording is not proof that the returned bytes meet this contract. The existing sprite owner records `renderingMode` (`continuous` or `pixel-grid`) on rendered and forged assets. Continuous defaults use bounded 256px output, coverage-aware raster primitives and premultiplied-alpha resampling; pixel-grid rendering is retained only for explicit pixel/retro/raycast selection or an explicit mode override. This improves the local procedural raster path but does not certify photorealistic 3D anatomy or provider-returned media.
 
 ## Supported prompt profiles
 

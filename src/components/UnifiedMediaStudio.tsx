@@ -966,6 +966,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       width: activeRaster.width,
       height: activeRaster.height,
       styleId: activeStyleId,
+      renderingMode: activeStyleId === 'pixel' || activeStyleId === 'retro' || activeStyleId === 'raycast' ? 'pixel-grid' : 'continuous',
       seed,
       salt,
       rgba: activeRaster.rgba,

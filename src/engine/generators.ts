@@ -106,7 +106,7 @@ export const BRUSH_TECHNIQUE_OPTIONS: ReadonlyArray<{
 
 export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   CameraPerspective: 'orthographic_2_5d',
-  ArtStyle: 'pixel_art',
+  ArtStyle: 'semi_realistic_pbr',
   SkillMovement: 'dash_slash',
   BehavioralStyle: 'heroic_guardian',
   DressStyle: 'Lantern Traveler Cloak',
@@ -115,7 +115,7 @@ export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   ColorMood: 'Warm Amber & Indigo',
   CameraAngle: 'eye_level_hero',
   LightingBias: 'golden_rim_chiaroscuro',
-  BrushTechnique: 'crisp_pixel_dither',
+  BrushTechnique: 'painterly_impasto',
   StylisticSalt: 0,
 };
 
@@ -132,6 +132,13 @@ const ART_STYLE_TO_ID: Record<ArtStyle, ArtStyleId> = {
   lowpoly_3d: 'realistis',
   semi_realistic_pbr: 'realistis',
   retro_raycast: 'raycast',
+};
+
+const CONTINUOUS_DEFAULT_STYLE: Readonly<Record<ArtStyleId, ArtStyleId>> = {
+  pixel: 'vector', retro: 'watercolor', raycast: 'isometric',
+  anime: 'anime', clay: 'clay', cyberpunk: 'cyberpunk', dark: 'dark',
+  flat: 'flat', vector: 'vector', watercolor: 'watercolor',
+  isometric: 'isometric', realistis: 'realistis',
 };
 
 const ART_ID_TO_CONTEXT_STYLE: Record<ArtStyleId, ArtStyle> = {
@@ -317,7 +324,11 @@ export function constructMultiPassContext(input: {
   });
   // Respect the existing pinStylisticParams contract: pinned/default styling must not be replaced by seeded art-style selection.
   if (!input.context?.ArtStyle && !input.pinStylisticParams) {
-    styledContext.ArtStyle = ART_ID_TO_CONTEXT_STYLE[creativeDirection.styleId];
+    // Pixel-art remains available only when explicitly selected. Unpinned defaults
+    // may vary stylistically, but cannot silently route a continuous request through
+    // the legacy low-resolution pixel-grid rasterizer.
+    const selectedStyle = CONTINUOUS_DEFAULT_STYLE[creativeDirection.styleId];
+    styledContext.ArtStyle = ART_ID_TO_CONTEXT_STYLE[selectedStyle];
   }
 
   const proceduralKernel = input.includeProceduralKernel
@@ -518,7 +529,7 @@ export class ProceduralSpriteDrawingEngine {
       pinStylisticParams: opts.pinStylisticParams,
     });
     const enrichedContext = multiPass.context;
-    const styleId = multiPass.creativeDirection.styleId;
+    const styleId = mapArtStyleToEngineId(enrichedContext.ArtStyle);
     const pose = SKILL_TO_POSE[enrichedContext.SkillMovement] ?? 'idle';
     const contextSeed = Number(
       `0x${computeChecksum(
@@ -530,7 +541,8 @@ export class ProceduralSpriteDrawingEngine {
       poseOverride: pose,
       lowFpsMode: opts.lowFpsMode,
       framePhase: opts.framePhase,
-      size: opts.size,
+      size: opts.size ?? (styleId === 'pixel' || styleId === 'retro' || styleId === 'raycast' ? 32 : 256),
+      renderingMode: styleId === 'pixel' || styleId === 'retro' || styleId === 'raycast' ? 'pixel-grid' : 'continuous',
       silhouette: multiPass.diversification.silhouette,
       harmonicTriad: multiPass.diversification.harmonicTriad,
       lockedColorRgb: multiPass.diversification.boundaries.lockedColorRgb,

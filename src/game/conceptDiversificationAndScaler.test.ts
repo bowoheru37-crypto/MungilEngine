@@ -278,9 +278,11 @@ test('multi-pass generator integrates deterministic art direction without overri
   const renderedA = proceduralSpriteEngine.generate(prompt, 551, undefined, { variationSalt: 21 });
   const renderedB = proceduralSpriteEngine.generate(prompt, 551, undefined, { variationSalt: 22 });
   assert.notEqual(renderedA.styleId, renderedB.styleId);
-  assert.equal(renderedA.styleId, constructMultiPassContext({
+  const selectedAStyle = constructMultiPassContext({
     basePrompt: prompt, seed: 551, variationSalt: 21,
-  }).creativeDirection.styleId);
+  }).creativeDirection.styleId;
+  const expectedContinuousStyle = selectedAStyle === 'pixel' ? 'vector' : selectedAStyle === 'retro' ? 'watercolor' : selectedAStyle === 'raycast' ? 'isometric' : selectedAStyle;
+  assert.equal(renderedA.styleId, expectedContinuousStyle);
   assert.ok(renderedA.sprite.validation.passed);
   assert.ok(renderedB.sprite.validation.passed);
   assert.notEqual(renderedA.context.ArtStyle, renderedB.context.ArtStyle);
@@ -310,7 +312,7 @@ test('multi-pass generator integrates deterministic art direction without overri
   assert.equal(pinnedDefaultStyle.creativeDirection.styleId, pinnedExplicitDefault.creativeDirection.styleId);
   assert.equal(pinned.creativeDirection.camera, 'orthographic');
   assert.equal(pinned.creativeDirection.palette, 'warm-analogous');
-  assert.equal(pinned.creativeDirection.surfaceTechnique, 'cel-ramp');
+  assert.equal(pinned.creativeDirection.surfaceTechnique, 'dry-brush');
 
   const blueprint = generateCompleteGameBlueprint(
     551, prompt, undefined, { ...DEFAULT_GENERATION_CONTEXT, ArtStyle: 'watercolor_hand' }, 11,

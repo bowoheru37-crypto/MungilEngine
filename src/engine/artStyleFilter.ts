@@ -355,7 +355,7 @@ export function buildAllArtStyleFilterPreviews(input: {
       width: downsampled.width,
       height: downsampled.height,
       rgba: filtered,
-      dataUrl: encodeRgbaToCrispDataUrl(downsampled.width, downsampled.height, filtered),
+      dataUrl: encodeRgbaToCrispDataUrl(downsampled.width, downsampled.height, filtered, styleId === 'pixel' || styleId === 'retro' || styleId === 'raycast' ? 'pixel-grid' : 'continuous'),
     };
   });
 }
