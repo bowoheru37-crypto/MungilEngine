@@ -605,3 +605,12 @@ Do not repeat already merged and tested work (#567, #568, #569 and prior focused
 - On `657d565e3816f6edb4fdeb576941125f5b4a1f5a`, Mungil Web & TypeScript CI run `50729011633` completed successfully. Node 22, 24 and 26 jobs passed; Dependency Review passed; CodeQL JavaScript/TypeScript, Python, Actions and C/C++ jobs passed; production build, unit tests, TypeScript, lint, Firestore rules lint, repository security scan and cross-platform static analysis passed.
 - MUNGIL Android CI run `50729011628` remains PENDING with no jobs started at the latest poll. Do not mark this exact-main checkpoint fully green until Android completes. Prior Android API 21 evidence belongs to the earlier PR #569 merge SHA and is not a substitute for the latest exact-main run.
 - This is a documentation-only commit; no source/runtime behavior changed.
+
+
+## Verified execution checkpoint — 22 December 2026
+
+See [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md) for the full repository-scoped PR/issue inventory, exact-head CI run IDs, workstream maturity matrix and release decision.
+
+This checkpoint confirms PR #604, #606, #607 and #608 merged; PR #609 remains Draft/open with Web Node 22/24/26, Dependency Review, configured CodeQL and Cloud Run container smoke passing. Its Android scope check passed, while Android build/instrumentation/API 21 jobs were skipped by path scope. The PR exposes the existing directional-atlas binding flow to canonical 2D Hero/Enemy/Companion slots and does not establish universal gameplay or physical-device acceptance.
+
+Issues #382 and #386 are now reported CLOSED by GitHub, but their closure is tracker state, not a claim that all generation modalities, visual-quality gates, durable orchestration, physical-device checks or prompt-to-playable acceptance are complete. The current open issue inventory is recorded in the live status document. Production remains HOLD under #110; preserve all existing canonical owners and do not infer readiness from CI or container smoke alone.
