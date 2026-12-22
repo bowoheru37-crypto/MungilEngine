@@ -1541,3 +1541,63 @@ The existing `GameViewport` now consumes the canonical directional sprite metada
 
 The existing arena companion model now exposes its actual fixed-step movement velocity (zero outside Co-Play), allowing the same resolver to calculate its facing without wall-clock position sampling. Regression tests cover finite/nonzero Co-Play velocity and stale-velocity clearing in non-Co-Play mode. This makes the existing enemy/companion directional metadata executable in these current 2D Story/Arena render paths; it does not imply that every GameSpec genre, scene runtime, 3D NPC or arbitrary custom simulation is already wired to this renderer. PR #608 merged as `637611b603cd253450478df3a5ab6e9f1f4d3039` after exact-head Web/TypeScript Node 22/24/26, tests, type-check, production build, configured CodeQL C/C++, JavaScript/TypeScript, Python and Actions, Dependency Review, and Cloud Run container build/start/HTTP smoke passed. Android scope validation passed; Android build, instrumentation and API 21 jobs were skipped by TypeScript path scope. Post-merge main workflows on `637611b603cd253450478df3a5ab6e9f1f4d3039` were queued at this documentation checkpoint; Vercel status was pending. Eight-direction visual artist acceptance and physical Android API 21 profiling remain separate gates.
 
+
+
+## Live repository reconciliation — 22 December 2026 (Asia/Jakarta)
+
+This addendum records the GitHub state inspected on 22 December 2026. It supersedes older PR/issue inventories above where they conflict. Older entries remain historical evidence, not current state.
+
+### Pull requests and exact-head checks
+
+- **Open PR inventory: one PR, #609 (DRAFT)** — [feat(studio): bind humanoid directional atlases to enemy and companion slots](https://github.com/bowoheru37-crypto/MungilEngine/pull/609). Head: `7924fdb531228a6061570990c3e20023705bc629`; recorded base snapshot: `f9b40d16011bd62743549faf69c710a94cf4852b`. It adds a destination selector for canonical `2d_hero`, `2d_enemy`, and `2d_companion` slots, reuses `liveAssetBridge.importBytesAndBind`, preserves explicit replacement confirmation and the 512 KiB mobile sprite ceiling, and requires schema-v2 four-state atlases for Enemy/Companion. It does not add a second registry or binding API.
+- PR #609 exact-head Web/TypeScript run `51015289010`: Node 22/24/26, Dependency Review, and configured CodeQL C/C++, JavaScript/TypeScript, Python and Actions jobs all **passed**.
+- PR #609 exact-head Android run `51015289103`: Android scope **passed**; Android build, instrumentation and API 21 jobs were **skipped** by path scope. This is not physical-device/API 21 validation.
+- PR #609 exact-head Cloud Run run `51015288950`: container build/start/HTTP smoke **passed**; actual Cloud Run deployment was **skipped** because deployment configuration is unavailable.
+- The checks above establish CI success for the current head, not visual artist acceptance, physical Android acceptance, or universal renderer coverage. PR #609 is still Draft/open and has not been merged. Do not describe it as integrated on main.
+- No other open PR was returned by the repository-scoped GitHub search at this checkpoint.
+
+### Mainline changes verified on 22 December
+
+- PR #604 merged: bounded five-digit hand/foot details integrated with the existing humanoid geometry/rig and camera framing. These are rigid appendage detail meshes, not articulated finger joints, grip/IK poses or tendon deformation.
+- PR #606 merged as `a89c626b758c926bf9a73dcdcb967edde92c4926`: byte-verified 96-view camera review coverage and bounded manifest/GLB camera metadata. These review views are not playable animation frames and do not replace visual QA.
+- PR #607 merged as `a484acd99b89fc7ea20948d5fc8f45b644e0eec1`: MediaPipe landmark yaw/pitch/roll canonicalization with pose-invariance and mirrored-landmark regression coverage. This is sparse landmark pose canonicalization, not dense facial reconstruction or biometric identity recognition.
+- PR #608 merged as `637611b603cd253450478df3a5ab6e9f1f4d3039`: current 2D Story/Arena/Co-Play renderer paths consume canonical eight-way directional metadata for enemy, hero and companion. It does not prove all genres, arbitrary scenes, 3D NPCs or every runtime are wired.
+- Earlier 22 December merges #588–#607 also include render-state restoration, camera coverage, animation frame export, Hero atlas binding, procedural style separation and bounded humanoid construction refinements. Their capability boundaries remain as recorded in their PRs; do not infer end-to-end prompt-to-playable completion from these individual merges.
+
+### Current open issue inventory — 11
+
+- **#110 — OPEN / RELEASE HOLD:** production security, authenticated readiness, multi-instance Redis/OAuth, tenant/resource authorization, CSRF/edge controls, provider spend caps and authenticated production smoke remain unverified.
+- **#106 — OPEN / PARTIAL:** quality governance across security, reliability, resource bounds, platform compatibility and measured performance.
+- **#113 — OPEN / PARTIAL:** canonical contracts and deterministic subsystem integration.
+- **#114 — OPEN / PARTIAL:** typed language, aggregate semantics, deterministic RNG and common-subset cross-target differential fixtures. Go/Python/LuaJIT remain Native C ABI v1 World/Entity adapters, not .mg compilers or MBIN2 runners.
+- **#121 — OPEN / PARTIAL:** MCP modern/legacy protocol support exists, but full Streamable HTTP and official conformance are not established.
+- **#328 — OPEN / PARTIAL:** local asset intake, GIF, ZIP import/export and same-session offline handling exist; authenticated resumable remote transfer, durable cross-session bytes, complete scene/project round trips, format fidelity, native adapters and physical-device validation remain outstanding.
+- **#134 — OPEN / PLANNING/PARTIAL:** bounded read-only cross-engine and optical-media analysis/mapping; do not claim full importer or arbitrary project round-trip support without implementation evidence.
+- **#183 — OPEN / DECISION/PARTIAL:** prohibited Zod/LM Studio SDK dependency path has been removed from main; the remaining issue is a product/capability decision and acceptance for dependency-free LM Studio parity. Do not restore the retired SDK or force a Zod override.
+- **#265 — OPEN / PARTIAL:** Android minimum remains API 21; emulator checks do not certify physical Itel A70, ARMv7/ARM64 performance or full cross-platform language interop.
+- **#353 — OPEN / PARTIAL:** Gradle alignment work has landed, but dependency inventory, Compose/Kotlin/AGP/CodeQL compatibility and upgrade policy still need explicit reconciliation.
+- **#445 — OPEN / PARTIAL:** Google AI Studio pushes still require a full file-by-file and commit-level audit against canonical main; commit-count comparison is not a complete security or behavior review.
+
+GitHub reports Issues **#382 and #386 as CLOSED** at this checkpoint. This records their tracker state only; it must not be interpreted as proof that every broad modality, visual-quality, physical-device, durable workflow or prompt-to-playable capability is complete. Remaining work is still governed by the open issues above and the explicit capability boundaries in merged PRs.
+
+### Cross-workstream status
+
+| Workstream | Status | Remaining evidence / blockers |
+|---|---|---|
+| Prompt Studio and prompt compilation | PARTIAL | Live provider-to-artifact acceptance, golden prompt quality, capability-based routing, provenance, cancellation and complete target validation |
+| Humanoid/character generator | IMPROVED / PARTIAL | Artist review of anatomy, face, hands, feet, materials, deformation, topology/UV, animation quality and real-device performance |
+| Procedural multi-style renderer | PARTIAL | Validate style separation across representative scenes and targets; prove visual diversity and stable semantics beyond deterministic offline fixtures |
+| Directional sprite/animation | PARTIAL | #609 target-slot PR remains draft; visual acceptance and broader genre/runtime integration remain separate gates |
+| Prompt-to-playable pipeline | PARTIAL | Production DAG raster artifact wiring, actual provider artifacts, repair loop, durable task journal and full gameplay smoke |
+| Mungil Language / MBIN2 / WASM / C99 | PARTIAL | Typed aggregate semantics, deterministic RNG, full common-subset differential tests, host capability/resource proofs and ARM measurements |
+| Unified Asset I/O | PARTIAL | Remote authenticated transfer, durable offline bytes, full round-trip fidelity and native adapters |
+| MCP | PARTIAL | Streamable HTTP, transport lifecycle and official conformance |
+| Backend security | BLOCKING / HOLD | Authenticated live readiness, tenant isolation, multi-instance state, CSRF/edge, billing caps and secrets/runtime proof |
+| Android low-end performance | UNVERIFIED | Physical API 21 device, Itel A70 profiling, memory/thermal/soak and ARMv7/ARM64 measurements |
+| Deployment | INCONCLUSIVE | Container smoke is not deployment; Vercel application-handler readiness remains unverified where Security Checkpoint intercepts requests |
+
+### Release decision and execution guardrails
+
+**Production release remains HOLD.** Do not equate passing source CI, container smoke, a READY Vercel build, or a merged PR with authenticated production readiness. No secret values are recorded here. Preserve the canonical parser/compiler/runtime/provider router/asset registry/task graph and extend their existing owners. Do not bulk-merge stale branches, weaken security checks, claim skipped Android jobs as passes, or mark visual/physical acceptance complete without evidence.
+
+Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) complete typed language and canonical contracts (#113/#114); (3) finish Prompt Studio/provider artifact acceptance and the existing generator-to-runtime path; (4) finish #328 asset I/O; (5) complete #121 MCP and #445 AI Studio governance; (6) run physical API 21/low-end device validation. PR #609 remains an isolated, already CI-green draft awaiting its review/merge disposition.
