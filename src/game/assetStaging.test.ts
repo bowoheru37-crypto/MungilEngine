@@ -73,7 +73,7 @@ test('STL and PLY are reachable through strict Workshop intake and staging', asy
     '0 1 0',
     '3 0 1 2',
     '',
-  ].join('\\n'));
+  ].join('\n'));
 
   assert.equal(classifyWorkshopAsset('models/triangle.stl', stl).status, 'supported');
   assert.equal(classifyWorkshopAsset('models/triangle.ply', ply).status, 'supported');
