@@ -690,6 +690,29 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.equal(activeRenderTarget, priorRenderTarget);
   assert.equal(activeScissorTest, true);
 
+  await assert.rejects(
+    renderHumanoidCameraCoverageViews(asset, renderer, scene, {
+      width: 256,
+      height: 256,
+      elevationsDeg: [10],
+      projections: ['orthographic'],
+      cameraOrbitModes: ['fixed'],
+      maxBytesPerView: 1024,
+      maxTotalBytes: 1024,
+    }),
+    /HUMANOID_DIRECTIONAL_TOTAL_BYTE_BUDGET_EXCEEDED/,
+    'coverage rendering must stop when the cumulative output exceeds its byte budget',
+  );
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0,
+    'cameras must be removed after a budget-limited coverage failure');
+  assert.equal(width, 320, 'renderer width must be restored after budget failure');
+  assert.equal(height, 200, 'renderer height must be restored after budget failure');
+  assert.equal(pixelRatio, 1.5, 'renderer pixel ratio must be restored after budget failure');
+  assert.equal(activeRenderTarget, priorRenderTarget, 'render target must be restored after budget failure');
+  assert.deepEqual(activeViewport.toArray(), [11, 12, 300, 190]);
+  assert.deepEqual(activeScissor.toArray(), [3, 4, 80, 70]);
+  assert.equal(activeScissorTest, true);
+
   const previousMeshBoundsReference = asset.mesh.boundingBox;
   const previousMeshSphereReference = asset.mesh.boundingSphere;
   const previousMeshBounds = previousMeshBoundsReference?.clone() ?? null;
