@@ -614,3 +614,14 @@ See [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md) for the full repository-scope
 This checkpoint confirms PR #604, #606, #607 and #608 merged; PR #609 remains Draft/open with Web Node 22/24/26, Dependency Review, configured CodeQL and Cloud Run container smoke passing. Its Android scope check passed, while Android build/instrumentation/API 21 jobs were skipped by path scope. The PR exposes the existing directional-atlas binding flow to canonical 2D Hero/Enemy/Companion slots and does not establish universal gameplay or physical-device acceptance.
 
 Issues #382 and #386 are now reported CLOSED by GitHub, but their closure is tracker state, not a claim that all generation modalities, visual-quality gates, durable orchestration, physical-device checks or prompt-to-playable acceptance are complete. The current open issue inventory is recorded in the live status document. Production remains HOLD under #110; preserve all existing canonical owners and do not infer readiness from CI or container smoke alone.
+
+
+## Follow-up evidence and governance reconciliation — 22 December 2026
+
+The latest poll is recorded in [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md). PR #609 remains Draft/open, unmerged, and GitHub currently reports mergeability unresolved (`mergeable: false`); its exact-head Web/TypeScript, Android scope and Cloud Run container smoke checks passed, while Android build/instrumentation/API 21 and actual deployment are not established by those runs.
+
+The documentation update CI is not yet fully green: the earlier status commit's Web run was cancelled and Android was still in progress; the subsequent roadmap commit's Web run was in progress and Android pending at the latest poll. Re-poll exact commit runs before claiming success.
+
+Issues #382 and #386 are closed in GitHub, but their issue bodies retain stale statements that they remain open and list unfinished acceptance items. Tracker closure is not capability acceptance. Owner review is required to reconcile closure rationale and evidence without inventing completion or reopening issues automatically.
+
+The repository still has 11 open issues and one open Draft PR. Production remains HOLD until #110 security/release gates and all applicable acceptance evidence are satisfied.
