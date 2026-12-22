@@ -22,6 +22,13 @@ import {
 } from '../game/bowoSim';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
 
+const DIRECTIONAL_ATLAS_TARGETS = [
+  { value: '2d_hero', label: '2D Hero' },
+  { value: '2d_enemy', label: '2D Enemy' },
+  { value: '2d_companion', label: '2D Companion' },
+] as const;
+type DirectionalAtlasTargetSlot = typeof DIRECTIONAL_ATLAS_TARGETS[number]['value'];
+
 const QUALITY_OPTIONS: Array<{ value: HumanoidQualityTier; label: string }> = [
   { value: 'mobile', label: 'Mobile' },
   { value: 'hero', label: 'Hero' },
@@ -146,6 +153,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [animationLoop, setAnimationLoop] = useState(true);
   const [animationPlaying, setAnimationPlaying] = useState(true);
   const [slot, setSlot] = useState<LiveGameplaySlotId>('3d_hero');
+  const [directionalTargetSlot, setDirectionalTargetSlot] = useState<DirectionalAtlasTargetSlot>('2d_hero');
   const [asset, setAsset] = useState<HumanoidAsset | null>(null);
   const [busy, setBusy] = useState(false);
   const [preparedDirectionalAtlas, setPreparedDirectionalAtlas] = useState<PreparedDirectionalAtlas | null>(null);
@@ -1011,13 +1019,18 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
   };
 
-  const bindDirectionalAtlasToHero = async () => {
+  const bindDirectionalAtlasToSlot = async () => {
     const prepared = preparedDirectionalAtlas;
     if (!prepared || busy) return;
     if (!prepared.mobileBudgetPassed) {
       setStatus('DIRECTIONAL_ATLAS_EXCEEDS_512_KIB_MOBILE_SPRITE_BUDGET');
       return;
     }
+    if (directionalTargetSlot !== '2d_hero' && prepared.spriteSheet.schemaVersion !== 2) {
+      setStatus('DIRECTIONAL_NPC_BIND_REQUIRES_FOUR_STATE_ATLAS');
+      return;
+    }
+    const targetLabel = DIRECTIONAL_ATLAS_TARGETS.find((item) => item.value === directionalTargetSlot)?.label ?? '2D slot';
     const sourceClipsStillExist = prepared.sourceAnimationNames.every((name) =>
       asset?.animations.some((clip) => clip.name === name));
     const singleClipSettingsMatch = prepared.spriteSheet.schemaVersion === 1
@@ -1027,9 +1040,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       setStatus('DIRECTIONAL_ATLAS_STALE_REEXPORT_REQUIRED');
       return;
     }
-    const existing = liveAssetBridge.getBinding('2d_hero');
+    const existing = liveAssetBridge.getBinding(directionalTargetSlot);
     if (existing && typeof window !== 'undefined' && typeof window.confirm === 'function' &&
-        !window.confirm('Replace the currently bound 2D Hero asset with this directional animation atlas?')) {
+        !window.confirm(`Replace the currently bound ${targetLabel} asset with this directional animation atlas?`)) {
       return;
     }
     setBusy(true);
@@ -1037,12 +1050,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       const result = await liveAssetBridge.importBytesAndBind({
         bytes: prepared.bytes,
         fileName: prepared.fileName,
-        targetSlot: '2d_hero',
+        targetSlot: directionalTargetSlot,
         directionalSpriteSheet: prepared.spriteSheet,
       });
       if (!result.ok) throw new Error(result.error || 'DIRECTIONAL_ATLAS_BIND_FAILED');
       if (mountedRef.current) {
-        setStatus(`Bound ${prepared.spriteSheet.animationName} atlas to 2D Hero · 8 directions × 8 frames · ${(prepared.bytes.byteLength / 1024).toFixed(0)} KB · SHA-256 ${prepared.checksum.slice(0, 12)}…`);
+        setStatus(`Bound ${prepared.spriteSheet.animationName} atlas to ${targetLabel} · 8 directions × ${prepared.spriteSheet.frameCount} frames · ${(prepared.bytes.byteLength / 1024).toFixed(0)} KB · SHA-256 ${prepared.checksum.slice(0, 12)}…`);
       }
     } catch (error) {
       if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'DIRECTIONAL_ATLAS_BIND_FAILED');
@@ -1195,19 +1208,41 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             4-state gameplay atlas
           </button>
           {preparedDirectionalAtlas && (
-            <button
-              type="button"
-              onClick={bindDirectionalAtlasToHero}
-              disabled={!preparedDirectionalAtlas.mobileBudgetPassed || busy ||
-                !preparedDirectionalAtlas.sourceAnimationNames.every((name) => asset?.animations.some((clip) => clip.name === name)) ||
-                (preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 &&
-                  (preparedDirectionalAtlas.sourceAnimationNames[0] !== selectedAnimation ||
-                   preparedDirectionalAtlas.spriteSheet.loop !== animationLoop))}
-              className="min-h-9 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
-              title="Explicitly replace the active 2D Hero slot with the generated eight-direction atlas"
-            >
-              Bind atlas to 2D Hero
-            </button>
+            <>
+              <label className="flex min-h-9 items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+                Target slot
+                <select
+                  aria-label="Directional atlas target slot"
+                  value={directionalTargetSlot}
+                  disabled={busy}
+                  onChange={(event) => setDirectionalTargetSlot(event.target.value as DirectionalAtlasTargetSlot)}
+                  className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
+                >
+                  {DIRECTIONAL_ATLAS_TARGETS.map((target) => (
+                    <option key={target.value} value={target.value}>{target.label}</option>
+                  ))}
+                </select>
+              </label>
+              {directionalTargetSlot !== '2d_hero' && preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 && (
+                <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                  2D Enemy and Companion require the four-state gameplay atlas.
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={bindDirectionalAtlasToSlot}
+                disabled={!preparedDirectionalAtlas.mobileBudgetPassed || busy ||
+                  (directionalTargetSlot !== '2d_hero' && preparedDirectionalAtlas.spriteSheet.schemaVersion !== 2) ||
+                  !preparedDirectionalAtlas.sourceAnimationNames.every((name) => asset?.animations.some((clip) => clip.name === name)) ||
+                  (preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 &&
+                    (preparedDirectionalAtlas.sourceAnimationNames[0] !== selectedAnimation ||
+                     preparedDirectionalAtlas.spriteSheet.loop !== animationLoop))}
+                className="min-h-9 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
+                title="Explicitly bind the generated eight-direction atlas to the selected 2D gameplay slot"
+              >
+                Bind atlas to {DIRECTIONAL_ATLAS_TARGETS.find((target) => target.value === directionalTargetSlot)?.label ?? 'slot'}
+              </button>
+            </>
           )}
         </div>
 
