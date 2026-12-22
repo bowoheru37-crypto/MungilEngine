@@ -1941,7 +1941,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   }}
                   className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                 >
-                  <option value="local-fast-raster">Offline Procedural Raster (Offline)</option>
+                  <option value="local-fast-raster">Offline Procedural Raster</option>
                   <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image</option>
                   <option value="gemini-nano-banana-3">Gemini Nano Banana 3</option>
                 </select>
