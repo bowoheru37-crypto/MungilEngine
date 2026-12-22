@@ -17,6 +17,7 @@ import {
   createProjectDocument,
   loadProjectDocumentLocal,
   saveProjectDocumentLocal,
+  clearProjectDocumentLocal,
   saveProjectToLibraryLocal,
   type MungilProjectDocument,
 } from './engine/runtime/projectDocument';
@@ -163,11 +164,15 @@ export function App() {
         updatedAt: new Date().toISOString(),
       });
       const activeSaved = saveProjectDocumentLocal(updated);
+      if (!activeSaved.ok) {
+        console.warn('Active project asset bindings could not be persisted locally.');
+        return current;
+      }
       const librarySaved = current.projectId === 'proj_active_workspace'
-        ? { ok: true }
+        ? { ok: true, bytes: 0 }
         : saveProjectToLibraryLocal(updated);
-      if (!activeSaved.ok || !librarySaved.ok) {
-        console.warn('Project asset bindings could not be persisted locally.');
+      if (!librarySaved.ok) {
+        console.warn('My Games asset binding index could not be updated.');
         saveProjectDocumentLocal(current);
         return current;
       }
@@ -410,6 +415,7 @@ export function App() {
     const doc = result.projectDocument;
     if (!switchToPlay) {
       const previousBindings = liveAssetBridge.getBindings();
+      const previousActiveDoc = loadProjectDocumentLocal();
       assetBindingSyncSuppressedRef.current = true;
       try {
         await commitImportedProjectArchive(
@@ -421,10 +427,17 @@ export function App() {
               return { ok: false, reason: restored.error ?? 'PROJECT_ASSET_BINDINGS_RESTORE_FAILED' };
             }
             const activeSave = saveProjectDocumentLocal(doc);
-            const librarySave = doc.projectId === 'proj_active_workspace' ? { ok: true, bytes: 0 } : saveProjectToLibraryLocal(doc);
-            if (!activeSave.ok || !librarySave.ok) {
+            if (!activeSave.ok) {
               await liveAssetBridge.restoreBindings(previousBindings);
-              if (!activeSave.ok) return { ok: false, reason: activeSave.reason ?? 'ACTIVE_PROJECT_SAVE_FAILED' };
+              return { ok: false, reason: activeSave.reason ?? 'ACTIVE_PROJECT_SAVE_FAILED' };
+            }
+            const librarySave = doc.projectId === 'proj_active_workspace'
+              ? { ok: true, bytes: 0 }
+              : saveProjectToLibraryLocal(doc);
+            if (!librarySave.ok) {
+              if (previousActiveDoc) saveProjectDocumentLocal(previousActiveDoc);
+              else clearProjectDocumentLocal();
+              await liveAssetBridge.restoreBindings(previousBindings);
               return { ok: false, reason: librarySave.reason ?? 'PROJECT_LIBRARY_SAVE_FAILED' };
             }
             return { ok: true };
@@ -532,9 +545,16 @@ export function App() {
       tilemap: nextMap,
       createdAt: activeProjectDoc?.createdAt,
     });
-    saveProjectDocumentLocal(updatedDoc);
-    if (updatedDoc.projectId !== 'proj_active_workspace') saveProjectToLibraryLocal(updatedDoc);
-    setActiveProjectDoc(updatedDoc);
+    const activeSave = saveProjectDocumentLocal(updatedDoc);
+    let projectPersisted = activeSave.ok;
+    if (projectPersisted && updatedDoc.projectId !== 'proj_active_workspace') {
+      const librarySave = saveProjectToLibraryLocal(updatedDoc);
+      if (!librarySave.ok) {
+        projectPersisted = false;
+        if (activeProjectDoc) saveProjectDocumentLocal(activeProjectDoc);
+      }
+    }
+    if (projectPersisted) setActiveProjectDoc(updatedDoc);
     setHudVersion((v) => v + 1);
     if (switchToPlay) {
       worldRef.current.status = 'playing';
@@ -545,15 +565,25 @@ export function App() {
   };
 
   const handleOpenLibraryProject = async (doc: MungilProjectDocument) => {
+    const previousBindings = liveAssetBridge.getBindings();
+    const previousActiveDoc = loadProjectDocumentLocal();
     assetBindingSyncSuppressedRef.current = true;
     const restored = await liveAssetBridge.restoreBindings(doc.assetBindings ?? {});
     if (!restored.ok) {
       console.warn('Project asset bindings were unavailable; opening without stale bindings:', restored.error);
       await liveAssetBridge.restoreBindings({});
     }
+    const activeSave = saveProjectDocumentLocal(doc);
+    const librarySave = saveProjectToLibraryLocal(doc);
+    if (!activeSave.ok || !librarySave.ok) {
+      if (previousActiveDoc) saveProjectDocumentLocal(previousActiveDoc);
+      else clearProjectDocumentLocal();
+      await liveAssetBridge.restoreBindings(previousBindings);
+      assetBindingSyncSuppressedRef.current = false;
+      console.warn('Project could not be opened because local persistence failed.');
+      return;
+    }
     assetBindingSyncSuppressedRef.current = false;
-    saveProjectDocumentLocal(doc);
-    saveProjectToLibraryLocal(doc);
     setActiveProjectDoc(doc);
     setGameTitle(doc.title);
     setStyleId(doc.styleId);

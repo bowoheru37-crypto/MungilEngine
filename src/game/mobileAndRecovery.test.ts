@@ -28,8 +28,11 @@ import {
 import {
   computeProjectDocumentChecksum,
   createProjectDocument,
+  clearProjectDocumentLocal,
   deleteProjectFromLibraryLocal,
   loadProjectDocumentFromLibrary,
+  loadProjectDocumentLocal,
+  saveProjectDocumentLocal,
   readProjectLibraryIndex,
   saveProjectToLibraryLocal,
   validateAndMigrateProjectDocument,
@@ -218,6 +221,10 @@ test('local My Games project persistence stores a validated document and updates
     assert.equal(deleteProjectFromLibraryLocal(first.projectId).ok, true);
     assert.equal(readProjectLibraryIndex().length, 0);
     assert.equal(loadProjectDocumentFromLibrary(first.projectId), null);
+    assert.equal(saveProjectDocumentLocal(updated).ok, true);
+    assert.equal(loadProjectDocumentLocal()?.projectId, first.projectId);
+    assert.equal(clearProjectDocumentLocal().ok, true);
+    assert.equal(loadProjectDocumentLocal(), null);
   });
 });
 

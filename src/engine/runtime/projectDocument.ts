@@ -515,6 +515,19 @@ export function loadProjectDocumentFromLibrary(projectId: string): MungilProject
   return result.ok && result.doc && result.doc.projectId === projectId ? result.doc : null;
 }
 
+export function clearProjectDocumentLocal(): { ok: boolean; bytes: number; reason?: string } {
+  try {
+    const storage = typeof window !== 'undefined'
+      ? window.localStorage
+      : (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+    if (!storage) return { ok: false, bytes: 0, reason: 'LOCAL_STORAGE_UNAVAILABLE' };
+    storage.removeItem(MUNGIL_LOCAL_PROJECT_KEY);
+    return { ok: true, bytes: 0 };
+  } catch {
+    return { ok: false, bytes: 0, reason: 'LOCAL_PROJECT_CLEAR_FAILED' };
+  }
+}
+
 export function loadProjectDocumentLocal(): MungilProjectDocument | null {
   const raw = safeJsonStorageRead<unknown>(MUNGIL_LOCAL_PROJECT_KEY);
   if (!raw) return null;
