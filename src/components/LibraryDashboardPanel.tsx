@@ -29,6 +29,7 @@ import {
 } from '../engine/runtime/projectDocument';
 import { safeJsonStorageRead, safeJsonStorageWrite } from '../engine/runtime/core';
 import { buildPlayableHtml5Export } from '../engine/storage';
+import { importExternalEngineProjectFile, type EngineImportResult } from '../engine/projectImporters';
 
 type ProjectEntry = {
   projectId: string;
@@ -43,6 +44,7 @@ type LibraryDashboardPanelProps = {
   currentProject?: MungilProjectDocument | null;
   onOpenAssets: () => void;
   onOpenProject: (doc: MungilProjectDocument) => void;
+  onRestoreProject?: (result: Extract<EngineImportResult, { ok: true }>, switchToPlay?: boolean) => void | Promise<void>;
 };
 
 const PROJECT_INDEX_KEY = 'mungil_project_library_v1';
@@ -81,12 +83,15 @@ export function LibraryDashboardPanel({
   currentProject = null,
   onOpenAssets,
   onOpenProject,
+  onRestoreProject,
 }: LibraryDashboardPanelProps) {
   const [projects, setProjects] = useState<ProjectEntry[]>(readProjectIndex);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [includeVaultAssets, setIncludeVaultAssets] = useState(true);
+  const [importingProject, setImportingProject] = useState(false);
+  const projectImportInputRef = useRef<HTMLInputElement | null>(null);
   const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [exportProgress, setExportProgress] = useState<ArchiveExportProgress | null>(null);
   const [exportToast, setExportToast] = useState<{
@@ -189,6 +194,39 @@ export function LibraryDashboardPanel({
       return;
     }
     onOpenProject(doc);
+  };
+
+  const importProjectFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!onRestoreProject) {
+      setNotice('Project restore is unavailable in this workspace.');
+      return;
+    }
+    setImportingProject(true);
+    setNotice('');
+    try {
+      const result = await importExternalEngineProjectFile(file);
+      if (!result.ok) {
+        setNotice(`Project import failed: ${result.error}`);
+        showExportToast({ status: 'error', title: 'Project import failed', detail: result.error });
+        return;
+      }
+      await onRestoreProject(result, false);
+      setProjects(readProjectIndex());
+      showExportToast({
+        status: 'success',
+        title: 'Project imported',
+        detail: `${result.projectDocument.title} · ${result.engineLabel} · ${result.conversionReport.fidelity}`,
+        filename: file.name,
+      });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'PROJECT_IMPORT_FAILED';
+      setNotice(`Project import failed: ${reason}`);
+      showExportToast({ status: 'error', title: 'Project import failed', detail: reason });
+    } finally {
+      setImportingProject(false);
+      if (projectImportInputRef.current) projectImportInputRef.current.value = '';
+    }
   };
 
   const exportProjectArchive = async (doc: MungilProjectDocument, format: 'json' | 'zip') => {
@@ -372,6 +410,27 @@ export function LibraryDashboardPanel({
               />
               <span className="whitespace-nowrap">Include Vault Assets</span>
             </label>
+            {onRestoreProject && (
+              <>
+                <input
+                  ref={projectImportInputRef}
+                  type="file"
+                  accept=".zip,.json,.mpak7,.tscn,.godot,.unity,.prefab,.uproject,.t3d,.tmx,.tmj,.rpy,.lua,.c3proj,.yaml,.yml"
+                  className="hidden"
+                  aria-label="Import project file"
+                  onChange={(event) => void importProjectFile(event.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  disabled={importingProject}
+                  onClick={() => projectImportInputRef.current?.click()}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-800 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <FolderOpen className="h-4 w-4" />
+                  <span>{importingProject ? 'Importing…' : 'Import Project'}</span>
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={onOpenAssets}
