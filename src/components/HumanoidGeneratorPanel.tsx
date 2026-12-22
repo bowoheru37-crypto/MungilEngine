@@ -1223,6 +1223,11 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
                   ))}
                 </select>
               </label>
+              {directionalTargetSlot !== '2d_hero' && preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 && (
+                <span className="text-[11px] text-amber-700 dark:text-amber-300">
+                  2D Enemy and Companion require the four-state gameplay atlas.
+                </span>
+              )}
               <button
                 type="button"
                 onClick={bindDirectionalAtlasToSlot}
