@@ -1587,7 +1587,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         bp = build.blueprint;
         playableWorld = build.world;
         const aiLabel = director ? `AI Director: ${director.title}` : 'Deterministic offline Multi-Agent builder';
-        setConceptFeedback(`${aiLabel} · ${build.readiness.dimension} game ready to play · ${build.readiness.plannedAssetCount} asset tasks remain planned`);
+        setConceptFeedback(aiLabel + ' · ' + build.readiness.dimension + ' game passed ' + build.gameplaySmokeTest.simulatedFrames + '-tick gameplay smoke test · ' + build.readiness.plannedAssetCount + ' asset tasks remain planned; media bytes are not yet verified');
       }
 
       onApplyBlueprint(bp, playableWorld);

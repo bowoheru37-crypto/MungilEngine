@@ -1,3 +1,37 @@
+# Live repository status — 23 December 2026
+
+## Current verified checkpoint
+
+**Canonical repository:** bowoheru37-crypto/MungilEngine  
+**Canonical main:** 9a5bedb4db732631e94621588b1789492bbaf624
+
+This checkpoint supersedes older point-in-time status statements below where they conflict. Historical entries remain as audit evidence and are not the current PR inventory.
+
+### Merged web and cloud foundation
+
+- **PR #642 — MERGED as 6ba800a25521f39b0c604a6fd6d50542254496f9:** Create/Explore/Play/My Games navigation, verified built-in 2D and 3D Explore experiences, and stable workspace deep links. Explore does not invent creators, ratings or play counts.
+- **PR #643 — MERGED as c8de2dcea6937803080130a3fb5a415620c726e2:** defer Firebase bootstrap and lazy-load account/API-key settings on demand.
+- **PR #646 — MERGED as 3b716fef90b369923507b001352650123b86a345:** owner-scoped Firestore project metadata and Storage archive/asset rules, verified-account constraints, bounded immutable archive objects and emulator tests.
+- **PR #647 — MERGED as b5c2a64d160f930feed4ea0faf83e50e69a244e1:** resumable content-addressed private project archive transport, SHA-256 verification, owner-scoped list/get/download and optimistic revision checks.
+- **PR #648 — MERGED as 9a5bedb4db732631e94621588b1789492bbaf624:** My Games private backup/restore UI, project schema v7.2 gameplay asset bindings, atomic runtime binding restore and shared local project-index persistence.
+
+### Current prompt-to-playable work
+
+- **PR #649 — OPEN / CI pending:** add a deterministic 30-fixed-step gameplay smoke test to the existing 2D/2.5D PromptPlayable factory. It validates runtime boot, fixed-step progress, finite player/entity state, bounded pools, movement/dash response and source-world immutability before launch.
+- This is headless simulation evidence only. It does not verify generated/imported media bytes, screenshot/render quality, external asset generation, or arbitrary 3D blueprint gameplay rules.
+- Local validation on the current worktree: TypeScript passed; 1,036 tests total, 1,030 passed, 0 failed, 6 skipped; production build passed; git diff check passed.
+- Local Node is 25.9.0, outside the supported Node 22/24/26 matrix. GitHub CI on supported Node versions is required before merge.
+- Existing build warnings remain: WABT browser fs externalization and large worker/vendor chunks. No warning was silently suppressed.
+
+### Remaining release boundaries
+
+- My Games backup/restore code is merged, but production Firebase rules have not been deployed, the production Storage bucket has not been verified, and real-account/cross-device restore, quota/billing/CORS, asset-conflict and offline-recovery acceptance remain outstanding.
+- AssetRegistry remains a user-wide Vault. Project documents persist current gameplay slot bindings, but arbitrary scene-node/procedural graph asset references are not yet project-scoped; archives include the full Vault.
+- Explore uses only verified built-in games until a real public catalog, creator ownership, moderation and publication lifecycle exist.
+- Production disposition remains **HOLD** under issue #110. No Vercel deployment, production Firebase rules deployment or cloud cross-device success is claimed by this checkpoint.
+
+---
+
 # Live repository status — 21 December 2026
 
 ## Current verified checkpoint
