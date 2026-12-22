@@ -481,3 +481,7 @@ The existing `GameViewport` owner now reads the canonical `directionalSpriteShee
 
 **Capability boundary:** this wires current 2D Story/Arena/Co-Play renderer paths. It does not certify all generated genres, every scene or runtime, 3D humanoid rigs, or visual identity quality. Existing 8×8/8×32 atlas schema validation, sprite byte ceilings and canonical asset vault/registry remain authoritative. PR #608 merged as `637611b603cd253450478df3a5ab6e9f1f4d3039` after exact-head Node 22/24/26 tests/type-check/build, all configured CodeQL analyzers, Dependency Review and Cloud Run container smoke passed. Android source compilation/instrumentation/API 21 and physical device visual acceptance were not exercised by the TypeScript-only path.
 
+## Humanoid Generator target-slot selection for directional atlases — PR under review
+
+The Humanoid Generator's prepared 8-direction atlas can now be explicitly bound to `2d_hero`, `2d_enemy` or `2d_companion` through the existing `liveAssetBridge.importBytesAndBind` owner. The chosen target is confirmed before replacing an existing binding, and success is only reported after the existing vault persistence/binding path succeeds. Hero accepts schema v1 single-action or schema v2 four-action; enemy and companion require schema v2 so the runtime receives Idle/Walk/Jump/Attack rows rather than treating a single clip as all actions. The existing 512 KiB mobile sprite ceiling, exact 8×8/8×32 layout validator, checksums and asset registry remain authoritative. No parallel binding API or asset registry is introduced.
+
