@@ -1763,8 +1763,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           </div>
         </div>
 
-        <AccountAiKeysCard compact expandTrigger={vaultExpandTrigger} />
-
+        {section !== 'concept' && (
         <section
           aria-label="Art style filters"
           className="rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-3 dark:border-slate-800 dark:bg-[#101725]"
@@ -1857,6 +1856,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             })}
           </div>
         </section>
+        )}
 
         {section === 'images' && (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -3240,6 +3240,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             </div>
           </div>
         )}
+        <AccountAiKeysCard compact expandTrigger={vaultExpandTrigger} />
+
       </div>
     </section>
   );
