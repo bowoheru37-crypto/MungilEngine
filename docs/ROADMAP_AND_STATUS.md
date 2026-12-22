@@ -1796,3 +1796,11 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Local validation: humanoid suite 33/33 passed; full repository suite 1,018 passed, 0 failed, 6 skipped; TypeScript `tsc --noEmit` passed; production Vite build passed; `git diff --check` passed.
 - The current blink control scales the eye assembly vertically; it is a bounded runtime pose primitive, not anatomically correct eyelid-surface deformation. No camera inference, face tracking, expression recognition, facial identity recognition or biometric storage is implemented. Blendshape/expression deformation and UI controls remain separate tasks.
 - Production remains HOLD pending exact-head CI and broader visual/device acceptance.
+
+ 
+## Humanoid eye-pose merge verification — 23 December 2026
+
+- PR #631 merged to canonical main as `0ce934fbce882e4beb2c76e38a720886510adc9c` from exact reviewed head `8730f48ca8304e6ca5becdc4a0d46eb77adbb30d`.
+- Exact-head Web Node 22/24/26, Dependency Review, configured CodeQL analyzers, Android scope classification, and Cloud Run container/HTTP smoke passed. Android build, instrumentation and API 21 jobs were skipped by path filters; Cloud Run deployment was skipped because deployment configuration was unavailable. These skips are not device/deployment acceptance.
+- Post-merge local verification on canonical main: full suite 1,018 passed, 0 failed, 6 skipped; focused procedural/prompt/humanoid suite 94/94 passed; TypeScript type-check passed; production Vite build passed.
+- Build still reports large WABT worker (808.53 kB) and Three.js vendor (758.65 kB) chunks. Mobile code-splitting and physical low-end Android profiling remain open. Production remains HOLD under the existing security/quality gates.
