@@ -47,8 +47,16 @@ test('server.ts transitive dependency graph uses .ts specifiers compatible with 
     visited.add(file);
     const src = fs.readFileSync(file, 'utf8');
     if (/\benum\s+\w+/.test(src)) unsupportedSyntax.push(`${path.relative('.', file)} uses enum`);
-    if (/constructor\s*\([^)]*\b(?:public|private|protected|readonly)\s+/.test(src)) {
-      unsupportedSyntax.push(`${path.relative('.', file)} uses parameter properties`);
+    // A parameter property modifier must appear before the parameter name. A
+    // `readonly` type operator after `:` (for example `items: readonly Foo[]`)
+    // is valid type syntax and must not be mistaken for a constructor property.
+    const parameterProperty = /constructor\s*\(([^)]*)\)/g;
+    let constructorMatch: RegExpExecArray | null;
+    while ((constructorMatch = parameterProperty.exec(src))) {
+      if (/(?:^|,)\s*(?:(?:public|private|protected|readonly)\s+)+(?:\.\.\.)?[A-Za-z_$][\w$]*\s*(?:[?!])?\s*:/m.test(constructorMatch[1]!)) {
+        unsupportedSyntax.push(`${path.relative('.', file)} uses parameter properties`);
+        break;
+      }
     }
     const re = /(?:from\s+|import\s*\()\s*['"](\.\.?\/[^"']+)['"]/g;
     let match: RegExpExecArray | null;
