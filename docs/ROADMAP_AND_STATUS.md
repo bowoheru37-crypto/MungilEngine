@@ -1683,3 +1683,11 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Validation on branch base `db27614d` using the repository-pinned Bun 1.4.5: `bun run lint` passed; focused humanoid/prompt/Prompt Director tests passed (53/53); Vite production build passed; `git diff --check` passed. Build continues to emit the existing large-chunk advisory (>720 kB); no bundle-splitting change was included in this UI-only increment.
 - Full suite baseline: 1,040 passed, 6 skipped, 2 failed in `src/game/projectAnalyzer.test.ts` (Godot aggregate text-scan budget warning and Unity reference-budget warning). Both failures were reproduced after reverting the UI file to the unchanged base version; they are unrelated to this change and remain unmodified here.
 - This is a mobile usability refinement only. It does not certify physical Android API 21 performance, photorealistic visual quality, or the broader prompt-to-playable acceptance gates. Exact-head CI and review remain required before merge.
+
+## Prompt artifact-contract truthfulness — 22 December 2026
+
+- Opened a narrow prompt-contract correction against the post-PR #620 mainline. The canonical `PROMPT_PROFILE_CONTRACTS` in `src/engine/promptTemplates.ts` previously described JPEG, MP3 and MP4/WebM outputs although `generationContracts.ts` does not accept those artifact formats.
+- Corrected the image/edit/cutout/sprite/texture wording to PNG/WebP; music/ambience/voice/SFX to WAV/OGG; and video to structured storyboard/shot-list JSON or individual PNG/WebP frame candidates. MP4/WebM remains explicitly pending/unsupported until a video verifier and target adapter exist.
+- Tightened GLB wording to bounded glTF preflight and JSON procedural manifests, without implying complete topology, UV, rig, animation or runtime acceptance. Media structure checks are explicitly distinguished from full decode, pixel/audio semantics and perceptual review.
+- Bumped the prompt profile version to `2026.12.2` and added offline tests that prevent unsupported format promises from reappearing.
+- Scope is truthful contract metadata and tests only; no provider, runtime, decoder or media format support is added by this change.
