@@ -14,6 +14,64 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isSignedInAs(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidProjectId(projectId) {
+      return projectId is string &&
+        projectId.matches('^proj_[A-Za-z0-9_-]{1,56}$');
+    }
+
+    function isValidProjectArchiveMetadata(data, uid, projectId) {
+      return data is map &&
+        data.keys().hasAll([
+          'ownerId',
+          'projectId',
+          'title',
+          'schemaVersion',
+          'revision',
+          'archiveSha256',
+          'archiveBytes',
+          'assetCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId',
+          'projectId',
+          'title',
+          'schemaVersion',
+          'revision',
+          'archiveSha256',
+          'archiveBytes',
+          'assetCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.projectId == projectId &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 64 &&
+        data.schemaVersion is string &&
+        data.schemaVersion.size() >= 1 &&
+        data.schemaVersion.size() <= 16 &&
+        data.revision is int &&
+        data.revision >= 1 &&
+        data.revision <= 999999999 &&
+        data.archiveSha256 is string &&
+        data.archiveSha256.matches('^[a-f0-9]{64}$') &&
+        data.archiveBytes is int &&
+        data.archiveBytes >= 1 &&
+        data.archiveBytes <= 67108864 &&
+        data.assetCount is int &&
+        data.assetCount >= 0 &&
+        data.assetCount <= 250 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -316,6 +374,40 @@ service cloud.firestore {
         isValidProviderKeysMap(data.keys) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    match /users/{uid}/projects/{projectId} {
+      allow get, list: if isSignedInAs(uid) && isValidProjectId(projectId);
+
+      allow create: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        isValidProjectArchiveMetadata(incoming(), uid, projectId) &&
+        incoming().revision == 1 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        existing().ownerId == uid &&
+        isValidProjectArchiveMetadata(incoming(), uid, projectId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().revision == existing().revision + 1 &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title',
+          'schemaVersion',
+          'revision',
+          'archiveSha256',
+          'archiveBytes',
+          'assetCount',
+          'updatedAt'
+        ]);
+
+      allow delete: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        existing().ownerId == uid;
     }
 
     match /userProviderKeys/{userId} {

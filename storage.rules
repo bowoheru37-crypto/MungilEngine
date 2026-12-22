@@ -1,0 +1,104 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedInAs(uid) {
+      return request.auth != null &&
+        request.auth.uid == uid &&
+        request.auth.token.email_verified == true;
+    }
+
+    function isValidProjectId(projectId) {
+      return projectId is string &&
+        projectId.matches('^proj_[A-Za-z0-9_-]{1,56}$');
+    }
+
+    function isValidSha256(sha256) {
+      return sha256 is string &&
+        sha256.matches('^[a-f0-9]{64}$');
+    }
+
+    function hasExpectedObjectMetadata(uid, projectId, sha256) {
+      return request.resource.metadata.keys().hasAll(['ownerId', 'projectId', 'sha256']) &&
+        request.resource.metadata.keys().hasOnly(['ownerId', 'projectId', 'sha256']) &&
+        request.resource.metadata.ownerId == uid &&
+        request.resource.metadata.projectId == projectId &&
+        request.resource.metadata.sha256 == sha256;
+    }
+
+    function isValidArchiveUpload(uid, projectId, sha256) {
+      return isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        isValidSha256(sha256) &&
+        resource == null &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 64 * 1024 * 1024 &&
+        request.resource.contentType == 'application/zip' &&
+        hasExpectedObjectMetadata(uid, projectId, sha256);
+    }
+
+    function isValidAssetMime(contentType) {
+      return contentType in [
+        'image/png',
+        'image/jpeg',
+        'image/webp',
+        'image/avif',
+        'image/gif',
+        'image/svg+xml',
+        'model/gltf-binary',
+        'model/gltf+json',
+        'model/obj',
+        'model/stl',
+        'model/ply',
+        'application/octet-stream',
+        'application/gltf-buffer',
+        'audio/wav',
+        'audio/ogg',
+        'audio/mpeg',
+        'audio/mp4',
+        'video/mp4',
+        'video/webm'
+      ];
+    }
+
+    match /users/{uid}/projects/{projectId}/archives/{sha256} {
+      allow read: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        isValidSha256(sha256);
+
+      // Content-addressed archive objects are immutable. A changed archive
+      // receives a new SHA-256 path; overwriting an existing object is denied.
+      allow create: if isValidArchiveUpload(uid, projectId, sha256);
+      allow update: if false;
+      allow delete: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        isValidSha256(sha256);
+    }
+
+    match /users/{uid}/projects/{projectId}/assets/{sha256} {
+      allow read: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        isValidSha256(sha256);
+
+      allow create: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        isValidSha256(sha256) &&
+        resource == null &&
+        request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 24 * 1024 * 1024 &&
+        isValidAssetMime(request.resource.contentType) &&
+        hasExpectedObjectMetadata(uid, projectId, sha256);
+
+      allow update: if false;
+      allow delete: if isSignedInAs(uid) &&
+        isValidProjectId(projectId) &&
+        isValidSha256(sha256);
+    }
+
+    // Default deny for every other Storage object path.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore';
+import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
+
+const PROJECT_ID = 'demo-mungilengine-private-projects';
+const OWNER_UID = 'owner_uid_01';
+const PROJECT_ID_VALUE = 'proj_test_01';
+const SHA = 'a'.repeat(64);
+const ARCHIVE_PATH = 'users/' + OWNER_UID + '/projects/' + PROJECT_ID_VALUE + '/archives/' + SHA;
+const ASSET_PATH = 'users/' + OWNER_UID + '/projects/' + PROJECT_ID_VALUE + '/assets/' + SHA;
+
+let environment: RulesTestEnvironment;
+
+test.before(async () => {
+  environment = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { rules: await readFile('firestore.rules', 'utf8') },
+    storage: { rules: await readFile('storage.rules', 'utf8') },
+  });
+});
+
+test.after(async () => {
+  await environment.cleanup();
+});
+
+function projectMetadata(ownerId = OWNER_UID) {
+  return {
+    ownerId,
+    projectId: PROJECT_ID_VALUE,
+    title: 'Private test project',
+    schemaVersion: '7.1.0',
+    revision: 1,
+    archiveSha256: SHA,
+    archiveBytes: 4,
+    assetCount: 1,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+test('private project archive metadata is owner-scoped and revision-checked', async () => {
+  const ownerDb = environment.authenticatedContext(OWNER_UID, { email_verified: true }).firestore();
+  const otherDb = environment.authenticatedContext('other_uid_02', { email_verified: true }).firestore();
+  const anonymousDb = environment.unauthenticatedContext().firestore();
+  const projectRef = doc(ownerDb, 'users', OWNER_UID, 'projects', PROJECT_ID_VALUE);
+
+  await assertSucceeds(setDoc(projectRef, projectMetadata()));
+  const created = await getDoc(projectRef);
+  assert.equal(created.exists(), true);
+  const createdAt = created.data()?.createdAt;
+
+  await assertSucceeds(updateDoc(projectRef, {
+    title: 'Renamed project',
+    revision: 2,
+    updatedAt: serverTimestamp(),
+  }));
+
+  await assertFails(updateDoc(projectRef, {
+    title: 'Skipped revision',
+    revision: 4,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(projectRef, {
+    ownerId: 'other_uid_02',
+    revision: 3,
+    updatedAt: serverTimestamp(),
+  }));
+
+  const updated = await getDoc(projectRef);
+  assert.equal(updated.data()?.createdAt?.isEqual(createdAt), true);
+  assert.equal(updated.data()?.revision, 2);
+
+  await assertFails(getDoc(doc(otherDb, 'users', OWNER_UID, 'projects', PROJECT_ID_VALUE)));
+  await assertFails(getDocs(collection(otherDb, 'users', OWNER_UID, 'projects')));
+  await assertFails(getDoc(doc(anonymousDb, 'users', OWNER_UID, 'projects', PROJECT_ID_VALUE)));
+  await assertFails(setDoc(
+    doc(otherDb, 'users', OWNER_UID, 'projects', 'proj_forged'),
+    projectMetadata('owner_uid_01'),
+  ));
+});
+
+test('private archive objects are immutable, bounded and inaccessible across accounts', async () => {
+  const ownerStorage = environment.authenticatedContext(OWNER_UID, { email_verified: true }).storage();
+  const otherStorage = environment.authenticatedContext('other_uid_02', { email_verified: true }).storage();
+  const anonymousStorage = environment.unauthenticatedContext().storage();
+  const unverifiedStorage = environment.authenticatedContext(OWNER_UID, { email_verified: false }).storage();
+  const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+  const metadata = {
+    contentType: 'application/zip',
+    customMetadata: { ownerId: OWNER_UID, projectId: PROJECT_ID_VALUE, sha256: SHA },
+  };
+  const ownerRef = ref(ownerStorage, ARCHIVE_PATH);
+
+  await assertSucceeds(uploadBytes(ownerRef, bytes, metadata));
+  assert.deepEqual(Array.from(new Uint8Array(await getBytes(ownerRef))), Array.from(bytes));
+  await assertFails(getBytes(ref(otherStorage, ARCHIVE_PATH)));
+  await assertFails(getBytes(ref(anonymousStorage, ARCHIVE_PATH)));
+  await assertFails(getBytes(ref(unverifiedStorage, ARCHIVE_PATH)));
+  await assertFails(uploadBytes(
+    ref(unverifiedStorage, 'users/' + OWNER_UID + '/projects/' + PROJECT_ID_VALUE + '/archives/' + 'e'.repeat(64)),
+    bytes,
+    { ...metadata, customMetadata: { ...metadata.customMetadata, sha256: 'e'.repeat(64) } },
+  ));
+
+  await assertFails(uploadBytes(ownerRef, bytes, metadata));
+  await assertFails(uploadBytes(
+    ref(ownerStorage, 'users/' + OWNER_UID + '/projects/' + PROJECT_ID_VALUE + '/archives/' + 'b'.repeat(64)),
+    bytes,
+    { ...metadata, customMetadata: { ...metadata.customMetadata, sha256: SHA } },
+  ));
+  await assertFails(uploadBytes(
+    ref(ownerStorage, 'users/' + OWNER_UID + '/projects/' + PROJECT_ID_VALUE + '/archives/' + 'c'.repeat(64)),
+    bytes,
+    { ...metadata, contentType: 'application/javascript', customMetadata: { ...metadata.customMetadata, sha256: 'c'.repeat(64) } },
+  ));
+  await assertFails(uploadBytes(
+    ref(ownerStorage, 'users/' + OWNER_UID + '/projects/' + PROJECT_ID_VALUE + '/archives/' + 'f'.repeat(64)),
+    bytes,
+    { ...metadata, customMetadata: { ...metadata.customMetadata, ownerId: 'other_uid_02', sha256: 'f'.repeat(64) } },
+  ));
+  await assertFails(deleteObject(ref(otherStorage, ARCHIVE_PATH)));
+  await assertSucceeds(deleteObject(ownerRef));
+});
+
+test('private asset objects enforce MIME allowlists and owner-only access', async () => {
+  const ownerStorage = environment.authenticatedContext(OWNER_UID, { email_verified: true }).storage();
+  const otherStorage = environment.authenticatedContext('other_uid_02', { email_verified: true }).storage();
+  const bytes = new Uint8Array([0x67, 0x6c, 0x54, 0x46]);
+  const assetRef = ref(ownerStorage, ASSET_PATH);
+  await assertSucceeds(uploadBytes(assetRef, bytes, {
+    contentType: 'model/gltf-binary',
+    customMetadata: { ownerId: OWNER_UID, projectId: PROJECT_ID_VALUE, sha256: SHA },
+  }));
+  await assertFails(getBytes(ref(otherStorage, ASSET_PATH)));
+  await assertFails(uploadBytes(
+    ref(ownerStorage, 'users/' + OWNER_UID + '/projects/' + PROJECT_ID_VALUE + '/assets/' + 'd'.repeat(64)),
+    bytes,
+    {
+      contentType: 'application/javascript',
+      customMetadata: { ownerId: OWNER_UID, projectId: PROJECT_ID_VALUE, sha256: 'd'.repeat(64) },
+    },
+  ));
+});
