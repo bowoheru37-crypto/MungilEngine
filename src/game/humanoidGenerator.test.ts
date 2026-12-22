@@ -194,12 +194,12 @@ test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural cra
     referenceFace: { ...referenceFace, landmarks: rolledLandmarks },
   });
   assert.equal(rollCorrected.referenceFit?.referenceRollDeg, 25);
-  const correctedNose = rollCorrected.landmarks.find((item) => item.name === 'nose-tip')!.position;
-  assert.ok(correctedNose.every((value, index) => Math.abs(value - fittedNose[index]!) < 1e-6),
-    'in-plane roll compensation must preserve the canonical nose position');
   assert.equal(fitted.landmarks.length, base.landmarks.length);
   const baseNose = base.landmarks.find((item) => item.name === 'nose-tip')!.position;
   const fittedNose = fitted.landmarks.find((item) => item.name === 'nose-tip')!.position;
+  const correctedNose = rollCorrected.landmarks.find((item) => item.name === 'nose-tip')!.position;
+  assert.ok(correctedNose.every((value, index) => Math.abs(value - fittedNose[index]!) < 1e-6),
+    'in-plane roll compensation must preserve the canonical nose position');
   assert.notDeepEqual(fittedNose, baseNose, 'reference geometry must alter the procedural nose landmark');
   const baseNoseMass = base.masses.find((item) => item.name === 'nose-tip')!;
   const fittedNoseMass = fitted.masses.find((item) => item.name === 'nose-tip')!;
