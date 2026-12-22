@@ -127,9 +127,17 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
   try {
     const eyeRoot = asset.bones.get('Head')?.getObjectByName('MUNGIL_ProceduralEyeDetails');
     assert.ok(eyeRoot, 'realistic style should attach eye details to the existing Head bone');
-    assert.equal(asset.root.userData.faceDetailPipeline, 'MUNGIL_PBR_PROCEDURAL_EYES_V1');
+    assert.equal(asset.root.userData.faceDetailPipeline, 'MUNGIL_PBR_PROCEDURAL_FACE_FEATURES_V2');
     assert.equal(asset.root.userData.proceduralEyeCount, 2);
     assert.equal(asset.mesh.userData.proceduralEyeCount, 2);
+    assert.equal(asset.root.userData.proceduralFacialFeatureCount, 10);
+    assert.equal(asset.mesh.userData.proceduralFacialFeatureCount, 10);
+    for (const name of ['NoseBridge', 'NoseTip', 'NoseWing_left', 'NoseWing_right', 'Ear_left', 'Ear_right', 'UpperLipContour', 'LowerLipContour', 'Eyebrow_left', 'Eyebrow_right']) {
+      const feature = eyeRoot.getObjectByName(name) as THREE.Mesh | null;
+      assert.ok(feature, 'missing procedural facial feature ' + name);
+      assert.ok(feature.geometry.getAttribute('position').count > 0);
+      assert.equal(feature.castShadow, true);
+    }
 
     for (const side of ['left', 'right'] as const) {
       const eye = eyeRoot.getObjectByName('MUNGIL_Eye_' + side);
@@ -152,8 +160,10 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
 
     let geometryDisposed = false;
     let materialDisposed = false;
+    let noseGeometryDisposed = false;
     sclera.geometry.addEventListener('dispose', () => { geometryDisposed = true; });
     (sclera.material as THREE.Material).addEventListener('dispose', () => { materialDisposed = true; });
+    (eyeRoot.getObjectByName('NoseBridge') as THREE.Mesh).geometry.addEventListener('dispose', () => { noseGeometryDisposed = true; });
 
     const bytes = await exportHumanoidGlb(asset);
     const validation = await validateBytes(bytes);
@@ -162,7 +172,8 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
     const nodes = glb.nodes as Array<{ name?: string; extras?: Record<string, unknown> }>;
     for (const name of [
       'MUNGIL_Eye_left', 'MUNGIL_Eye_right', 'Sclera_left', 'Iris_right', 'Pupil_left',
-      'UpperEyelidContour_left', 'LowerEyelidContour_right',
+      'UpperEyelidContour_left', 'LowerEyelidContour_right', 'NoseBridge', 'NoseTip',
+      'Ear_left', 'Ear_right', 'UpperLipContour', 'LowerLipContour', 'Eyebrow_left', 'Eyebrow_right',
     ]) {
       assert.ok(nodes.some((node) => node.name === name), 'GLB is missing procedural eye node ' + name);
     }
@@ -170,6 +181,7 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
     asset.dispose();
     assert.equal(geometryDisposed, true, 'eye geometry must be disposed with the humanoid asset');
     assert.equal(materialDisposed, true, 'eye material must be disposed with the humanoid asset');
+    assert.equal(noseGeometryDisposed, true, 'facial feature geometry must be disposed with the humanoid asset');
   } catch (error) {
     asset.dispose();
     throw error;
@@ -186,6 +198,7 @@ test('non-realistic humanoid styles do not allocate photoreal PBR eye detail geo
   try {
     assert.equal(asset.root.userData.faceDetailPipeline, 'none');
     assert.equal(asset.root.userData.proceduralEyeCount, 0);
+    assert.equal(asset.root.userData.proceduralFacialFeatureCount, 0);
     assert.equal(asset.bones.get('Head')?.getObjectByName('MUNGIL_ProceduralEyeDetails'), undefined);
   } finally {
     asset.dispose();

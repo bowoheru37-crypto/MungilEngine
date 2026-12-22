@@ -522,6 +522,7 @@ interface ProceduralEyeResources {
   readonly geometries: THREE.BufferGeometry[];
   readonly materials: THREE.Material[];
   readonly eyeCount: number;
+  readonly facialFeatureCount: number;
 }
 
 /** Resolves an explicit prompt eye-color hint, with a restrained brown default. */
@@ -541,9 +542,9 @@ function resolveProceduralIrisColor(prompt: string, side: 'left' | 'right'): THR
 }
 
 /**
- * Adds low-cost, independently shaded sclera/iris/pupil/corneal-highlight
- * assemblies to the existing Head bone. This is a visual detail layer, not a
- * facial identity system, expression rig, or replacement face topology.
+ * Adds bounded PBR eye, nose, lip and ear details to the existing Head bone.
+ * This is a visual detail layer, not a facial identity system, expression rig,
+ * dense facial topology or a substitute for artist-reviewed anatomy.
  */
 function createProceduralEyeDetails(input: {
   headBone: THREE.Bone;
@@ -562,7 +563,7 @@ function createProceduralEyeDetails(input: {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const realistic = input.artStyle === 'realistic' || input.artStyle === 'semi_realistic';
-  if (!realistic) return { geometries, materials, eyeCount: 0 };
+  if (!realistic) return { geometries, materials, eyeCount: 0, facialFeatureCount: 0 };
 
   const radialSegments = input.qualityTier === 'mobile' ? 12 : input.qualityTier === 'hero' ? 18 : 24;
   const verticalSegments = Math.max(8, Math.floor(radialSegments * 0.7));
@@ -633,6 +634,40 @@ function createProceduralEyeDetails(input: {
   );
   const eyeOrientation = yaw.multiply(pitch);
   let eyeCount = 0;
+  let facialFeatureCount = 0;
+  const featureMaterial = new THREE.MeshStandardMaterial({
+    color: input.skinColor,
+    roughness: 0.72,
+    metalness: 0,
+  });
+  const lipMaterial = new THREE.MeshStandardMaterial({
+    color: input.skinColor.clone().lerp(new THREE.Color(0x75413c), 0.20),
+    roughness: 0.78,
+    metalness: 0,
+  });
+  const browMaterial = new THREE.MeshStandardMaterial({ color: 0x38251f, roughness: 0.82, metalness: 0 });
+  materials.push(featureMaterial, lipMaterial, browMaterial);
+  const featurePoint = (name: string, forwardOffset = 0): THREE.Vector3 => {
+    const point = landmarkByName.get(name);
+    if (!point) throw new Error('HUMANOID_FACE_LANDMARK_MISSING:' + name);
+    return input.headBone.worldToLocal(new THREE.Vector3(
+      point[0] * input.bodyScale.x,
+      point[1] * input.verticalScale,
+      (point[2] + forwardOffset) * input.bodyScale.z,
+    ));
+  };
+  const featureSphere = (name: string, landmark: string, scale: THREE.Vector3, forwardOffset = 0) => {
+    const geometry = new THREE.SphereGeometry(1, radialSegments, verticalSegments);
+    geometries.push(geometry);
+    const mesh = new THREE.Mesh(geometry, featureMaterial);
+    mesh.name = name;
+    mesh.position.copy(featurePoint(landmark, forwardOffset));
+    mesh.scale.copy(scale);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    eyeRoot.add(mesh);
+    facialFeatureCount++;
+  };
 
   for (const side of ['left', 'right'] as const) {
     const point = landmarkByName.get(side + '-eye-center') ??
@@ -690,8 +725,53 @@ function createProceduralEyeDetails(input: {
     eye.add(lowerLid);
     eyeCount += 1;
   }
+
+  // Low-profile facial forms sit just above the shared craniofacial surface.
+  // They follow the same canonical landmarks used by Loomis/Asaro construction
+  // and by the consented reference-fit adapter.
+  const unitScale = bodyUnitScale * cranialScale;
+  featureSphere('NoseBridge', 'nose-bridge', new THREE.Vector3(0.008, 0.026, 0.009).multiplyScalar(unitScale), 0.012);
+  featureSphere('NoseTip', 'nose-tip', new THREE.Vector3(0.012, 0.010, 0.012).multiplyScalar(unitScale), 0.012);
+  featureSphere('NoseWing_left', 'left-alare', new THREE.Vector3(0.007, 0.006, 0.008).multiplyScalar(unitScale), 0.008);
+  featureSphere('NoseWing_right', 'right-alare', new THREE.Vector3(0.007, 0.006, 0.008).multiplyScalar(unitScale), 0.008);
+  featureSphere('Ear_left', 'left-ear-attachment', new THREE.Vector3(0.012, 0.027, 0.012).multiplyScalar(unitScale), 0.002);
+  featureSphere('Ear_right', 'right-ear-attachment', new THREE.Vector3(0.012, 0.027, 0.012).multiplyScalar(unitScale), 0.002);
+
+  const lipCurve = (names: readonly [string, string, string], offset: number) => new THREE.CatmullRomCurve3(
+    names.map((name) => featurePoint(name, offset)),
+  );
+  for (const [name, points, radius] of [
+    ['UpperLipContour', ['left-mouth-corner', 'upper-lip-center', 'right-mouth-corner'], 0.0026],
+    ['LowerLipContour', ['left-mouth-corner', 'lower-lip-center', 'right-mouth-corner'], 0.0031],
+  ] as const) {
+    const curve = lipCurve(points, 0.008);
+    const geometry = new THREE.TubeGeometry(curve, 14, radius * unitScale, 5, false);
+    geometries.push(geometry);
+    const mesh = new THREE.Mesh(geometry, lipMaterial);
+    mesh.name = name;
+    mesh.castShadow = true;
+    eyeRoot.add(mesh);
+    facialFeatureCount++;
+  }
+
+  for (const side of ['left', 'right'] as const) {
+    const sign = side === 'left' ? -1 : 1;
+    const eyePoint = featurePoint(side + '-eye-center', 0.008);
+    const browStart = eyePoint.clone().add(new THREE.Vector3(sign * -0.025 * unitScale, 0.018 * unitScale, 0));
+    const browMid = eyePoint.clone().add(new THREE.Vector3(sign * 0.002 * unitScale, 0.026 * unitScale, 0.002 * unitScale));
+    const browEnd = eyePoint.clone().add(new THREE.Vector3(sign * 0.026 * unitScale, 0.018 * unitScale, 0));
+    const geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([browStart, browMid, browEnd]), 10, 0.0028 * unitScale, 5, false);
+    geometries.push(geometry);
+    const mesh = new THREE.Mesh(geometry, browMaterial);
+    mesh.name = 'Eyebrow_' + side;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    eyeRoot.add(mesh);
+    facialFeatureCount++;
+  }
+
   input.headBone.updateWorldMatrix(true, true);
-  return { geometries, materials, eyeCount };
+  return { geometries, materials, eyeCount, facialFeatureCount };
 }
 
 
@@ -1364,11 +1444,13 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     artStyle,
     prompt,
     seed,
-  }) : { geometries: [] as THREE.BufferGeometry[], materials: [] as THREE.Material[], eyeCount: 0 };
-  root.userData.faceDetailPipeline = eyeResources.eyeCount > 0 ? 'MUNGIL_PBR_PROCEDURAL_EYES_V1' : 'none';
+  }) : { geometries: [] as THREE.BufferGeometry[], materials: [] as THREE.Material[], eyeCount: 0, facialFeatureCount: 0 };
+  root.userData.faceDetailPipeline = eyeResources.eyeCount > 0 ? 'MUNGIL_PBR_PROCEDURAL_FACE_FEATURES_V2' : 'none';
   root.userData.proceduralEyeCount = eyeResources.eyeCount;
+  root.userData.proceduralFacialFeatureCount = eyeResources.facialFeatureCount;
   mesh.userData.faceDetailPipeline = root.userData.faceDetailPipeline;
   mesh.userData.proceduralEyeCount = eyeResources.eyeCount;
+  mesh.userData.proceduralFacialFeatureCount = eyeResources.facialFeatureCount;
 
   const appendageResources = createProceduralHandFootDetails({
     bones: rig.map,
