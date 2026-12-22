@@ -485,3 +485,7 @@ The existing `GameViewport` owner now reads the canonical `directionalSpriteShee
 
 The Humanoid Generator's prepared 8-direction atlas can now be explicitly bound to `2d_hero`, `2d_enemy` or `2d_companion` through the existing `liveAssetBridge.importBytesAndBind` owner. The chosen target is confirmed before replacing an existing binding, and success is only reported after the existing vault persistence/binding path succeeds. Hero accepts schema v1 single-action or schema v2 four-action; enemy and companion require schema v2 so the runtime receives Idle/Walk/Jump/Attack rows rather than treating a single clip as all actions. The existing 512 KiB mobile sprite ceiling, exact 8×8/8×32 layout validator, checksums and asset registry remain authoritative. No parallel binding API or asset registry is introduced.
 
+## Humanoid Generator directional atlas target-slot binding — PR under review
+
+The panel can select `2d_hero`, `2d_enemy` or `2d_companion` as the destination for a prepared directional atlas. Hero retains v1/v2 compatibility; enemy and companion are gated to v2 four-action atlases (Idle/Walk/Jump/Attack) so the runtime's selected action has a real row. The UI uses the canonical `LiveGameplaySlotId` choices and the existing `liveAssetBridge.importBytesAndBind` method; its vault/registry persistence and replacement confirmation are not bypassed. The mobile byte ceiling and schema validator are unchanged. Regression tests protect the canonical slot mapping and image-only compatibility for all three directional targets.
+
