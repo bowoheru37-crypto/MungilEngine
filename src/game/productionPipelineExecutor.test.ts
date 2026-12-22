@@ -498,7 +498,9 @@ test("scene comparison executes explicit provider/model candidates and persists 
     globalThis.fetch = (async input => {
       requestUrls.push(String(input));
       const image = images[(requestUrls.length - 1) % images.length]!;
-      return new Response(image, { status: 200, headers: { "content-type": "image/png" } });
+      const body = new ArrayBuffer(image.byteLength);
+      new Uint8Array(body).set(image);
+      return new Response(body, { status: 200, headers: { "content-type": "image/png" } });
     }) as typeof fetch;
 
     const compiled = compileGameProductionRequest({
