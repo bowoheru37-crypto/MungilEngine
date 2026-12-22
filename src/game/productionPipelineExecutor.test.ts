@@ -467,3 +467,118 @@ test("scene production task executes the configured online image provider and em
     else process.env.STABLE_DIFFUSION_WEBUI_URL = original.endpoint;
   }
 });
+
+
+test("scene comparison executes explicit provider/model candidates and persists each verified image", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = [
+    "MUNGIL_SCENE_ONLINE_GENERATION",
+    "MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON",
+    "IMAGE_GENERATION_PROVIDER",
+    "MUNGIL_AI_FREE_ONLY",
+    "CLOUDFLARE_API_TOKEN",
+    "CLOUDFLARE_ACCOUNT_ID",
+  ] as const;
+  const originalEnv = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  const colors = [
+    new Uint8Array(1024 * 576 * 4).map((_, index) => index % 4 === 3 ? 255 : 28),
+    new Uint8Array(1024 * 576 * 4).map((_, index) => index % 4 === 3 ? 255 : 220),
+  ];
+  const images = colors.map(rgba => encodeRgbaToPngBytes(1024, 576, rgba));
+  const requestUrls: string[] = [];
+  try {
+    process.env.MUNGIL_SCENE_ONLINE_GENERATION = "true";
+    process.env.MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON = JSON.stringify([
+      { provider: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-2-klein-4b" },
+      { provider: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-2-klein-9b" },
+    ]);
+    process.env.MUNGIL_AI_FREE_ONLY = "true";
+    process.env.CLOUDFLARE_API_TOKEN = "cf-test-token";
+    process.env.CLOUDFLARE_ACCOUNT_ID = "account-test";
+    globalThis.fetch = (async input => {
+      requestUrls.push(String(input));
+      const image = images[(requestUrls.length - 1) % images.length]!;
+      return new Response(image, { status: 200, headers: { "content-type": "image/png" } });
+    }) as typeof fetch;
+
+    const compiled = compileGameProductionRequest({
+      prompt: "Wide fantasy environment with a forest fortress, river, cliffs and glowing crystals",
+      seed: 9918,
+      platform: "web",
+    });
+    const sceneTask = compiled.promptTasks.find(
+      task => task.kind === "scene" && task.target === "scene_environment",
+    );
+    assert.ok(sceneTask);
+    const report = await executeProductionPipeline(
+      { ...compiled, promptTasks: [sceneTask] },
+      { maxAttempts: 1 },
+    );
+    assert.equal(report.ok, true, JSON.stringify(report.records));
+    const record = report.records.find(item => item.taskId === sceneTask.id);
+    assert.equal(record?.status, "succeeded");
+    assert.equal(requestUrls.length, 2);
+    assert.ok(requestUrls.some(url => url.includes("flux-2-klein-4b")));
+    assert.ok(requestUrls.some(url => url.includes("flux-2-klein-9b")));
+    assert.equal(record?.verifiedArtifacts.filter(artifact => artifact.format === "png").length, 2);
+    assert.ok(record?.verifiedArtifacts.some(artifact => artifact.format === "glb"));
+    assert.match(record?.summary ?? "", /Scene comparison: 2 verified candidates/);
+    assert.match(record?.summary ?? "", /not a quality ranking/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of keys) {
+      const value = originalEnv[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test("scene comparison blocks paid provider candidates when free-only policy is active", async () => {
+  const originalFetch = globalThis.fetch;
+  const keys = [
+    "MUNGIL_SCENE_ONLINE_GENERATION",
+    "MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON",
+    "MUNGIL_AI_FREE_ONLY",
+    "STABILITY_API_KEY",
+  ] as const;
+  const originalEnv = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  let providerCalled = false;
+  try {
+    process.env.MUNGIL_SCENE_ONLINE_GENERATION = "true";
+    process.env.MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON = JSON.stringify([
+      { provider: "stability-ai" },
+      { provider: "cloudflare-workers-ai", model: "@cf/black-forest-labs/flux-2-klein-4b" },
+    ]);
+    process.env.MUNGIL_AI_FREE_ONLY = "true";
+    process.env.STABILITY_API_KEY = "test-stability-key";
+    globalThis.fetch = (async () => {
+      providerCalled = true;
+      return new Response("unexpected", { status: 500 });
+    }) as typeof fetch;
+
+    const compiled = compileGameProductionRequest({
+      prompt: "Wide fantasy environment with a river valley and mountain citadel",
+      seed: 9919,
+      platform: "web",
+    });
+    const sceneTask = compiled.promptTasks.find(
+      task => task.kind === "scene" && task.target === "scene_environment",
+    );
+    assert.ok(sceneTask);
+    const report = await executeProductionPipeline(
+      { ...compiled, promptTasks: [sceneTask] },
+      { maxAttempts: 1 },
+    );
+    assert.equal(report.ok, false);
+    assert.equal(providerCalled, false);
+    assert.match(JSON.stringify(report.records), /SCENE_COMPARISON_PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of keys) {
+      const value = originalEnv[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
