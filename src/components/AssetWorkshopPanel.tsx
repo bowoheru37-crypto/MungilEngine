@@ -1230,7 +1230,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
                 className="sr-only"
                 type="file"
                 multiple
-                accept=".zip,application/zip,.png,.webp,.jpg,.jpeg,.svg,.gif,.glb,.gltf,.bin,.obj,.mtl,.wav,.ogg,.mp3,.m4a,.mp4,.webm,.json"
+                accept=".zip,application/zip,.png,.webp,.jpg,.jpeg,.svg,.gif,.glb,.gltf,.bin,.obj,.mtl,.stl,.ply,.wav,.ogg,.mp3,.m4a,.mp4,.webm,.json"
                 disabled={busy}
                 onChange={onUpload}
               />
