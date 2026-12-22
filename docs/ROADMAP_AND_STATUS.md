@@ -1723,3 +1723,11 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - The same regression explicitly requests `ArtStyle: pixel_art` and verifies the separate `pixel-grid` / `crispEdges` path remains intentional. This protects both output families without adding a second generator or changing runtime behavior.
 - Validation on the repository-pinned Bun 1.4.5: focused media suite 6/6 passed; full test suite 1,013 passed, 0 failed, 6 skipped; TypeScript lint passed; Vite production build passed; `git diff --check` passed. Existing Three.js >720 kB chunk advisory remains.
 - Evidence boundary: this proves the local procedural forge can emit a non-pixel continuous raster/SVG representation and preserves explicit pixel-art behavior. It does not prove photographic detail, true high-frequency texture fidelity, artist-grade photorealism, external provider image quality, or eight-view visual consistency. Those require independent render/art review and measured multi-view acceptance.
+
+
+## Image Studio continuous-preview rendering correction — 22 December 2026
+
+- Corrected the existing `UnifiedMediaStudio` preview so `.pixel-crisp` is applied only to explicit pixel-grid output or selected pixel/retro/raycast styles. Continuous provider-generated and continuous procedural images now use normal browser image sampling instead of being forcibly displayed with pixelated/crisp-edge interpolation.
+- Renamed the local option to **Offline Procedural Raster** and its size control to **Preview** so the local deterministic raster fallback is not presented as the only image-generation path or as a photorealistic renderer. Existing online Gemini image adapters remain separate.
+- Scope is a frontend preview/display correction; it does not change provider routing, model quality, source artifact bytes, or generation algorithms. It is not evidence of photorealistic output or physical Android visual acceptance.
+- Exact-head Web CI/build and visual review remain required before merge; no local/device rendering result is claimed at this checkpoint.
