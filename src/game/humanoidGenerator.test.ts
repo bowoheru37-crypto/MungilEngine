@@ -5,6 +5,7 @@ import {
   buildHumanoidDirectionalCameraSet,
   buildHumanoidCameraCoverageSet,
   renderHumanoidDirectionalViews,
+  renderHumanoidCameraCoverageViews,
   renderHumanoidAnimationDirectionalViews,
   autoRigHumanoidMesh,
   generateHumanoidAsset,
@@ -643,6 +644,51 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.ok(renderedCameras.slice(8).every((camera) => Math.abs((camera as unknown as THREE.PerspectiveCamera).aspect - 2) < 1e-9));
   assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12));
   assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0);
+
+  const coverageRenderStart = renderedCameras.length;
+  const coverageArtifacts = await renderHumanoidCameraCoverageViews(asset, renderer, scene, {
+    width: 256,
+    height: 256,
+    mimeType: 'image/png',
+    elevationsDeg: [10, 25, 45],
+    projections: ['orthographic', 'perspective'],
+    cameraOrbitModes: ['fixed', 'per-direction'],
+    framingPadding: 1.28,
+    maxBytesPerView: 512 * 1024,
+    maxTotalBytes: 8 * 1024 * 1024,
+  });
+  assert.equal(coverageArtifacts.length, 96, 'default camera coverage must render all 8×3×2×2 views');
+  assert.equal(new Set(coverageArtifacts.map((item) => item.coverageId)).size, 96);
+  assert.equal(new Set(coverageArtifacts.map((item) => item.artifactId)).size, 96);
+  assert.equal(renderedCameras.length - coverageRenderStart, 96, 'every camera descriptor must render one image');
+  assert.deepEqual([...new Set(coverageArtifacts.map((item) => item.elevationDeg))], [10, 25, 45]);
+  assert.equal(coverageArtifacts.filter((item) => item.projection === 'orthographic').length, 48);
+  assert.equal(coverageArtifacts.filter((item) => item.projection === 'perspective').length, 48);
+  assert.equal(coverageArtifacts.filter((item) => item.cameraOrbitMode === 'fixed').length, 48);
+  assert.equal(coverageArtifacts.filter((item) => item.cameraOrbitMode === 'per-direction').length, 48);
+  for (const artifact of coverageArtifacts) {
+    assert.equal(artifact.width, 256);
+    assert.equal(artifact.height, 256);
+    assert.equal(artifact.mimeType, 'image/png');
+    assert.equal(artifact.sha256.length, 64);
+    assert.ok(artifact.byteLength > 16 && artifact.byteLength <= 512 * 1024);
+    const camera = renderedCameras[coverageRenderStart + coverageArtifacts.indexOf(artifact)]!;
+    assert.equal(camera.userData.direction, artifact.direction);
+    assert.equal(camera.userData.elevationDeg, artifact.elevationDeg);
+    assert.equal(camera.userData.projection, artifact.projection);
+    assert.equal(camera.userData.cameraOrbitMode, artifact.cameraOrbitMode);
+    assert.equal(camera.userData.cameraOrbitAzimuthDeg, artifact.cameraOrbitAzimuthDeg);
+  }
+  assert.ok(coverageArtifacts.some((item) => item.projection === 'perspective' && item.cameraOrbitMode === 'per-direction' && item.elevationDeg === 45));
+  assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12),
+    'full camera coverage must restore the original subject pose');
+  assert.equal(scene.children.filter((child) => (child as THREE.Camera).isCamera).length, 0,
+    'all 96 temporary cameras must be removed after coverage rendering');
+  assert.equal(width, 320);
+  assert.equal(height, 200);
+  assert.equal(pixelRatio, 1.5);
+  assert.equal(activeRenderTarget, priorRenderTarget);
+  assert.equal(activeScissorTest, true);
 
   const previousMeshBoundsReference = asset.mesh.boundingBox;
   const previousMeshSphereReference = asset.mesh.boundingSphere;
