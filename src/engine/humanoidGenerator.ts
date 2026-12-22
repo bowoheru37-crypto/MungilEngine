@@ -1868,7 +1868,7 @@ export async function renderHumanoidCameraCoverageViews(
     const key = [view.elevationDeg, view.projection, view.cameraOrbitMode].join('|');
     if (!configurations.has(key)) {
       configurations.set(key, {
-        elevationDeg: view.elevationDeg,
+        elevationDeg: view.elevationDeg as HumanoidCameraElevationPreset,
         projection: view.projection,
         cameraOrbitMode: view.cameraOrbitMode,
       });
