@@ -509,7 +509,7 @@ interface ProceduralEyeResources {
 }
 
 /** Resolves an explicit prompt eye-color hint, with a seeded natural default. */
-function resolveProceduralIrisColor(prompt: string, seed: number, side: 'left' | 'right'): THREE.Color {
+function resolveProceduralIrisColor(prompt: string, _seed: number, side: 'left' | 'right'): THREE.Color {
   const text = prompt.toLowerCase();
   if (/\b(blue|biru) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(biru|blue)\b/.test(text)) return new THREE.Color(0x416d9b);
   if (/\b(green|hijau) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(hijau|green)\b/.test(text)) return new THREE.Color(0x547b5c);
@@ -548,7 +548,7 @@ function createProceduralEyeDetails(input: {
   const radialSegments = input.qualityTier === 'mobile' ? 12 : input.qualityTier === 'hero' ? 18 : 24;
   const verticalSegments = Math.max(8, Math.floor(radialSegments * 0.7));
   const bodyUnitScale = Math.min(input.bodyScale.x, input.verticalScale, input.bodyScale.z);
-  const cranialScale = Math.max(0.78, Math.min(1.22, 7.5 / 7.5));
+  const cranialScale = Math.max(0.78, Math.min(1.22, 7.5 / input.headUnits));
   const eyeRadius = 0.018 * bodyUnitScale * cranialScale;
   const landmarkByName = new Map(input.landmarks.map((landmark) => [landmark.name, landmark.position]));
   const scleraGeometry = new THREE.SphereGeometry(1, radialSegments, verticalSegments);
@@ -974,9 +974,12 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   }
 
   // Eyes, brows, ears and optional hair silhouettes.
+  const useDetailedEyes = artStyle === 'realistic' || artStyle === 'semi_realistic';
   for (const sign of [-1, 1]) {
-    addHeadBall(sign * 0.052, 1.815, 0.13, 0.026, hairColor);
-    addHeadBall(sign * 0.052, 1.815, 0.151, 0.012, accentColor);
+    if (!useDetailedEyes) {
+      addHeadBall(sign * 0.052, 1.815, 0.13, 0.026, hairColor);
+      addHeadBall(sign * 0.052, 1.815, 0.151, 0.012, accentColor);
+    }
     addHeadBall(sign * 0.132, 1.80, 0, 0.075, skinColor);
   }
   if (/ponytail|long hair|braid/i.test(prompt)) {
