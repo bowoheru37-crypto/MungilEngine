@@ -13,7 +13,7 @@ import {
 import { resolveGltfWithCompanions } from './assetStaging.ts';
 import { preflightGltf } from './gltfPreflight.ts';
 import { convertObjToGlb } from './objToGlb.ts';
-import { safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
+import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
 import {
   getRegisteredAssetBytes,
   isAssetRegistryAvailable,
@@ -758,8 +758,9 @@ export class BoundedLiveAssetBridge {
     this.bindings = next;
   }
 
-  private persistBindings(): void {
-    safeJsonStorageWrite(SLOT_STORAGE_KEY, this.bindings);
+  private persistBindings(): { ok: boolean; reason?: string } {
+    const result = safeJsonStorageWrite(SLOT_STORAGE_KEY, this.bindings);
+    return result.ok ? { ok: true } : { ok: false, reason: result.reason };
   }
 
   private notify(): void {
@@ -805,6 +806,147 @@ export class BoundedLiveAssetBridge {
   getBinding(slotId: LiveGameplaySlotId): LiveSlotBinding | null {
     return this.bindings[slotId] ?? null;
   }
+
+  /**
+   * Restores project-scoped gameplay bindings only after every referenced Vault asset
+   * has been re-read and its metadata/checksum contract has been revalidated. The
+   * current binding set is not mutated unless the entire candidate set is valid.
+   */
+  async restoreBindings(
+    candidate: unknown,
+  ): Promise<{ ok: true; error?: undefined } | { ok: false; error: string }> {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      return { ok: false, error: 'PROJECT_ASSET_BINDINGS_INVALID' };
+    }
+
+    const entries = Object.entries(candidate as Record<string, unknown>);
+    if (entries.length > LIVE_GAMEPLAY_SLOTS.length) {
+      return { ok: false, error: 'PROJECT_ASSET_BINDINGS_LIMIT_EXCEEDED' };
+    }
+
+    const next: Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> = {};
+    const verified: Array<{ assetId: string; bytes: Uint8Array; mime: string }> = [];
+
+    for (const [rawSlotId, rawBinding] of entries) {
+      if (!isValidStoredBinding(rawSlotId, rawBinding)) {
+        return { ok: false, error: 'PROJECT_ASSET_BINDING_INVALID:' + rawSlotId };
+      }
+      const slotId = rawSlotId as LiveGameplaySlotId;
+      const binding = rawBinding;
+      const safePath = sanitizeAssetPath(binding.path);
+      if (!safePath.valid || safePath.normalized !== binding.path) {
+        return { ok: false, error: 'PROJECT_ASSET_PATH_INVALID:' + binding.assetId };
+      }
+
+      const loaded = await this.ensureBytes(binding.assetId);
+      if (!loaded || !(loaded.bytes instanceof Uint8Array)) {
+        return { ok: false, error: 'PROJECT_ASSET_BYTES_MISSING:' + binding.assetId };
+      }
+      const bytes = loaded.bytes;
+      const storedMeta = loaded.meta;
+      if (bytes.byteLength !== binding.bytes || (storedMeta && (
+        storedMeta.id !== binding.assetId ||
+        storedMeta.path !== binding.path ||
+        storedMeta.mime !== binding.mime ||
+        storedMeta.bytes !== binding.bytes ||
+        storedMeta.checksum !== binding.checksum
+      ))) {
+        return { ok: false, error: 'PROJECT_ASSET_METADATA_MISMATCH:' + binding.assetId };
+      }
+
+      const filename = binding.path.slice(binding.path.lastIndexOf('/') + 1);
+      const inspected = inspectAssetBytes(bytes, filename);
+      if (!inspected.ok ||
+          inspected.asset.id !== binding.assetId ||
+          inspected.asset.mime !== binding.mime ||
+          inspected.asset.bytes !== binding.bytes ||
+          inspected.asset.checksum !== binding.checksum ||
+          (binding.width !== undefined && inspected.asset.width !== binding.width) ||
+          (binding.height !== undefined && inspected.asset.height !== binding.height)) {
+        return { ok: false, error: 'PROJECT_ASSET_INTEGRITY_FAILED:' + binding.assetId };
+      }
+      if (!isAssetCompatibleWithSlot(inspected.asset, slotId)) {
+        return { ok: false, error: 'PROJECT_ASSET_SLOT_MISMATCH:' + slotId };
+      }
+
+      let triangleCount: number | undefined;
+      if (inspected.asset.kind === 'model') {
+        const preflight = preflightGltf(bytes);
+        if (!preflight.ok) {
+          return { ok: false, error: 'PROJECT_ASSET_GLTF_INVALID:' + (preflight.issues[0]?.code ?? 'UNKNOWN') };
+        }
+        triangleCount = preflight.stats.estimatedTriangles;
+        if (binding.triangleCount !== undefined && binding.triangleCount !== triangleCount) {
+          return { ok: false, error: 'PROJECT_ASSET_TRIANGLE_COUNT_MISMATCH:' + binding.assetId };
+        }
+      }
+
+      if (binding.directionalSpriteSheet !== undefined &&
+          (!(slotId === '2d_hero' || slotId === '2d_enemy' || slotId === '2d_companion') ||
+           (binding.mime !== 'image/png' && binding.mime !== 'image/webp') ||
+           !validateLiveDirectionalSpriteSheet(binding.directionalSpriteSheet, inspected.asset.width, inspected.asset.height))) {
+        return { ok: false, error: 'PROJECT_ASSET_DIRECTIONAL_SHEET_INVALID:' + slotId };
+      }
+
+      const unified = buildUnifiedAssetContract({
+        assetClass: SLOT_TO_UNIFIED_CLASS[slotId],
+        assetId: inspected.asset.id,
+        slotId,
+        mime: inspected.asset.mime,
+        bytes: inspected.asset.bytes,
+        checksum: inspected.asset.checksum,
+        width: inspected.asset.width,
+        height: inspected.asset.height,
+        ...(typeof triangleCount === 'number' ? { triangleCount } : {}),
+      });
+      if (!unified.passesMobileBudget) {
+        return { ok: false, error: 'PROJECT_ASSET_MOBILE_BUDGET_EXCEEDED:' + slotId };
+      }
+
+      next[slotId] = {
+        slotId,
+        assetId: binding.assetId,
+        path: binding.path,
+        mime: binding.mime,
+        bytes: binding.bytes,
+        checksum: binding.checksum,
+        ...(typeof inspected.asset.width === 'number' ? { width: inspected.asset.width } : {}),
+        ...(typeof inspected.asset.height === 'number' ? { height: inspected.asset.height } : {}),
+        ...(typeof triangleCount === 'number' ? { triangleCount } : {}),
+        ...(binding.directionalSpriteSheet ? { directionalSpriteSheet: binding.directionalSpriteSheet } : {}),
+        assignedAt: binding.assignedAt,
+      };
+      if (!verified.some((item) => item.assetId === binding.assetId)) {
+        verified.push({ assetId: binding.assetId, bytes, mime: binding.mime });
+      }
+    }
+
+    // Decode images before publishing the new binding set where a browser DOM exists.
+    if (typeof document !== 'undefined') {
+      for (const item of verified) {
+        const belongsTo2dSlot = Object.values(next).some((binding) =>
+          binding?.assetId === item.assetId && binding.slotId.startsWith('2d_'));
+        if (belongsTo2dSlot) {
+          this.cacheBytes(item.assetId, item.bytes);
+          const image = await this.ensureImageLoaded(item.assetId, item.mime);
+          if (!image) return { ok: false, error: 'PROJECT_ASSET_IMAGE_DECODE_FAILED:' + item.assetId };
+        }
+      }
+    }
+
+    const previous = this.bindings;
+    this.bindings = next;
+    // Node-based conformance tests do not have durable browser storage; the
+    // browser path remains fail-closed and rolls back if local persistence fails.
+    const persisted = typeof window === 'undefined' ? { ok: true } : this.persistBindings();
+    if (!persisted.ok) {
+      this.bindings = previous;
+      return { ok: false, error: 'PROJECT_ASSET_BINDINGS_PERSIST_FAILED:' + (persisted.reason ?? 'UNKNOWN') };
+    }
+    this.notify();
+    return { ok: true };
+  }
+
 
   private async ensureBytes(assetId: string): Promise<{ bytes: Uint8Array; meta?: InspectedAssetMeta } | null> {
     const cached = this.bytesCache.get(assetId);
