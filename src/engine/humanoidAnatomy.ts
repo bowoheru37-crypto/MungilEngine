@@ -18,6 +18,12 @@ export interface MediaPipeFaceReferenceInput {
   readonly imageHeight: number;
   /** True when the input frame was mirrored before inference. */
   readonly mirrored?: boolean;
+  /**
+   * Optional MediaPipe 4×4 canonical-to-observed face pose matrix, flattened
+   * row-major. Translation is ignored after eye-center normalization; its
+   * validated uniform-scale/rotation portion removes camera yaw, pitch and roll.
+   */
+  readonly facialTransformationMatrix?: readonly number[];
 }
 
 /** Non-biometric provenance only; raw reference landmarks are deliberately not retained. */
@@ -27,8 +33,12 @@ export interface CraniofacialReferenceFit {
   readonly fittedLandmarkCount: number;
   readonly canonicalFaceWidth: 0.29;
   readonly mirrored: boolean;
-  /** In-plane roll removed from the supplied eye axis before geometric fitting. */
+  /** In-plane roll removed from the eye axis, or pose-matrix roll when supplied. */
   readonly referenceRollDeg: number;
+  /** Pose estimates from the optional canonical-to-observed matrix; zero without it. */
+  readonly referenceYawDeg: number;
+  readonly referencePitchDeg: number;
+  readonly poseCompensated: boolean;
 }
 
 export interface CraniofacialMetricInput {
@@ -81,6 +91,77 @@ interface MediaPipeFaceFit {
   readonly metadata: CraniofacialReferenceFit;
 }
 
+interface FacePoseRotation {
+  /** Row-major orthonormal rotation. MediaPipe's uniform scale is removed. */
+  readonly rows: readonly [FacePoint, FacePoint, FacePoint];
+  readonly yawDeg: number;
+  readonly pitchDeg: number;
+  readonly rollDeg: number;
+}
+
+/**
+ * Validates MediaPipe's row-major canonical-to-observed 4×4 affine matrix and
+ * extracts only its proper rotation. Translation cancels after face centering;
+ * uniform scale is handled by the landmark-derived face-width normalization.
+ */
+function readMediaPipeFacePoseRotation(matrix: readonly number[] | undefined): FacePoseRotation | undefined {
+  if (matrix === undefined) return undefined;
+  if (!Array.isArray(matrix) || matrix.length !== 16 || !matrix.every(Number.isFinite)) {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_INVALID');
+  }
+  const epsilon = 1e-4;
+  if (Math.abs(matrix[12]!) > epsilon || Math.abs(matrix[13]!) > epsilon ||
+      Math.abs(matrix[14]!) > epsilon || Math.abs(matrix[15]! - 1) > epsilon ||
+      Math.abs(matrix[3]!) > 1e5 || Math.abs(matrix[7]!) > 1e5 || Math.abs(matrix[11]!) > 1e5) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_AFFINE_INVALID');
+  }
+  const rawRows: [FacePoint, FacePoint, FacePoint] = [
+    [matrix[0]!, matrix[1]!, matrix[2]!],
+    [matrix[4]!, matrix[5]!, matrix[6]!],
+    [matrix[8]!, matrix[9]!, matrix[10]!],
+  ];
+  const rowLength = (row: FacePoint) => Math.hypot(row[0], row[1], row[2]);
+  const lengths = rawRows.map(rowLength);
+  const uniformScale = (lengths[0]! + lengths[1]! + lengths[2]!) / 3;
+  if (!Number.isFinite(uniformScale) || uniformScale < 0.1 || uniformScale > 10 ||
+      lengths.some((value) => Math.abs(value - uniformScale) > uniformScale * 0.02)) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_SCALE_INVALID');
+  }
+  const rows = rawRows.map((row) => row.map((value) => value / uniformScale) as unknown as FacePoint) as
+    unknown as [FacePoint, FacePoint, FacePoint];
+  const dot = (left: FacePoint, right: FacePoint) =>
+    left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+  if (Math.abs(dot(rows[0], rows[1])) > 0.02 || Math.abs(dot(rows[0], rows[2])) > 0.02 ||
+      Math.abs(dot(rows[1], rows[2])) > 0.02) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_ORTHOGONALITY_INVALID');
+  }
+  const [r0, r1, r2] = rows;
+  const determinant = r0[0] * (r1[1] * r2[2] - r1[2] * r2[1]) -
+    r0[1] * (r1[0] * r2[2] - r1[2] * r2[0]) +
+    r0[2] * (r1[0] * r2[1] - r1[1] * r2[0]);
+  if (!Number.isFinite(determinant) || determinant < 0.98 || determinant > 1.02) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_DETERMINANT_INVALID');
+  }
+
+  // Standard ZYX yaw/pitch/roll decomposition of the row-major rotation.
+  const pitch = Math.asin(clamp(-r2[0], -1, 1));
+  const cosinePitch = Math.cos(pitch);
+  const yaw = Math.abs(cosinePitch) > 1e-6 ? Math.atan2(r1[0], r0[0]) : Math.atan2(-r0[1], r1[1]);
+  const roll = Math.abs(cosinePitch) > 1e-6 ? Math.atan2(r2[1], r2[2]) : 0;
+  const toDegrees = (value: number) => Number((value * 180 / Math.PI).toFixed(3));
+  return { rows, yawDeg: toDegrees(yaw), pitchDeg: toDegrees(pitch), rollDeg: toDegrees(roll) };
+}
+
+/** Converts an observed 3D offset into the canonical face frame using Rᵀ. */
+function dePoseFaceOffset(x: number, y: number, z: number, pose: FacePoseRotation): FacePoint {
+  const { rows } = pose;
+  return [
+    rows[0][0] * x + rows[1][0] * y + rows[2][0] * z,
+    rows[0][1] * x + rows[1][1] * y + rows[2][1] * z,
+    rows[0][2] * x + rows[1][2] * y + rows[2][2] * z,
+  ];
+}
+
 /**
  * Adapts stable Face Mesh landmark indices to Mungil's local frontal-face space.
  * This is bounded geometry fitting, not biometric identification or identity matching.
@@ -98,6 +179,7 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
   if (input.mirrored !== undefined && typeof input.mirrored !== 'boolean') {
     throw new TypeError('CRANIOFACIAL_MEDIAPIPE_MIRROR_FLAG_INVALID');
   }
+  const facePose = readMediaPipeFacePoseRotation(input.facialTransformationMatrix);
   for (const point of input.landmarks) {
     if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z) ||
         point.x < -0.05 || point.x > 1.05 || point.y < -0.05 || point.y > 1.05 ||
@@ -123,10 +205,20 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
   // 234/454 are lateral face anchors; 33/133 and 362/263 are eye corners.
   const faceA = get(234);
   const faceB = get(454);
-  const faceWidthPx = Math.hypot(
-    (faceB.x - faceA.x) * input.imageWidth,
-    (faceB.y - faceA.y) * input.imageHeight,
-  );
+  const faceDelta = facePose
+    ? dePoseFaceOffset(
+        (faceB.x - faceA.x) * input.imageWidth,
+        -(faceB.y - faceA.y) * input.imageHeight,
+        -(faceB.z - faceA.z) * input.imageWidth,
+        facePose,
+      )
+    : undefined;
+  const faceWidthPx = faceDelta
+    ? Math.hypot(faceDelta[0], faceDelta[1], faceDelta[2])
+    : Math.hypot(
+        (faceB.x - faceA.x) * input.imageWidth,
+        (faceB.y - faceA.y) * input.imageHeight,
+      );
   if (!Number.isFinite(faceWidthPx) || faceWidthPx < input.imageWidth * 0.08 ||
       faceWidthPx > input.imageWidth * 0.95) {
     throw new RangeError('CRANIOFACIAL_MEDIAPIPE_FACE_WIDTH_INVALID');
@@ -135,7 +227,17 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
   const eyeB = average([362, 263]);
   const eyeDeltaX = (eyeB.x - eyeA.x) * input.imageWidth;
   const eyeDeltaY = (eyeB.y - eyeA.y) * input.imageHeight;
-  const eyeSpanPx = Math.hypot(eyeDeltaX, eyeDeltaY);
+  const eyeDelta = facePose
+    ? dePoseFaceOffset(
+        (eyeB.x - eyeA.x) * input.imageWidth,
+        -(eyeB.y - eyeA.y) * input.imageHeight,
+        -(eyeB.z - eyeA.z) * input.imageWidth,
+        facePose,
+      )
+    : undefined;
+  const eyeSpanPx = eyeDelta
+    ? Math.hypot(eyeDelta[0], eyeDelta[1], eyeDelta[2])
+    : Math.hypot(eyeDeltaX, eyeDeltaY);
   if (eyeSpanPx < faceWidthPx * 0.12 || eyeSpanPx > faceWidthPx * 0.9) {
     throw new RangeError('CRANIOFACIAL_MEDIAPIPE_EYE_SPAN_INVALID');
   }
@@ -143,28 +245,24 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
   const eyeCenter = average([33, 133, 362, 263]);
   const scale = 0.29 / faceWidthPx;
   const mirrorSign = input.mirrored ? -1 : 1;
-  // MediaPipe landmarks may arrive from a tilted camera frame. Estimate only
-  // in-plane roll from the eye axis; do not pretend this corrects yaw/pitch.
-  let rollRad = Math.atan2(eyeDeltaY, eyeDeltaX);
-  if (rollRad > Math.PI / 2) rollRad -= Math.PI;
-  else if (rollRad < -Math.PI / 2) rollRad += Math.PI;
+  // With a supplied pose matrix, remove the full 3D head orientation before
+  // measuring proportions. Otherwise retain the compatible eye-axis roll path.
+  let rollRad = facePose ? 0 : Math.atan2(eyeDeltaY, eyeDeltaX);
+  if (!facePose && rollRad > Math.PI / 2) rollRad -= Math.PI;
+  else if (!facePose && rollRad < -Math.PI / 2) rollRad += Math.PI;
   const cosRoll = Math.cos(rollRad);
   const sinRoll = Math.sin(rollRad);
   const toLocal = (point: MediaPipeNormalizedFaceLandmark): FacePoint => {
-    const px = point.x * input.imageWidth;
-    const py = point.y * input.imageHeight;
-    const pz = point.z * input.imageWidth;
-    const eyeX = eyeCenter.x * input.imageWidth;
-    const eyeY = eyeCenter.y * input.imageHeight;
-    const eyeZ = eyeCenter.z * input.imageWidth;
-    const dx = px - eyeX;
-    const dy = py - eyeY;
-    const leveledX = dx * cosRoll + dy * sinRoll;
-    const leveledY = -dx * sinRoll + dy * cosRoll;
+    const dx = (point.x - eyeCenter.x) * input.imageWidth;
+    const localY = -(point.y - eyeCenter.y) * input.imageHeight;
+    const localZ = -(point.z - eyeCenter.z) * input.imageWidth;
+    const canonical = facePose
+      ? dePoseFaceOffset(dx, localY, localZ, facePose)
+      : [dx * cosRoll - localY * sinRoll, dx * sinRoll + localY * cosRoll, localZ] as const;
     return [
-      clamp(leveledX * scale * mirrorSign, -0.18, 0.18),
-      clamp(-leveledY * scale + 0.025, -0.22, 0.14),
-      clamp(0.145 - (pz - eyeZ) * scale, 0, 0.30),
+      clamp(canonical[0] * scale * mirrorSign, -0.18, 0.18),
+      clamp(canonical[1] * scale + 0.025, -0.22, 0.14),
+      clamp(0.145 + canonical[2] * scale, 0, 0.30),
     ];
   };
   const byX = (points: readonly FacePoint[]) => [...points].sort((a, b) => a[0] - b[0]);
@@ -199,7 +297,10 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
       fittedLandmarkCount: Object.keys(anchors).length,
       canonicalFaceWidth: 0.29,
       mirrored: Boolean(input.mirrored),
-      referenceRollDeg: Number((rollRad * 180 / Math.PI).toFixed(3)),
+      referenceRollDeg: facePose ? facePose.rollDeg : Number((rollRad * 180 / Math.PI).toFixed(3)),
+      referenceYawDeg: facePose?.yawDeg ?? 0,
+      referencePitchDeg: facePose?.pitchDeg ?? 0,
+      poseCompensated: Boolean(facePose),
     },
   };
 }
@@ -365,6 +466,9 @@ export function buildCraniofacialConstruction(input: CraniofacialMetricInput): C
         ? 'MediaPipe facial landmarks adjust a bounded subset of geometric masses; raw landmarks and source images are not retained.'
         : 'Landmarks are geometric guides and are not fitted to a reference image.',
       'Photorealistic facial detail still requires production topology, UVs, textures, hair, skin shading and perceptual review.',
+      facePose
+        ? 'The supplied MediaPipe pose matrix removes bounded global yaw/pitch/roll from normalized landmark offsets; it is not dense 3D reconstruction or identity recognition.'
+        : 'No facial pose matrix was supplied; only image-plane eye-axis roll compensation is available.',
     ],
   };
 }
