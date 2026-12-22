@@ -175,6 +175,28 @@ test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural cra
   assert.equal(fitted.referenceFit?.sourceLandmarkCount, 478);
   assert.equal(fitted.referenceFit?.fittedLandmarkCount, 15);
   assert.equal(fitted.referenceFit?.canonicalFaceWidth, 0.29);
+  assert.equal(fitted.referenceFit?.referenceRollDeg, 0);
+
+  const rollDeg = 25;
+  const rollRad = rollDeg * Math.PI / 180;
+  const centerX = 0.5, centerY = 0.48;
+  const rolledLandmarks = referenceFace.landmarks.map((point) => {
+    const dx = point.x - centerX;
+    const dy = point.y - centerY;
+    return {
+      ...point,
+      x: centerX + dx * Math.cos(rollRad) - dy * Math.sin(rollRad),
+      y: centerY + dx * Math.sin(rollRad) + dy * Math.cos(rollRad),
+    };
+  });
+  const rollCorrected = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+    referenceFace: { ...referenceFace, landmarks: rolledLandmarks },
+  });
+  assert.equal(rollCorrected.referenceFit?.referenceRollDeg, 25);
+  const correctedNose = rollCorrected.landmarks.find((item) => item.name === 'nose-tip')!.position;
+  assert.ok(correctedNose.every((value, index) => Math.abs(value - fittedNose[index]!) < 1e-6),
+    'in-plane roll compensation must preserve the canonical nose position');
   assert.equal(fitted.landmarks.length, base.landmarks.length);
   const baseNose = base.landmarks.find((item) => item.name === 'nose-tip')!.position;
   const fittedNose = fitted.landmarks.find((item) => item.name === 'nose-tip')!.position;
