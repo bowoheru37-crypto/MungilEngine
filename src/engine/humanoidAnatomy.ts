@@ -191,11 +191,10 @@ function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPip
     Math.hypot(normalAxis[0], normalAxis[2]),
   ) * 180 / Math.PI;
   const scale = 0.29 / faceWidthPx;
-  const mirrorSign = input.mirrored ? -1 : 1;
   const toLocal = (point: MediaPipeNormalizedFaceLandmark): FacePoint => {
     const relative = toCameraSpace(point);
     return [
-      clamp(dot3(relative, rightAxis) * scale * mirrorSign, -0.18, 0.18),
+      clamp(dot3(relative, rightAxis) * scale, -0.18, 0.18),
       clamp(-dot3(relative, downAxis) * scale + 0.025, -0.22, 0.14),
       clamp(0.145 - dot3(relative, normalAxis) * scale, 0, 0.30),
     ];
