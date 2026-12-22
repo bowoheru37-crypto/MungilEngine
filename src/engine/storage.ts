@@ -517,10 +517,44 @@ export function parseSvgDimsAndCheckSafe(svgText: string): {
   };
 }
 
+function parseJpegDims(bytes: Uint8Array): { width?: number; height?: number } {
+  if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return {};
+  let offset = 2;
+  let segments = 0;
+  while (offset + 4 <= bytes.byteLength && segments++ < 2048) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    while (offset < bytes.byteLength && bytes[offset] === 0xff) offset += 1;
+    if (offset >= bytes.byteLength) return {};
+    const marker = bytes[offset++]!;
+    if (marker === 0xd9 || marker === 0xda) break;
+    if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+    if (offset + 2 > bytes.byteLength) return {};
+    const segmentLength = (bytes[offset]! << 8) | bytes[offset + 1]!;
+    if (segmentLength < 2 || segmentLength > bytes.byteLength - offset) return {};
+    const isStartOfFrame =
+      (marker >= 0xc0 && marker <= 0xc3) ||
+      (marker >= 0xc5 && marker <= 0xc7) ||
+      (marker >= 0xc9 && marker <= 0xcb) ||
+      (marker >= 0xcd && marker <= 0xcf);
+    if (isStartOfFrame) {
+      if (segmentLength < 7) return {};
+      const height = (bytes[offset + 3]! << 8) | bytes[offset + 4]!;
+      const width = (bytes[offset + 5]! << 8) | bytes[offset + 6]!;
+      return width > 0 && height > 0 ? { width, height } : {};
+    }
+    offset += segmentLength;
+  }
+  return {};
+}
+
 function parseImageDims(bytes: Uint8Array, mime: string): { width?: number; height?: number } {
   if (mime === 'image/png' && bytes.length >= 24 && readAscii(bytes, 12, 4) === 'IHDR') {
     return { width: readU32Be(bytes, 16), height: readU32Be(bytes, 20) };
   }
+  if (mime === 'image/jpeg') return parseJpegDims(bytes);
   if (mime === 'image/gif' && bytes.length >= 10) {
     return {
       width: (bytes[6] ?? 0) | ((bytes[7] ?? 0) << 8),
