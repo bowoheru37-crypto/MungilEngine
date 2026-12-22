@@ -342,22 +342,64 @@ async function defaultOfflineTaskExecutor(
   if (task.kind === 'scene' && task.target === 'scene_environment') {
     if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
     try {
-      const { composeProceduralScene, compileSceneArtifact } = await import('./sceneCompositor.ts');
+      const { composeProceduralScene, compileSceneArtifact, compileSceneGlb } = await import('./sceneCompositor.ts');
       const brief = extractHumanoidGenerationBrief(task.prompt) || task.prompt;
       const scene = composeProceduralScene({ prompt: brief, seed: seed >>> 0, width: 640, height: 360 });
       if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
-      const artifact = await compileSceneArtifact(scene);
-      if (artifact.byteLength < 1 || artifact.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+      const glb = await compileSceneGlb(scene);
+      let imageBytes: Uint8Array;
+      let imageFormat: EngineArtifactFormat;
+      let imageSummary: string;
+      if (process.env.MUNGIL_SCENE_ONLINE_GENERATION?.trim().toLowerCase() === 'true') {
+        const { generateImageWithProvider } = await import('./imageGenerationProviders.ts');
+        const generated = await generateImageWithProvider({
+          provider: (process.env.IMAGE_GENERATION_PROVIDER || 'auto') as import('./imageGenerationProviders.ts').ImageProviderId,
+          promptProfile: 'image',
+          prompt: brief + '\nComplete playable environment scene. Wide establishing composition, coherent foreground, midground, distant background, terrain and architecture. Never return a single enlarged character sprite.',
+          negativePrompt: 'single sprite, character portrait, icon, isolated object, cropped environment, text, watermark',
+          seed: seed >>> 0, variationSalt: context.attempt, width: 1024, height: 576,
+          aspectRatio: '16:9', signal: context.signal,
+        }, process.env);
+        if (generated.verificationStatus !== 'artifact-validated' || !generated.sha256 ||
+            generated.width !== 1024 || generated.height !== 576 ||
+            !Number.isSafeInteger(generated.byteLength) || generated.byteLength! < 1 ||
+            generated.byteLength! > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+          return { ok: false, errorCode: 'SCENE_PROVIDER_ARTIFACT_NOT_VERIFIED', retryable: false };
+        }
+        const comma = generated.dataUrl.indexOf(',');
+        if (comma < 0) return { ok: false, errorCode: 'SCENE_PROVIDER_DATA_URL_INVALID', retryable: false };
+        imageBytes = decodeBase64Universal(generated.dataUrl.slice(comma + 1));
+        imageFormat = generated.mimeType === 'image/png' ? 'png' : generated.mimeType === 'image/webp' ? 'webp' : 'json';
+        if (imageFormat === 'json' || imageBytes.byteLength !== generated.byteLength ||
+            await computeBytesSha256Hex(imageBytes) !== generated.sha256) {
+          return { ok: false, errorCode: 'SCENE_PROVIDER_BYTE_VERIFICATION_FAILED', retryable: false };
+        }
+        imageSummary = 'Online provider ' + generated.provider + '/' + generated.model +
+          ' returned verified ' + generated.mimeType + ' (' + generated.byteLength + ' bytes, SHA-256 ' + generated.sha256 + ').';
+      } else {
+        const artifact = await compileSceneArtifact(scene);
+        imageBytes = artifact.bytes;
+        imageFormat = artifact.format;
+        imageSummary = 'Deterministic offline scene image ' + artifact.format.toUpperCase() + ' (' + artifact.byteLength + ' bytes).';
+      }
+      if (imageBytes.byteLength < 1 || imageBytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes ||
+          glb.byteLength < 1 || glb.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
         return { ok: false, errorCode: 'SCENE_ARTIFACT_BYTE_BUDGET_EXCEEDED', retryable: false };
       }
-      const ref = sanitizeJournalToken('asset:scene:' + task.id + ':' + artifact.sha256.slice(0, 16), 'asset:scene:' + task.id, 160);
+      const imageSha256 = await computeBytesSha256Hex(imageBytes);
+      if (!imageSha256) return { ok: false, errorCode: 'SCENE_IMAGE_HASH_UNAVAILABLE', retryable: false };
+      const imageRef = sanitizeJournalToken('asset:scene:image:' + task.id + ':' + imageSha256.slice(0, 16), 'asset:scene:image:' + task.id, 160);
+      const glbRef = sanitizeJournalToken('asset:scene:glb:' + task.id + ':' + glb.sha256.slice(0, 16), 'asset:scene:glb:' + task.id, 160);
       return {
-        ok: true,
-        artifactRefs: [ref],
-        rawArtifactBytes: [{ artifactRef: ref, format: artifact.format, bytes: artifact.bytes }],
+        ok: true, artifactRefs: [imageRef, glbRef],
+        rawArtifactBytes: [
+          { artifactRef: imageRef, format: imageFormat, bytes: imageBytes },
+          { artifactRef: glbRef, format: 'glb', bytes: glb.bytes },
+        ],
         summary: 'Composed layered environment (' + scene.objects.length + ' semantic props, ' +
           scene.layers.length + ' depth layers, ' + scene.tilemap.width + 'x' + scene.tilemap.height +
-          ' runtime tiles); ' + artifact.format.toUpperCase() + ' structurally validated with SHA-256.',
+          ' runtime tiles). ' + imageSummary + ' GLB includes ' + glb.meshCount +
+          ' meshes and ' + glb.materialCount + ' PBR materials; GLB preflight and SHA-256 passed.',
       };
     } catch (error) {
       const errorCode = error instanceof Error
