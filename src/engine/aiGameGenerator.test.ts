@@ -111,6 +111,10 @@ test('prompt builders separate initial creation from iterative refinement and in
   assert.match(sysInitial, /COMPLETELY ORIGINAL/i);
   assert.match(sysInitial, /Do NOT select, reskin, remix/i);
   assert.match(sysInitial, /ORIGINALITY GATE/i);
+  assert.match(sysInitial, /DESIGN COMPLETENESS/i);
+  assert.match(sysInitial, /GENRE FIDELITY/i);
+  assert.match(sysInitial, /AUDIOVISUAL COMPLETENESS/i);
+  assert.match(sysInitial, /pause\/resume/i);
   assert.match(sysInitial, /3D/);
   assert.match(sysInitial, /NO pixel grid/i);
   assert.match(sysInitial, /ZERO external dependencies/i);
