@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateCompleteGameBlueprint } from '../engine/generators.ts';
 import { stepBowoWorld } from './bowoSim.ts';
 import { createPlayableWorldFromBlueprint } from './blueprintRuntimeAdapter.ts';
-import { buildPromptPlayableGame } from './promptPlayableFactory.ts';
+import { buildPromptPlayableGame, runPromptPlayableSmokeTest } from './promptPlayableFactory.ts';
 import { validateExecutableAssetGraph } from '../engine/gameProductionCompiler.ts';
 
 function makeBlueprint() {
@@ -224,4 +224,32 @@ test('blueprintRuntimeAdapter clamps NaN, Infinity, and negative physics metadat
     assert.ok(zone.physics.mass >= 0.1 && zone.physics.mass <= 100);
     assert.ok(zone.physics.radius >= 4 && zone.physics.radius <= 256);
   }
+});
+
+test('prompt-to-playable build passes a bounded deterministic gameplay smoke test without mutating the source world', () => {
+  const build = buildPromptPlayableGame({
+    prompt: 'A lantern guardian protects an ancient island shrine from shadow sentinels.',
+    seed: 20261223,
+    context: { DimensionMode: '2D', ArtStyle: 'pixel_art' },
+  });
+  const sourceBefore = JSON.stringify(build.world);
+  assert.equal(build.gameplaySmokeTest.passed, true, build.gameplaySmokeTest.failures.join(', '));
+  assert.equal(build.gameplaySmokeTest.simulatedFrames, 30);
+  assert.equal(build.gameplaySmokeTest.mediaArtifactBytesVerified, false);
+  assert.equal(JSON.stringify(build.world), sourceBefore);
+});
+
+test('prompt gameplay smoke test rejects a non-finite generated player state', () => {
+  const build = buildPromptPlayableGame({
+    prompt: 'A small forest adventure with a lantern hero.',
+    seed: 20261224,
+    context: { DimensionMode: '2D', ArtStyle: 'pixel_art' },
+  });
+  const malformed = {
+    ...build.world,
+    player: { ...build.world.player, x: Number.NaN },
+  };
+  const report = runPromptPlayableSmokeTest(malformed);
+  assert.equal(report.passed, false);
+  assert.ok(report.failures.includes('PLAYER_STATE_INVALID'));
 });
