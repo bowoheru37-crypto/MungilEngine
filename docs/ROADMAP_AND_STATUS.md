@@ -1715,3 +1715,11 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Exact PR-head matrix passed: Web Node 22/24/26; CodeQL C/C++, JavaScript/TypeScript, Python and Actions; Dependency Review; Cloud Run container build/start/health/frontend smoke.
 - Merge-commit push validation: Web Node 22/24/26, CodeQL C/C++, Python and Actions, Dependency Review, Cloud Run container smoke and Android scope passed. Android build/instrumentation/API21 were skipped because the change is outside Android. The merge-commit CodeQL JavaScript/TypeScript analysis was still running at this documentation checkpoint.
 - Actual Cloud Run deployment was skipped; this work does not certify production deployment, photorealistic quality, headless JPEG/WebP decode, perceptual image QA, full audio/video codec validation, or physical Android API 21 performance.
+
+
+## Continuous non-pixel procedural image regression — 22 December 2026
+
+- Extended the existing `src/game/mediaStudioAndSegmentation.test.ts` coverage for the canonical `imageForge.ts` owner. A fixed-seed semi-realistic brief must produce `renderingMode: continuous`, a correctly sized RGBA buffer, and a headless SVG representation marked `geometricPrecision`; it must not silently fall into `pixel-grid` / `crispEdges` output.
+- The same regression explicitly requests `ArtStyle: pixel_art` and verifies the separate `pixel-grid` / `crispEdges` path remains intentional. This protects both output families without adding a second generator or changing runtime behavior.
+- Validation on the repository-pinned Bun 1.4.5: focused media suite 6/6 passed; full test suite 1,013 passed, 0 failed, 6 skipped; TypeScript lint passed; Vite production build passed; `git diff --check` passed. Existing Three.js >720 kB chunk advisory remains.
+- Evidence boundary: this proves the local procedural forge can emit a non-pixel continuous raster/SVG representation and preserves explicit pixel-art behavior. It does not prove photographic detail, true high-frequency texture fidelity, artist-grade photorealism, external provider image quality, or eight-view visual consistency. Those require independent render/art review and measured multi-view acceptance.
