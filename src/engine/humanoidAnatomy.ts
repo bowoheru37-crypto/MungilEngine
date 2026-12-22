@@ -95,8 +95,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * input. The returned object contains fresh coordinate records and no source image.
  */
 export function parseMediaPipeFaceReferenceInput(value: unknown): MediaPipeFaceReferenceInput {
-  if (!isPlainObject(value) || !Array.isArray(value.landmarks) ||
-      (value.landmarks.length !== 468 && value.landmarks.length !== 478)) {
+  if (!isPlainObject(value)) throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
+  const nestedFaces = value.faceLandmarks;
+  if (Array.isArray(nestedFaces) && nestedFaces.length !== 1) {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_SINGLE_FACE_REQUIRED');
+  }
+  const rawLandmarks = Array.isArray(value.landmarks)
+    ? value.landmarks
+    : Array.isArray(nestedFaces) && Array.isArray(nestedFaces[0])
+      ? nestedFaces[0]
+      : null;
+  if (!rawLandmarks || (rawLandmarks.length !== 468 && rawLandmarks.length !== 478)) {
     throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
   }
   const imageWidth = value.imageWidth;
@@ -109,7 +118,7 @@ export function parseMediaPipeFaceReferenceInput(value: unknown): MediaPipeFaceR
   if (value.mirrored !== undefined && typeof value.mirrored !== 'boolean') {
     throw new TypeError('CRANIOFACIAL_MEDIAPIPE_MIRROR_FLAG_INVALID');
   }
-  const landmarks = value.landmarks.map((entry) => {
+  const landmarks = rawLandmarks.map((entry) => {
     if (!isPlainObject(entry)) throw new RangeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID');
     const x = entry.x;
     const y = entry.y;
