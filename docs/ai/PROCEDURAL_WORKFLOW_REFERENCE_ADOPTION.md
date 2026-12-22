@@ -481,3 +481,58 @@ The existing `GameViewport` owner now reads the canonical `directionalSpriteShee
 
 **Capability boundary:** this wires current 2D Story/Arena/Co-Play renderer paths. It does not certify all generated genres, every scene or runtime, 3D humanoid rigs, or visual identity quality. Existing 8×8/8×32 atlas schema validation, sprite byte ceilings and canonical asset vault/registry remain authoritative. PR #608 merged as `637611b603cd253450478df3a5ab6e9f1f4d3039` after exact-head Node 22/24/26 tests/type-check/build, all configured CodeQL analyzers, Dependency Review and Cloud Run container smoke passed. Android source compilation/instrumentation/API 21 and physical device visual acceptance were not exercised by the TypeScript-only path.
 
+
+## Non-pixel procedural visual output and photoreal asset acceptance — 2026-12-22
+
+This section makes the output requirement explicit for the prompt → procedural image/model → game-asset path. It extends the existing owners and does not create a second renderer or asset pipeline.
+
+### Non-pixel-grid output contract
+
+For realistic, semi-realistic, painterly, vector-like, cinematic and general procedural image outputs:
+
+- Generate from continuous geometry, vector paths, signed-distance/implicit fields, continuous material coordinates or a high-resolution raster target. Do not construct the source image on a low-resolution pixel grid and enlarge it with nearest-neighbour sampling.
+- Use linear-light shading/compositing where applicable, physically coherent normals, anti-aliased coverage, subpixel edge treatment and appropriate texture filtering/mipmaps.
+- Keep the authored resolution independent of the final display resolution. Downsample with a defined high-quality filter only after rendering; never upscale a pixel-grid intermediate as the default path.
+- Preserve smooth gradients, curved contours, fine silhouette transitions and material microstructure without introducing a visible square-cell pattern.
+- The legacy pixel-art rasterizer remains a distinct explicit art-style mode for backward compatibility. It must not be selected by the realistic/procedural default, by photorealism prompts, or as a silent fallback when a continuous renderer/provider is unavailable. A missing renderer is a blocked/unsupported result, not permission to substitute pixel art.
+- Tests must inspect decoded output dimensions, alpha bounds, edge continuity and frequency/aliasing regressions using licensed deterministic fixtures. A file extension or descriptor alone is not proof of non-pixel rendering.
+
+### Photorealism is a multi-stage acceptance target
+
+Loomis, Bridgman, Vilppu, Hogarth, Reilly rhythms, Asaro planes and observational construction are complementary design constraints, not interchangeable algorithms. They guide proportion, gesture, mass, planes and anatomy; they do not by themselves create realistic skin, eyes, hair, cloth or lighting.
+
+The existing constructiveDrawing, humanoidAnatomy, humanoidGenerator, proceduralSurfaceMaterials, animation and glTF owners remain canonical. Incremental work must improve those owners and retain deterministic seed behavior. Photorealism acceptance requires all of the following evidence, not merely a prompt keyword or a realistic enum:
+
+1. Construction: head-unit proportions, gesture/line of action, ribcage/pelvis counter-tilt, joint landmarks, weight-bearing balance and plausible anatomical attachment.
+2. Face: craniofacial planes, orbital sockets, eyelid surface topology, tear-duct/eyelash regions, nose cartilage/bridge/tip, lip volume, jaw transition, ears, facial asymmetry and coherent expression deformation.
+3. Body: muscle-group volumes, tendon/joint transitions, hands/fingers with independent articulation, feet/toes, skin folds and deformation that remains plausible through the full motion set.
+4. Materials: calibrated base colour, roughness, normal and displacement/detail response; skin subsurface approximation, eye wetness/cornea, hair strand/clump hierarchy, fabric weave/folds and metal response.
+5. Lighting/render: environment and key/fill/rim controls, colour management, tone mapping, shadow quality, anti-aliasing, physically plausible highlights and reproducible render settings.
+6. Continuity: identity anchors and silhouette remain stable across all eight facings, the camera elevation/projection matrix, expressions and animation frames.
+7. Delivery: validated GLB, textures, rig, clips, manifest, hashes, bounds, material/texture budgets and import/runtime checks.
+
+Sparse MediaPipe Face Landmarker landmarks may be used only as consented geometric reference fitting. They are not facial recognition, identity verification, biometric matching or a basis for inferring who a person is. Do not persist raw frames/landmarks or derive identity templates. If actual identity recognition is ever proposed, it requires a separate privacy/legal/security review and explicit product approval; it is not needed to create consistent fictional characters.
+
+### Eight-direction and camera acceptance matrix
+
+The eight gameplay facings remain the canonical order: front 0°, front-right 45°, right 90°, back-right 135°, back 180°, back-left 225°, left 270°, front-left 315°. Subject yaw and camera orbit are independent variables:
+
+- Fixed orbit: rotate the subject through eight facings while camera position remains fixed; use for directional gameplay atlases.
+- Per-direction orbit: rotate camera azimuth for turntable/review coverage; do not mistake these review angles for eight gameplay poses.
+- Orthographic: preserve scale/framing for sprites, isometric and tactical views.
+- Perspective: record focal length, sensor height/fit, vertical FOV, near/far planes, elevation and target.
+- Review matrix: use the existing 10°/25°/45° elevation presets and both projections/orbit modes where the full 96-view coverage is requested.
+
+Every image artifact must carry its direction, yaw, orbit, elevation, projection, dimensions, MIME, byte length, SHA-256 and generator/seed provenance. For animation, sample the same named clip/frame convention across all eight facings and lock shared framing bounds to prevent camera jitter. A camera descriptor is not a rendered image; a rendered image is not an animation; a valid GLB is not proof of gameplay acceptance.
+
+### Required regression and device evidence
+
+- Golden fixtures: front/side/three-quarter and all eight directions; neutral plus representative expression; idle/walk/run/attack/hit/jump/death; at least one perspective and one orthographic camera.
+- Structural checks: mesh degeneracy, normals, UV seams, material completeness, skin-weight normalization, rig hierarchy, clip channels, GLB validation and export/import round-trip.
+- Visual checks: silhouette continuity, face landmark drift, eye gaze/occlusion, hand/foot deformation, material response, seam visibility, crop/scale stability and no pixel-grid aliasing.
+- Security/privacy checks: consent boundary, no raw biometric retention, untrusted prompt/provider output, bounded artifact retrieval and safe import.
+- Performance checks: record CPU/GPU time, peak memory, texture/geometry bytes, frame time and thermal behavior on a named Android API 21 device. Mobile preview must remain bounded; 96-view review rendering is an explicit offline/export operation, never a gameplay frame-loop task.
+
+### Completion vocabulary
+
+Use separate statuses: planned, implemented, structurally_validated, rendered, visually_reviewed, engine_imported, runtime_verified, and device_verified. Do not mark the photorealism objective complete until all required visual and runtime gates pass. If only structural tests pass, report structural validation only. This protects the project from overstating artist-grade realism or claiming a bug-free state without evidence.
