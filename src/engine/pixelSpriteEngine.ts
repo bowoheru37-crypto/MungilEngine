@@ -1741,7 +1741,8 @@ export function renderPixelSpriteFromPrompt(
       enableDither,
       squash,
       stretch,
-      plan.loomisMetrics
+      plan.loomisMetrics,
+      styleId
     );
   } else if (isBipedMonster) {
     drawBipedMonster(
@@ -1999,7 +2000,8 @@ export function renderPixelSpriteFromPrompt(
       enableDither,
       squash,
       stretch,
-      plan.loomisMetrics
+      plan.loomisMetrics,
+      styleId
     );
   }
 
@@ -2245,8 +2247,27 @@ function drawHumanoid(
   dither: boolean,
   squash: number,
   stretch: number,
-  loomisMetrics?: ConstructiveDrawingPlan['loomisMetrics']
+  loomisMetrics?: ConstructiveDrawingPlan['loomisMetrics'],
+  styleId: ArtStyleId = 'pixel'
 ) {
+  const femininePresentation = /\b(?:girl|woman|female|gadis|wanita|perempuan|feminine)\b/i.test(subject);
+  const masculinePresentation = /\b(?:man|boy|male|pria|lelaki|laki[- ]laki|masculine)\b/i.test(subject);
+  const petiteBuild = /\b(?:petite|short|small[- ]framed|mungil|pendek|kecil)\b/i.test(subject);
+  const tallBuild = /\b(?:tall|long[- ]legged|tinggi|jangkung)\b/i.test(subject);
+  const slenderBuild = /\b(?:slender|slim|lean|ramping|langsing)\b/i.test(subject);
+  const muscularBuild = /\b(?:muscular|bodybuilder|brawny|berotot|kekar)\b/i.test(subject);
+  const heavyBuild = /\b(?:heavyset|stocky|large[- ]bodied|gemuk|besar)\b/i.test(subject);
+  const dressClothing = /\b(?:dress|gown|skirt|gaun|rok|kimono)\b/i.test(subject);
+  const robeClothing = /\b(?:robe|tunic|jubah|kimono)\b/i.test(subject);
+  const armorClothing = /\b(?:armor|armour|plate|cuirass|zirah|baju besi)\b/i.test(subject);
+  const coatClothing = /\b(?:coat|jacket|mantle|overcoat|jaket|mantel)\b/i.test(subject);
+  const animeForm = styleId === 'anime';
+  const realisticForm = styleId === 'realistis';
+  const clayForm = styleId === 'clay';
+  const formScale = petiteBuild ? 0.88 : tallBuild ? 1.12 : 1;
+  const shoulderScale = muscularBuild ? 1.24 : slenderBuild || femininePresentation ? 0.88 : masculinePresentation ? 1.12 : 1;
+  const hipScale = femininePresentation || dressClothing ? 1.18 : muscularBuild ? 0.94 : heavyBuild ? 1.12 : 1;
+  const torsoScale = heavyBuild ? 1.18 : slenderBuild ? 0.86 : muscularBuild ? 1.12 : 1;
   const mantleCut = sil?.mantleCut ?? 'layered_cape';
   const catalyst = sil?.catalystForm ?? 'crescent_blade';
   const headAccent = sil?.headAccent ?? 'twin_ribbon_clasp';
@@ -2291,14 +2312,26 @@ function drawHumanoid(
     r.fillRect(chestX - 6, cy - 1, 2, 10, trim);
     r.fillRect(chestX + 4, cy - 1, 2, 10, trim);
   } else {
-    r.shadeRect(mx, cy - 2, 12, 11, cloakRamp, lightDir, rectShading, dither);
+    const mantleWidth = Math.max(8, Math.round(12 * (dressClothing || robeClothing ? 1.28 : formScale)));
+    r.shadeRect(mx - Math.floor((mantleWidth - 12) / 2), cy - 2, mantleWidth, dressClothing || robeClothing ? 14 : 11, cloakRamp, lightDir, rectShading, dither);
     r.fillRect(mx - 1, cy + 5, 4, 4, cloakRamp[Math.min(3, cloakRamp.length - 1)]!);
+  }
+  if (dressClothing || robeClothing) {
+    r.fillTriangle(pelvisX - 4, cy + 4, pelvisX + 4, cy + 4, pelvisX + Math.round(7 * hipScale), cy + 14, cloakRamp[1]!);
+    r.fillTriangle(pelvisX - 4, cy + 4, pelvisX + Math.round(7 * hipScale), cy + 14, pelvisX - Math.round(7 * hipScale), cy + 14, cloakRamp[2]!);
+  } else if (armorClothing) {
+    r.fillRect(chestX - 6, cy - 2, 3, 5, trim);
+    r.fillRect(chestX + 3, cy - 2, 3, 5, trim);
+    r.fillRect(pelvisX - 4, cy + 5, 8, 2, bodyRamp[0]!);
+  } else if (coatClothing) {
+    r.fillRect(chestX - 5, cy - 1, 2, 9, trim);
+    r.fillRect(chestX + 3, cy - 1, 2, 9, trim);
   }
 
   // 2. Bridgman Tapered Cylindrical Legs & Dynamic Stride
   const stride = pose === 'walk' || pose === 'dash' ? 2 : 0;
-  const legH = Math.max(4, Math.round(6 * stretch));
-  const thighW = shapeLang === 'square' ? 3.4 : shapeLang === 'circle' ? 3.2 : 2.8;
+  const legH = Math.max(4, Math.round(6 * stretch * formScale));
+  const thighW = (shapeLang === 'square' ? 3.4 : shapeLang === 'circle' ? 3.2 : 2.8) * (heavyBuild ? 1.2 : slenderBuild ? 0.84 : 1);
   const ankleW = shapeLang === 'square' ? 2.6 : 1.9;
   r.fillTaperedLimb(
     pelvisX - 2.5,
@@ -2326,8 +2359,8 @@ function drawHumanoid(
   );
 
   // 3. Bridgman Interlocking Ribcage + Pelvis + Loomis/Hogarth/Shape Language Torso
-  const torsoRx = shapeLang === 'circle' ? 5.6 : shapeLang === 'square' ? 5.2 : 4.8;
-  const torsoRy = Math.max(3.5, 4.5 * squash);
+  const torsoRx = (shapeLang === 'circle' ? 5.6 : shapeLang === 'square' ? 5.2 : 4.8) * shoulderScale * torsoScale * (animeForm ? 0.92 : realisticForm ? 1.08 : clayForm ? 1.12 : 1);
+  const torsoRy = Math.max(3.5, 4.5 * squash * torsoScale);
   if (construction === 'hogarth') {
     // Dynamic Hogarth pectoral wedge + sculpted torque overhang
     r.fillTriangle(chestX - 7, cy - 2, chestX + 7, cy - 2, pelvisX, cy + 6, bodyRamp[1]!);
@@ -2369,8 +2402,9 @@ function drawHumanoid(
   r.fillRect(pelvisX - 4, cy + 5, 8, 1, trim);
 
   // 4. Head (Loomis cranium + Vilppu/Hogarth/Reilly/Asaro/Bridgman planes + hair + diversified head accent)
-  const headRx = shapeLang === 'circle' ? 4.9 : shapeLang === 'triangle' ? 4.2 : 4.6;
-  const headRy = shapeLang === 'circle' ? 4.6 : 4.5;
+  const headStyleScale = animeForm ? 1.24 : realisticForm ? 0.9 : clayForm ? 1.12 : 1;
+  const headRx = (shapeLang === 'circle' ? 4.9 : shapeLang === 'triangle' ? 4.2 : 4.6) * headStyleScale;
+  const headRy = (shapeLang === 'circle' ? 4.6 : 4.5) * headStyleScale;
   r.shadeEllipse(headX, cy - 7, headRx, headRy, skinRamp, lightDir, shading, dither);
   applyFacialPlanes(r, headX, cy - 7, skinRamp, construction, shapeLang, loomisMetrics);
   r.shadeRect(
@@ -2416,8 +2450,20 @@ function drawHumanoid(
     r.fillRect(headX - 6, cy - 11, 2, 4, bodyRamp[0]!);
     r.fillRect(headX + 4, cy - 11, 2, 4, bodyRamp[0]!);
   }
-  r.put(headX - 2, cy - 7, glow);
-  r.put(headX + 2, cy - 7, glow);
+  if (animeForm) {
+    r.fillRect(headX - 3, cy - 7, 2, 1, glow);
+    r.fillRect(headX + 2, cy - 7, 2, 1, glow);
+    r.fillTriangle(headX - 5, cy - 10, headX - 2, cy - 14, headX + 1, cy - 10, hair);
+    r.fillTriangle(headX + 1, cy - 10, headX + 4, cy - 14, headX + 6, cy - 10, hair);
+  } else if (realisticForm) {
+    r.put(headX - 2, cy - 7, skinRamp[Math.min(2, skinRamp.length - 1)]!);
+    r.put(headX + 2, cy - 7, skinRamp[Math.min(2, skinRamp.length - 1)]!);
+    r.fillRect(headX - 3, cy - 9, 2, 1, glow);
+    r.fillRect(headX + 2, cy - 9, 2, 1, glow);
+  } else {
+    r.put(headX - 2, cy - 7, glow);
+    r.put(headX + 2, cy - 7, glow);
+  }
 
   // 5. Catalyst / Weapon / Shield
   const slashOffset = pose === 'attack' ? 4 : 1;

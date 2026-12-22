@@ -411,7 +411,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [aperture, setAperture] = useState<string>('f/1.4');
   const [aspectRatio, setAspectRatio] = useState<'1:1' | '16:9' | '9:16' | '4:3' | '3:4'>('1:1');
   const [geminiSize, setGeminiSize] = useState<'512' | '1K' | '2K' | '4K'>('1K');
-  const [localSize, setLocalSize] = useState<64 | 128>(64);
+  const [localSize, setLocalSize] = useState<64 | 128 | 256>(256);
   const [transparentBg, setTransparentBg] = useState(true);
   const [targetSlot, setTargetSlot] = useState<LiveGameplaySlotId>('2d_hero');
   const [seed, setSeed] = useState(2026);
@@ -962,7 +962,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setActiveAnimState('idle');
     setImageNotice({
       tone: 'ok',
-      text: `Built ${sheet.columns}x${sheet.rows} sprite sheet (${sheet.width}x${sheet.height} PNG).`,
+      text: `Built ${sheet.columns}x${sheet.rows} sheet (${sheet.width}x${sheet.height} PNG): 4 frames × 8 animation states. This is not an eight-facing directional atlas; use the 3D Humanoid Generator for real multi-view directions.`,
     });
   };
 
@@ -1972,11 +1972,12 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <select
                     aria-label="Preview size"
                     value={localSize}
-                    onChange={(e) => setLocalSize(Number(e.target.value) === 128 ? 128 : 64)}
+                    onChange={(e) => setLocalSize(Number(e.target.value) === 256 ? 256 : Number(e.target.value) === 128 ? 128 : 64)}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
                     <option value={64}>64px Preview</option>
                     <option value={128}>128px Preview</option>
+                    <option value={256}>256px Detail</option>
                   </select>
                 ) : (
                   <select
@@ -2005,7 +2006,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
               {imageModel === 'local-fast-raster' && (
                 <p role="note" className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Offline mode never calls an image provider. AI Edit is available only after selecting an online model; local edit tools remain available below.
+                  Offline mode is a deterministic shape-based raster preview, not a diffusion or photoreal image model. It cannot produce true photorealistic anatomy or reliable multi-view turnarounds. Use an online image model for high-detail anime / realistic artwork; use the 3D Humanoid Generator to render genuine eight-direction views. Local edit tools remain available below.
                 </p>
               )}
 

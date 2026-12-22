@@ -406,3 +406,26 @@ test('pixelSpriteEngine V9 AO, SSS, silhouette cleanup, cast shadow, and realist
   assert.equal(defaultForge.renderingMode, 'continuous');
   assert.notEqual(defaultForge.styleId, 'pixel');
 });
+
+
+test('humanoid continuous styles and explicit body/clothing descriptors change constructed form, not only palette', () => {
+  clearPixelSpriteCache();
+  const anime = renderPixelSpriteFromPrompt(911, 'young woman, petite slender anime warrior wearing a flowing dress and long hair', 'anime', { size: 256, renderingMode: 'continuous' });
+  const realistic = renderPixelSpriteFromPrompt(911, 'young woman, petite slender anime warrior wearing a flowing dress and long hair', 'realistis', { size: 256, renderingMode: 'continuous' });
+  const armoredMan = renderPixelSpriteFromPrompt(911, 'tall muscular man warrior wearing heavy plate armor and short hair', 'realistis', { size: 256, renderingMode: 'continuous' });
+  const mask = (rgba: Uint8ClampedArray) => {
+    let count = 0; let minX = 256; let maxX = -1; let minY = 256; let maxY = -1;
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+      if (rgba[(y * 256 + x) * 4 + 3]! > 32) { count++; minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    }
+    return { count, width: maxX - minX + 1, height: maxY - minY + 1 };
+  };
+  const animeMask = mask(anime.rgba);
+  const realisticMask = mask(realistic.rgba);
+  const armoredMask = mask(armoredMan.rgba);
+  assert.notDeepEqual(animeMask, realisticMask, 'Anime and PBR-like styles must change head/form geometry');
+  assert.notDeepEqual(realisticMask, armoredMask, 'gender/build/clothing descriptors must change the subject silhouette');
+  assert.equal(anime.renderingMode, 'continuous');
+  assert.equal(realistic.renderingMode, 'continuous');
+  assert.equal(armoredMan.renderingMode, 'continuous');
+});
