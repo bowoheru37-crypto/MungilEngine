@@ -24,6 +24,23 @@ MungilEngine should become a mobile-first, AI-assisted game creation and runtime
 
 Competitive references are capability benchmarks, not implementation mandates: Unity (production/editor ecosystem), Unreal Engine (3D tooling/rendering), Godot (small modular engine), GDevelop (accessible no-code creation), Roblox Studio (creator distribution), and PlayCanvas (browser-first 3D). Prefer small compatible capabilities over imitation or feature-count competition.
 
+### Website application experience
+
+The browser product should present one coherent creator journey, taking inspiration from the discover/create/play/library flow used by AI game-creation platforms such as InstaPlay. This is a product-flow reference only; MungilEngine must retain its own identity, code, assets, engine contracts and implementation.
+
+| Product surface | Canonical implementation owner | Acceptance direction |
+|---|---|---|
+| Explore | Existing project/game catalog and discovery UI when available | Searchable, filterable game/project discovery backed by real records; never fabricate popularity, creator or play-count data. |
+| Create | `src/components/UnifiedMediaStudio.tsx` and existing Prompt Director / GameSpec / production pipeline owners | Open directly on the game-concept prompt workflow; preserve the original brief, expose bounded generation progress and let users inspect or cancel work. |
+| Play | `src/components/GameViewport.tsx` and `src/components/SandboxViewport.tsx` | Launch actual supported runtime output with clear compatibility and failure states. |
+| Library | `src/components/LibraryDashboardPanel.tsx`, Asset Workshop and existing project/asset persistence owners | Show owner-scoped projects and assets, recoverable saves and honest sync state. |
+| Publish | Existing production compiler, archive/build and backend owners | Publish only verified artifacts with authorization, provenance, versioning and rollback evidence. |
+| Account | Existing Firebase identity, cloud-save and server authorization owners | Enforce authenticated ownership and tenant isolation; client navigation is never an authorization boundary. |
+
+The first UI alignment step is deliberately narrow: label the existing primary workspaces `Play`, `Create` and `Library`, make `Create Game` the first tab in the existing media studio, and open that studio on its concept-to-playable workflow. This does not claim that a public Explore feed, creator profiles, public sharing, multiplayer, a marketplace or production publishing service already exists. Those surfaces require real data models, identity/authorization, moderation and operational acceptance before they are exposed as working product features.
+
+The product should remain mobile-first and progressive: the first screen must explain the creation task, the core prompt-to-playable path must remain usable on touch devices, and optional image/3D/video/provider tooling must not block the initial authoring experience. Keep heavy renderers and provider SDKs lazy-loaded, measure initial route transfer and interaction latency, and preserve the API 21 Android host compatibility boundary.
+
 ## Historical verified baseline — retained for provenance
 
 - Repository: `bowoheru37-crypto/MungilEngine`; default branch `main`.
