@@ -355,6 +355,24 @@ test('visual prompt profiles embed Loomis and Notan constructive atelier guidanc
   }
 });
 
+test('compiled prompts carry the canonical profile output-acceptance boundary', () => {
+  const image = buildMungilProductionPrompt('image', {
+    brief: 'A photorealistic fictional forest guardian.',
+    targetFormat: 'PNG image',
+  });
+  assert.match(image, /ENGINE OUTPUT ACCEPTANCE/);
+  assert.match(image, /PNG\/WebP raster bytes/);
+  assert.match(image, /full pixel decoding and visual review remain separate acceptance gates/);
+
+  const video = buildMungilProductionPrompt('video', {
+    brief: 'A cinematic trailer of a fictional forest guardian.',
+    targetFormat: 'MP4 video',
+  });
+  assert.match(video, /ENGINE OUTPUT ACCEPTANCE/);
+  assert.match(video, /MP4\/WebM video bytes are not accepted/);
+  assert.match(video, /must remain pending\/unsupported/);
+});
+
 test('prompt profile artifact contracts match the currently verified byte-format boundary', () => {
   assert.equal(PROMPT_PROFILE_VERSION, '2026.12.2');
 
