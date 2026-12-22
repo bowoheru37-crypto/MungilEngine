@@ -1374,7 +1374,8 @@ test('realistic humanoids assign deterministic semantic skin, cloth, hair and me
   assert.equal(first.report.materialCount, 4);
   assert.deepEqual(first.root.userData.surfaceMaterialRegions, ['skin', 'cloth', 'hair', 'metal']);
   assert.equal(first.root.userData.surfacePipeline, 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2');
-  assert.equal(first.root.userData.surfaceMapResolution, 64);
+  assert.equal(first.root.userData.surfaceMapResolution, 128);
+  assert.equal(first.root.userData.surfaceSampling, 'linear-mipmap-continuous');
   const a = first.mesh.material as THREE.MeshStandardMaterial[];
   const b = replay.mesh.material as THREE.MeshStandardMaterial[];
   assert.deepEqual(a.map((m) => [m.roughness, m.metalness]), [
@@ -1382,6 +1383,12 @@ test('realistic humanoids assign deterministic semantic skin, cloth, hair and me
   ]);
   for (let i = 0; i < a.length; i++) {
     assert.ok(a[i]!.map && a[i]!.normalMap && a[i]!.roughnessMap && a[i]!.metalnessMap);
+    for (const texture of [a[i]!.map, a[i]!.normalMap, a[i]!.roughnessMap, a[i]!.metalnessMap]) {
+      assert.equal(texture!.magFilter, THREE.LinearFilter);
+      assert.equal(texture!.minFilter, THREE.LinearMipmapLinearFilter);
+      assert.equal(texture!.generateMipmaps, true);
+      assert.equal(texture!.anisotropy, 4);
+    }
     assert.deepEqual(
       Array.from((a[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array),
       Array.from((b[i]!.normalMap as THREE.DataTexture).image.data as Uint8Array),
@@ -1414,6 +1421,9 @@ test('humanoid material validation rejects missing, incomplete and out-of-range 
     artStyle: 'realistic',
   });
   const indexCount = asset.mesh.geometry.index!.count;
+  const validGroups = asset.mesh.geometry.groups.map((group) => ({
+    start: group.start, count: group.count, materialIndex: group.materialIndex,
+  }));
 
   asset.mesh.geometry.clearGroups();
   assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUPS_MISSING'));
@@ -1429,6 +1439,17 @@ test('humanoid material validation rejects missing, incomplete and out-of-range 
   asset.mesh.geometry.addGroup(0, indexCount, 0);
   asset.mesh.geometry.addGroup(indexCount, 3, 1);
   assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_MATERIAL_GROUP_INVALID'));
+
+  asset.mesh.geometry.clearGroups();
+  for (const group of validGroups) {
+    asset.mesh.geometry.addGroup(group.start, group.count, group.materialIndex);
+  }
+  const firstMaterial = (asset.mesh.material as THREE.MeshStandardMaterial[])[0]!;
+  const originalFilter = firstMaterial.map!.magFilter;
+  firstMaterial.map!.magFilter = THREE.NearestFilter;
+  assert.ok(validateHumanoidAsset(asset).issues.includes('HUMANOID_SURFACE_TEXTURE_FILTERING_INVALID'));
+  firstMaterial.map!.magFilter = originalFilter;
+  assert.equal(validateHumanoidAsset(asset).valid, true);
   asset.dispose();
 });
 

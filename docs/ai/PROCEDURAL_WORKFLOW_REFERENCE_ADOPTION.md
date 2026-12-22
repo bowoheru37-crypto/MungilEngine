@@ -536,3 +536,11 @@ Every image artifact must carry its direction, yaw, orbit, elevation, projection
 ### Completion vocabulary
 
 Use separate statuses: planned, implemented, structurally_validated, rendered, visually_reviewed, engine_imported, runtime_verified, and device_verified. Do not mark the photorealism objective complete until all required visual and runtime gates pass. If only structural tests pass, report structural validation only. This protects the project from overstating artist-grade realism or claiming a bug-free state without evidence.
+
+## Continuous PBR sampling refinement — 2026-12-22
+
+The existing realistic/semi-realistic humanoid owner now raises semantic PBR map resolution to 128×128 (`mobile`), 192×192 (`hero`) and 256×256 (`cinematic`). The four existing skin/cloth/hair/metal material sets remain the only owners; no second material pipeline or dependency is introduced. All base-colour, normal, roughness and metalness maps use linear magnification, trilinear mipmapped minification, and a bounded anisotropy request of 4 (the active graphics backend may clamp this to its supported device limit).
+
+`validateHumanoidAsset` now rejects a realistic material set whose required texture maps are missing or configured for nearest-neighbour/coarse sampling. The generator validates the base mesh before map allocation, then revalidates after the maps have been attached; this preserves the existing transactional cleanup path while making the final quality report cover the actual material state. Deterministic PBR tests cover map resolution, sampling metadata and rejection of a deliberately nearest-filtered map.
+
+**Evidence boundary:** this refinement improves the existing realistic humanoid material maps and guards their sampling configuration. It does not turn every procedural 2D image path into a continuous renderer, does not replace the explicit pixel-art mode, and does not prove photorealistic visual quality or Android GPU performance. Those remain separate renderer-wide, perceptual-review and device-profile gates.

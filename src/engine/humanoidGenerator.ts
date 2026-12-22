@@ -461,9 +461,25 @@ export function validateHumanoidAsset(asset: Pick<HumanoidAsset, 'mesh' | 'skele
     issues.push('HUMANOID_ANIMATION_DURATION_INVALID');
   }
   if (triangleCount < 1) issues.push('HUMANOID_TRIANGLES_MISSING');
-  const materialCount = Array.isArray(asset.mesh.material) ? asset.mesh.material.length : 1;
+  const meshMaterials = Array.isArray(asset.mesh.material) ? asset.mesh.material : [asset.mesh.material];
+  const materialCount = meshMaterials.length;
   const elementCount = asset.mesh.geometry.index?.count ?? vertexCount;
   const requiresCompleteMaterialGroups = asset.mesh.userData.surfacePipeline === 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2';
+  if (requiresCompleteMaterialGroups && asset.mesh.userData.surfaceSampling === 'linear-mipmap-continuous') {
+    for (const material of meshMaterials) {
+      if (!(material instanceof THREE.MeshStandardMaterial)) {
+        issues.push('HUMANOID_SURFACE_MATERIAL_TYPE_INVALID');
+        continue;
+      }
+      const maps = [material.map, material.normalMap, material.roughnessMap, material.metalnessMap];
+      if (maps.some((texture) => !texture ||
+          texture.magFilter !== THREE.LinearFilter ||
+          texture.minFilter !== THREE.LinearMipmapLinearFilter ||
+          texture.generateMipmaps !== true)) {
+        issues.push('HUMANOID_SURFACE_TEXTURE_FILTERING_INVALID');
+      }
+    }
+  }
   if (requiresCompleteMaterialGroups && asset.mesh.geometry.groups.length === 0) {
     issues.push('HUMANOID_MATERIAL_GROUPS_MISSING');
   }
@@ -920,7 +936,9 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   }
 
   const usePhysicalSurfaceMaps = artStyle === 'realistic' || artStyle === 'semi_realistic';
-  const surfaceSize = qualityTier === 'mobile' ? 64 : qualityTier === 'hero' ? 128 : 192;
+  // Continuous PBR detail stays above the coarse sprite-grid scale, even on mobile.
+  // Four semantic material sets at 128² remain bounded to roughly 1.25 MiB of RGBA texels.
+  const surfaceSize = qualityTier === 'mobile' ? 128 : qualityTier === 'hero' ? 192 : 256;
   let surfaceMaps: Record<'skin' | 'cloth' | 'hair' | 'metal', ProceduralSurfaceMapSet> | null = null;
   const disposeSurfaceMaps = () => { if (surfaceMaps) Object.values(surfaceMaps).forEach((maps) => maps.dispose()); };
   const makeMaterial = (roughness: number, metalness: number) =>
@@ -977,6 +995,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   root.userData.surfacePipeline = usePhysicalSurfaceMaps ? 'MUNGIL_SEMANTIC_REGION_PBR_MAPS_V2' : 'vertex-color-standard-material';
   root.userData.surfaceSeed = seed;
   root.userData.surfaceMapResolution = usePhysicalSurfaceMaps ? surfaceSize : 0;
+  root.userData.surfaceSampling = usePhysicalSurfaceMaps ? 'pending-pbr-maps' : 'vertex-color-smooth-geometry';
   root.userData.surfaceMaterialRegions = usePhysicalSurfaceMaps ? ['skin', 'cloth', 'hair', 'metal'] : ['default'];
   root.userData.constructionPlan = constructionPlan;
   root.userData.loomisSpec = loomis;
@@ -1325,7 +1344,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   ];
   const bones = new Map(rig.map);
   const partial = { mesh, skeleton, bones, animations };
-  const report = validateHumanoidAsset(partial);
+  let report = validateHumanoidAsset(partial);
   if (!report.valid) {
     mesh.geometry.dispose();
     materials.forEach((material) => material.dispose());
@@ -1365,6 +1384,10 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       }
       root.userData.surfaceMapResolution = surfaceMaps.skin.size;
       mesh.userData.surfaceMapResolution = surfaceMaps.skin.size;
+      root.userData.surfaceSampling = 'linear-mipmap-continuous';
+      mesh.userData.surfaceSampling = 'linear-mipmap-continuous';
+      report = validateHumanoidAsset(partial);
+      if (!report.valid) throw new Error('HUMANOID_SURFACE_VALIDATION_FAILED:' + report.issues.join(','));
     } catch (error) {
       created.forEach((maps) => maps.dispose());
       surfaceMaps = null;
