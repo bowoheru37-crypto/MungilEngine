@@ -626,3 +626,12 @@ This improves the completeness of the surface-detail pass but is not dense facia
 The existing humanoid generator now exposes `applyHumanoidEyePose()` for runtime-controlled eye gaze and independent blink amounts on the generated realistic PBR eye assemblies. Horizontal gaze is clamped to ±30 degrees, vertical gaze to ±20 degrees, and each blink weight to [0,1]. Calling with an empty pose restores the exact neutral orientation and scale. Non-realistic profiles do not allocate the eye assemblies and reject explicit pose application.
 
 This API is a bounded procedural animation control, not a face detector, camera tracker, expression classifier, identity recognition/matching system or biometric-template workflow. Blink is currently approximated by vertical scaling of the eye assembly; true eyelid-surface deformation, calibrated gaze, expression blendshapes, face inference and artist review remain outstanding.
+
+ 
+## 9.16 Merge and exact-head verification — 23 December 2026
+
+PR #631 (bounded humanoid eye-pose controls) merged to canonical main as `0ce934fbce882e4beb2c76e38a720886510adc9c`; exact reviewed head: `8730f48ca8304e6ca5becdc4a0d46eb77adbb30d`. The change remains inside the existing humanoid generator owner and adds bounded runtime gaze plus independent blink controls. It does not add a second face system or biometric identity workflow.
+
+Exact-head Web Node 22/24/26, Dependency Review, configured CodeQL analyzers, Android scope classification, and Cloud Run container/HTTP smoke succeeded. Android build, instrumentation and API 21 jobs were skipped by path filters; actual Cloud Run deployment was skipped for unavailable deployment configuration. Local post-merge verification completed the full repository suite (1,018 passed, 0 failed, 6 skipped), focused procedural/prompt/humanoid suites (94/94 passed), TypeScript type-check, and production build.
+
+This narrow merge does not complete issue #382. Remaining work includes anatomical eyelid-surface deformation and expression blendshapes, dense facial topology/retopology and UV detail, artist visual review across all required views, production-DAG artifact binding for all target classes, prompt/provider-to-artifact end-to-end evidence, mobile bundle splitting, and physical Android API 21/low-memory profiling. The current build still reports oversized WABT and Three.js chunks; retain the warning as a measurable optimization task.
