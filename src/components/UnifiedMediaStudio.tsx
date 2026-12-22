@@ -28,7 +28,7 @@ import {
 import { ART_STYLES } from '../engine/artStyles';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
-import { AccountAiKeysCard } from './AccountAiKeysCard';
+const AccountAiKeysCard = React.lazy(() => import('./AccountAiKeysCard').then((m) => ({ default: m.AccountAiKeysCard })));
 import { uint8ToBase64 } from '../engine/runtime/core';
 import { createMungilVideoSdk, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES, MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
@@ -397,6 +397,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 }) => {
   const [section, setSection] = useState<StudioSection>('concept');
   const [vaultExpandTrigger, setVaultExpandTrigger] = useState(0);
+  const [accountVaultRequested, setAccountVaultRequested] = useState(false);
   const [carouselSource, setCarouselSource] = useState<'scene' | 'raster'>('scene');
   const carouselRef = useRef<HTMLDivElement | null>(null);
 
@@ -1723,7 +1724,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   };
 
   const videoSrc = generatedVideo?.dataUrl || videoObjectUrl;
-  const openAccountKeyVault = () => setVaultExpandTrigger((n) => n + 1);
+  const openAccountKeyVault = () => {
+    setAccountVaultRequested(true);
+    setVaultExpandTrigger((n) => n + 1);
+  };
   const isMissingKeyMessage = (text: string | null | undefined): boolean =>
     Boolean(text && /api key|gemini_api_key|not configured|permission_denied/i.test(text));
 
@@ -3240,7 +3244,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             </div>
           </div>
         )}
-        <AccountAiKeysCard compact expandTrigger={vaultExpandTrigger} />
+        {accountVaultRequested && (
+          <React.Suspense fallback={<div className="rounded-xl border border-slate-200 p-3 text-xs text-slate-500 dark:border-slate-800" role="status">Loading account settings…</div>}>
+            <AccountAiKeysCard compact expandTrigger={vaultExpandTrigger} />
+          </React.Suspense>
+        )}
 
       </div>
     </section>
