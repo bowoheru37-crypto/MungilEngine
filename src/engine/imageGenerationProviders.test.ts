@@ -1,10 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveImageVariationSeed, generateImageWithProvider } from './imageGenerationProviders';
+import { computeCrc32 } from './storage';
 
 const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'));
 const pngResponse = (bytes: Uint8Array = png, extraHeaders: Record<string, string> = {}) => new Response(Uint8Array.from(bytes).buffer, { status: 200, headers: { 'content-type': 'image/png', ...extraHeaders } });
 const pngForSeed = (_seed: number) => new Uint8Array(png);
+function corruptPngDeflateChecksum(source: Uint8Array): Uint8Array {
+  const bytes = new Uint8Array(source);
+  let offset = 8;
+  while (offset + 12 <= bytes.length) {
+    const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, false);
+    const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+    const dataStart = offset + 8;
+    const dataEnd = dataStart + length;
+    if (dataEnd + 4 > bytes.length) throw new Error('TEST_PNG_CHUNK_INVALID');
+    if (type === 'IDAT') {
+      if (length < 6) throw new Error('TEST_PNG_IDAT_TOO_SHORT');
+      bytes[dataEnd - 1] ^= 0xff;
+      const crc = computeCrc32(bytes, offset + 4, dataEnd);
+      new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(dataEnd, crc, false);
+      return bytes;
+    }
+    offset = dataEnd + 4;
+  }
+  throw new Error('TEST_PNG_IDAT_MISSING');
+}
 
 test('variation salt changes the actual sampler seed while exact replay remains deterministic', async () => {
   const seeds: number[] = [];
@@ -96,6 +117,7 @@ test('Cloudflare Workers AI FLUX.2 adapter sends multipart controls and the effe
   assert.equal(form?.get('steps'), '8');
   assert.equal(form?.get('guidance'), '4');
   assert.equal(result.provider, 'cloudflare-workers-ai');
+  assert.equal(result.decodeStatus, 'decoded');
   assert.ok(result.ignoredParameters.includes('negativePrompt'));
 });
 
@@ -506,4 +528,17 @@ test('Pollinations is excluded from free-only auto routing but available after e
   );
   assert.equal(paidResult.provider, 'pollinations-ai');
   assert.equal(paidRouteUrl, 'https://gen.pollinations.ai/v1/images/generations');
+});
+
+
+test('PNG provider artifacts must decompress to bounded RGBA pixels, not merely pass chunk signatures', async () => {
+  const malformed = corruptPngDeflateChecksum(png);
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'cloudflare-workers-ai', prompt: 'A bounded test image', width: 512, height: 512 },
+      { CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' },
+      async () => pngResponse(malformed),
+    ),
+    /IMAGE_OUTPUT_DECODE_FAILED/,
+  );
 });
