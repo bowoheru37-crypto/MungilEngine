@@ -131,6 +131,8 @@ export interface PixelSpriteCacheStats {
 const MAX_PIXEL_SPRITE_PROMPT_CHARS = 16_384;
 const MAX_SPRITE_SHEET_FRAMES = 8;
 const CACHE_MAX = 64;
+const CACHE_CONTINUOUS_MAX = 16;
+const CACHE_LARGE_RENDER_MAX = 4;
 
 const CLAUSE_SPLIT =
   /\s*·\s*(?:\[|Lens:|Mechanic:|Silhouette:|Biome:|Harmony:|Chemistry:|Boundaries:|Direction:)/i;
@@ -2076,9 +2078,11 @@ export function renderPixelSpriteFromPrompt(
   };
 
   spriteCache.set(key, result);
-  if (spriteCache.size > CACHE_MAX) {
+  const cacheLimit = size > 256 ? CACHE_LARGE_RENDER_MAX : renderingMode === 'continuous' ? CACHE_CONTINUOUS_MAX : CACHE_MAX;
+  while (spriteCache.size > cacheLimit) {
     const oldest = spriteCache.keys().next().value;
-    if (oldest !== undefined) spriteCache.delete(oldest);
+    if (oldest === undefined) break;
+    spriteCache.delete(oldest);
   }
 
   return cloneSprite(result);

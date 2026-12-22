@@ -190,6 +190,20 @@ test('pixelSpriteEngine V8 building roof variants all render cleanly including g
   assert.equal(sigs.size, 4, 'All 4 architectural roof variants should be distinct');
 });
 
+test('continuous and large sprite cache tiers enforce bounded memory entry counts', () => {
+  clearPixelSpriteCache();
+  for (let seed = 0; seed < 20; seed += 1) {
+    renderPixelSpriteFromPrompt(8100 + seed, 'continuous hero with layered armor', 'realistis', { size: 128 });
+  }
+  assert.ok(getPixelSpriteCacheStats().size <= 16, 'continuous raster cache must stay within its bounded entry tier');
+  clearPixelSpriteCache();
+  for (let seed = 0; seed < 6; seed += 1) {
+    renderPixelSpriteFromPrompt(8200 + seed, 'cinematic stone guardian', 'realistis', { size: 512 });
+  }
+  assert.ok(getPixelSpriteCacheStats().size <= 4, 'large render cache must stay within its tighter memory tier');
+  clearPixelSpriteCache();
+});
+
 test('pixelSpriteEngine V8 LRU cache isolates returned buffers, respects full option keys, and enforces max capacity', () => {
   clearPixelSpriteCache();
   const a = renderPixelSpriteFromPrompt(123, 'lantern guardian', 'pixel', { stylisticSalt: 1 });
