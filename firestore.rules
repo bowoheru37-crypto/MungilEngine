@@ -377,7 +377,8 @@ service cloud.firestore {
     }
 
     match /users/{uid}/projects/{projectId} {
-      allow get, list: if isSignedInAs(uid) && isValidProjectId(projectId);
+      allow get: if isSignedInAs(uid) && isValidProjectId(projectId);
+      allow list: if isSignedInAs(uid);
 
       allow create: if isSignedInAs(uid) &&
         isValidProjectId(projectId) &&
