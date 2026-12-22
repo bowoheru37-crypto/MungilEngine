@@ -215,3 +215,16 @@ Do not describe the current in-memory Multi-Agent Studio event bus as durable or
 
 A QA gate must consume the actual post-repair scene/build/runtime measurement. Mutating an estimate or pass flag is not optimization and must never count as successful repair. Procedural maturity is tracked separately from modality maturity in [Issue #386](https://github.com/bowoheru37-crypto/MungilEngine/issues/386).
 
+
+
+## 10. Verified-format wording correction — 22 December 2026
+
+Prompt profile output contracts distinguish the generic `EngineGenerationArtifact` byte contract from dedicated modality routes. The generic enum declares PNG, WebP, SVG, GLB, WAV, OGG, MPAK7, JSON and Mungil source; MPAK7 remains rejected until a verified package signature exists. It does not accept JPEG, MP3, MP4 or WebM descriptors.
+
+Dedicated routes have narrower checks:
+- `imageGenerationProviders.ts` accepts PNG/JPEG/WebP and checks MIME/signature, byte length, SHA-256 and bounded dimensions. JPEG uses marker-based dimension inspection; this is not full pixel decoding or visual QA.
+- `inspectAudioContainerBytes` accepts WAV/OGG with structural checks and MP3/audio-MP4/AAC with MIME/signature/size checks. MP3/AAC are not fully decoded by that gate.
+- `inspectVideoContainerBytes` accepts MP4/WebM with MIME/signature/size checks only. It does not demux/decode frames, prove duration/continuity or validate playback.
+- PNG/WebP/WAV/OGG generic inspection is bounded structural validation, not full pixel/codec decode or perceptual acceptance. GLB preflight is not complete topology, UV, skinning, animation, material or runtime-import review.
+
+The canonical profile version is `2026.12.2`. Offline regression tests assert that profile prompts describe the correct route-specific boundary and do not overstate what the validators prove.

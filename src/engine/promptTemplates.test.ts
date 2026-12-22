@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCreativeGuardianSystemPrompt, buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt } from './promptTemplates.ts';
+import { buildCreativeGuardianSystemPrompt, buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt, PROMPT_PROFILE_CONTRACTS, PROMPT_PROFILE_VERSION } from './promptTemplates.ts';
 
 test('modality templates preserve the source brief and add task-specific production contracts', () => {
   const brief = 'A lantern fox maps monsoon rooftops and folds rain into bridges.';
@@ -353,4 +353,53 @@ test('visual prompt profiles embed Loomis and Notan constructive atelier guidanc
     const prompt = buildMungilProductionPrompt(profile, { brief: 'Heroic knight warrior in dramatic chiaroscuro light' });
     assert.doesNotMatch(prompt, /CONSTRUCTIVE DRAWING \/ ATELIER/, profile);
   }
+});
+
+test('compiled prompts carry the canonical profile output-acceptance boundary', () => {
+  const image = buildMungilProductionPrompt('image', {
+    brief: 'A photorealistic fictional forest guardian.',
+    targetFormat: 'PNG image',
+  });
+  assert.match(image, /ENGINE OUTPUT ACCEPTANCE/);
+  assert.match(image, /Provider image route accepts PNG\/JPEG\/WebP/);
+  assert.match(image, /not a generic EngineGenerationArtifact format/);
+  assert.match(image, /not full pixel decoding or visual QA/);
+
+  const video = buildMungilProductionPrompt('video', {
+    brief: 'A cinematic trailer of a fictional forest guardian.',
+    targetFormat: 'MP4 video',
+  });
+  assert.match(video, /ENGINE OUTPUT ACCEPTANCE/);
+  assert.match(video, /MP4\/WebM only through MIME\/signature\/size checks/);
+  assert.match(video, /not generic EngineGenerationArtifact formats/);
+  assert.match(video, /not fully demuxed\/decoded/);
+});
+
+test('prompt profile artifact contracts match the currently verified byte-format boundary', () => {
+  assert.equal(PROMPT_PROFILE_VERSION, '2026.12.2');
+
+  for (const profile of ['image', 'image-edit', 'image-background-removal', 'sprite', 'texture'] as const) {
+    const contract = PROMPT_PROFILE_CONTRACTS[profile].outputContract;
+    assert.match(contract, /PNG\/WebP|PNG\/JPEG\/WebP/);
+    assert.match(contract, /not a generic EngineGenerationArtifact format|require downstream|decoded-pixel validation/i);
+  }
+
+  for (const profile of ['music', 'ambience', 'voice', 'sfx'] as const) {
+    const contract = PROMPT_PROFILE_CONTRACTS[profile].outputContract;
+    assert.match(contract, /WAV\/OGG/);
+    assert.match(contract, /MP3|signature-only|signature\/size gate/i);
+    assert.match(contract, /separate|remain separate|no full codec decode/i);
+  }
+
+  const model = PROMPT_PROFILE_CONTRACTS.model3d.outputContract;
+  assert.match(model, /GLB bytes passing bounded glTF preflight/i);
+  assert.match(model, /structured JSON procedural/i);
+  assert.match(model, /runtime import require separate acceptance/i);
+
+  const video = PROMPT_PROFILE_CONTRACTS.video.outputContract;
+  assert.match(video, /storyboard\/shot-list JSON/i);
+  assert.match(video, /individual PNG\/WebP frame/i);
+  assert.match(video, /MP4\/WebM only through MIME\/signature\/size checks/i);
+  assert.match(video, /not generic EngineGenerationArtifact formats/i);
+  assert.match(video, /not fully demuxed\/decoded/i);
 });
