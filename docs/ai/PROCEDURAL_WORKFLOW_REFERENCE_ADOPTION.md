@@ -635,3 +635,14 @@ PR #631 (bounded humanoid eye-pose controls) merged to canonical main as `0ce934
 Exact-head Web Node 22/24/26, Dependency Review, configured CodeQL analyzers, Android scope classification, and Cloud Run container/HTTP smoke succeeded. Android build, instrumentation and API 21 jobs were skipped by path filters; actual Cloud Run deployment was skipped for unavailable deployment configuration. Local post-merge verification completed the full repository suite (1,018 passed, 0 failed, 6 skipped), focused procedural/prompt/humanoid suites (94/94 passed), TypeScript type-check, and production build.
 
 This narrow merge does not complete issue #382. Remaining work includes anatomical eyelid-surface deformation and expression blendshapes, dense facial topology/retopology and UV detail, artist visual review across all required views, production-DAG artifact binding for all target classes, prompt/provider-to-artifact end-to-end evidence, mobile bundle splitting, and physical Android API 21/low-memory profiling. The current build still reports oversized WABT and Three.js chunks; retain the warning as a measurable optimization task.
+
+
+## 9.17 Style/form diversity and output-contract clarification — 23 December 2026
+
+The existing local continuous humanoid rasterizer now receives the selected ArtStyleId at its existing humanoid construction owner. Anime, realistic PBR-like and clay style profiles alter head/torso form ratios and facial/hair marks; explicit prompt descriptors for presentation, stature, body build and clothing archetype alter shoulder/torso/leg/mantle/garment masses. Image Studio adds a 256px local detail option and explains that offline raster is deterministic shape-based preview technology, not a diffusion or photoreal image model.
+
+The sprite-sheet contract is clarified in the UI: generateAutoCharacterSpriteSheet with four frames per state and eight state rows creates a 4×8 animation-state sheet. It does not produce eight distinct subject-facing directions. The actual eight-direction view workflow is the 3D Humanoid Generator's directional camera export; a 2D single-view sprite cannot truthfully be rotated into correct unseen side/back geometry.
+
+Evidence on this branch: full repository test command 1,019 passed, 0 failed, 6 skipped; focused procedural/prompt/humanoid suite 87/87 passed; TypeScript type-check and production build passed; diff whitespace check passed. The production build retains the existing large WABT and Three.js chunk warnings.
+
+This refinement does not claim photorealistic output. Offline raster still uses a bounded primitive-based renderer and cannot deliver production anime illustration or photographic skin, hair, cloth and facial detail. Those require a substantially richer 2D renderer or a verified online image/model pipeline, plus artifact QA. Scene generation remains a separate environment-composition requirement; it must not reuse the one-subject sprite result as a scene.
