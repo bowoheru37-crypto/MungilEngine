@@ -96,6 +96,8 @@ test('humanoid model, sprite and animation prompts carry a bounded eight-directi
     assert.match(prompt, /sclera exposure, iris diameter\/hue, pupil size/i, profile);
     assert.match(prompt, /one coherent gaze target/i, profile);
     assert.match(prompt, /five distinct digits on each side/i, profile);
+    assert.match(prompt, /3D eye-axis\/chin\/nose basis/i, profile);
+    assert.match(prompt, /compensate reference yaw, pitch and roll/i, profile);
     assert.match(prompt, /readable phalanx taper, knuckle rhythm/i, profile);
     assert.match(prompt, /thumb opposition and plausible toe-length progression/i, profile);
     assert.match(prompt, /eight subject-facing directions at 0\/45\/90\/135\/180\/225\/270\/315/i, profile);

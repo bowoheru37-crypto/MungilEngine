@@ -299,6 +299,49 @@ test('craniofacial construction applies bounded Loomis orientation and rejects n
   );
 });
 
+function rotateSyntheticFacePose(
+  landmarks: ReturnType<typeof createSyntheticMediaPipeFaceLandmarks>,
+  imageWidth: number,
+  imageHeight: number,
+  pose: { yawDeg: number; pitchDeg: number; rollDeg: number },
+) {
+  const eyeIndices = [33, 133, 362, 263] as const;
+  const center = eyeIndices.reduce((acc, index) => {
+    const point = landmarks[index]!;
+    acc[0] += point.x * imageWidth / eyeIndices.length;
+    acc[1] += point.y * imageHeight / eyeIndices.length;
+    acc[2] += point.z * imageWidth / eyeIndices.length;
+    return acc;
+  }, [0, 0, 0]);
+  const yaw = pose.yawDeg * Math.PI / 180;
+  const pitch = pose.pitchDeg * Math.PI / 180;
+  const roll = pose.rollDeg * Math.PI / 180;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  return landmarks.map((point) => {
+    const dx = point.x * imageWidth - center[0]!;
+    const dy = point.y * imageHeight - center[1]!;
+    const dz = point.z * imageWidth - center[2]!;
+    // Apply camera-space R = Ry(yaw) · Rx(pitch) · Rz(roll).
+    const rx = dx * cr - dy * sr;
+    const ry = dx * sr + dy * cr;
+    const rz = dz;
+    const px = rx;
+    const py = ry * cp - rz * sp;
+    const pz = ry * sp + rz * cp;
+    const qx = px * cy + pz * sy;
+    const qy = py;
+    const qz = -px * sy + pz * cy;
+    return {
+      ...point,
+      x: (center[0]! + qx) / imageWidth,
+      y: (center[1]! + qy) / imageHeight,
+      z: (center[2]! + qz) / imageWidth,
+    };
+  });
+}
+
 function createSyntheticMediaPipeFaceLandmarks(count = 478) {
   const points = Array.from({ length: count }, () => ({ x: 0.5, y: 0.5, z: 0 }));
   const set = (index: number, x: number, y: number, z = 0) => { points[index] = { x, y, z }; };
@@ -356,6 +399,29 @@ test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural cra
   const correctedNose = rollCorrected.landmarks.find((item) => item.name === 'nose-tip')!.position;
   assert.ok(correctedNose.every((value, index) => Math.abs(value - fittedNose[index]!) < 1e-6),
     'in-plane roll compensation must preserve the canonical nose position');
+
+  const posedReference = {
+    ...referenceFace,
+    landmarks: rotateSyntheticFacePose(referenceFace.landmarks, 1000, 1000, {
+      yawDeg: 28,
+      pitchDeg: -17,
+      rollDeg: 21,
+    }),
+  };
+  const poseCompensated = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+    referenceFace: posedReference,
+  });
+  assert.ok(Math.abs(poseCompensated.referenceFit!.referenceYawDeg) > 20,
+    '3D face basis should retain measurable reference yaw provenance');
+  assert.ok(Math.abs(poseCompensated.referenceFit!.referencePitchDeg) > 10,
+    '3D face basis should retain measurable reference pitch provenance');
+  for (const name of ['left-eye-center', 'right-eye-center', 'nose-bridge', 'nose-tip', 'mouth-center', 'chin']) {
+    const canonicalPoint = fitted.landmarks.find((landmark) => landmark.name === name)!.position;
+    const compensatedPoint = poseCompensated.landmarks.find((landmark) => landmark.name === name)!.position;
+    assert.ok(compensatedPoint.every((value, index) => Math.abs(value - canonicalPoint[index]!) < 1e-5),
+      'yaw/pitch/roll compensation must preserve canonical ' + name);
+  }
   assert.notDeepEqual(fittedNose, baseNose, 'reference geometry must alter the procedural nose landmark');
   const baseNoseMass = base.masses.find((item) => item.name === 'nose-tip')!;
   const fittedNoseMass = fitted.masses.find((item) => item.name === 'nose-tip')!;
@@ -370,9 +436,20 @@ test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural cra
 
   const mirrored = buildCraniofacialConstruction({
     headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
-    referenceFace: { ...referenceFace, mirrored: true },
+    referenceFace: {
+      ...referenceFace,
+      landmarks: referenceFace.landmarks.map((point) => ({ ...point, x: 1 - point.x })),
+      mirrored: true,
+    },
   });
   assert.equal(mirrored.referenceFit?.mirrored, true);
+  const mirrorInvariantLandmarkNames = ['left-eye-center', 'right-eye-center', 'nose-bridge', 'nose-tip', 'mouth-center', 'chin'];
+  for (const name of mirrorInvariantLandmarkNames) {
+    const expected = fitted.landmarks.find((item) => item.name === name)!.position;
+    const actual = mirrored.landmarks.find((item) => item.name === name)!.position;
+    assert.ok(actual.every((value, index) => Math.abs(value - expected[index]!) < 1e-6),
+      `mirrored reference must preserve canonical landmark ${name}`);
+  }
 
   const legacy468 = buildCraniofacialConstruction({
     headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
