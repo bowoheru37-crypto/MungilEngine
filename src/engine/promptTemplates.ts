@@ -237,6 +237,7 @@ export function buildMungilProductionPrompt(
     section('DURATION / TIMING', clean(input.duration, 160)),
     section('LOOP BEHAVIOR', clean(input.loopBehavior, 160)),
     section('EXPORT TARGET', clean(input.targetFormat, 300)),
+    section('ENGINE OUTPUT ACCEPTANCE', PROMPT_PROFILE_CONTRACTS[profile].outputContract),
     section('HARD CONSTRAINTS', constraints.map((item) => '- ' + item).join('\n')),
     section('NEGATIVE / EXCLUSIONS', clean(input.negativePrompt, 1_200)),
     'FINAL CHECK: satisfy every explicit requirement; resolve contradictions explicitly; keep optional ideas separate from the required first deliverable.',
