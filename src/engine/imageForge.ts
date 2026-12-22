@@ -17,6 +17,7 @@ import {
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
 import { clampByte, clampFinite, isValidBase64, parseHexRgb } from './runtime/core.ts';
+import { inspectGenerationArtifactStructureSync, inspectJpegDimensions } from './generationContracts.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
 export type ImageForgeEditOp =
@@ -292,16 +293,39 @@ export function cacheExternalGeneratedImage(input: {
   if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) {
     throw new Error('External image exceeds the MPAK7 image cache limit.');
   }
-  if (!Number.isFinite(input.width) || !Number.isFinite(input.height)) {
-    throw new Error('External image dimensions exceed the MPAK7 cache limit.');
+  if (!Number.isSafeInteger(input.width) || !Number.isSafeInteger(input.height)) {
+    throw new Error('External image dimensions must be safe integers.');
   }
-  const width = Math.floor(input.width);
-  const height = Math.floor(input.height);
+  const width = input.width;
+  const height = input.height;
   if (width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 67_108_864) {
     throw new Error('External image dimensions exceed the MPAK7 cache limit.');
   }
+
+  // Cache metadata must describe the bytes, never caller/provider declarations alone.
+  const mime = match[1]!;
+  let actualWidth = 0;
+  let actualHeight = 0;
+  if (mime === 'image/png' || mime === 'image/webp') {
+    const format = mime === 'image/png' ? 'png' : 'webp';
+    const inspected = inspectGenerationArtifactStructureSync(format, bytes);
+    if (!inspected.ok || !inspected.metrics.width || !inspected.metrics.height) {
+      throw new Error('External image container structure is invalid.');
+    }
+    actualWidth = inspected.metrics.width;
+    actualHeight = inspected.metrics.height;
+  } else {
+    const inspected = inspectJpegDimensions(bytes);
+    if (!inspected.ok) throw new Error('External JPEG container structure is invalid.');
+    actualWidth = inspected.width;
+    actualHeight = inspected.height;
+  }
+  if (actualWidth !== width || actualHeight !== height) {
+    throw new Error('External image dimensions do not match the encoded image bytes.');
+  }
+
   const key = `forge/ai_${computeChecksum([input.provider, input.model, input.seed, input.variationSalt, input.dataUrl].join(':')).slice(0, 16)}.mpak7`;
-  assetManager.putBinaryAsset(key, 'texture', new Uint8Array(bytes), width, height);
+  assetManager.putBinaryAsset(key, 'texture', new Uint8Array(bytes), actualWidth, actualHeight);
   return key;
 }
 
