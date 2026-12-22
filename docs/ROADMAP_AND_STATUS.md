@@ -1,3 +1,41 @@
+# Live audit correction — 23 December 2026 (post-PR #653)
+
+**Canonical main after the documentation merge:** `059279c828067846cc1d6b27f28dd4aedb71cf93` (PR #653, squash merge).
+**CI on this merge commit:** Android CI passed; Web & TypeScript CI was queued at the time of this audit; Vercel status was pending. Do not treat the merge commit as fully green until the Web run completes.
+
+## Current GitHub inventory
+
+- **Open PRs: 4** — #637, #649, #650, #651. PR #653 is merged and is no longer open.
+- **Open issues: 12** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445.
+- **Remote branches: 650** returned across all paginated branch-search results. This includes historical/backup, audit, docs, feature, fix, Dependabot, integration, maintenance, research, security, test and work branches. This is not a cleanup authorization. Retain branches until each is classified against open PR heads, merged history, recovery needs and the user's canonical-branch policy.
+
+## Exact-head PR and CI reconciliation
+
+- **PR #653 — MERGED** as `059279c828067846cc1d6b27f28dd4aedb71cf93`. Its exact-head Web/TypeScript CI passed Node 22/24/26, configured CodeQL analyzers and Dependency Review. Android scope passed; Android build/instrumentation/API21 jobs were correctly skipped for a docs-only change.
+- **PR #637 — OPEN / NOT MERGEABLE** at head `1b5c3a4ff13f374c05b16f96fc7de2617f280332`. Exact-head Web/TypeScript CI passed Node 22/24/26, configured CodeQL and Dependency Review. Cloud Run image build/smoke passed; actual deployment was skipped because deployment configuration was unavailable. Android scope, build, GLES3 instrumentation and API21 compatibility jobs passed. This supersedes the earlier PR-body text that described Android checks as pending.
+- **PR #649 — OPEN / NOT MERGEABLE**; base SHA is stale relative to current main. Dependency update must be rebased/rechecked; do not merge based only on its title or bot status.
+- **PR #650 — OPEN / NOT MERGEABLE**; base SHA is stale relative to current main. Firebase BOM/toolchain compatibility and exact-head CI must be re-evaluated before merge.
+- **PR #651 — OPEN / NOT MERGEABLE**; base SHA is stale relative to current main. GitHub Actions major-version updates require exact-head CI and workflow compatibility review before merge.
+
+## Product and engineering progress
+
+- PRs #642–#648 and #652 are merged on main. The Create/Explore/Play/My Games navigation, verified built-in Explore experiences, private project archive rules, resumable archive transport, My Games backup/restore UI and deterministic 2D/2.5D prompt gameplay smoke gate are present.
+- PR #652's 30-fixed-step smoke gate is simulation-only. It does not prove media artifact integrity, rendering quality, external provider output, or arbitrary 3D blueprint gameplay.
+- PR #637's provider-backed scene path and semantic environment GLB have passed the listed exact-head CI, but live provider credential/model review, human visual/multi-view acceptance, texture/photoreal quality, physical low-end Android profiling and GLB-to-simulation collision/navigation/gameplay synchronization remain open.
+- My Games cloud code is merged, but production Firebase rules/bucket configuration and real-account cross-device recovery remain unverified. AssetRegistry remains a user-wide Vault; arbitrary scene-node/procedural graph references are not yet project-scoped.
+- Explore is limited to verified built-in games; no public community catalog, fabricated creator identities, ratings or play counts.
+- Existing Mungil Language/MBIN2/WASM, canonical contract, MCP, unified asset I/O and Android API21 work remains tracked by the open issues above. Do not claim complete language parity, universal asset-format support or physical-device certification.
+
+## Release and repository governance
+
+- **Production remains HOLD** under #110. A successful CI run or image build is not authenticated production readiness.
+- Vercel production status for the post-#653 merge commit was pending at audit time; do not claim deployment readiness until the result and authenticated application health are verified.
+- Do not delete branches in bulk. The 650-branch inventory is a governance and cleanup backlog, not evidence that every branch is stale.
+- The canonical project remains `mungil-engine`; do not use the duplicate Vercel project.
+- Keep this file as the live repository status source; keep `MASTER_PRODUCT_ROADMAP.md` for durable product direction and acceptance criteria. Issue/PR bodies and exact-head CI remain the evidence source for their own work packages.
+
+---
+
 # Live repository status — 23 December 2026
 
 ## Current verified checkpoint
