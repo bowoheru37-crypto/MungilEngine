@@ -670,3 +670,20 @@ compileSceneGlb converts the canonical scene composition into a bounded Three.js
 computeHumanoidIdentityFingerprint hashes stable skeleton topology, geometry bounds and material descriptors. verifyHumanoidDirectionalConsistency validates the full eight-direction set, expected yaws, common dimensions/MIME/projection, shared fingerprint and byte hashes. The animation directional renderer applies this verifier to each action/frame group. Animated bone transforms are deliberately excluded from the identity fingerprint; otherwise normal animation would appear as an identity change.
 
 The Android instrumentation harness records a 180-frame GLES3 sample after warm-up, frame-time percentiles, heap/PSS deltas, GPU renderer/version, GL errors and asset byte ceilings. Its SurfaceView test also records actual frame intervals. It must be run on actual API 21+ hardware; emulator CI is not a substitute for Itel A70 profiling.
+
+
+## 9.20 Provider/GLB/animation/Android acceptance boundary — 23 December 2026
+
+PR #637 has been reconciled with current canonical main at head `a2c03d8f348d204cd019a4a2e8d9d034dacb5954`. The reconciliation commit uses current main `02dd06a0f91a49c3b51b57bbcb9fa50f5d06c9df` as its first parent and preserves the previous integration head as its second parent. Git comparison reports zero commits behind main. This does not merge the PR into main; exact-head CI must complete before merge.
+
+The current provider-backed scene path is structurally integrated through the existing router and byte verifier, but automated coverage uses a mocked provider endpoint. The comparison helper re-verifies two to four provider outputs and reports coarse pixel/histogram difference; the production scene path does not yet orchestrate multiple provider/model candidates or expose comparison review/selection. Real provider calls must remain opt-in, quota/cost-aware and subject to free-only policy.
+
+The scene GLB is an independently generated semantic 3D preview asset. It currently carries scalar PBR factors, not baked image maps; the raster and mesh are not guaranteed to be geometrically aligned. Its current `3d_prop` consumer normalizes the asset as a small prop and mounts it at a fixed scene location. It must not be described as full terrain/world replacement or as updating world collision/navigation.
+
+Multi-view checks compare source skeleton/geometry/material and lighting fingerprints and verify the rendered output bytes. They do not establish visual identity fidelity, anatomical correctness, garment fit, proportion consistency or subjective lighting quality. Rendered output still needs artist/human review.
+
+The schema-v2 directional atlas uses the existing 2D Hero/Enemy/Companion gameplay slots for present Story/Arena/Co-Play paths. The 3D hero/NPC routes instead load GLB clips with the existing AnimationMixer/MovementAnimator. The current implementation does not prove that every 3D action is mapped to every gameplay state or that every genre/scene uses these paths.
+
+Android CI exercises the GLES3 harness on an emulator. Pbuffer and SurfaceView samples report frame intervals and memory/PSS/renderer/GL diagnostics, while asset-size checks currently use defined budget fixtures. They do not certify actual generated scene asset sizes or physical API 21 hardware. Run and retain a real API 21+ low-end device report (including Itel A70) before making device performance claims.
+
+Keep issue #382 OPEN. Do not close any acceptance item on the strength of descriptor metadata, fingerprints, mocked provider responses or emulator-only profiling.
