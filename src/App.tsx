@@ -50,8 +50,10 @@ export function App() {
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => {
     if (autoStart) return 'play';
     if (typeof window !== 'undefined') {
-      const requestedMode = new URLSearchParams(window.location.search).get('mode');
+      const params = new URLSearchParams(window.location.search);
+      const requestedMode = params.get('mode');
       if (requestedMode === '2d' || requestedMode === '3d') return 'play';
+      if (params.get('view') === 'explore') return 'explore';
     }
     return 'studio';
   });
