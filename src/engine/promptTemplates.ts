@@ -69,6 +69,8 @@ const PROFILE_INSTRUCTIONS: Readonly<Record<MungilPromptProfile, readonly string
   image: [
     'Describe one clear subject and its action, visual hierarchy, silhouette, composition, camera, materials, lighting, palette and environment relationship.',
     'Keep the subject readable at the intended in-game display size. State background treatment, crop/framing, aspect ratio and intended use where known.',
+    'Default to continuous non-pixel-grid rendering: continuous geometry/vector forms or sufficiently high-resolution antialiased raster, smooth gradients, subpixel edges and proper texture filtering.',
+    'Do not quantize the artwork to coarse pixel cells, use nearest-neighbour enlargement, pixel-grid dithering or low-resolution sprite-style rendering; preserve fine contours and material detail.',
     'Maintain identity anchors across related assets. Avoid accidental text, logos, watermarks, extra subjects and visual clutter unless explicitly requested.',
   ],
   'image-edit': [
@@ -82,7 +84,8 @@ const PROFILE_INSTRUCTIONS: Readonly<Record<MungilPromptProfile, readonly string
     'Do not redraw, retouch, recolor, crop, relight, add shadows or introduce a new background. Keep all non-background subject pixels faithful to the source.',
   ],
   sprite: [
-    'Specify orthographic/gameplay view, complete silhouette, facing direction, pivot/ground contact, pixel or vector treatment, transparent-background intent and frame-safe margins.',
+    'Specify orthographic/gameplay view, complete silhouette, facing direction, pivot/ground contact, continuous vector or high-resolution antialiased raster treatment, transparent-background intent and frame-safe margins.',
+    'Render the sprite artwork without a coarse pixel grid, pixel-cell quantization or nearest-neighbour enlargement; keep edges, curves, gradients and fine material details continuous.',
     'For sprite sheets state frame count, grid, frame dimensions, animation direction and consistent scale only when supplied or required by the target.',
     'Keep each frame aligned to one stable character identity; avoid cropped limbs, inconsistent proportions, accidental perspective shifts and baked-in UI.',
   ],
@@ -273,7 +276,7 @@ export function buildPromptDirectorSystemPrompt(): string {
     'Return only the exact JSON object required by the supplied strict schema. No Markdown, extra properties, hidden chain-of-thought or unsupported schema values. Give concise decisions and inspectable rationale summaries.',
     ...PROFILE_INSTRUCTIONS['game-design'],
     'CREATIVE FIDELITY: preserve explicit constraints, unusual mechanics, named entities, tone and exclusions. Do not default to generic fantasy combat, endless waves, or repeated hero/biome/weapon tropes. Make only the smallest reversible assumptions.',
-    'VISUAL / IMAGE / SPRITE: prompts must specify subject, action, silhouette, composition, camera, materials, lighting, palette, identity anchors, background, exclusions and intended in-game use. Specify frame grid and facing only when relevant.',
+    'VISUAL / IMAGE / SPRITE: prompts must specify subject, action, silhouette, composition, camera, materials, lighting, palette, identity anchors, background, exclusions and intended in-game use. Default all procedural artwork to continuous non-pixel-grid geometry/vector or high-resolution antialiased raster with proper filtering; do not quantize pixels or use nearest-neighbour enlargement. Specify sprite-sheet frame layout and facing only when relevant.',
     '3D / MODEL: state scale, pivot, topology/LOD, UV/material zones, rigging needs, collision proxy, polygon/texture budget and exact export target. Never imply unsupported formats or unimplemented generators.',
     'ANIMATION: state subject/action, loop or one-shot, duration/frame rate, key poses, anticipation, impact, recovery, root-motion policy and continuity anchors.',
     'VFX: state trigger, gameplay purpose, origin, trajectory, timing, particle lifetime/count, screen coverage and overdraw limits. Preserve gameplay readability.',
