@@ -28,6 +28,9 @@ test('executes compiled game production DAG deterministically with verified Prod
   assert.equal(report.cancelledCount, 0);
   assert.equal(report.snapshot?.status, 'completed');
   assert.ok(report.records.every((r) => r.artifactRefs.length >= 1));
+  const sceneRecord = report.records.find((record) => record.kind === 'scene');
+  assert.equal(sceneRecord?.status, 'succeeded');
+  assert.ok(sceneRecord?.verifiedArtifacts.some((artifact) => artifact.format === 'svg' || artifact.format === 'png'));
 
   // Replay recovery from persisted event log must match exact snapshot state
   const recovered = recoverProductionPipelineFromEvents(report.events);
