@@ -2656,6 +2656,8 @@ export async function createApp(options: {
     }
 
     const model = 'gemini-helium';
+    // Fresh creative salt per new game; refinements preserve the existing game's identity.
+    const variationSalt = isRefine ? undefined : randomBytes(8).toString('hex');
     const systemInstruction = buildAiGameSystemInstruction({
       dimension,
       artStyle,
@@ -2665,6 +2667,7 @@ export async function createApp(options: {
       prompt,
       dimension,
       artStyle,
+      ...(variationSalt ? { variationSalt } : {}),
       ...(isRefine ? { existingHtml, refinementPrompt } : {}),
     });
 
