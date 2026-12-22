@@ -525,7 +525,7 @@ test('exports eight directional camera nodes in a validated GLB without changing
 });
 
 test('renders and byte-verifies eight directional PNG artifacts while restoring renderer and subject state', async () => {
-  const asset = generateHumanoidAsset({ prompt: 'Directional sprite test guardian', seed: 901, qualityTier: 'mobile' });
+  const asset = generateHumanoidAsset({ prompt: 'Directional sprite test guardian', seed: 901, qualityTier: 'mobile', artStyle: 'realistic' });
   const scene = new THREE.Scene();
   scene.add(asset.root);
   const originalQuaternion = asset.root.quaternion.clone().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.17);
