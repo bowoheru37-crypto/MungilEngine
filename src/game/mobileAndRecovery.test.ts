@@ -28,6 +28,7 @@ import {
 import {
   computeProjectDocumentChecksum,
   createProjectDocument,
+  deleteProjectFromLibraryLocal,
   loadProjectDocumentFromLibrary,
   readProjectLibraryIndex,
   saveProjectToLibraryLocal,
@@ -214,6 +215,9 @@ test('local My Games project persistence stores a validated document and updates
     assert.equal(readProjectLibraryIndex().length, 1);
     assert.equal(readProjectLibraryIndex()[0]?.title, 'Cloud-ready project updated');
     assert.equal(loadProjectDocumentFromLibrary(first.projectId)?.title, 'Cloud-ready project updated');
+    assert.equal(deleteProjectFromLibraryLocal(first.projectId).ok, true);
+    assert.equal(readProjectLibraryIndex().length, 0);
+    assert.equal(loadProjectDocumentFromLibrary(first.projectId), null);
   });
 });
 

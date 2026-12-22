@@ -22,8 +22,13 @@ import {
 } from '../engine/projectArchiveExport';
 import {
   createProjectDocument,
-  validateAndMigrateProjectDocument,
+  deleteProjectFromLibraryLocal,
+  loadProjectDocumentFromLibrary,
+  readProjectLibraryIndex,
+  saveProjectToLibraryLocal,
+  MUNGIL_PROJECT_LIBRARY_LIMIT,
   type MungilProjectDocument,
+  type MungilProjectLibraryEntry,
 } from '../engine/runtime/projectDocument';
 import {
   createCurrentFirebaseProjectArchiveTransport,
@@ -32,15 +37,8 @@ import {
 } from '../engine/firebaseClient';
 import { MAX_PRIVATE_PROJECT_ARCHIVE_BYTES, type PrivateProjectArchiveMetadata } from '../engine/firebaseProjectArchive';
 import { importExternalEngineProjectBytesAsync, type EngineImportResult } from '../engine/projectImporters';
-import { safeJsonStorageRead, safeJsonStorageWrite } from '../engine/runtime/core';
 
-type ProjectEntry = {
-  projectId: string;
-  title: string;
-  genreId: string;
-  renderMode: string;
-  updatedAt: string;
-};
+type ProjectEntry = MungilProjectLibraryEntry;
 
 type LibraryDashboardPanelProps = {
   view: 'home' | 'projects';
@@ -49,32 +47,6 @@ type LibraryDashboardPanelProps = {
   onOpenProject: (doc: MungilProjectDocument) => void | Promise<void>;
   onRestoreProject: (result: Extract<EngineImportResult, { ok: true }>) => Promise<void>;
 };
-
-const PROJECT_INDEX_KEY = 'mungil_project_library_v1';
-const MAX_PROJECTS = 32;
-
-function readProjectIndex(): ProjectEntry[] {
-  const raw = safeJsonStorageRead<unknown>(PROJECT_INDEX_KEY);
-  if (!Array.isArray(raw)) return [];
-  return raw.slice(0, MAX_PROJECTS).filter((entry): entry is ProjectEntry => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
-    const value = entry as Record<string, unknown>;
-    return typeof value.projectId === 'string' && /^proj_[a-zA-Z0-9_-]{1,56}$/.test(value.projectId) &&
-      typeof value.title === 'string' && typeof value.updatedAt === 'string';
-  }).map((entry) => ({
-    projectId: entry.projectId,
-    title: entry.title.slice(0, 64),
-    genreId: typeof entry.genreId === 'string' ? entry.genreId.slice(0, 40) : 'action-rpg',
-    renderMode: typeof entry.renderMode === 'string' ? entry.renderMode.slice(0, 16) : '2.5D',
-    updatedAt: entry.updatedAt,
-  }));
-}
-
-function loadProject(entry: ProjectEntry): MungilProjectDocument | null {
-  const raw = safeJsonStorageRead<unknown>('mungil_project_' + entry.projectId);
-  const result = validateAndMigrateProjectDocument(raw);
-  return result.ok && result.doc && result.doc.projectId === entry.projectId ? result.doc : null;
-}
 
 function formatDate(value: string): string {
   const date = new Date(value);
@@ -88,7 +60,7 @@ export function LibraryDashboardPanel({
   onOpenProject,
   onRestoreProject,
 }: LibraryDashboardPanelProps) {
-  const [projects, setProjects] = useState<ProjectEntry[]>(readProjectIndex);
+  const [projects, setProjects] = useState<ProjectEntry[]>(readProjectLibraryIndex);
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -201,7 +173,7 @@ export function LibraryDashboardPanel({
       setNotice('Enable Include Vault Assets before backing up. Cloud backups must include the asset bundle for recovery.');
       return;
     }
-    const doc = loadProject(entry);
+    const doc = loadProjectDocumentFromLibrary(entry.projectId);
     if (!doc) {
       setNotice('Project data is invalid or unavailable for cloud backup.');
       return;
@@ -327,7 +299,7 @@ export function LibraryDashboardPanel({
         throw new Error('PROJECT_ARCHIVE_METADATA_MISMATCH');
       }
       await onRestoreProject(result);
-      setProjects(readProjectIndex());
+      setProjects(readProjectLibraryIndex());
       showExportToast({
         status: 'success',
         title: 'Project restored from private cloud',
@@ -356,54 +328,36 @@ export function LibraryDashboardPanel({
   }, [projects, query]);
 
   const createProject = () => {
-    if (projects.length >= MAX_PROJECTS) {
+    if (projects.length >= MUNGIL_PROJECT_LIBRARY_LIMIT) {
       setNotice('Project limit (32) reached. Delete an older project first.');
       return;
     }
     const id = 'proj_' + Date.now().toString(36);
     const doc = createProjectDocument({ projectId: id, title: 'Untitled Game' });
-    const savedDoc = safeJsonStorageWrite('mungil_project_' + id, doc);
-    if (!savedDoc.ok) {
-      setNotice('Could not save project. Check available browser storage.');
+    const saved = saveProjectToLibraryLocal(doc);
+    if (!saved.ok) {
+      setNotice('Could not save project. ' + (saved.reason || 'Check available browser storage.'));
       return;
     }
-    const entry: ProjectEntry = {
-      projectId: doc.projectId,
-      title: doc.title,
-      genreId: doc.genreId,
-      renderMode: doc.renderMode,
-      updatedAt: doc.updatedAt,
-    };
-    const next = [entry, ...projects.filter((item) => item.projectId !== id)].slice(0, MAX_PROJECTS);
-    const savedIndex = safeJsonStorageWrite(PROJECT_INDEX_KEY, next);
-    if (!savedIndex.ok) {
-      try { window.localStorage.removeItem('mungil_project_' + id); } catch { /* Storage unavailable. */ }
-      setNotice('Could not update project index.');
-      return;
-    }
-    setProjects(next);
+    setProjects(readProjectLibraryIndex());
     setNotice('');
     void onOpenProject(doc);
   };
 
   const deleteProject = (entry: ProjectEntry) => {
-    const next = projects.filter((item) => item.projectId !== entry.projectId);
-    const savedIndex = safeJsonStorageWrite(PROJECT_INDEX_KEY, next);
-    if (!savedIndex.ok) {
-      setNotice('Could not update project index.');
+    const result = deleteProjectFromLibraryLocal(entry.projectId);
+    if (!result.ok) {
+      setNotice('Could not remove project: ' + (result.reason || 'local storage unavailable'));
       setConfirmDeleteId(null);
       return;
     }
-    try {
-      if (typeof window !== 'undefined') window.localStorage.removeItem('mungil_project_' + entry.projectId);
-    } catch { /* Ignore cleanup failure. */ }
-    setProjects(next);
+    setProjects(readProjectLibraryIndex());
     setConfirmDeleteId(null);
     setNotice('');
   };
 
   const openProject = (entry: ProjectEntry) => {
-    const doc = loadProject(entry);
+    const doc = loadProjectDocumentFromLibrary(entry.projectId);
     if (!doc) {
       setNotice('Project data is invalid or unavailable.');
       return;
@@ -469,7 +423,7 @@ export function LibraryDashboardPanel({
   };
 
   const exportSavedProject = (entry: ProjectEntry, format: 'json' | 'zip') => {
-    const doc = loadProject(entry);
+    const doc = loadProjectDocumentFromLibrary(entry.projectId);
     if (!doc) {
       setNotice('Project data is invalid or unavailable for export.');
       return;

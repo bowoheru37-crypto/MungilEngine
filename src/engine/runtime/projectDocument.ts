@@ -485,6 +485,29 @@ export function saveProjectToLibraryLocal(doc: MungilProjectDocument): {
   return projectWrite;
 }
 
+export function deleteProjectFromLibraryLocal(projectId: string): {
+  ok: boolean;
+  bytes: number;
+  reason?: string;
+} {
+  if (!/^proj_[a-zA-Z0-9_-]{1,56}$/.test(projectId) || projectId === 'proj_active_workspace') {
+    return { ok: false, bytes: 0, reason: 'INVALID_LIBRARY_PROJECT_ID' };
+  }
+  const index = readProjectLibraryIndex();
+  const nextIndex = index.filter((entry) => entry.projectId !== projectId);
+  const indexWrite = safeJsonStorageWrite(MUNGIL_PROJECT_LIBRARY_KEY, nextIndex);
+  if (!indexWrite.ok) return indexWrite;
+  try {
+    const storage = typeof window !== 'undefined'
+      ? window.localStorage
+      : (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+    storage?.removeItem('mungil_project_' + projectId);
+  } catch {
+    return { ok: false, bytes: indexWrite.bytes, reason: 'PROJECT_DOCUMENT_CLEANUP_FAILED' };
+  }
+  return indexWrite;
+}
+
 export function loadProjectDocumentFromLibrary(projectId: string): MungilProjectDocument | null {
   if (!/^proj_[a-zA-Z0-9_-]{1,56}$/.test(projectId)) return null;
   const raw = safeJsonStorageRead<unknown>('mungil_project_' + projectId);
