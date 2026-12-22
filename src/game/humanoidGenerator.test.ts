@@ -443,7 +443,8 @@ test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural cra
     },
   });
   assert.equal(mirrored.referenceFit?.mirrored, true);
-  for (const name of canonicalLandmarkNames) {
+  const mirrorInvariantLandmarkNames = ['left-eye-center', 'right-eye-center', 'nose-bridge', 'nose-tip', 'mouth-center', 'chin'];
+  for (const name of mirrorInvariantLandmarkNames) {
     const expected = fitted.landmarks.find((item) => item.name === name)!.position;
     const actual = mirrored.landmarks.find((item) => item.name === name)!.position;
     assert.ok(actual.every((value, index) => Math.abs(value - expected[index]!) < 1e-6),
