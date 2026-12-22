@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   exportHumanoidGlb,
+  applyHumanoidEyePose,
   buildHumanoidDirectionalCameraSet,
   buildHumanoidCameraCoverageSet,
   renderHumanoidDirectionalViews,
@@ -185,6 +186,43 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
   } catch (error) {
     asset.dispose();
     throw error;
+  }
+});
+
+
+test('humanoid eye pose applies bounded independent gaze and blink controls and resets deterministically', () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Realistic human face with natural brown eyes',
+    seed: 7821,
+    qualityTier: 'mobile',
+    artStyle: 'realistic',
+  });
+  try {
+    const faceRoot = asset.bones.get('Head')?.getObjectByName('MUNGIL_ProceduralEyeDetails');
+    assert.ok(faceRoot);
+    const left = faceRoot.getObjectByName('MUNGIL_Eye_left')!;
+    const right = faceRoot.getObjectByName('MUNGIL_Eye_right')!;
+    const neutral = left.quaternion.clone();
+
+    applyHumanoidEyePose(asset, { gazeYawDeg: 18, gazePitchDeg: -9, blinkLeft: 1, blinkRight: 0.25 });
+    assert.notDeepEqual(left.quaternion.toArray(), neutral.toArray(), 'gaze should rotate from the neutral orientation');
+    assert.ok(Math.abs(left.scale.y - 0.08) < 1e-9, 'full blink should close the left eye assembly');
+    assert.ok(Math.abs(right.scale.y - 0.77) < 1e-9, 'right blink should be independently controlled');
+    assert.deepEqual(left.userData.mungilEyePose, { gazeYawDeg: 18, gazePitchDeg: -9, blink: 1 });
+
+    applyHumanoidEyePose(asset, { gazeYawDeg: 80, gazePitchDeg: -90, blinkLeft: 2, blinkRight: -1 });
+    assert.deepEqual(left.userData.mungilEyePose, { gazeYawDeg: 30, gazePitchDeg: -20, blink: 1 });
+    assert.deepEqual(right.userData.mungilEyePose, { gazeYawDeg: 30, gazePitchDeg: -20, blink: 0 });
+
+    applyHumanoidEyePose(asset);
+    assert.deepEqual(left.quaternion.toArray(), neutral.toArray(), 'empty pose should restore exact neutral orientation');
+    assert.deepEqual(left.scale.toArray(), [1, 1, 1]);
+    assert.deepEqual(right.scale.toArray(), [1, 1, 1]);
+    assert.deepEqual(left.userData.mungilEyePose, { gazeYawDeg: 0, gazePitchDeg: 0, blink: 0 });
+
+    assert.throws(() => applyHumanoidEyePose(asset, { gazeYawDeg: Number.NaN }), /HUMANOID_EYE_POSE_GAZEYAWDEG_INVALID/);
+  } finally {
+    asset.dispose();
   }
 });
 
