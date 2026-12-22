@@ -583,38 +583,61 @@ async function defaultOfflineTaskExecutor(
           }
         }
 
-        const validOnline = onlineCandidates.filter(candidate =>
-          candidate.ok &&
-          (candidate.format === 'png' || candidate.format === 'webp') &&
-          candidate.bytes instanceof Uint8Array &&
-          candidate.bytes.byteLength >= 1 &&
-          candidate.bytes.byteLength <= ENGINE_GENERATION_LIMITS.maxArtifactBytes &&
-          /^[0-9a-f]{64}$/i.test(candidate.sha256 ?? '') &&
-          Number.isSafeInteger(candidate.width) && candidate.width! > 0 &&
-          Number.isSafeInteger(candidate.height) && candidate.height! > 0
-        );
+        const validOnline: SceneProviderTaskResult[] = [];
+        for (const candidate of onlineCandidates) {
+          if (!candidate.ok ||
+              (candidate.format !== 'png' && candidate.format !== 'webp') ||
+              !(candidate.bytes instanceof Uint8Array) ||
+              candidate.bytes.byteLength < 1 ||
+              candidate.bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes ||
+              !/^[0-9a-f]{64}$/i.test(candidate.sha256 ?? '') ||
+              candidate.width !== targetWidth ||
+              candidate.height !== targetHeight) {
+            continue;
+          }
+          const actualSha256 = await computeBytesSha256Hex(candidate.bytes);
+          if (!actualSha256 || actualSha256.toLowerCase() !== candidate.sha256!.toLowerCase()) {
+            continue;
+          }
+          const inspection = inspectGenerationArtifactStructureSync(candidate.format, candidate.bytes, actualSha256);
+          if (!inspection.ok ||
+              inspection.metrics.width !== targetWidth ||
+              inspection.metrics.height !== targetHeight ||
+              inspection.byteLength !== candidate.bytes.byteLength) {
+            continue;
+          }
+          validOnline.push({ ...candidate, sha256: actualSha256 });
+        }
         let useOffline = validOnline.length === 0;
         let selected: SceneProviderTaskResult | undefined = validOnline[0];
         if (validOnline.length > 0 && (context.sceneProviderCompare || validOnline.length > 1 || onlineErrors.length > 0)) {
           const offlinePreview = await compileSceneArtifact(scene);
           const { compareSceneProviderResults } = await import('./imageGenerationProviders.ts');
           const comparison = compareSceneProviderResults([
-            ...onlineCandidates.map(candidate => ({
-              provider: candidate.provider,
-              model: candidate.model,
-              sourceKind: 'online-provider' as const,
-              ok: candidate.ok && candidate.bytes instanceof Uint8Array && candidate.bytes.byteLength > 0,
-              width: candidate.width,
-              height: candidate.height,
-              requestedWidth: targetWidth,
-              requestedHeight: targetHeight,
-              byteLength: candidate.bytes?.byteLength,
-              latencyMs: candidate.latencyMs,
-              sha256: candidate.sha256,
-              decodeStatus: candidate.decodeStatus,
-              verificationStatus: (candidate.ok && candidate.bytes && candidate.sha256 ? 'artifact-validated' : 'failed') as 'artifact-validated' | 'failed',
-              errorCode: candidate.errorCode,
-            })),
+            ...onlineCandidates.map(candidate => {
+              const verified = validOnline.some(valid =>
+                valid.provider === candidate.provider &&
+                valid.model === candidate.model &&
+                valid.bytes === candidate.bytes &&
+                valid.sha256?.toLowerCase() === candidate.sha256?.toLowerCase()
+              );
+              return {
+                provider: candidate.provider,
+                model: candidate.model,
+                sourceKind: 'online-provider' as const,
+                ok: verified,
+                width: candidate.width,
+                height: candidate.height,
+                requestedWidth: targetWidth,
+                requestedHeight: targetHeight,
+                byteLength: candidate.bytes?.byteLength,
+                latencyMs: candidate.latencyMs,
+                sha256: verified ? candidate.sha256 : undefined,
+                decodeStatus: candidate.decodeStatus,
+                verificationStatus: (verified ? 'artifact-validated' : 'failed') as 'artifact-validated' | 'failed',
+                errorCode: candidate.errorCode ?? (verified ? undefined : 'SCENE_PROVIDER_BYTE_VERIFICATION_FAILED'),
+              };
+            }),
             {
               provider: 'mungil-scene-compositor',
               model: 'deterministic-v1',

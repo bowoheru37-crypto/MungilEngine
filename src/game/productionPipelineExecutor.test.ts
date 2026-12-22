@@ -411,12 +411,7 @@ test('default offline production DAG verifies actual raster and WAV bytes before
 });
 
 test('routes scene_environment through online sceneProvider with comparison and explicit compositor fallback on failure', async () => {
-  const validPng = Uint8Array.from(
-    Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
-      'base64',
-    ),
-  );
+  const validPng = encodeRgbaToPngBytes(640, 360, new Uint8Array(640 * 360 * 4).fill(77));
   const compiled = compileGameProductionRequest({
     prompt: 'Lantern temple arena with mossy stone walls and waterfall backdrop',
     seed: 2027,
@@ -436,8 +431,8 @@ test('routes scene_environment through online sceneProvider with comparison and 
         model: 'flux-2',
         format: 'png',
         bytes: validPng,
-        width: 1,
-        height: 1,
+        width: 640,
+        height: 360,
         sha256: validPngSha,
         latencyMs: 420,
         decodeStatus: 'decoded',
@@ -449,6 +444,27 @@ test('routes scene_environment through online sceneProvider with comparison and 
   const onlineScene = onlineReport.records.find((r) => r.kind === 'scene');
   assert.equal(onlineScene?.status, 'succeeded');
   assert.ok(onlineScene?.summary?.includes('cloudflare-workers-ai'), onlineScene?.summary);
+
+  const forgedDigestReport = await executeProductionPipeline(compiled, {
+    maxAttempts: 2,
+    sceneProviderCompare: true,
+    sceneProvider: async () => ({
+      ok: true,
+      provider: 'cloudflare-workers-ai',
+      model: 'flux-2',
+      format: 'png',
+      bytes: validPng,
+      width: 640,
+      height: 360,
+      sha256: '0'.repeat(64),
+      decodeStatus: 'decoded',
+    }),
+  });
+  assert.equal(forgedDigestReport.ok, true, forgedDigestReport.error);
+  const forgedDigestScene = forgedDigestReport.records.find((record) => record.kind === 'scene');
+  assert.equal(forgedDigestScene?.status, 'succeeded');
+  assert.doesNotMatch(forgedDigestScene?.summary ?? '', /cloudflare-workers-ai/);
+  assert.match(forgedDigestScene?.summary ?? '', /Deterministic offline scene image/i);
 
   const fallbackReport = await executeProductionPipeline(compiled, {
     maxAttempts: 2,
