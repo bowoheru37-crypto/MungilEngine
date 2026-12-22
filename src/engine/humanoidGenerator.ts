@@ -512,6 +512,7 @@ interface ProceduralEyeResources {
 function resolveProceduralIrisColor(prompt: string, _seed: number, side: 'left' | 'right'): THREE.Color {
   const text = prompt.toLowerCase();
   if (/\b(blue|biru) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(biru|blue)\b/.test(text)) return new THREE.Color(0x416d9b);
+  if (/\b(brown|cokelat|coklat) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(brown|cokelat|coklat)\b/.test(text)) return new THREE.Color(0x493022);
   if (/\b(green|hijau) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(hijau|green)\b/.test(text)) return new THREE.Color(0x547b5c);
   if (/\b(hazel|amber) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(hazel|amber)\b/.test(text)) return new THREE.Color(0x9a7142);
   if (/\b(gray|grey|abu-abu) eyes?\b/.test(text) || /\b(mata|eyes?)\s+(gray|grey|abu-abu)\b/.test(text)) return new THREE.Color(0x78858d);
@@ -519,8 +520,8 @@ function resolveProceduralIrisColor(prompt: string, _seed: number, side: 'left' 
   if (/\bheterochromia|different-colored eyes|mata berbeda warna\b/.test(text)) {
     return side === 'left' ? new THREE.Color(0x4f6e88) : new THREE.Color(0x947044);
   }
-  const natural = [0x493022, 0x63442e, 0x657b57, 0x496c88] as const;
-  return new THREE.Color(natural[(seed >>> 3) % natural.length]!);
+  // Brown is the neutral default; never invent a striking iris color.
+  return new THREE.Color(0x493022);
 }
 
 /**
@@ -532,6 +533,7 @@ function createProceduralEyeDetails(input: {
   headBone: THREE.Bone;
   landmarks: readonly { name: string; position: readonly [number, number, number] }[];
   bodyScale: { x: number; y: number; z: number };
+  headUnits: number;
   verticalScale: number;
   cranialYawDeg: number;
   cranialPitchDeg: number;
@@ -1078,6 +1080,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     headBone,
     landmarks: craniofacialConstruction.landmarks,
     bodyScale,
+    headUnits: loomis.headUnits,
     verticalScale,
     cranialYawDeg: loomis.cranialYawDeg,
     cranialPitchDeg: loomis.cranialPitchDeg,
