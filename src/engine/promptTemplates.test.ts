@@ -126,7 +126,7 @@ test('explicit humanoid image turnaround prompts receive the eight-direction ate
   });
   assert.match(turnaround, /HUMANOID TURNAROUND CONTRACT/);
   assert.match(turnaround, /Loomis sphere/i);
-  assert.match(turnaround, /eight subject-facing directions at 0\\/45\\/90\\/135\\/180\\/225\\/270\\/315/i);
+  assert.ok(turnaround.includes('eight subject-facing directions at 0/45/90/135/180/225/270/315'));
   assert.match(turnaround, /orthographic for sprites, 50mm perspective/i);
   assert.match(turnaround, /do not identify a person, compare identities/i);
 
