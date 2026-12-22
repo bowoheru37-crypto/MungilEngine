@@ -26,8 +26,10 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { backendFetch, setBackendAuthTokenProvider } from './backendConfig.ts';
+import { createFirebaseProjectArchiveTransport, type FirebaseProjectArchiveTransport } from './firebaseProjectArchive.ts';
 import {
   cloudSaveManager,
   sanitizeCloudSaveRecord,
@@ -239,6 +241,46 @@ export function shouldUseGoogleRedirectFallback(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) return false;
   const code = String((error as { code?: unknown }).code ?? '');
   return code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment';
+}
+
+export interface FirebaseAccountSummary {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+}
+
+export function subscribeFirebaseAccount(
+  onAccount: (account: FirebaseAccountSummary | null) => void,
+): () => void {
+  const services = getFirebaseServices();
+  if (!services) {
+    onAccount(null);
+    return () => {};
+  }
+  return onAuthStateChanged(services.auth, (user) => {
+    if (!user || !user.emailVerified) {
+      onAccount(null);
+      return;
+    }
+    onAccount({
+      uid: user.uid,
+      email: user.email || null,
+      displayName: user.displayName || null,
+    });
+  });
+}
+
+export function createCurrentFirebaseProjectArchiveTransport(): FirebaseProjectArchiveTransport {
+  const services = getFirebaseServices();
+  const user = services?.auth.currentUser;
+  if (!services || !user || !user.emailVerified) {
+    throw new Error('FIREBASE_VERIFIED_ACCOUNT_REQUIRED');
+  }
+  return createFirebaseProjectArchiveTransport({
+    db: services.db,
+    storage: getStorage(services.app),
+    uid: user.uid,
+  });
 }
 
 export async function getCurrentFirebaseIdToken(forceRefresh = false): Promise<string | null> {
