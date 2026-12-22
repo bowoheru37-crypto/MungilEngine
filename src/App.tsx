@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { Monitor, Moon, Smartphone, Sun } from 'lucide-react';
 const AssetWorkshopPanel = React.lazy(() => import('./components/AssetWorkshopPanel').then((m) => ({ default: m.AssetWorkshopPanel })));
 const GameViewport = React.lazy(() => import('./components/GameViewport').then((m) => ({ default: m.GameViewport })));
+const ExploreDashboardPanel = React.lazy(() => import('./components/ExploreDashboardPanel').then((m) => ({ default: m.ExploreDashboardPanel })));
 const UnifiedMediaStudio = React.lazy(() => import('./components/UnifiedMediaStudio').then((m) => ({ default: m.UnifiedMediaStudio })));
 const DeveloperToolsPanel = React.lazy(() => import('./components/DeveloperToolsPanel').then((m) => ({ default: m.DeveloperToolsPanel })));
 const InspectorSavePanel = React.lazy(() => import('./components/InspectorSavePanel').then((m) => ({ default: m.InspectorSavePanel })));
@@ -39,7 +40,7 @@ import {
 } from './game/bowoSim';
 import { createPlayableWorldFromBlueprint } from './game/blueprintRuntimeAdapter';
 
-type WorkspaceMode = 'play' | 'studio' | 'vault';
+type WorkspaceMode = 'explore' | 'play' | 'studio' | 'vault';
 type VaultSection = 'assets' | 'projects' | 'scene' | 'tools';
 
 export function App() {
@@ -49,12 +50,15 @@ export function App() {
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => {
     if (autoStart) return 'play';
     if (typeof window !== 'undefined') {
-      const requestedMode = new URLSearchParams(window.location.search).get('mode');
+      const params = new URLSearchParams(window.location.search);
+      const requestedMode = params.get('mode');
       if (requestedMode === '2d' || requestedMode === '3d') return 'play';
+      if (params.get('view') === 'explore') return 'explore';
+      if (params.get('view') === 'my-games') return 'vault';
     }
     return 'studio';
   });
-  const [vaultSection, setVaultSection] = useState<VaultSection>('assets');
+  const [vaultSection, setVaultSection] = useState<VaultSection>('projects');
   const [gameTitle, setGameTitle] = useState('Bowo: Penjaga Cahaya');
   const [generatedWorldSeed, setGeneratedWorldSeed] = useState(4207);
   const [generatedWorldBrief, setGeneratedWorldBrief] = useState('');
@@ -471,6 +475,23 @@ export function App() {
     setWorkspaceMode('vault');
   };
 
+  const handleExplorePlayStory = () => {
+    const title = 'Bowo: Penjaga Cahaya';
+    worldRef.current = createInitialBowoWorld({ title, styleId, status: 'title' });
+    setGameTitle(title);
+    setEntities(buildSceneNodesFromWorld(worldRef.current));
+    setSelectedEntityId('player_bowo');
+    setGeneratedWorldBrief('');
+    setPlayExperience('classic');
+    setWorkspaceMode('play');
+  };
+
+  const handleExplorePlaySandbox = () => {
+    setGeneratedWorldBrief('');
+    setPlayExperience('sandbox');
+    setWorkspaceMode('play');
+  };
+
   const handleSelectWorkspace = (mode: WorkspaceMode) => {
     if (mode === 'vault' && vaultSection === 'scene') {
       syncWorldToInspector();
@@ -479,11 +500,7 @@ export function App() {
   };
 
   const handlePrimaryHeaderAction = () => {
-    if (workspaceMode === 'play') {
-      setWorkspaceMode('studio');
-    } else {
-      setWorkspaceMode('play');
-    }
+    setWorkspaceMode((current) => (current === 'studio' ? 'play' : 'studio'));
   };
 
   const w = worldRef.current;
@@ -498,9 +515,10 @@ export function App() {
         <nav aria-label="Primary navigation" className="flex items-center gap-3 sm:gap-6">
           {(
             [
-              { id: 'play', label: 'Play' },
+              { id: 'explore', label: 'Explore' },
               { id: 'studio', label: 'Create' },
-              { id: 'vault', label: 'Library' },
+              { id: 'play', label: 'Play' },
+              { id: 'vault', label: 'My Games' },
             ] as const
           ).map((item) => {
             const active = workspaceMode === item.id;
@@ -541,8 +559,8 @@ export function App() {
             onClick={handlePrimaryHeaderAction}
             className="min-h-[44px] rounded-lg bg-amber-500 px-2.5 sm:px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="sm:hidden">{workspaceMode === 'play' ? 'Create' : 'Play'}</span>
-            <span className="hidden sm:inline">{workspaceMode === 'play' ? 'Create Game' : 'Open Play'}</span>
+            <span className="sm:hidden">{workspaceMode === 'studio' ? 'Play' : 'Create'}</span>
+            <span className="hidden sm:inline">{workspaceMode === 'studio' ? 'Open Play' : 'Create Game'}</span>
           </button>
         </div>
       </header>
@@ -554,7 +572,7 @@ export function App() {
               {(
                 [
                   { id: 'assets', label: 'Assets' },
-                  { id: 'projects', label: 'Projects' },
+                  { id: 'projects', label: 'My Games' },
                   { id: 'scene', label: 'Saves' },
                   { id: 'tools', label: 'Tools' },
                 ] as const
@@ -609,6 +627,13 @@ export function App() {
 
         <div className="relative min-h-0 flex-1">
           <Suspense fallback={<div className="flex h-full min-h-48 items-center justify-center text-sm text-slate-500 dark:text-slate-400" role="status" aria-live="polite">Loading…</div>}>
+            {workspaceMode === 'explore' && (
+              <ExploreDashboardPanel
+                onCreate={() => setWorkspaceMode('studio')}
+                onPlayStory={handleExplorePlayStory}
+                onPlaySandbox={handleExplorePlaySandbox}
+              />
+            )}
             {workspaceMode === 'play' && playExperience === 'sandbox' && (
               <SandboxViewport
                 autoStart={autoStart || Boolean(generatedWorldBrief)}
