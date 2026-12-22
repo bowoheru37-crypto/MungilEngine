@@ -23,7 +23,7 @@ export interface MediaPipeFaceReferenceInput {
    * row-major. Translation is ignored after eye-center normalization; its
    * validated uniform-scale/rotation portion removes camera yaw, pitch and roll.
    */
-  readonly facialTransformationMatrix?: readonly number[];
+  readonly facialTransformationMatrix?: ArrayLike<number>;
 }
 
 /** Non-biometric provenance only; raw reference landmarks are deliberately not retained. */
@@ -104,21 +104,25 @@ interface FacePoseRotation {
  * extracts only its proper rotation. Translation cancels after face centering;
  * uniform scale is handled by the landmark-derived face-width normalization.
  */
-function readMediaPipeFacePoseRotation(matrix: readonly number[] | undefined): FacePoseRotation | undefined {
+function readMediaPipeFacePoseRotation(matrix: ArrayLike<number> | undefined): FacePoseRotation | undefined {
   if (matrix === undefined) return undefined;
-  if (!Array.isArray(matrix) || matrix.length !== 16 || !matrix.every(Number.isFinite)) {
+  if (matrix === null || typeof matrix !== 'object' || matrix.length !== 16) {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_INVALID');
+  }
+  const values = Array.from(matrix);
+  if (values.length !== 16 || !values.every(Number.isFinite)) {
     throw new TypeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_INVALID');
   }
   const epsilon = 1e-4;
-  if (Math.abs(matrix[12]!) > epsilon || Math.abs(matrix[13]!) > epsilon ||
-      Math.abs(matrix[14]!) > epsilon || Math.abs(matrix[15]! - 1) > epsilon ||
-      Math.abs(matrix[3]!) > 1e5 || Math.abs(matrix[7]!) > 1e5 || Math.abs(matrix[11]!) > 1e5) {
+  if (Math.abs(values[12]!) > epsilon || Math.abs(values[13]!) > epsilon ||
+      Math.abs(values[14]!) > epsilon || Math.abs(values[15]! - 1) > epsilon ||
+      Math.abs(values[3]!) > 1e5 || Math.abs(values[7]!) > 1e5 || Math.abs(values[11]!) > 1e5) {
     throw new RangeError('CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_AFFINE_INVALID');
   }
   const rawRows: [FacePoint, FacePoint, FacePoint] = [
-    [matrix[0]!, matrix[1]!, matrix[2]!],
-    [matrix[4]!, matrix[5]!, matrix[6]!],
-    [matrix[8]!, matrix[9]!, matrix[10]!],
+    [values[0]!, values[1]!, values[2]!],
+    [values[4]!, values[5]!, values[6]!],
+    [values[8]!, values[9]!, values[10]!],
   ];
   const rowLength = (row: FacePoint) => Math.hypot(row[0], row[1], row[2]);
   const lengths = rawRows.map(rowLength);
