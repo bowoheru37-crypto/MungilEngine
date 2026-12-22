@@ -11,6 +11,7 @@ import {
   type MediaPipeFaceReferenceInput,
 } from './humanoidAnatomy';
 import { computeBytesSha256Hex, verifyAndInspectGenerationArtifact } from './generationContracts';
+import { ensureGlbBinaryFileReaderSupport } from './gltfExportSupport';
 
 export type HumanoidQualityTier = 'mobile' | 'hero' | 'cinematic';
 export type HumanoidArtStyle = 'stylized' | 'anime' | 'lowpoly' | 'cyberpunk' | 'semi_realistic' | 'realistic';
@@ -1864,6 +1865,9 @@ export interface HumanoidDirectionalRenderOptions extends HumanoidDirectionalCam
   quality?: number;
   maxBytesPerView?: number;
   maxTotalBytes?: number;
+  /** Internal reuse anchors for bounded multi-frame exports; verified against source data. */
+  identityFingerprint?: string;
+  lightingFingerprint?: string;
 }
 
 export interface HumanoidDirectionalRenderedArtifact {
@@ -1877,6 +1881,123 @@ export interface HumanoidDirectionalRenderedArtifact {
   byteLength: number;
   sha256: string;
   bytes: Uint8Array;
+  /** Hash of shared rig, geometry, materials and clothing/accessory structure used by all views. */
+  identityFingerprint?: string;
+  /** Shared scene-light configuration fingerprint used by every directional view. */
+  lightingFingerprint?: string;
+}
+
+/** Stable source-model identity anchor for multi-view and animation exports. */
+export async function computeHumanoidIdentityFingerprint(
+  asset: Pick<HumanoidAsset, 'seed' | 'root' | 'mesh' | 'skeleton'>,
+): Promise<string> {
+  if (!asset?.root || !asset.mesh || !asset.skeleton?.bones?.length) throw new TypeError('HUMANOID_IDENTITY_SOURCE_INVALID');
+  const bones = asset.skeleton.bones.map((bone) => ({ name: bone.name, parent: bone.parent?.name ?? '' }));
+  const meshSources: Array<{ mesh: THREE.Mesh; bounds: THREE.Box3 | null; materials: unknown[] }> = [];
+  asset.root.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const bounds: THREE.Box3 | null = mesh.geometry.boundingBox?.clone() ?? null;
+    const materials = (Array.isArray(mesh.material) ? mesh.material : [mesh.material]).map((material) => {
+      const standard = material as THREE.MeshStandardMaterial;
+      return { name: material.name, type: material.type, color: standard.color?.getHex() ?? 0,
+        roughness: standard.roughness ?? null, metalness: standard.metalness ?? null,
+        opacity: material.opacity, transparent: material.transparent };
+    });
+    meshSources.push({ mesh, bounds, materials });
+  });
+  const meshes: Array<Record<string, unknown>> = [];
+  for (const source of meshSources) {
+    const geometry = source.mesh.geometry;
+    const attributeHashes: Record<string, string | null> = {};
+    for (const attributeName of ['position', 'normal', 'uv', 'skinIndex', 'skinWeight']) {
+      const attribute = geometry.getAttribute(attributeName);
+      if (!attribute) { attributeHashes[attributeName] = null; continue; }
+      const array = attribute.array as ArrayBufferView;
+      const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+      attributeHashes[attributeName] = await computeBytesSha256Hex(bytes);
+    }
+    const index = geometry.index?.array;
+    const indexHash = index
+      ? await computeBytesSha256Hex(new Uint8Array(index.buffer, index.byteOffset, index.byteLength))
+      : null;
+    meshes.push({
+      name: source.mesh.name,
+      vertices: geometry.getAttribute('position')?.count ?? 0,
+      indices: geometry.index?.count ?? 0,
+      geometryHashes: { ...attributeHashes, index: indexHash },
+      bounds: source.bounds ? [...source.bounds.min.toArray(), ...source.bounds.max.toArray()] : [],
+      parent: source.mesh.parent?.name ?? '',
+      transform: {
+        position: source.mesh.position.toArray(),
+        quaternion: source.mesh.quaternion.toArray(),
+        scale: source.mesh.scale.toArray(),
+      },
+      materials: source.materials,
+    });
+  }
+  const digest = await computeBytesSha256Hex(new TextEncoder().encode(JSON.stringify({ seed: asset.seed, bones, meshes })));
+  if (!digest) throw new Error('HUMANOID_IDENTITY_FINGERPRINT_FAILED');
+  return digest;
+}
+
+export async function computeHumanoidLightingFingerprint(scene: THREE.Scene): Promise<string> {
+  if (!scene?.isScene) throw new TypeError('HUMANOID_LIGHTING_SCENE_INVALID');
+  const lights: Array<Record<string, unknown>> = [];
+  scene.traverse((object) => {
+    const light = object as THREE.Light;
+    if (!light.isLight) return;
+    const color = light.color?.getHex() ?? 0;
+    const anyLight = light as THREE.Light & { intensity?: number; distance?: number; decay?: number; angle?: number; penumbra?: number };
+    lights.push({
+      type: light.type, name: light.name, color, intensity: anyLight.intensity ?? null,
+      distance: anyLight.distance ?? null, decay: anyLight.decay ?? null,
+      angle: anyLight.angle ?? null, penumbra: anyLight.penumbra ?? null,
+      position: light.position.toArray().map((value) => Number(value.toFixed(5))),
+      quaternion: light.quaternion.toArray().map((value) => Number(value.toFixed(5))),
+    });
+  });
+  const background = scene.background && (scene.background as THREE.Color).isColor
+    ? (scene.background as THREE.Color).getHex()
+    : scene.background ? (scene.background as { type?: string }).type ?? null : null;
+  const digest = await computeBytesSha256Hex(new TextEncoder().encode(JSON.stringify({ background, lights })));
+  if (!digest) throw new Error('HUMANOID_LIGHTING_FINGERPRINT_FAILED');
+  return digest;
+}
+
+export async function verifyHumanoidDirectionalConsistency(
+  asset: Pick<HumanoidAsset, 'seed' | 'root' | 'mesh' | 'skeleton'>,
+  artifacts: readonly HumanoidDirectionalRenderedArtifact[],
+  trustedIdentityFingerprint?: string,
+): Promise<{ valid: boolean; identityFingerprint: string; issues: string[] }> {
+  const issues: string[] = [];
+  const expected = HUMANOID_DIRECTIONS.map((entry) => entry.direction);
+  const identityFingerprint = trustedIdentityFingerprint ?? await computeHumanoidIdentityFingerprint(asset);
+  if (!/^[a-f0-9]{64}$/.test(identityFingerprint)) issues.push('IDENTITY_FINGERPRINT_INVALID');
+  if (!Array.isArray(artifacts) || artifacts.length !== expected.length) issues.push('DIRECTION_COUNT_MISMATCH');
+  else {
+    const first = artifacts[0]!;
+    if (!first.lightingFingerprint || !/^[a-f0-9]{64}$/.test(first.lightingFingerprint) ||
+        artifacts.some((artifact) => artifact.lightingFingerprint !== first.lightingFingerprint)) {
+      issues.push('DIRECTION_LIGHTING_FINGERPRINT_DIVERGED');
+    }
+    for (const direction of expected) {
+      if (artifacts.filter((artifact) => artifact.direction === direction).length !== 1) issues.push('DIRECTION_MISSING_OR_DUPLICATE:' + direction);
+    }
+    if (artifacts.some((artifact) => artifact.width !== first.width || artifact.height !== first.height ||
+        artifact.mimeType !== first.mimeType || artifact.projection !== first.projection)) issues.push('DIRECTION_RENDER_SETTINGS_DIVERGED');
+    for (const artifact of artifacts) {
+      if (!artifact.artifactId.startsWith('humanoid-' + asset.seed + '-')) issues.push('IDENTITY_SEED_MISMATCH:' + artifact.direction);
+      if (artifact.identityFingerprint !== identityFingerprint) issues.push('IDENTITY_FINGERPRINT_MISMATCH:' + artifact.direction);
+      if (!(artifact.bytes instanceof Uint8Array) || artifact.bytes.byteLength !== artifact.byteLength ||
+          !/^[a-f0-9]{64}$/.test(artifact.sha256)) issues.push('ARTIFACT_DESCRIPTOR_INVALID:' + artifact.direction);
+      else if (await computeBytesSha256Hex(artifact.bytes) !== artifact.sha256) issues.push('ARTIFACT_HASH_MISMATCH:' + artifact.direction);
+      const yaw = HUMANOID_DIRECTIONS.find((entry) => entry.direction === artifact.direction)?.yawDeg;
+      if (yaw === undefined || artifact.subjectFacingYawDeg !== yaw) issues.push('DIRECTION_YAW_MISMATCH:' + artifact.direction);
+    }
+  }
+  return { valid: issues.length === 0, identityFingerprint, issues };
 }
 
 /**
@@ -1931,6 +2052,8 @@ export async function renderHumanoidDirectionalViews(
   const previousScissor = renderer.getScissor(new THREE.Vector4()).clone();
   const previousScissorTest = renderer.getScissorTest();
   const previousQuaternion = asset.root.quaternion.clone();
+  const identityFingerprint = options.identityFingerprint ?? await computeHumanoidIdentityFingerprint(asset);
+  const lightingFingerprint = options.lightingFingerprint ?? await computeHumanoidLightingFingerprint(scene);
   const views = buildHumanoidDirectionalCameraSet(asset, { ...options, aspectRatio: width / height });
   const artifacts: HumanoidDirectionalRenderedArtifact[] = [];
   const canvas = renderer.domElement;
@@ -1992,6 +2115,8 @@ export async function renderHumanoidDirectionalViews(
           byteLength: bytes.byteLength,
           sha256,
           bytes,
+          identityFingerprint,
+          lightingFingerprint,
         });
       } finally {
         view.camera.removeFromParent();
@@ -2000,6 +2125,10 @@ export async function renderHumanoidDirectionalViews(
     if (artifacts.length !== HUMANOID_DIRECTIONS.length ||
         new Set(artifacts.map((artifact) => artifact.direction)).size !== HUMANOID_DIRECTIONS.length) {
       throw new Error('HUMANOID_DIRECTIONAL_ARTIFACT_SET_INCOMPLETE');
+    }
+    const consistency = await verifyHumanoidDirectionalConsistency(asset, artifacts, identityFingerprint);
+    if (!consistency.valid || consistency.identityFingerprint !== identityFingerprint) {
+      throw new Error('HUMANOID_DIRECTIONAL_IDENTITY_CONSISTENCY_FAILED:' + consistency.issues.join(','));
     }
     return artifacts;
   } finally {
@@ -2232,8 +2361,12 @@ export async function renderHumanoidAnimationDirectionalViews(
   });
   const width = options.width ?? 256;
   const height = options.height ?? 256;
+  const identityFingerprint = await computeHumanoidIdentityFingerprint(asset);
+  const lightingFingerprint = await computeHumanoidLightingFingerprint(scene);
   const renderOptions: HumanoidDirectionalRenderOptions = {
     ...options,
+    identityFingerprint,
+    lightingFingerprint,
     width,
     height,
     maxBytesPerView,
@@ -2386,6 +2519,13 @@ export async function renderHumanoidAnimationDirectionalViews(
     if (output.length !== expectedCount ||
         new Set(output.map((artifact) => artifact.artifactId)).size !== expectedCount) {
       throw new Error('HUMANOID_ANIMATION_DIRECTIONAL_ARTIFACT_SET_INCOMPLETE');
+    }
+    for (const clip of selectedClips) {
+      for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+        const frameSet = output.filter((artifact) => artifact.animationName === clip.name && artifact.frameIndex === frameIndex);
+        const consistency = await verifyHumanoidDirectionalConsistency(asset, frameSet, identityFingerprint);
+        if (!consistency.valid) throw new Error('HUMANOID_ANIMATION_IDENTITY_CONSISTENCY_FAILED:' + clip.name + ':' + frameIndex + ':' + consistency.issues.join(','));
+      }
     }
     return output;
   } finally {
@@ -2781,37 +2921,6 @@ export interface HumanoidGlbExportOptions {
   cameraOptions?: HumanoidDirectionalCameraOptions;
   /** Optional 8–96 camera coverage matrix. Takes precedence over cameraOptions. */
   cameraCoverage?: HumanoidCameraCoverageOptions;
-}
-
-/** Provides the Blob readback primitive required by GLTFExporter in non-DOM runtimes. */
-function ensureGlbBinaryFileReaderSupport(): void {
-  if (typeof globalThis.FileReader !== 'undefined') return;
-  class BlobFileReaderPolyfill {
-    result: string | ArrayBuffer | null = null;
-    error: DOMException | null = null;
-    readyState = 0;
-    onloadend: ((event: ProgressEvent<FileReader>) => void) | null = null;
-    onerror: ((event: ProgressEvent<FileReader>) => void) | null = null;
-
-    readAsArrayBuffer(blob: Blob): void {
-      this.readyState = 1;
-      void blob.arrayBuffer().then((buffer) => {
-        this.result = buffer;
-        this.readyState = 2;
-        this.onloadend?.({} as ProgressEvent<FileReader>);
-      }).catch((error: unknown) => {
-        this.error = error instanceof DOMException ? error : new DOMException(String(error));
-        this.readyState = 2;
-        this.onerror?.({} as ProgressEvent<FileReader>);
-        this.onloadend?.({} as ProgressEvent<FileReader>);
-      });
-    }
-  }
-  Object.defineProperty(globalThis, 'FileReader', {
-    value: BlobFileReaderPolyfill,
-    configurable: true,
-    writable: true,
-  });
 }
 
 /**

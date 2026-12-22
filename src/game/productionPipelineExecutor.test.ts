@@ -6,6 +6,7 @@ import {
   inspectGenerationArtifactStructureSync,
 } from '../engine/generationContracts.ts';
 import { buildPromptDirectorPackageFallback } from '../engine/promptDirector.ts';
+import { encodeRgbaToPngBytes } from '../engine/browserMediaDecoder.ts';
 import {
   executeProductionPipeline,
   recoverProductionPipelineFromEvents,
@@ -406,5 +407,63 @@ test('default offline production DAG verifies actual raster and WAV bytes before
   for (const record of report.records) {
     assert.equal(record.status, 'succeeded', `task ${record.target} did not complete`);
     assert.ok(record.verifiedArtifacts.length > 0, `task ${record.target} has no verified raw artifact`);
+  }
+});
+
+test("scene production task executes the configured online image provider and emits independently verified image plus GLB artifacts", async () => {
+  const originalFetch = globalThis.fetch;
+  const original = {
+    enabled: process.env.MUNGIL_SCENE_ONLINE_GENERATION,
+    provider: process.env.IMAGE_GENERATION_PROVIDER,
+    endpoint: process.env.STABLE_DIFFUSION_WEBUI_URL,
+  };
+  const providerPng = encodeRgbaToPngBytes(1024, 576, new Uint8Array(1024 * 576 * 4).fill(255));
+  try {
+    process.env.MUNGIL_SCENE_ONLINE_GENERATION = "true";
+    process.env.IMAGE_GENERATION_PROVIDER = "stable-diffusion-webui";
+    process.env.STABLE_DIFFUSION_WEBUI_URL = "http://127.0.0.1:7860";
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ images: [Buffer.from(providerPng).toString('base64')] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      })) as typeof fetch;
+    const compiled = compileGameProductionRequest({
+      prompt:
+        "Wide fantasy environment with a forest fortress, river, cliffs and glowing crystals",
+      seed: 9917,
+      platform: "web",
+    });
+    const sceneTask = compiled.promptTasks.find(
+      (task) => task.kind === "scene" && task.target === "scene_environment",
+    );
+    assert.ok(sceneTask);
+    const report = await executeProductionPipeline(
+      { ...compiled, promptTasks: [sceneTask] },
+      { maxAttempts: 1 },
+    );
+    assert.equal(report.ok, true, JSON.stringify(report.records));
+    const record = report.records.find((item) => item.taskId === sceneTask.id);
+    assert.equal(record?.status, "succeeded");
+    assert.match(
+      record?.summary ?? "",
+      /Online provider stable-diffusion-webui/,
+    );
+    assert.ok(
+      record?.verifiedArtifacts.some((artifact) => artifact.format === "png"),
+    );
+    assert.ok(
+      record?.verifiedArtifacts.some((artifact) => artifact.format === "glb"),
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (original.enabled === undefined)
+      delete process.env.MUNGIL_SCENE_ONLINE_GENERATION;
+    else process.env.MUNGIL_SCENE_ONLINE_GENERATION = original.enabled;
+    if (original.provider === undefined)
+      delete process.env.IMAGE_GENERATION_PROVIDER;
+    else process.env.IMAGE_GENERATION_PROVIDER = original.provider;
+    if (original.endpoint === undefined)
+      delete process.env.STABLE_DIFFUSION_WEBUI_URL;
+    else process.env.STABLE_DIFFUSION_WEBUI_URL = original.endpoint;
   }
 });

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   compileSceneArtifact,
+  compileSceneGlb,
   composeProceduralScene,
   createSceneMaterialMaps,
 } from "./sceneCompositor.ts";
@@ -111,4 +112,39 @@ test("scene artifact compiler hashes and structurally verifies exported scene by
   assert.equal(artifact.width, 96);
   assert.equal(artifact.height, 64);
   assert.ok(artifact.format === "png" || artifact.format === "svg");
+});
+
+test("scene GLB exports terrain, semantic props and validated PBR materials", async () => {
+  const scene = composeProceduralScene({
+    prompt:
+      "photoreal mountain fortress with pine forest, crystal cave and waterfall",
+    seed: 8821,
+    width: 160,
+    height: 96,
+  });
+  const artifact = await compileSceneGlb(scene);
+  assert.equal(artifact.format, "glb");
+  assert.ok(artifact.byteLength > 256);
+  assert.match(artifact.sha256, /^[a-f0-9]{64}$/);
+  assert.ok(artifact.meshCount >= scene.objects.length);
+  assert.ok(artifact.materialCount >= 1);
+  assert.equal(artifact.verificationStatus, "artifact-validated");
+  const glbView = new DataView(artifact.bytes.buffer, artifact.bytes.byteOffset, artifact.bytes.byteLength);
+  const jsonLength = glbView.getUint32(12, true);
+  assert.equal(glbView.getUint32(16, true), 0x4e4f534a);
+  const gltf = JSON.parse(new TextDecoder().decode(artifact.bytes.subarray(20, 20 + jsonLength))) as {
+    nodes?: Array<{ name?: string }>;
+    materials?: Array<{ name?: string }>;
+  };
+  const nodeNames = new Set((gltf.nodes ?? []).map((node) => node.name));
+  assert.ok(nodeNames.has("Terrain"));
+  assert.ok(scene.objects.every((object) => nodeNames.has(object.id)));
+  assert.ok((gltf.materials ?? []).some((material) => material.name?.startsWith("Mungil_")));
+  assert.equal(
+    glbView.getUint32(
+      0,
+      true,
+    ),
+    0x46546c67,
+  );
 });
