@@ -52,6 +52,11 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
 }
 
+/** Physical skin/material shading is reserved for the PBR style, not painterly media. */
+export function usesPhysicalAtelierShading(style: GenerationContext['ArtStyle']): boolean {
+  return style === 'semi_realistic_pbr';
+}
+
 /**
  * Encodes an RGBA pixel buffer as a crisp SVG mosaic DataURL (works identically in Browser & Node SSR/tests
  * without needing external PNG encoders, and renders crisply on <img> or <canvas>).
@@ -141,8 +146,7 @@ export function createForgedImageFromPrompt(input: {
     avoidRecentRepeat: true,
   });
 
-  const isAtelierRealistic =
-    ctx.ArtStyle === 'semi_realistic_pbr' || ctx.ArtStyle === 'watercolor_hand';
+  const isAtelierRealistic = usesPhysicalAtelierShading(ctx.ArtStyle);
   const loomis = proceduralSpriteEngine.generate(input.prompt, effectiveSeed, ctx, {
     diversification,
     ...(isAtelierRealistic
