@@ -314,6 +314,48 @@ function createSyntheticMediaPipeFaceLandmarks(count = 478) {
   return points;
 }
 
+function createMediaPipePoseMatrix(yawDeg: number, pitchDeg: number, rollDeg: number): number[] {
+  const yaw = yawDeg * Math.PI / 180;
+  const pitch = pitchDeg * Math.PI / 180;
+  const roll = rollDeg * Math.PI / 180;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  // R = Rz(roll) * Ry(yaw) * Rx(pitch), row-major canonical-to-observed.
+  const rows = [
+    [cy * cr, sp * sy * cr - cp * sr, cp * sy * cr + sp * sr],
+    [cy * sr, sp * sy * sr + cp * cr, cp * sy * sr - sp * cr],
+    [-sy, sp * cy, cp * cy],
+  ];
+  return [...rows[0]!, 0, ...rows[1]!, 0, ...rows[2]!, 0, 0, 0, 0, 1];
+}
+
+function rotateSyntheticFaceLandmarks(
+  landmarks: ReturnType<typeof createSyntheticMediaPipeFaceLandmarks>,
+  imageWidth: number,
+  imageHeight: number,
+  matrix: readonly number[],
+) {
+  const eyeCenter = {
+    x: (landmarks[33]!.x + landmarks[133]!.x + landmarks[362]!.x + landmarks[263]!.x) / 4,
+    y: (landmarks[33]!.y + landmarks[133]!.y + landmarks[362]!.y + landmarks[263]!.y) / 4,
+    z: (landmarks[33]!.z + landmarks[133]!.z + landmarks[362]!.z + landmarks[263]!.z) / 4,
+  };
+  return landmarks.map((point) => {
+    const x = (point.x - eyeCenter.x) * imageWidth;
+    const y = -(point.y - eyeCenter.y) * imageHeight;
+    const z = -(point.z - eyeCenter.z) * imageWidth;
+    const observedX = matrix[0]! * x + matrix[1]! * y + matrix[2]! * z;
+    const observedY = matrix[4]! * x + matrix[5]! * y + matrix[6]! * z;
+    const observedZ = matrix[8]! * x + matrix[9]! * y + matrix[10]! * z;
+    return {
+      x: eyeCenter.x + observedX / imageWidth,
+      y: eyeCenter.y - observedY / imageHeight,
+      z: eyeCenter.z - observedZ / imageWidth,
+    };
+  });
+}
+
 test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural craniofacial masses', () => {
   const base = buildCraniofacialConstruction({
     headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
@@ -332,6 +374,51 @@ test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural cra
   assert.equal(fitted.referenceFit?.fittedLandmarkCount, 15);
   assert.equal(fitted.referenceFit?.canonicalFaceWidth, 0.29);
   assert.equal(fitted.referenceFit?.referenceRollDeg, 0);
+  assert.equal(fitted.referenceFit?.poseCompensated, false);
+
+  const poseMatrix = createMediaPipePoseMatrix(18, -12, 21);
+  const posedReference = {
+    ...referenceFace,
+    landmarks: rotateSyntheticFaceLandmarks(referenceFace.landmarks, referenceFace.imageWidth, referenceFace.imageHeight, poseMatrix),
+    facialTransformationMatrix: poseMatrix,
+  };
+  const poseCorrected = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+    referenceFace: posedReference,
+  });
+  assert.equal(poseCorrected.referenceFit?.poseCompensated, true);
+  assert.equal(poseCorrected.referenceFit?.referenceYawDeg, 18);
+  assert.equal(poseCorrected.referenceFit?.referencePitchDeg, -12);
+  assert.equal(poseCorrected.referenceFit?.referenceRollDeg, 21);
+  const canonicalLandmarkNames = ['left-eye-center', 'right-eye-center', 'nose-bridge', 'nose-tip', 'mouth-center', 'chin'];
+  for (const name of canonicalLandmarkNames) {
+    const expected = fitted.landmarks.find((item) => item.name === name)!.position;
+    const actual = poseCorrected.landmarks.find((item) => item.name === name)!.position;
+    assert.ok(actual.every((value, index) => Math.abs(value - expected[index]!) < 1e-6),
+      `pose matrix must restore canonical landmark ${name}`);
+  }
+  const typedArrayPose = buildCraniofacialConstruction({
+    headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+    referenceFace: { ...referenceFace, facialTransformationMatrix: Float32Array.from(createMediaPipePoseMatrix(0, 0, 0)) },
+  });
+  assert.equal(typedArrayPose.referenceFit?.poseCompensated, true);
+
+  assert.throws(
+    () => buildCraniofacialConstruction({
+      headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+      referenceFace: { ...referenceFace, facialTransformationMatrix: [1, 2, 3] },
+    }),
+    /CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_INVALID/,
+  );
+  const nonOrthonormalPose = [...createMediaPipePoseMatrix(0, 0, 0)];
+  nonOrthonormalPose[1] = 0.25;
+  assert.throws(
+    () => buildCraniofacialConstruction({
+      headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0,
+      referenceFace: { ...referenceFace, facialTransformationMatrix: nonOrthonormalPose },
+    }),
+    /CRANIOFACIAL_MEDIAPIPE_POSE_MATRIX_ORTHOGONALITY_INVALID/,
+  );
 
   const rollDeg = 25;
   const rollRad = rollDeg * Math.PI / 180;
