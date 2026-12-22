@@ -159,7 +159,7 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
     const validation = await validateBytes(bytes);
     assert.equal(validation.issues.numErrors, 0, 'GLB eye detail export must pass glTF validation');
     const glb = readGlbJson(bytes);
-    const nodes = glb.nodes as Array<{ name?: string }>;
+    const nodes = glb.nodes as Array<{ name?: string; extras?: Record<string, unknown> }>;
     for (const name of [
       'MUNGIL_Eye_left', 'MUNGIL_Eye_right', 'Sclera_left', 'Iris_right', 'Pupil_left',
       'UpperEyelidContour_left', 'LowerEyelidContour_right',
@@ -201,11 +201,15 @@ test('realistic humanoids generate five-digit hands and five-toe feet with valid
   });
   try {
     assert.equal(asset.skeleton.bones.length, 29, 'appendage details must preserve the canonical rig');
-    assert.equal(asset.root.userData.appendageDetailPipeline, 'MUNGIL_PROCEDURAL_HAND_FOOT_DETAILS_V1');
+    assert.equal(asset.root.userData.appendageDetailPipeline, 'MUNGIL_PROCEDURAL_HAND_FOOT_DETAILS_V2_PHALANGE_SURFACES');
     assert.equal(asset.root.userData.proceduralHandCount, 2);
     assert.equal(asset.root.userData.proceduralFingerCount, 10);
     assert.equal(asset.root.userData.proceduralFootCount, 2);
     assert.equal(asset.root.userData.proceduralToeCount, 10);
+    assert.equal(asset.root.userData.proceduralFingerPhalangeCount, 28,
+      'both hands should contain two thumb and three segments on each remaining finger');
+    assert.equal(asset.root.userData.proceduralToePhalangeCount, 28,
+      'both feet should contain two hallux and three segments on each remaining toe');
     assert.equal(asset.mesh.userData.proceduralFingerCount, 10);
     assert.equal(asset.mesh.userData.proceduralToeCount, 10);
 
@@ -216,6 +220,10 @@ test('realistic humanoids generate five-digit hands and five-toe feet with valid
       const handNails = handBone.getObjectByName('HandNails_' + side) as THREE.Mesh;
       const foot = toesBone.getObjectByName('FootDigits_' + side) as THREE.Mesh;
       const toeNails = toesBone.getObjectByName('ToeNails_' + side) as THREE.Mesh;
+      assert.deepEqual(hand.userData.phalangesPerDigit, [2, 3, 3, 3, 3]);
+      assert.equal(hand.userData.phalangeSegmentCount, 14);
+      assert.deepEqual(foot.userData.phalangesPerDigit, [2, 3, 3, 3, 3]);
+      assert.equal(foot.userData.phalangeSegmentCount, 14);
       for (const [name, mesh] of [
         ['hand digits', hand], ['hand nails', handNails], ['foot digits', foot], ['toe nails', toeNails],
       ] as const) {
@@ -238,10 +246,18 @@ test('realistic humanoids generate five-digit hands and five-toe feet with valid
     const validation = await validateBytes(bytes);
     assert.equal(validation.issues.numErrors, 0, 'GLB with procedural hand/foot geometry must pass glTF validation');
     const glb = readGlbJson(bytes);
-    const nodes = glb.nodes as Array<{ name?: string }>;
+    const nodes = glb.nodes as Array<{ name?: string; extras?: Record<string, unknown> }>;
     for (const name of ['HandDigits_Left', 'HandNails_Right', 'FootDigits_Left', 'ToeNails_Right']) {
       assert.ok(nodes.some((node) => node.name === name), 'GLB is missing appendage node ' + name);
     }
+    const exportedHand = nodes.find((node) => node.name === 'HandDigits_Left');
+    const exportedFoot = nodes.find((node) => node.name === 'FootDigits_Right');
+    assert.deepEqual(exportedHand?.extras?.phalangesPerDigit, [2, 3, 3, 3, 3],
+      'GLB extras must preserve the hand phalange layout contract');
+    assert.equal(exportedHand?.extras?.phalangeSegmentCount, 14);
+    assert.deepEqual(exportedFoot?.extras?.phalangesPerDigit, [2, 3, 3, 3, 3],
+      'GLB extras must preserve the toe phalange layout contract');
+    assert.equal(exportedFoot?.extras?.phalangeSegmentCount, 14);
 
     asset.dispose();
     assert.equal(handGeometryDisposed, true, 'hand geometry must be disposed with the humanoid asset');
@@ -265,6 +281,8 @@ test('non-realistic humanoid styles do not allocate PBR hand, finger or toe geom
     assert.equal(asset.root.userData.proceduralFingerCount, 0);
     assert.equal(asset.root.userData.proceduralFootCount, 0);
     assert.equal(asset.root.userData.proceduralToeCount, 0);
+    assert.equal(asset.root.userData.proceduralFingerPhalangeCount, 0);
+    assert.equal(asset.root.userData.proceduralToePhalangeCount, 0);
     assert.equal(asset.bones.get('LeftHand')?.getObjectByName('HandDigits_Left'), undefined);
     assert.equal(asset.bones.get('LeftToes')?.getObjectByName('FootDigits_Left'), undefined);
   } finally {
