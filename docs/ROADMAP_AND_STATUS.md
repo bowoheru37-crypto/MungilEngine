@@ -1691,3 +1691,19 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Tightened GLB wording to bounded glTF preflight and JSON procedural manifests, without implying complete topology, UV, rig, animation or runtime acceptance. Media structure checks are explicitly distinguished from full decode, pixel/audio semantics and perceptual review.
 - Bumped the prompt profile version to `2026.12.2` and added offline tests that prevent unsupported format promises from reappearing.
 - Scope is truthful contract metadata and tests only; no provider, runtime, decoder or media format support is added by this change.
+
+
+## Provider image decode evidence — 22 December 2026
+
+- Extended the existing server-side `imageGenerationProviders.ts` owner to decode provider-returned PNG bytes through the canonical bounded headless PNG decoder after signature/container/dimension/hash inspection. PNG output up to 2048×2048 must inflate and decode to the exact inspected dimensions and RGBA byte count; malformed compressed data fails closed with `IMAGE_OUTPUT_DECODE_FAILED`.
+- Added `decodeStatus` to provider result metadata: `decoded` for successfully decoded PNG output within the decoder ceiling; `structure-only` for WebP/JPEG and larger PNG output. These formats still receive byte-length, SHA-256, MIME/signature/container and dimension checks, but no pixel-decoding claim is made. `verificationStatus: 'artifact-validated'` remains a byte/container integrity status, not perceptual quality or universal decode proof.
+- Reused `browserMediaDecoder.ts`; no new image decoder, provider, registry or dependency was introduced. The decoder has bounded input, PNG dimensions and decompressed output limits. Regression coverage corrupts the IDAT zlib checksum while recomputing the PNG chunk CRC, proving that a structurally valid PNG with invalid compressed pixels is rejected.
+- Validation on Node 24.24.0: image-provider and generation-contract tests 22/22 passed; after correcting the false-positive backend syntax guard, the full suite passed 1,012/1,012 with 6 skipped; TypeScript lint and Vite production build passed. Build retains the existing WABT `fs` externalization and >720 kB chunk advisory. Exact-head Node 22/24/26 CI remains required.
+- Remaining: headless JPEG/WebP pixel decoders, perceptual/visual evaluation, all-modality provider-to-engine acceptance, and physical Android API 21 profiling remain open. This increment does not claim photorealism or production readiness.
+
+
+## CI guard correction discovered during PR #622 — 22 December 2026
+
+- Exact-head Web Node 26 unit tests exposed an existing false positive in `backendConfig.test.ts`: a regular expression classified the `readonly` array type in `UniversalMovementEngine`'s constructor signature as a TypeScript parameter property, even though it is not a parameter modifier and does not require Node's unsupported parameter-property transform.
+- Replaced the broad constructor regex with a parameter-list-aware check that recognizes `public`/`private`/`protected`/`readonly` only before a parameter identifier. This keeps the Node 22 native strip-types guard strict while avoiding type-operator false positives such as `items: readonly Foo[]`.
+- This is test-harness correctness only; `universalMovementSystem.ts` and runtime behavior are unchanged. The corrected guard and full Node 24 suite pass locally; exact-head Node 22/24/26 CI remains required before merge.

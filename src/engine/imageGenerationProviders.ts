@@ -7,6 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { inspectGenerationArtifactStructureSync, inspectJpegDimensions } from './generationContracts.ts';
+import { decodeImageBytesToRgba } from './browserMediaDecoder.ts';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
 import { clampFinite, clampInt, isPublicHttpsOriginUrl, readBoundedResponseBytes } from './runtime/core.ts';
 
@@ -57,6 +58,8 @@ export interface ImageGenerationResult {
   byteLength?: number;
   sha256?: string;
   verificationStatus?: 'artifact-validated';
+  /** Actual pixel decode evidence; WebP/JPEG remain structural-only in headless Node. */
+  decodeStatus?: 'decoded' | 'structure-only';
   skippedProviders?: Array<{ provider: string; reason: string }>;
   appliedParameters: Record<string, string | number | boolean>;
   ignoredParameters: string[];
@@ -138,12 +141,12 @@ async function readBoundedText(response: Response, limit: number): Promise<strin
   const bytes = await readBoundedBytes(response, limit);
   return new TextDecoder().decode(bytes);
 }
-function verifyAndInspectImageBytes(
+async function verifyAndInspectImageBytes(
   bytes: Uint8Array,
   mime: string,
   _fallbackWidth: number,
   _fallbackHeight: number,
-): { width: number; height: number; byteLength: number; sha256: string } {
+): Promise<{ width: number; height: number; byteLength: number; sha256: string; decodeStatus: 'decoded' | 'structure-only' }> {
   if (!/^image\/(png|jpeg|webp)$/.test(mime)) {
     throw new Error('IMAGE_OUTPUT_MIME_UNSUPPORTED');
   }
@@ -161,13 +164,26 @@ function verifyAndInspectImageBytes(
     if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 || width > 8192 || height > 8192 || width * height > 67_108_864) {
       throw new Error('IMAGE_OUTPUT_DIMENSIONS_INVALID');
     }
-    return { width, height, byteLength: bytes.byteLength, sha256 };
+    if (mime === 'image/png' && width <= 2048 && height <= 2048) {
+      try {
+        const decoded = await decodeImageBytesToRgba(bytes, { maxDimension: 64, fileName: 'provider-output.png' });
+        if (decoded.mime !== mime || decoded.width !== width || decoded.height !== height ||
+            decoded.rgba.byteLength !== width * height * 4) {
+          throw new Error('IMAGE_OUTPUT_DECODE_DIMENSIONS_INVALID');
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message === 'IMAGE_OUTPUT_DECODE_DIMENSIONS_INVALID') throw error;
+        throw new Error('IMAGE_OUTPUT_DECODE_FAILED');
+      }
+      return { width, height, byteLength: bytes.byteLength, sha256, decodeStatus: 'decoded' };
+    }
+    return { width, height, byteLength: bytes.byteLength, sha256, decodeStatus: 'structure-only' };
   }
   const jpegCheck = inspectJpegDimensions(bytes);
   if (!jpegCheck.ok) {
     throw new Error(jpegCheck.details.includes('SOI') ? 'IMAGE_OUTPUT_SIGNATURE_INVALID' : 'IMAGE_OUTPUT_DIMENSIONS_INVALID');
   }
-  return { width: jpegCheck.width, height: jpegCheck.height, byteLength: bytes.byteLength, sha256 };
+  return { width: jpegCheck.width, height: jpegCheck.height, byteLength: bytes.byteLength, sha256, decodeStatus: 'structure-only' };
 }
 
 function boundedDataUrl(bytes: Uint8Array, mime: string): string {
@@ -258,7 +274,7 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
   }
   const mime = (response.headers.get('content-type') || 'image/png').split(';')[0]!.trim().toLowerCase();
   const bytes = await readBoundedBytes(response, MAX_IMAGE_BYTES);
-  const inspected = verifyAndInspectImageBytes(bytes, mime, width, height);
+  const inspected = await verifyAndInspectImageBytes(bytes, mime, width, height);
   const seedHeader = response.headers.get('seed');
   const responseSeed = seedHeader === null ? Number.NaN : Number(seedHeader);
   const actualSeed = Number.isInteger(responseSeed) && responseSeed >= 0 && responseSeed <= 4_294_967_294 ? responseSeed : seed;
@@ -275,6 +291,7 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
     byteLength: inspected.byteLength,
     sha256: inspected.sha256,
     verificationStatus: 'artifact-validated',
+    decodeStatus: inspected.decodeStatus,
     appliedParameters: { ...appliedParameters, seed: actualSeed },
     ignoredParameters,
     ...(finishReason ? { finishReason } : {}),
@@ -335,9 +352,9 @@ async function runStableDiffusionWebUi(input: ReturnType<typeof buildNormalized>
   const encoded = json.images?.[0];
   if (typeof encoded !== 'string' || encoded.length > Math.ceil(MAX_IMAGE_BYTES * 4 / 3) + 256) throw new Error('STABLE_DIFFUSION_WEBUI_IMAGE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
-  const inspected = verifyAndInspectImageBytes(bytes, 'image/png', input.width, input.height);
+  const inspected = await verifyAndInspectImageBytes(bytes, 'image/png', input.width, input.height);
   const dataUrl = boundedDataUrl(bytes, 'image/png');
-  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: inspected.width, height: inspected.height, mimeType: 'image/png', dataUrl, byteLength: inspected.byteLength, sha256: inspected.sha256, verificationStatus: 'artifact-validated', appliedParameters: { seed: input.seed, width: inspected.width, height: inspected.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, negativePrompt: Boolean(input.negativePrompt), ...(input.model ? { model: input.model } : {}) }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
+  return { provider: 'stable-diffusion-webui', model: input.model || 'configured-checkpoint', seed: input.seed, variationSalt: input.salt, width: inspected.width, height: inspected.height, mimeType: 'image/png', dataUrl, byteLength: inspected.byteLength, sha256: inspected.sha256, verificationStatus: 'artifact-validated', decodeStatus: inspected.decodeStatus, appliedParameters: { seed: input.seed, width: inspected.width, height: inspected.height, steps: input.steps, cfgScale: input.cfgScale, sampler: input.sampler, scheduler: input.scheduler, negativePrompt: Boolean(input.negativePrompt), ...(input.model ? { model: input.model } : {}) }, ignoredParameters: ['guidanceScale', 'denoise', 'stylePreset'] };
 }
 
 function normalizeComfySampler(value: string): string {
@@ -474,8 +491,8 @@ async function runCloudflare(input: ReturnType<typeof buildNormalized>, env: Ima
   const encoded = json.result?.image || json.image;
   if (typeof encoded !== 'string') throw new Error('CLOUDFLARE_IMAGE_RESPONSE_INVALID');
   const bytes = Buffer.from(encoded.replace(/^data:image\/\w+;base64,/, ''), 'base64');
-  const inspected = verifyAndInspectImageBytes(bytes, 'image/png', input.width, input.height);
-  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, width: inspected.width, height: inspected.height, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), byteLength: inspected.byteLength, sha256: inspected.sha256, verificationStatus: 'artifact-validated', appliedParameters: applied, ignoredParameters: ignored };
+  const inspected = await verifyAndInspectImageBytes(bytes, 'image/png', input.width, input.height);
+  return { provider: 'cloudflare-workers-ai', model, seed: input.seed, variationSalt: input.salt, width: inspected.width, height: inspected.height, mimeType: 'image/png', dataUrl: boundedDataUrl(bytes, 'image/png'), byteLength: inspected.byteLength, sha256: inspected.sha256, verificationStatus: 'artifact-validated', decodeStatus: inspected.decodeStatus, appliedParameters: applied, ignoredParameters: ignored };
 }
 
 async function runStability(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
@@ -568,7 +585,7 @@ async function runPollinations(input: ReturnType<typeof buildNormalized>, env: I
   }
   const mime = detectPollinationsImageMime(bytes);
   if (!mime) throw new Error('IMAGE_OUTPUT_SIGNATURE_INVALID');
-  const inspected = verifyAndInspectImageBytes(bytes, mime, input.width, input.height);
+  const inspected = await verifyAndInspectImageBytes(bytes, mime, input.width, input.height);
 
   return {
     provider: 'pollinations-ai',
@@ -582,6 +599,7 @@ async function runPollinations(input: ReturnType<typeof buildNormalized>, env: I
     byteLength: inspected.byteLength,
     sha256: inspected.sha256,
     verificationStatus: 'artifact-validated',
+    decodeStatus: inspected.decodeStatus,
     appliedParameters: {
       model,
       size: input.width + 'x' + input.height,
