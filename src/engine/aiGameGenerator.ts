@@ -41,6 +41,8 @@ export interface BuildAiGamePromptInput {
   artStyle: string;
   existingHtml?: string;
   refinementPrompt?: string;
+  /** Per-request creative salt; stable only when the caller intentionally replays a generation. */
+  variationSalt?: string;
 }
 
 const ART_STYLE_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
@@ -72,7 +74,7 @@ export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput,
 
   const modeRule = input.existingHtml
     ? 'You are REFINING an existing complete HTML5 game. Apply the requested changes thoroughly while keeping all working gameplay, controls, audio, styling, and responsiveness intact. Return the FULL updated standalone HTML document, never a partial diff.'
-    : 'Build a COMPLETELY ORIGINAL, playable HTML5 game strictly matched to the user prompt (exact genre, mechanics, setting, theme, enemy behaviors, goal, and art style). Do NOT default to a generic platformer or reuse boilerplate if the user asked for a racer, shooter, puzzle, match-3, tower defense, RPG battle, rhythm, farming, strategy, sports, stealth, or survival game.';
+    : 'Build a COMPLETELY ORIGINAL, playable HTML5 game strictly matched to the user prompt (exact genre, mechanics, setting, theme, enemy behaviors, goal, and art style). Generate its game design from the prompt itself: invent a distinct core loop, rules, player verbs, level structure, entities, progression, and feedback systems that are causally tied to the described concept. Do NOT select, reskin, remix, or lightly parameterize an existing game template; do NOT default to a generic platformer or reuse boilerplate if the user asked for a racer, shooter, puzzle, match-3, tower defense, RPG battle, rhythm, farming, strategy, sports, stealth, or survival game. Avoid generic starter-game structures unless the prompt explicitly requests them.';
 
   return [
     'You are an elite indie game engineer creating instant-play, single-file HTML5 web games with extraordinary polish and game feel.',
@@ -93,8 +95,12 @@ export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput,
     '',
     'GAMEPLAY QUALITY & JUICE:',
     '- Immediate visual appeal on frame 1 (animated live background/world behind a clean Start overlay with Title, short controls hint, and a prominent PLAY button).',
-    '- Complete playable loop: start -> active gameplay -> escalating challenge/waves/levels -> win/lose state -> crisp Game Over / Victory overlay with score, best score (in-memory JS variable only), and instant PLAY AGAIN button (also bound to Enter/Space/R).',
-    '- High-craft game feel: procedural Web Audio API sound effects (unlocked safely on first click/keydown, with a compact Mute button in HUD), particle bursts, hit flash/hitstop, subtle screen shake, floating score popups, smooth eased motion.',
+    '- Complete concept-specific playable loop: define the player fantasy, player verbs, moment-to-moment decisions, state machine, objective, failure/recovery, progression and ending. Do not force waves, enemies, score-chasing, jumping, shooting or collecting unless they naturally belong to this prompt.',
+    '- ORIGINALITY GATE: derive a game-specific mechanic grammar from the prompt. Every major mechanic, entity, obstacle, objective, level beat and progression rule must be traceable to the prompt or a justified design decision. Do not copy a known template, generic sample, prior output or starter scaffold. If underspecified, invent a coherent interpretation rather than falling back to a default game.',
+    '- DESIGN COMPLETENESS: implement the actual rules, not just a visual mockup. Every advertised action must work; controls must affect game state; objectives must be measurable; collisions/interactions must have outcomes; progression must unlock or change play; win/loss and restart must be reachable.',
+    '- GENRE FIDELITY: infer the requested genre and camera/movement model first. Build its native interaction grammar (steering and racing lines for racing, spatial logic for puzzles, timing and pattern reading for rhythm, resource/economy decisions for strategy, dialogue/quest/state choices for narrative games). Never substitute a generic action-arcade loop.',
+    '- AUDIOVISUAL COMPLETENESS: create a coherent visual language for the prompt, with distinct player, entity and environment silhouettes, readable depth, responsive animation states, meaningful VFX and transitions. Include an original looping music bed or motif, ambient layer where appropriate, and event-driven SFX for core actions, success, failure and world interactions. Use synthesized Web Audio when offline; unlock audio after a user gesture and provide mute/volume control. Never claim external assets were generated or loaded.',
+    '- GAME FEEDBACK: make important state changes legible through animation, sound, VFX and UI. Avoid generic score popups or screen shake when they do not fit the genre.',
     '- Ensure physics/scoring/collisions are fair, bug-free, deterministic per frame, and playable immediately without soft-locks.',
     '- Match the language of visible UI text (title, buttons, short instructions) to the language of the user prompt (Indonesian if user writes Indonesian, English if English).',
     '',
@@ -104,7 +110,8 @@ export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput,
     '- Always clamp delta time: const dt = Math.min((now - last) / 1000, 0.05);.',
     '- Bound particle, projectile, and enemy arrays with sensible caps, and avoid expensive per-particle canvas shadowBlur or heavy CSS backdrop-filter loops so low-entry Android devices stay smooth at 60 FPS.',
     '- Keep code crisp, well-structured, and compact (target ~18 KB to 38 KB total HTML; avoid verbose redundant helpers) so generation stays fast and responsive.',
-    '- Support BOTH desktop controls (keyboard WASD/Arrows/Space and/or mouse) AND clean responsive touch controls / pointer drag / tap buttons usable on phones (390px wide).',
+    '- Controls must be specific to the game, discoverable in a short in-game tutorial/intro, and implemented for keyboard/mouse and touch. Do not advertise unused keys. Touch targets must be comfortable at 390px width; prevent browser gestures from stealing active gameplay input.',
+    '- Include pause/resume, restart, mute, clear objective/status UI and a safe return to title when appropriate. Handle visibility changes without runaway simulation.',
     '',
     'HARD SECURITY & SANDBOX RULES:',
     '- ZERO external dependencies: NO <script src="...">, NO <link href="http...">, NO external fonts, images, or audio URLs.',
@@ -120,7 +127,7 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
       `Original game concept: ${cleanPrompt}`,
       `Target dimension: ${input.dimension} | Art style: ${input.artStyle}`,
       '',
-      `REQUESTED CHANGES:`,
+      'REQUESTED CHANGES:',
       input.refinementPrompt.trim(),
       '',
       'EXISTING GAME HTML:',
@@ -129,13 +136,21 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
       'Return the complete updated standalone <!DOCTYPE html>...</html> game document with the requested changes implemented cleanly.',
     ].join('\n');
   }
+
+  const variation = input.variationSalt?.trim();
   return [
-    `Create a complete, polished, super fun playable HTML5 game based on this idea:`,
+    'Create a complete, polished, playable HTML5 game from first principles based on this idea:',
     cleanPrompt,
     '',
     `Dimension: ${input.dimension}`,
     `Art style: ${input.artStyle}`,
-    'Make every mechanic, visual element, enemy/obstacle, progression system, and sound effect genuinely tailored to this exact prompt.',
+    'Invent the game design from this prompt. Do not select, reskin, remix, or parameterize a stock template or substitute a generic game loop.',
+    'Make the mechanics, world, characters, level logic, progression, visuals, animation, VFX, music, ambience and sound effects specific to this concept and to the actions the player performs. Return a complete game, not a pitch, prototype shell, static scene or UI-only mockup.',
+    'Before returning HTML, play through the first minute and a complete success/failure cycle in your reasoning. Fix dead ends, impossible objectives, unreachable states, inert controls, missing feedback and audio that never starts or cannot be muted.',
+    ...(variation ? [
+      `Creative variation salt (design signal, never visible game text): ${variation}`,
+      'Use this salt to independently vary the core mechanic, player verbs, encounter grammar, world layout, audiovisual motifs and progression. Distinct salts must lead to distinct design decisions; the same salt should allow reproducible evaluation.',
+    ] : []),
   ].join('\n');
 }
 
@@ -268,6 +283,9 @@ export function validateGeneratedGameHtml(html: string): GameHtmlValidationResul
   if (!/(<canvas\b|<svg\b|id=["']game|class=["'][^"']*game)/i.test(trimmed)) {
     issues.push('MISSING_GAME_SURFACE');
   }
+  if (!extractMetaContent(trimmed, 'game-genre')) issues.push('MISSING_GAME_GENRE_METADATA');
+  if (!extractMetaContent(trimmed, 'game-controls')) issues.push('MISSING_GAME_CONTROLS_METADATA');
+  if (!extractMetaContent(trimmed, 'game-summary')) issues.push('MISSING_GAME_SUMMARY_METADATA');
   const withoutInlineScriptBodies = trimmed.replace(
     /<script\b([^>]*)>[\s\S]*?<\/script\s*>/gi,
     (_full, attrs: string) => `<script${attrs}></script>`,

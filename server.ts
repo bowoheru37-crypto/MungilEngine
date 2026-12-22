@@ -2656,6 +2656,8 @@ export async function createApp(options: {
     }
 
     const model = 'gemini-helium';
+    // Fresh creative salt per new game; refinements preserve the existing game's identity.
+    const variationSalt = isRefine ? undefined : randomBytes(8).toString('hex');
     const systemInstruction = buildAiGameSystemInstruction({
       dimension,
       artStyle,
@@ -2665,6 +2667,7 @@ export async function createApp(options: {
       prompt,
       dimension,
       artStyle,
+      ...(variationSalt ? { variationSalt } : {}),
       ...(isRefine ? { existingHtml, refinementPrompt } : {}),
     });
 
@@ -2756,7 +2759,7 @@ export async function createApp(options: {
         const repairPrompt = [
           `Your previous draft failed validation: ${validation.issues.join(', ')}.`,
           `Return the COMPLETE, fixed, self-contained HTML5 game document starting with <!DOCTYPE html> and ending with </html>.`,
-          `Original request: ${isRefine ? refinementPrompt : prompt}`,
+          `Original generation brief (preserve the exact concept, dimension, art direction and creative variation signal): ${userPrompt}`,
           `Draft excerpt (end): ${extracted.slice(-2_000)}`,
         ].join('\n\n');
         rawText = await runGenerationPass(repairPrompt);

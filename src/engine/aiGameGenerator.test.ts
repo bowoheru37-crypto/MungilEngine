@@ -82,6 +82,12 @@ test('validateGeneratedGameHtml accepts valid standalone HTML5 games and rejects
   const truncated = validateGeneratedGameHtml('<!DOCTYPE html><html><head></head><body><canvas></canvas><script>const x=1;');
   assert.equal(truncated.ok, false);
   assert.ok(truncated.issues.includes('INCOMPLETE_HTML_DOCUMENT'));
+
+  const missingMetadata = validateGeneratedGameHtml(hardened.replace(/<meta name="game-(?:genre|controls|summary)"[^>]*>\n?/g, ''));
+  assert.equal(missingMetadata.ok, false);
+  assert.ok(missingMetadata.issues.includes('MISSING_GAME_GENRE_METADATA'));
+  assert.ok(missingMetadata.issues.includes('MISSING_GAME_CONTROLS_METADATA'));
+  assert.ok(missingMetadata.issues.includes('MISSING_GAME_SUMMARY_METADATA'));
 });
 
 test('extractGameMetadataFromHtml and buildAiGamePackage extract clean title, genre, controls, and summary', () => {
@@ -109,6 +115,12 @@ test('extractGameMetadataFromHtml and buildAiGamePackage extract clean title, ge
 test('prompt builders separate initial creation from iterative refinement and include NO pixel grid for non-pixel styles', () => {
   const sysInitial = buildAiGameSystemInstruction({ dimension: '3D', artStyle: 'anime_cel' });
   assert.match(sysInitial, /COMPLETELY ORIGINAL/i);
+  assert.match(sysInitial, /Do NOT select, reskin, remix/i);
+  assert.match(sysInitial, /ORIGINALITY GATE/i);
+  assert.match(sysInitial, /DESIGN COMPLETENESS/i);
+  assert.match(sysInitial, /GENRE FIDELITY/i);
+  assert.match(sysInitial, /AUDIOVISUAL COMPLETENESS/i);
+  assert.match(sysInitial, /pause\/resume/i);
   assert.match(sysInitial, /3D/);
   assert.match(sysInitial, /NO pixel grid/i);
   assert.match(sysInitial, /ZERO external dependencies/i);
@@ -125,4 +137,22 @@ test('prompt builders separate initial creation from iterative refinement and in
   });
   assert.match(userRefine, /Add nitro boost pads/);
   assert.match(userRefine, /EXISTING GAME HTML/);
+
+  const originalA = buildAiGameUserPrompt({
+    prompt: 'A courier pilots a magnetic submarine through a flooded archive to recover lost memories.',
+    dimension: '2.5D',
+    artStyle: 'watercolor_hand',
+    variationSalt: 'creative-run-a',
+  });
+  const originalB = buildAiGameUserPrompt({
+    prompt: 'A courier pilots a magnetic submarine through a flooded archive to recover lost memories.',
+    dimension: '2.5D',
+    artStyle: 'watercolor_hand',
+    variationSalt: 'creative-run-b',
+  });
+  assert.match(originalA, /from first principles/i);
+  assert.match(originalA, /do not select, reskin, remix.*stock template/i);
+  assert.match(originalA, /creative-run-a/);
+  assert.match(originalB, /creative-run-b/);
+  assert.notEqual(originalA, originalB);
 });
