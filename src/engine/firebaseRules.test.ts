@@ -7,6 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import type { Firestore } from 'firebase/firestore';
 import {
   collection,
   doc,
@@ -17,6 +18,9 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
+import { createFirebaseProjectArchiveTransport } from './firebaseProjectArchive.ts';
+import { buildProjectZipBundle } from './projectArchiveExport.ts';
+import { createProjectDocument } from './runtime/projectDocument.ts';
 
 const PROJECT_ID = 'demo-mungilengine-private-projects';
 const OWNER_UID = 'owner_uid_01';
@@ -156,4 +160,55 @@ test('private asset objects enforce MIME allowlists and owner-only access', asyn
       customMetadata: { ownerId: OWNER_UID, projectId: PROJECT_ID_VALUE, sha256: 'd'.repeat(64) },
     },
   ));
+});
+
+
+test('Firebase project archive transport uploads resumably, verifies SHA-256, and enforces optimistic revisions', async () => {
+  const uid = 'archive_transport_owner';
+  const projectId = 'proj_transport_02';
+  const ownerContext = environment.authenticatedContext(uid, { email_verified: true });
+  const transport = createFirebaseProjectArchiveTransport({
+    db: ownerContext.firestore() as unknown as Firestore,
+    storage: ownerContext.storage(),
+    uid,
+  });
+  const bundle = buildProjectZipBundle({
+    doc: createProjectDocument({ projectId, title: 'Cloud archive test' }),
+  });
+  const upload = {
+    projectId,
+    title: 'Cloud archive test',
+    schemaVersion: '7.1.0',
+    assetCount: bundle.assetCount,
+    archiveBytes: bundle.archiveBytes,
+    expectedRevision: 0,
+  };
+
+  const first = await transport.uploadArchive(upload);
+  assert.equal(first.revision, 1);
+  assert.equal(first.archiveBytes, bundle.byteLength);
+  assert.match(first.archiveSha256, /^[a-f0-9]{64}$/);
+
+  const listed = await transport.listArchives();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0]?.projectId, projectId);
+  assert.equal((await transport.getArchive(projectId))?.revision, 1);
+  assert.equal(await transport.getArchive('proj_missing_03'), null);
+
+  const restored = await transport.downloadArchive(first);
+  assert.deepEqual(Array.from(restored), Array.from(bundle.archiveBytes));
+
+  await assert.rejects(
+    transport.uploadArchive({ ...upload, title: 'Stale revision attempt' }),
+    /PROJECT_REVISION_CONFLICT/,
+  );
+
+  const second = await transport.uploadArchive({
+    ...upload,
+    title: 'Cloud archive renamed',
+    expectedRevision: 1,
+  });
+  assert.equal(second.revision, 2);
+  assert.equal(second.archiveSha256, first.archiveSha256);
+  assert.equal(second.title, 'Cloud archive renamed');
 });
