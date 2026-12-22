@@ -1,3 +1,104 @@
+# Live repository status — 23 December 2026 (PR #663/#661/#664 checkpoint)
+
+**Canonical repository:** `bowoheru37-crypto/MungilEngine`
+**Canonical main:** `e29cf27c7d2b2ee71c9b4991dc54eec251fce0ca`
+**Status policy:** this file owns the live PR/issue/CI/release dashboard. `MASTER_PRODUCT_ROADMAP.md` owns durable product direction and acceptance sequencing. Historical sections below remain audit provenance and do not override this checkpoint.
+
+## Current GitHub inventory
+
+- **Open PRs: 7** — #637, #649, #650, #651, #661, #663, #664.
+- **Open issues: 12** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445.
+- Superseded/closed candidates: #654, #656, #658, #660, #662. Merged checkpoints: #655, #657 and #659.
+- The original #637 branch is intentionally unchanged; #663 is the active rebase candidate. Do not merge both.
+- PRs #649–#651 still have stale base commits and GitHub reports them not mergeable; they require rebase and coordinated dependency/toolchain CI.
+
+## Merged work already on main
+
+- **PR #655 — MERGED as `193cda000ea70bcb4d50075fa8010f56d9c5ea7b`:** Bun 1.4.5 lockfile reconciliation with package overrides; removed stale retired LM Studio/Zod lock records without adding Zod; validated atomic gameplay-slot binding restoration from the existing Vault; connected canonical project import to My Games.
+- **PR #657 — MERGED as `bb39c269b22f680409daecf97542e1544436dd57`:** refreshed live status and acceptance documentation after #655.
+- **PR #659 — MERGED as `e29cf27c7d2b2ee71c9b4991dc54eec251fce0ca`:** refreshed live status after the subsequent generator reconciliation; this is current canonical main.
+- PRs #642–#648 remain merged: distinct Explore/Create/Play/My Games surfaces, verified built-in Explore experiences, Firebase/account lazy loading, owner-scoped private archive rules, resumable content-addressed cloud archive transport, My Games backup/restore UI and project schema 7.2 gameplay bindings.
+- Current main Vercel status check succeeded on #659. This is deployment-check evidence, not authenticated production application readiness.
+
+## PR #663 — provider scenes, environment GLB and dedicated preview slot
+
+**State: OPEN / mergeable.** Base `e29cf27c7d2b2ee71c9b4991dc54eec251fce0ca`; head `4af848ab9bd1d4fc8e65a655841b9357281263d5`.
+
+### Delivered source work
+- Uses existing provider router, production task graph and canonical scene environment GLB exporter; does not introduce a second scene exporter/router.
+- Optional configured 2–4 provider/model scene comparisons validate identity, dimensions, MIME, bytes and SHA-256. Pairwise pixel/histogram values are diversity diagnostics; the first configured candidate remains primary, not an automatically selected subjective winner.
+- Injected scene-provider hook results are checked for exact 640×360 bounds, PNG/WebP structural validity and recomputed SHA-256 before comparison/persistence; forged digest regression falls back to deterministic compositor.
+- Explicit online generation fails closed on provider errors rather than silently substituting an offline image.
+- Adds a dedicated `3d_environment` slot, distinct from `3d_prop`, across Live Asset Bridge, ProjectDocument 7.2 binding allowlist, adaptive planning, production compiler, generated asset inspector and Sandbox. Sandbox displays the GLB through a visual-only mount and restores default structures if removed or load fails.
+- Android GLES benchmark diagnostic JSON uses `JSONObject` so device/renderer names are escaped safely.
+
+### Local exact-tree verification (Bun 1.4.5)
+- Full suite: **1,049 total; 1,043 passed; 0 failed; 6 skipped**.
+- Focused environment/compiler/project-document tests: 53 passed.
+- Focused provider/production-pipeline tests after byte/hash hardening: 22 passed.
+- TypeScript/lint, `bun ci`, production build, no-Zod verifier (660 package manifests) and `git diff --check`: passed.
+- Build warnings remain visible for browser externalization of `node:crypto`/WABT `fs` and large worker/vendor chunks; they are not suppressed.
+
+### Exact-head GitHub CI
+- Web Node 22/24/26, configured CodeQL JS/TS/C/C++/Python/Actions and Dependency Review: **passed**.
+- Cloud Run image build, startup/health and frontend smoke: **passed**. Actual deployment and missing-config report: **skipped** because deployment configuration is unavailable.
+- Android scope check: **passed**.
+- Android JVM unit tests: **passed**; debug APK: **passed**; optimized release APK assembly: **in progress** at last inspection.
+- GLES3 API 36 instrumentation: **in progress** at last inspection; report upload pending. No Android workflow final conclusion yet.
+- Do not merge until release APK and instrumentation jobs complete successfully on this exact head.
+- Physical Itel A70/API21+ low-end device profiling remains separate; emulator/instrumentation is not physical-device certification.
+
+### Remaining generator acceptance
+- Live provider credentials/model run, versioned model evidence and human aesthetic/visual review remain open.
+- Multi-view identity/anatomy/clothing/proportion/lighting quality requires human review; deterministic fingerprints and diversity metrics do not prove subjective visual identity.
+- Environment GLB is a visual preview asset only. Terrain collision, navigation, grounding, resource interactions and authoritative gameplay remain simulation-owned.
+- Prompt-to-playable 30-fixed-step smoke in main proves supported 2D/2.5D headless simulation only; not generated media quality or arbitrary 3D blueprint gameplay.
+
+## PR #661 — original prompt-driven game generation
+
+**State: OPEN / mergeable.** Current head `3bb8f98dbd7a92714bb349361fcbf2f0a8915b8c`, base current main.
+
+- Adds a fresh cryptographic variation salt for each new game generation; refinement requests omit the salt to preserve the chosen game's identity.
+- Strengthens first-principles concept design, genre fidelity, game-specific mechanic grammar, audiovisual completeness, pause/resume and metadata validation.
+- Requires genre, controls and summary metadata in generated HTML.
+- Dependency Review passed on current head. Current Web/TypeScript/CodeQL/Cloud Run workflows are queued or in progress after recent head updates; Android workflow is pending. Prior-head CI is not a substitute for the current exact head.
+- The salt and prompt contract encourage diversity but do not prove originality or playable quality. Acceptance still requires multiple prompts/seeds, output-difference analysis, runtime playtests and human review.
+
+## PR #664 — project analyzer test fixture correction
+
+**State: OPEN / mergeable.** Head `d19df884f5e43afb99fd71a134dc92c524a93ef2`, one commit ahead of current main.
+
+- Fixes Godot/Unity project analyzer fixtures to use real newline characters instead of literal backslash-n sequences so multi-line parsing and aggregate scan/reference-budget tests exercise intended paths.
+- Node 22/26, CodeQL Actions/Python/C-C++ and Dependency Review: **passed**.
+- Node 24 and CodeQL JS/TS: **in progress** at last inspection.
+- Android scope: **passed**; Android compile/instrumentation/API 21 jobs correctly skipped for a test-only web change.
+- Cloud Run image/smoke: **passed**; actual deploy skipped for missing configuration.
+- Merge only after Node 24 and JS/TS CodeQL finish green.
+
+## Website app, security and asset pipeline acceptance
+
+- **#110 remains the production release blocker.** OAuth now has the async store contract, Upstash Redis adapter and fail-closed production factory. Local focused security suites passed **62/62** across durable OAuth store/server, MCP HTTP security and server HTTP integration: simulated concurrent code exchange/refresh rotation/replay revocation, signing-key convergence/rotation, fail-closed config/Redis, PKCE/OIDC/CSRF, exact-origin CORS, protected-route denials, readiness fail-closed and Provider Vault UID isolation.
+- These local tests do not prove two deployed processes sharing production Redis, real Vercel secret injection, authenticated production health or production tenant isolation. Do not weaken CORS/auth/edge controls or bypass Vercel Security Checkpoint.
+- Firebase Firestore/Storage emulator tests on the #657 exact head passed **4/4** (private owner/revision rules, immutable bounded archive, owner/MIME policy, resumable SHA-256/revision transport). Emulator tests do not prove production bucket/rules deployment or real-account cross-device recovery.
+- PR #655 Import Project now routes through the canonical importer and atomic archive commit/rollback; gameplay-slot binding restore re-reads Vault bytes and checks path/metadata/hash/format/slot/mobile budget before publishing. It does not complete arbitrary scene graph project scoping.
+- **#328 remains OPEN / PARTIAL.** ProjectDocument has gameplay-slot `assetBindings`, but `SceneEntityNode` has no stable asset references for arbitrary props/terrain/materials/procedural graph dependencies. AssetRegistry remains a user-wide Vault; archive export retains the full Vault rather than a project dependency closure to avoid losing unmodeled dependencies. Still open: project-scoped manifest/dependency closure, durable offline bytes across reload/restart, production authenticated resumable transfer, multi-device conflict handling, full scene/map/level round-trip, GLB/glTF companion fidelity and Android/desktop native file adapters.
+- Explore still surfaces verified built-in games only. A public catalog, creator ownership, moderation/publication, ratings and play-count data are not implemented; never fabricate such records.
+- #134 remains OPEN: the analyzer is read-only/bounded; conversion mapping, complete fidelity reports and safe reversible cross-engine project import remain acceptance work.
+
+## Other open core/gov work
+
+- #113/#114/#265/#121 remain OPEN/PARTIAL: canonical contract/replay parity, typed Mungil source/AST/IR and MBIN2/WASM/C99/Kotlin conformance, host resource proofs, physical API21+ performance and official MCP Streamable HTTP conformance are not complete.
+- #183: removal of LM Studio SDK/Zod dependency path is complete; dependency-free feature parity remains a separate product/live integration decision.
+- #353: coordinated Android Gradle/AGP/Kotlin/Compose/compileSdk toolchain remains open.
+- #445: Google AI Studio workspace push/history audit remains partial; connector-level workspace history was not available in this pass.
+- #649–#651 are stale-base Dependabot PRs and need rebase + exact-head dependency/toolchain/security validation before merge.
+
+## Release disposition
+
+**PRODUCTION: HOLD.** CI green, Firebase emulator tests, Vercel status check or Cloud Run image smoke do not establish authenticated production readiness, real-account cloud recovery, live provider quality, complete environment-to-gameplay geometry integration or physical-device performance. Do not release until #110 and each affected workstream's explicit acceptance evidence is attached.
+
+---
+
 # Live repository status — 23 December 2026 (post-PR #657; PR #658 CI checkpoint)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`
