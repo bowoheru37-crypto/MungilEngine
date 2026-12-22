@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
+import { ChevronDown, Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
 import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidDirectionalViews, renderHumanoidCameraCoverageViews, renderHumanoidAnimationDirectionalViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanoidGenerator';
 import {
   LIVE_DIRECTIONAL_SPRITE_ORDER,
@@ -1155,91 +1155,63 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           </button>
         </div>
 
-        <div className="flex flex-wrap gap-2 pt-1">
-          <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-            Auto-rig GLB
-            <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={busy} onChange={(event) => { void handleAutoRigUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
-          </label>
-          <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-            Retarget GLB
-            <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={!asset || busy} onChange={(event) => { void handleRetargetUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
-          </label>
-          <button
-            type="button"
-            onClick={exportAndBind}
-            disabled={!asset || busy}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-950 cursor-pointer"
-          >
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <button type="button" onClick={exportAndBind} disabled={!asset || busy}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-950 cursor-pointer">
             <Download className="h-3.5 w-3.5" />
             <span>Export GLB</span>
           </button>
-          <button
-            type="button"
-            onClick={exportLodSet}
-            disabled={busy}
-            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
-          >
-            LOD0–LOD2
-          </button>
-          <button
-            type="button"
-            onClick={exportDirectionalViews}
-            disabled={!asset || busy}
-            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
-          >
-            8-direction PNGs
-          </button>
-          <button
-            type="button"
-            onClick={exportAnimationDirectionalFrames}
-            disabled={!asset || busy}
-            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
-          >
-            8-dir animation frames
-          </button>
-          <button
-            type="button"
-            onClick={exportGameplayStateDirectionalAtlas}
-            disabled={!asset || busy || !GAMEPLAY_DIRECTIONAL_ANIMATION_STATES.every((state) =>
-              asset.animations.some((clip) => clip.name === state.clipName))}
-            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
-            title="Export Idle, Walk, Jump and Attack in one eight-direction atlas"
-          >
+          <button type="button" onClick={exportGameplayStateDirectionalAtlas}
+            disabled={!asset || busy || !GAMEPLAY_DIRECTIONAL_ANIMATION_STATES.every((state) => asset.animations.some((clip) => clip.name === state.clipName))}
+            className="min-h-10 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
+            title="Export Idle, Walk, Jump and Attack in one eight-direction atlas">
             4-state gameplay atlas
           </button>
+          <details className="group basis-full rounded-xl border border-slate-200 px-3 py-2 dark:border-slate-700">
+            <summary className="min-h-8 cursor-pointer list-none text-xs font-semibold text-slate-700 marker:hidden dark:text-slate-200">
+              Advanced tools
+              <span className="ml-2 text-[11px] font-normal text-slate-500 dark:text-slate-400">Import, LOD and camera exports</span>
+              <ChevronDown aria-hidden="true" className="ml-2 inline h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+              <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                Auto-rig GLB
+                <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={busy} onChange={(event) => { void handleAutoRigUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+              </label>
+              <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                Retarget GLB
+                <input type="file" accept=".glb,model/gltf-binary" className="hidden" disabled={!asset || busy} onChange={(event) => { void handleRetargetUpload(event.target.files?.[0]); event.currentTarget.value = ''; }} />
+              </label>
+              <button type="button" onClick={exportLodSet} disabled={busy}
+                className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer">LOD0–LOD2</button>
+              <button type="button" onClick={exportDirectionalViews} disabled={!asset || busy}
+                className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+                title="Export eight gameplay facings plus 96 rendered camera review views">8 directions + camera set</button>
+              <button type="button" onClick={exportAnimationDirectionalFrames} disabled={!asset || busy}
+                className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer">8-dir animation frames</button>
+            </div>
+          </details>
           {preparedDirectionalAtlas && (
             <>
               <label className="flex min-h-9 items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
                 Target slot
-                <select
-                  aria-label="Directional atlas target slot"
-                  value={directionalTargetSlot}
-                  disabled={busy}
+                <select aria-label="Directional atlas target slot" value={directionalTargetSlot} disabled={busy}
                   onChange={(event) => setDirectionalTargetSlot(event.target.value as DirectionalAtlasTargetSlot)}
-                  className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
-                >
-                  {DIRECTIONAL_ATLAS_TARGETS.map((target) => (
-                    <option key={target.value} value={target.value}>{target.label}</option>
-                  ))}
+                  className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-[#090d16] dark:text-white">
+                  {DIRECTIONAL_ATLAS_TARGETS.map((target) => <option key={target.value} value={target.value}>{target.label}</option>)}
                 </select>
               </label>
               {directionalTargetSlot !== '2d_hero' && preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 && (
-                <span className="text-[11px] text-amber-700 dark:text-amber-300">
-                  2D Enemy and Companion require the four-state gameplay atlas.
-                </span>
+                <span className="text-[11px] text-amber-700 dark:text-amber-300">2D Enemy and Companion require the four-state gameplay atlas.</span>
               )}
-              <button
-                type="button"
-                onClick={bindDirectionalAtlasToSlot}
+              <button type="button" onClick={bindDirectionalAtlasToSlot}
                 disabled={!preparedDirectionalAtlas.mobileBudgetPassed || busy ||
                   (directionalTargetSlot !== '2d_hero' && preparedDirectionalAtlas.spriteSheet.schemaVersion !== 2) ||
                   !preparedDirectionalAtlas.sourceAnimationNames.every((name) => asset?.animations.some((clip) => clip.name === name)) ||
                   (preparedDirectionalAtlas.spriteSheet.schemaVersion === 1 &&
-                    (preparedDirectionalAtlas.sourceAnimationNames[0] !== selectedAnimation ||
-                     preparedDirectionalAtlas.spriteSheet.loop !== animationLoop))}
+                    (preparedDirectionalAtlas.sourceAnimationNames[0] !== selectedAnimation || preparedDirectionalAtlas.spriteSheet.loop !== animationLoop))}
                 className="min-h-9 rounded-lg border border-amber-400 bg-amber-50 px-3 text-xs font-semibold text-amber-900 disabled:opacity-40 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-200 cursor-pointer"
-                title="Explicitly bind the generated eight-direction atlas to the selected 2D gameplay slot"
-              >
+                title="Explicitly bind the generated eight-direction atlas to the selected 2D gameplay slot">
                 Bind atlas to {DIRECTIONAL_ATLAS_TARGETS.find((target) => target.value === directionalTargetSlot)?.label ?? 'slot'}
               </button>
             </>
