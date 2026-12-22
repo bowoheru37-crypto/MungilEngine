@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildCreativeGuardianSystemPrompt, buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt } from './promptTemplates.ts';
+import { buildCreativeGuardianSystemPrompt, buildEngineGenerationSystemPrompt, buildMungilProductionPrompt, buildPromptDirectorSystemPrompt, PROMPT_PROFILE_CONTRACTS, PROMPT_PROFILE_VERSION } from './promptTemplates.ts';
 
 test('modality templates preserve the source brief and add task-specific production contracts', () => {
   const brief = 'A lantern fox maps monsoon rooftops and folds rain into bridges.';
@@ -353,4 +353,32 @@ test('visual prompt profiles embed Loomis and Notan constructive atelier guidanc
     const prompt = buildMungilProductionPrompt(profile, { brief: 'Heroic knight warrior in dramatic chiaroscuro light' });
     assert.doesNotMatch(prompt, /CONSTRUCTIVE DRAWING \/ ATELIER/, profile);
   }
+});
+
+test('prompt profile artifact contracts match the currently verified byte-format boundary', () => {
+  assert.equal(PROMPT_PROFILE_VERSION, '2026.12.2');
+
+  for (const profile of ['image', 'image-edit', 'image-background-removal', 'sprite', 'texture'] as const) {
+    const contract = PROMPT_PROFILE_CONTRACTS[profile].outputContract;
+    assert.match(contract, /PNG\/WebP/);
+    assert.doesNotMatch(contract, /JPEG/i);
+    assert.match(contract, /separate|require downstream/i);
+  }
+
+  for (const profile of ['music', 'ambience', 'voice', 'sfx'] as const) {
+    const contract = PROMPT_PROFILE_CONTRACTS[profile].outputContract;
+    assert.match(contract, /WAV\/OGG/);
+    assert.doesNotMatch(contract, /MP3/i);
+    assert.match(contract, /separate|remain separate/i);
+  }
+
+  const model = PROMPT_PROFILE_CONTRACTS.model3d.outputContract;
+  assert.match(model, /GLB bytes passing bounded glTF preflight/i);
+  assert.match(model, /structured JSON procedural/i);
+  assert.match(model, /runtime import require separate acceptance/i);
+
+  const video = PROMPT_PROFILE_CONTRACTS.video.outputContract;
+  assert.match(video, /storyboard\/shot-list JSON/i);
+  assert.match(video, /individual PNG\/WebP frame/i);
+  assert.match(video, /MP4\/WebM video bytes are not accepted/i);
 });
