@@ -672,7 +672,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
     assert.equal(artifact.mimeType, 'image/png');
     assert.equal(artifact.sha256.length, 64);
     assert.ok(artifact.byteLength > 16 && artifact.byteLength <= 512 * 1024);
-    const camera = renderedCameras[coverageRenderStart + coverageArtifacts.indexOf(artifact)]!;
+    const camera: THREE.Camera = renderedCameras[coverageRenderStart + coverageArtifacts.indexOf(artifact)]!;
     assert.equal(camera.userData.direction, artifact.direction);
     assert.equal(camera.userData.elevationDeg, artifact.elevationDeg);
     assert.equal(camera.userData.projection, artifact.projection);
