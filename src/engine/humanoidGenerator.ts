@@ -624,9 +624,9 @@ function createProceduralEyeDetails(input: {
     // The landmark adapter bounds input coordinates; clamp the final centers again
     // so a difficult oblique reference cannot detach an eye from the cranial mass.
     const eyeWorldPosition = new THREE.Vector3(
-      clamp(point[0], -0.095, 0.095) * input.bodyScale.x,
-      clamp(point[1], 1.76, 1.86) * input.verticalScale,
-      clamp(point[2], 0.105, 0.19) * input.bodyScale.z,
+      THREE.MathUtils.clamp(point[0], -0.095, 0.095) * input.bodyScale.x,
+      THREE.MathUtils.clamp(point[1], 1.76, 1.86) * input.verticalScale,
+      THREE.MathUtils.clamp(point[2], 0.105, 0.19) * input.bodyScale.z,
     );
     const eye = new THREE.Group();
     eye.name = 'MUNGIL_Eye_' + side;
