@@ -1,3 +1,74 @@
+# Live repository status — 23 December 2026 (post-PR #655)
+
+**Canonical repository:** `bowoheru37-crypto/MungilEngine`
+**Canonical main:** `193cda000ea70bcb4d50075fa8010f56d9c5ea7b` (PR #655 squash merge)
+**Status source policy:** this file is the live PR/issue/CI/release dashboard. `MASTER_PRODUCT_ROADMAP.md` owns durable direction and acceptance sequencing; historical sections below are provenance only and must not override this checkpoint.
+
+## Current GitHub inventory at this checkpoint
+
+- **Open PRs: 6** — #637, #649, #650, #651, #654, #656.
+- **Open issues: 12** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445.
+- Remote branches previously fully enumerated: 650 before the #655 and #656 work branches were created. No branch has been deleted in this continuation; refresh full pagination before performing cleanup. Retain branches tied to open PRs, recovery and historical provenance until classified.
+
+## Merged work and exact mainline
+
+- **PR #653 — MERGED** as `059279c828067846cc1d6b27f28dd4aedb71cf93`: reconciled the InstaPlay-style web roadmap, prompt smoke gate and remaining cloud/security acceptance.
+- **PR #655 — MERGED** as `193cda000ea70bcb4d50075fa8010f56d9c5ea7b`: reconciled Bun 1.4.5 lockfile with package overrides; removed stale retired LM Studio/Zod lock records without adding Zod; introduced validated atomic restore for project-scoped gameplay asset bindings from the existing Vault; connected the canonical project importer to the My Games Library UI.
+- Exact PR #655 Web CI passed Node 22/24/26, TypeScript, configured CodeQL and Dependency Review. Android scope passed; full Android compile/instrumentation/API21 jobs were skipped because its source changes were web/asset-library scope. Cloud Run image build/smoke passed; deployment was skipped because deploy configuration was unavailable.
+- Local PR #655 verification: Bun 1.4.5 frozen install, lint, full suite (1,036 passed / 0 failed / 6 skipped), build and no-Zod verification passed. Firebase emulator tests could not run because Java was unavailable in the isolated workspace; production secrets, Firebase deployment and cross-device restore were not verified.
+
+## Current PR disposition
+
+- **PR #656 — OPEN / RECONCILED CANDIDATE**; head `c942e9d0d2fc1caae864de9effb0820cf1e73f81`, base `193cda000ea70bcb4d50075fa8010f56d9c5ea7b`. This is the new provider/GLB reconciliation branch rebased onto current main; it preserves the original #637 branch without force-pushing. Local exact-tree checks: 47 focused tests passed; full suite 1,048 tests (1,042 passed, 0 failed, 6 skipped); production build passed; no-Zod verification passed (660 package manifests); diff check passed. Exact-head Web, Android and Cloud Run CI were still running at the checkpoint; Dependency Review had passed. Do not merge until all required jobs finish green and the review confirms no conflicts.
+- **PR #637 — OPEN / SUPERSEDED CANDIDATE**; original branch was not rewritten. A comment links PR #656. Keep it open until #656 exact-head checks/review are complete, then close #637 as superseded rather than merging duplicate work.
+- **PR #654 — OPEN / STALE BASE / NOT MERGEABLE**. It is a prior documentation audit based on `059279c...` and has not been refreshed after PR #655. Do not merge; this checkpoint PR replaces it.
+- **PRs #649, #650, #651 — OPEN / STALE BASE / NOT MERGEABLE** against prior base `b5c2a64...`. Rebase and re-run exact-head CI plus dependency/toolchain compatibility review before any merge. In particular, do not merge Android BOM or major GitHub Actions updates solely on Dependabot metadata; issue #353 remains a coordinated Android toolchain gate.
+
+## Current main CI and deployment signals
+
+Post-merge push workflows for main `193cda0...`:
+- Web Node 22, Node 24 and Node 26: **passed**.
+- Dependency Review: **passed**.
+- CodeQL Actions, Python and C/C++: **passed**.
+- CodeQL JavaScript/TypeScript: **in progress** at last inspection; do not mark the aggregate complete until the run ends.
+- Android CI: **passed**.
+- Cloud Run image build/smoke: **passed**; actual deployment **skipped** for missing deployment configuration.
+- Vercel status check: **success** for its deployment check. This is not authenticated app health or production security acceptance.
+
+PR #656 exact-head at last inspection:
+- Dependency Review: **passed**.
+- Web Node 22/24/26 and configured CodeQL analyzers: **in progress**.
+- Android scope: **passed**; Android build and instrumentation: **in progress**.
+- Cloud Run image build/smoke: **in progress**; actual deployment/configuration remains environment-dependent.
+Refresh these run statuses from GitHub before merging or release decisions.
+
+## Website app / project library acceptance
+
+- PRs #642–#648 and #655 are merged: distinct Explore/Create/Play/My Games surfaces; verified built-in Explore experiences; lazy Firebase/account settings; owner-scoped Firestore project metadata and private archive rules; resumable content-addressed archive transport; My Games backup/restore; project schema v7.2 gameplay asset bindings; and validated import/restore via the existing AssetRegistry/Vault.
+- **Still open:** production Firebase rules and Storage bucket deployment/verification; real-account cross-device restore; quota/billing/CORS and asset conflict acceptance; durable offline bytes across reload/restart; arbitrary scene-node/procedural-graph assets are not yet project-scoped (AssetRegistry remains a user-wide Vault).
+- Explore remains limited to verified built-in games. A public creator catalog, creator profiles, ratings, play counts, moderation and public publishing are not implemented/accepted; do not fabricate records.
+
+## Generator / prompt-to-playable acceptance
+
+- Main contains the deterministic 30-fixed-step smoke gate for supported 2D/2.5D prompt builds. It proves bounded headless simulation progress and finite state, not external media-byte fidelity, rendering quality or arbitrary 3D blueprint gameplay.
+- PR #656 reconciles optional online scene image generation, bounded 2–4 candidate comparison, byte/hash verification, pairwise diversity diagnostics and semantic environment GLB export using the canonical scene exporter.
+- **Still open:** live provider credentials/model acceptance; human art-direction and visual quality review; multi-view identity/anatomy/clothing/lighting review; textures/photoreal environment acceptance; GLB geometry integration with collision/navigation/grounding/resource interactions/gameplay.
+- Physical low-end-device profiling (including Itel A70) is still required. CI instrumentation or API 21 emulator checks do not certify physical performance.
+
+## Security / core engine / asset I/O blockers
+
+- **#110 remains the production release blocker.** Existing async OAuth store, Upstash adapter and fail-closed configuration remain; however production secret/runtime injection, authenticated health, multi-instance OAuth/revocation, tenant authorization negatives, CSRF/edge controls, distributed provider quotas and deployed Firebase policy remain unverified. Do not bypass the Vercel security checkpoint or weaken auth/edge controls.
+- **#328 remains OPEN / PARTIAL.** PR #655 adds validated My Games restore/import but does not finish production remote asset transfer, cross-session offline bytes, arbitrary project-scoped asset graph links, format fidelity or native desktop/Android filesystem adapters.
+- **#113/#114/#265/#121 remain OPEN / PARTIAL.** Canonical contract/replay parity, typed Mungil source/IR/MBIN2/WASM/C99/Kotlin parity and host-resource proofs, physical API21 performance, and official MCP Streamable HTTP conformance remain unaccepted.
+- **#183:** the retired LM Studio SDK/Zod dependency path is removed; remaining dependency-free capability parity is a separate product decision and live integration test.
+- **#445:** Google AI Studio synchronization audit remains partial; full file-by-file review and provenance/adoption classification are not complete.
+
+## Release disposition
+
+**PRODUCTION: HOLD.** CI green, a Vercel deployment check, or a Cloud Run image smoke test does not prove authenticated production readiness, real-account cloud recovery, live provider acceptance, full runtime geometry integration or physical-device performance. Keep deployment/release blocked until the respective issue acceptance evidence is attached.
+
+---
+
 # Live repository status — 23 December 2026
 
 ## Current verified checkpoint
