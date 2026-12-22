@@ -84,30 +84,66 @@ interface MediaPipeFaceFit {
   readonly metadata: CraniofacialReferenceFit;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Parses consented MediaPipe Face Landmarker JSON into a bounded geometry-only
+ * input. The returned object contains fresh coordinate records and no source image.
+ */
+export function parseMediaPipeFaceReferenceInput(value: unknown): MediaPipeFaceReferenceInput {
+  if (!isPlainObject(value)) throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
+  const nestedFaces = value.faceLandmarks;
+  if (Array.isArray(nestedFaces) && nestedFaces.length !== 1) {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_SINGLE_FACE_REQUIRED');
+  }
+  const rawLandmarks = Array.isArray(value.landmarks)
+    ? value.landmarks
+    : Array.isArray(nestedFaces) && Array.isArray(nestedFaces[0])
+      ? nestedFaces[0]
+      : null;
+  if (!rawLandmarks || (rawLandmarks.length !== 468 && rawLandmarks.length !== 478)) {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
+  }
+  const imageWidth = value.imageWidth;
+  const imageHeight = value.imageHeight;
+  if (!Number.isSafeInteger(imageWidth) || !Number.isSafeInteger(imageHeight) ||
+      (imageWidth as number) < 32 || (imageHeight as number) < 32 ||
+      (imageWidth as number) > 8192 || (imageHeight as number) > 8192) {
+    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_IMAGE_DIMENSIONS_INVALID');
+  }
+  if (value.mirrored !== undefined && typeof value.mirrored !== 'boolean') {
+    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_MIRROR_FLAG_INVALID');
+  }
+  const landmarks = rawLandmarks.map((entry) => {
+    if (!isPlainObject(entry)) throw new RangeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID');
+    const x = entry.x;
+    const y = entry.y;
+    const z = entry.z;
+    if (typeof x !== 'number' || typeof y !== 'number' || typeof z !== 'number' ||
+        !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) ||
+        x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05 || Math.abs(z) > 2) {
+      throw new RangeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID');
+    }
+    return Object.freeze({ x, y, z });
+  });
+  return Object.freeze({
+    landmarks: Object.freeze(landmarks),
+    imageWidth: imageWidth as number,
+    imageHeight: imageHeight as number,
+    ...(typeof value.mirrored === 'boolean' ? { mirrored: value.mirrored } : {}),
+  });
+}
+
 /**
  * Adapts stable Face Mesh landmark indices to Mungil's local frontal-face space.
  * This is bounded geometry fitting, not biometric identification or identity matching.
  */
 function fitMediaPipeFaceLandmarks(input: MediaPipeFaceReferenceInput): MediaPipeFaceFit {
-  if (!input || !Array.isArray(input.landmarks) ||
-      (input.landmarks.length !== 468 && input.landmarks.length !== 478)) {
-    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
-  }
-  if (!Number.isSafeInteger(input.imageWidth) || !Number.isSafeInteger(input.imageHeight) ||
-      input.imageWidth < 32 || input.imageHeight < 32 ||
-      input.imageWidth > 8192 || input.imageHeight > 8192) {
-    throw new RangeError('CRANIOFACIAL_MEDIAPIPE_IMAGE_DIMENSIONS_INVALID');
-  }
-  if (input.mirrored !== undefined && typeof input.mirrored !== 'boolean') {
-    throw new TypeError('CRANIOFACIAL_MEDIAPIPE_MIRROR_FLAG_INVALID');
-  }
-  for (const point of input.landmarks) {
-    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) || !Number.isFinite(point.z) ||
-        point.x < -0.05 || point.x > 1.05 || point.y < -0.05 || point.y > 1.05 ||
-        Math.abs(point.z) > 2) {
-      throw new RangeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID');
-    }
-  }
+  input = parseMediaPipeFaceReferenceInput(input);
 
   const get = (index: number): MediaPipeNormalizedFaceLandmark => {
     const point = input.landmarks[index];

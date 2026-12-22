@@ -1746,3 +1746,12 @@ Next execution priority: (1) resolve #110 and #106 release/quality gates; (2) co
 - Removed the implicit substitution of `local-fast-raster` with `gemini-3.1-flash-lite-image` in the outbound request. Online operations now carry the explicitly selected model, preserving provider transparency and avoiding an undisclosed remote call.
 - Local pixel/palette/background/segmentation edit tools remain available; selecting an online image model is an explicit user action. This fixes route integrity only and does not claim the local raster forge can reproduce a remote model's fidelity.
 - Exact-head Web/TypeScript, CodeQL, Dependency Review and container smoke are required before merge. Android/API21 physical behavior is not changed by this frontend-only correction.
+
+
+## Consented MediaPipe facial-geometry reference import — 22 December 2026
+
+- Exposed the existing `faceLandmarkReference` input in `HumanoidGeneratorPanel` through an optional, collapsed advanced section. Users must explicitly confirm permission before importing a single-face landmark JSON file (468 or 478 points; maximum 128 KiB).
+- The parser accepts either the Mungil envelope (`landmarks`, `imageWidth`, `imageHeight`, optional `mirrored`) or a single-face MediaPipe Face Landmarker result envelope (`faceLandmarks: [points]` plus dimensions). Multiple faces, unsupported counts, invalid coordinates and invalid dimensions are rejected. Coordinates are copied into fresh frozen records before geometry fitting.
+- On Generate, the existing humanoid owner consumes the reference to fit craniofacial geometry. Successful generation clears the raw landmark array from component state; the generated asset retains only the existing non-biometric fit metadata, not source frames or raw landmarks. No face identification, identity comparison or biometric template is performed.
+- **Evidence boundary:** this is an opt-in import/geometry-fitting path, not a bundled camera inference pipeline. The app does not yet run MediaPipe Face Landmarker inference itself, package its model weights/WASM, or provide a live camera capture flow. Users must provide an already-computed MediaPipe result. Photorealism and visual match quality still require artist-reviewed rendered outputs.
+- Exact-head Web/TypeScript tests, type-check, production build, CodeQL, Dependency Review and Cloud Run smoke are required before merge. Android physical/API 21 validation is not claimed for this web-only import UI.

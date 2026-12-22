@@ -22,7 +22,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { validateBytes } from 'gltf-validator';
 import { UNIVERSAL_ANIMATION_PROFILES } from '../engine/proceduralAnimationLibrary';
 import { createProceduralTextureResources } from '../engine/proceduralSurfaceMaterials';
-import { buildCraniofacialConstruction } from '../engine/humanoidAnatomy';
+import { buildCraniofacialConstruction, parseMediaPipeFaceReferenceInput } from '../engine/humanoidAnatomy';
 
 import { Buffer } from 'node:buffer';
 import { deflateSync } from 'node:zlib';
@@ -374,6 +374,46 @@ function createSyntheticMediaPipeFaceLandmarks(count = 478) {
   set(172, 0.37, 0.55, 0); set(397, 0.63, 0.55, 0);
   return points;
 }
+
+test('parses consented single-face MediaPipe JSON without retaining source objects', () => {
+  const sourceLandmarks = createSyntheticMediaPipeFaceLandmarks(478);
+  const parsed = parseMediaPipeFaceReferenceInput({
+    landmarks: sourceLandmarks,
+    imageWidth: 1000,
+    imageHeight: 1000,
+    mirrored: true,
+  });
+  assert.equal(parsed.landmarks.length, 478);
+  assert.equal(parsed.imageWidth, 1000);
+  assert.equal(parsed.mirrored, true);
+  assert.notEqual(parsed.landmarks, sourceLandmarks);
+  assert.notEqual(parsed.landmarks[0], sourceLandmarks[0]);
+
+  const faceLandmarkerEnvelope = parseMediaPipeFaceReferenceInput({
+    faceLandmarks: [sourceLandmarks],
+    imageWidth: 1280,
+    imageHeight: 720,
+  });
+  assert.equal(faceLandmarkerEnvelope.landmarks.length, 478);
+  assert.equal(faceLandmarkerEnvelope.imageWidth, 1280);
+  assert.equal(faceLandmarkerEnvelope.imageHeight, 720);
+
+  assert.throws(() => parseMediaPipeFaceReferenceInput({
+    faceLandmarks: [sourceLandmarks, sourceLandmarks],
+    imageWidth: 1000,
+    imageHeight: 1000,
+  }), /CRANIOFACIAL_MEDIAPIPE_SINGLE_FACE_REQUIRED/);
+  assert.throws(() => parseMediaPipeFaceReferenceInput({
+    landmarks: createSyntheticMediaPipeFaceLandmarks(467),
+    imageWidth: 1000,
+    imageHeight: 1000,
+  }), /CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID/);
+  assert.throws(() => parseMediaPipeFaceReferenceInput({
+    landmarks: sourceLandmarks.map((point, index) => index === 2 ? { ...point, x: Number.NaN } : point),
+    imageWidth: 1000,
+    imageHeight: 1000,
+  }), /CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID/);
+});
 
 test('fits opt-in MediaPipe 468/478 facial landmarks into bounded procedural craniofacial masses', () => {
   const base = buildCraniofacialConstruction({
