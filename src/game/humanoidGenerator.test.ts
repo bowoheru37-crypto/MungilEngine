@@ -139,6 +139,9 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
         assert.ok((mesh as THREE.Mesh).geometry.getAttribute('position').count > 0);
       }
     }
+    for (const name of ['UpperEyelidContour_left', 'LowerEyelidContour_left', 'UpperEyelidContour_right', 'LowerEyelidContour_right']) {
+      assert.ok(eyeRoot.getObjectByName(name), 'missing static eyelid contour ' + name);
+    }
     const sclera = eyeRoot.getObjectByName('Sclera_left') as THREE.Mesh;
     assert.ok(sclera.material instanceof THREE.MeshPhysicalMaterial);
     const iris = eyeRoot.getObjectByName('Iris_left') as THREE.Mesh;
@@ -156,7 +159,10 @@ test('realistic humanoids generate bounded PBR eye detail assemblies from canoni
     assert.equal(validation.issues.numErrors, 0, 'GLB eye detail export must pass glTF validation');
     const glb = readGlbJson(bytes);
     const nodes = glb.nodes as Array<{ name?: string }>;
-    for (const name of ['MUNGIL_Eye_left', 'MUNGIL_Eye_right', 'Sclera_left', 'Iris_right', 'Pupil_left']) {
+    for (const name of [
+      'MUNGIL_Eye_left', 'MUNGIL_Eye_right', 'Sclera_left', 'Iris_right', 'Pupil_left',
+      'UpperEyelidContour_left', 'LowerEyelidContour_right',
+    ]) {
       assert.ok(nodes.some((node) => node.name === name), 'GLB is missing procedural eye node ' + name);
     }
 
