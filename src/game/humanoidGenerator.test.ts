@@ -191,6 +191,86 @@ test('non-realistic humanoid styles do not allocate photoreal PBR eye detail geo
   }
 });
 
+test('realistic humanoids generate five-digit hands and five-toe feet with validated GLB export and disposal', async () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Photorealistic full-body guardian with anatomically plausible hands and bare feet',
+    seed: 6914,
+    qualityTier: 'mobile',
+    artStyle: 'realistic',
+  });
+  try {
+    assert.equal(asset.skeleton.bones.length, 29, 'appendage details must preserve the canonical rig');
+    assert.equal(asset.root.userData.appendageDetailPipeline, 'MUNGIL_PROCEDURAL_HAND_FOOT_DETAILS_V1');
+    assert.equal(asset.root.userData.proceduralHandCount, 2);
+    assert.equal(asset.root.userData.proceduralFingerCount, 10);
+    assert.equal(asset.root.userData.proceduralFootCount, 2);
+    assert.equal(asset.root.userData.proceduralToeCount, 10);
+    assert.equal(asset.mesh.userData.proceduralFingerCount, 10);
+    assert.equal(asset.mesh.userData.proceduralToeCount, 10);
+
+    for (const side of ['Left', 'Right'] as const) {
+      const handBone = asset.bones.get(side + 'Hand')!;
+      const toesBone = asset.bones.get(side + 'Toes')!;
+      const hand = handBone.getObjectByName('HandDigits_' + side) as THREE.Mesh;
+      const handNails = handBone.getObjectByName('HandNails_' + side) as THREE.Mesh;
+      const foot = toesBone.getObjectByName('FootDigits_' + side) as THREE.Mesh;
+      const toeNails = toesBone.getObjectByName('ToeNails_' + side) as THREE.Mesh;
+      for (const [name, mesh] of [
+        ['hand digits', hand], ['hand nails', handNails], ['foot digits', foot], ['toe nails', toeNails],
+      ] as const) {
+        assert.ok(mesh?.isMesh, 'missing ' + side + ' ' + name);
+        assert.ok(mesh.geometry.getAttribute('position').count >= 100,
+          side + ' ' + name + ' must contain merged procedural geometry');
+      }
+      assert.strictEqual(hand.parent, handBone, 'hand detail mesh must follow the existing hand bone');
+      assert.strictEqual(foot.parent, toesBone, 'toe detail mesh must follow the existing toes bone');
+    }
+
+    const handMesh = asset.bones.get('LeftHand')!.getObjectByName('HandDigits_Left') as THREE.Mesh;
+    const footMesh = asset.bones.get('RightToes')!.getObjectByName('FootDigits_Right') as THREE.Mesh;
+    let handGeometryDisposed = false;
+    let footGeometryDisposed = false;
+    handMesh.geometry.addEventListener('dispose', () => { handGeometryDisposed = true; });
+    footMesh.geometry.addEventListener('dispose', () => { footGeometryDisposed = true; });
+
+    const bytes = await exportHumanoidGlb(asset);
+    const validation = await validateBytes(bytes);
+    assert.equal(validation.issues.numErrors, 0, 'GLB with procedural hand/foot geometry must pass glTF validation');
+    const glb = readGlbJson(bytes);
+    const nodes = glb.nodes as Array<{ name?: string }>;
+    for (const name of ['HandDigits_Left', 'HandNails_Right', 'FootDigits_Left', 'ToeNails_Right']) {
+      assert.ok(nodes.some((node) => node.name === name), 'GLB is missing appendage node ' + name);
+    }
+
+    asset.dispose();
+    assert.equal(handGeometryDisposed, true, 'hand geometry must be disposed with the humanoid asset');
+    assert.equal(footGeometryDisposed, true, 'foot geometry must be disposed with the humanoid asset');
+  } catch (error) {
+    asset.dispose();
+    throw error;
+  }
+});
+
+test('non-realistic humanoid styles do not allocate PBR hand, finger or toe geometry', () => {
+  const asset = generateHumanoidAsset({
+    prompt: 'Pixel art guardian with clear five-finger silhouette',
+    seed: 6914,
+    qualityTier: 'mobile',
+    artStyle: 'stylized',
+  });
+  try {
+    assert.equal(asset.root.userData.appendageDetailPipeline, 'none');
+    assert.equal(asset.root.userData.proceduralHandCount, 0);
+    assert.equal(asset.root.userData.proceduralFingerCount, 0);
+    assert.equal(asset.root.userData.proceduralFootCount, 0);
+    assert.equal(asset.root.userData.proceduralToeCount, 0);
+    assert.equal(asset.bones.get('LeftHand')?.getObjectByName('HandDigits_Left'), undefined);
+    assert.equal(asset.bones.get('LeftToes')?.getObjectByName('FootDigits_Left'), undefined);
+  } finally {
+    asset.dispose();
+  }
+});
+
 test('craniofacial construction applies bounded Loomis orientation and rejects non-finite metrics', () => {
   const front = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 0, cranialPitchDeg: 0 });
   const turned = buildCraniofacialConstruction({ headUnits: 7.5, jawWedgeRatio: 0.72, cranialYawDeg: 35, cranialPitchDeg: -12 });
@@ -445,7 +525,7 @@ test('exports eight directional camera nodes in a validated GLB without changing
 });
 
 test('renders and byte-verifies eight directional PNG artifacts while restoring renderer and subject state', async () => {
-  const asset = generateHumanoidAsset({ prompt: 'Directional sprite test guardian', seed: 901, qualityTier: 'mobile' });
+  const asset = generateHumanoidAsset({ prompt: 'Directional sprite test guardian', seed: 901, qualityTier: 'mobile', artStyle: 'realistic' });
   const scene = new THREE.Scene();
   scene.add(asset.root);
   const originalQuaternion = asset.root.quaternion.clone().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.17);
@@ -610,6 +690,21 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   const animationBounds = renderedCameraBounds.slice(animationBoundsStart, animationBoundsStart + 16);
   assert.equal(animationBounds.length, 16);
   assert.equal(new Set(animationBounds).size, 1, 'all directions and timestamps must share one deformation-aware world framing box');
+  const sharedBoundsData = JSON.parse(animationBounds[0]!) as { min: number[]; max: number[] };
+  const sharedBounds = new THREE.Box3(
+    new THREE.Vector3().fromArray(sharedBoundsData.min),
+    new THREE.Vector3().fromArray(sharedBoundsData.max),
+  );
+  const handDetailBounds = new THREE.Box3().setFromObject(
+    asset.bones.get('LeftHand')!.getObjectByName('HandDigits_Left')!,
+  );
+  const footDetailBounds = new THREE.Box3().setFromObject(
+    asset.bones.get('RightToes')!.getObjectByName('FootDigits_Right')!,
+  );
+  assert.ok(sharedBounds.containsBox(handDetailBounds),
+    'shared animation framing must include bone-parented finger meshes');
+  assert.ok(sharedBounds.containsBox(footDetailBounds),
+    'shared animation framing must include bone-parented toe meshes');
   const oneShotArtifacts = await renderHumanoidAnimationDirectionalViews(asset, renderer, scene, {
     clipNames: ['Attack'],
     frameCount: 2,

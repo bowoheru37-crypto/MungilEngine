@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { preflightGltf } from './gltfPreflight';
 import { createUniversalAnimationLibrary } from './proceduralAnimationLibrary';
@@ -678,6 +678,177 @@ function createProceduralEyeDetails(input: {
   return { geometries, materials, eyeCount };
 }
 
+
+interface ProceduralHandFootResources {
+  readonly geometries: THREE.BufferGeometry[];
+  readonly materials: THREE.Material[];
+  readonly handCount: number;
+  readonly fingerCount: number;
+  readonly footCount: number;
+  readonly toeCount: number;
+}
+
+interface EllipsoidInstance {
+  readonly position: THREE.Vector3;
+  readonly scale: THREE.Vector3;
+  readonly rotation: THREE.Quaternion;
+}
+
+/** Merges low-poly ellipsoid details into one mesh per anatomical surface. */
+function mergeEllipsoidInstances(
+  source: THREE.BufferGeometry,
+  instances: readonly EllipsoidInstance[],
+): THREE.BufferGeometry {
+  if (instances.length === 0) throw new RangeError('HUMANOID_APPENDAGE_INSTANCES_REQUIRED');
+  const parts: THREE.BufferGeometry[] = [];
+  try {
+    for (const instance of instances) {
+      const geometry = source.clone();
+      geometry.applyMatrix4(new THREE.Matrix4().compose(instance.position, instance.rotation, instance.scale));
+      parts.push(geometry);
+    }
+    const merged = mergeGeometries(parts, false);
+    if (!merged) throw new Error('HUMANOID_APPENDAGE_GEOMETRY_MERGE_FAILED');
+    return merged;
+  } finally {
+    parts.forEach((geometry) => geometry.dispose());
+  }
+}
+
+/**
+ * Adds bounded five-digit hand and five-toe details to the existing wrist/foot
+ * bones. Details follow the existing limb transforms; no extra skeleton or
+ * parallel finger runtime is created.
+ */
+function createProceduralHandFootDetails(input: {
+  bones: ReadonlyMap<string, THREE.Bone>;
+  bodyScale: { x: number; y: number; z: number };
+  verticalScale: number;
+  skinColor: THREE.Color;
+  qualityTier: HumanoidQualityTier;
+  artStyle: HumanoidArtStyle;
+}): ProceduralHandFootResources {
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const realistic = input.artStyle === 'realistic' || input.artStyle === 'semi_realistic';
+  if (!realistic) return { geometries, materials, handCount: 0, fingerCount: 0, footCount: 0, toeCount: 0 };
+
+  const radialSegments = input.qualityTier === 'mobile' ? 8 : input.qualityTier === 'hero' ? 10 : 12;
+  const verticalSegments = Math.max(6, radialSegments - 2);
+  const unitScale = Math.min(input.bodyScale.x, input.verticalScale, input.bodyScale.z);
+  const source = new THREE.SphereGeometry(1, radialSegments, verticalSegments);
+  const skinMaterial = new THREE.MeshStandardMaterial({ color: input.skinColor, roughness: 0.66, metalness: 0 });
+  const nailMaterial = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(input.skinColor).lerp(new THREE.Color(0xe9d8ca), 0.58),
+    roughness: 0.48,
+    metalness: 0,
+  });
+  materials.push(skinMaterial, nailMaterial);
+
+  const xAxis = new THREE.Vector3(1, 0, 0);
+  const yAxis = new THREE.Vector3(0, 1, 0);
+  const makeHandInstances = (sign: number) => {
+    const fingers = [
+      { base: new THREE.Vector3(sign * 0.04 * input.bodyScale.x, -0.025 * input.verticalScale, 0.035 * input.bodyScale.z), length: 0.052, radius: 0.0090, angle: sign > 0 ? -0.48 : 0.48 },
+      { base: new THREE.Vector3(sign * 0.07 * input.bodyScale.x, -0.018 * input.verticalScale, 0.065 * input.bodyScale.z), length: 0.072, radius: 0.0080, angle: sign > 0 ? -0.05 : 0.05 },
+      { base: new THREE.Vector3(sign * 0.07 * input.bodyScale.x, -0.018 * input.verticalScale, 0.015 * input.bodyScale.z), length: 0.078, radius: 0.0082, angle: 0 },
+      { base: new THREE.Vector3(sign * 0.064 * input.bodyScale.x, -0.020 * input.verticalScale, -0.030 * input.bodyScale.z), length: 0.068, radius: 0.0076, angle: sign > 0 ? 0.04 : -0.04 },
+      { base: new THREE.Vector3(sign * 0.053 * input.bodyScale.x, -0.024 * input.verticalScale, -0.068 * input.bodyScale.z), length: 0.054, radius: 0.0066, angle: sign > 0 ? 0.12 : -0.12 },
+    ];
+    const skin: EllipsoidInstance[] = [];
+    const nails: EllipsoidInstance[] = [];
+    for (const finger of fingers) {
+      const length = finger.length * unitScale;
+      const radius = finger.radius * unitScale;
+      const direction = new THREE.Vector3(sign, 0, 0).applyAxisAngle(yAxis, finger.angle).normalize();
+      const rotation = new THREE.Quaternion().setFromUnitVectors(xAxis, direction);
+      skin.push(
+        { position: finger.base.clone().addScaledVector(direction, length * 0.31), scale: new THREE.Vector3(length * 0.43, radius, radius * 0.92), rotation },
+        { position: finger.base.clone().addScaledVector(direction, length * 0.72), scale: new THREE.Vector3(length * 0.34, radius * 0.84, radius * 0.78), rotation },
+      );
+      nails.push({
+        position: finger.base.clone().addScaledVector(direction, length * 0.92).addScaledVector(yAxis, radius * 0.60),
+        scale: new THREE.Vector3(length * 0.105, radius * 0.15, radius * 0.46),
+        rotation,
+      });
+    }
+    return { skin, nails };
+  };
+
+  const makeToeInstances = (sign: number) => {
+    const lengths = [0.069, 0.060, 0.053, 0.046, 0.039] as const;
+    const radii = [0.0105, 0.0090, 0.0080, 0.0071, 0.0062] as const;
+    const skin: EllipsoidInstance[] = [];
+    const nails: EllipsoidInstance[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const offsetX = (-sign * 0.024 + sign * 0.015 * i) * input.bodyScale.x;
+      const length = lengths[i]! * unitScale;
+      const radius = radii[i]! * unitScale;
+      const spread = (i - 2) * 0.055 * sign;
+      const direction = new THREE.Vector3(spread, 0, 1).normalize();
+      const rotation = new THREE.Quaternion().setFromUnitVectors(xAxis, direction);
+      const base = new THREE.Vector3(offsetX, -0.004 * input.verticalScale, 0);
+      skin.push(
+        { position: base.clone().addScaledVector(direction, length * 0.31), scale: new THREE.Vector3(length * 0.43, radius * 0.78, radius), rotation },
+        { position: base.clone().addScaledVector(direction, length * 0.72), scale: new THREE.Vector3(length * 0.33, radius * 0.68, radius * 0.83), rotation },
+      );
+      nails.push({
+        position: base.clone().addScaledVector(direction, length * 0.91).addScaledVector(yAxis, radius * 0.72),
+        scale: new THREE.Vector3(length * 0.12, radius * 0.15, radius * 0.48),
+        rotation,
+      });
+    }
+    return { skin, nails };
+  };
+
+  let handCount = 0;
+  let footCount = 0;
+  try {
+    for (const [side, sign] of [['Left', 1], ['Right', -1]] as const) {
+      const handBone = input.bones.get(side + 'Hand');
+      const toesBone = input.bones.get(side + 'Toes');
+      if (!handBone || !toesBone) throw new Error('HUMANOID_APPENDAGE_BONE_MISSING:' + side);
+
+      const handInstances = makeHandInstances(sign);
+      const handSkin = mergeEllipsoidInstances(source, handInstances.skin);
+      geometries.push(handSkin);
+      const handNails = mergeEllipsoidInstances(source, handInstances.nails);
+      geometries.push(handNails);
+      const handMesh = new THREE.Mesh(handSkin, skinMaterial);
+      handMesh.name = 'HandDigits_' + side;
+      handMesh.castShadow = true;
+      handMesh.receiveShadow = true;
+      const handNailMesh = new THREE.Mesh(handNails, nailMaterial);
+      handNailMesh.name = 'HandNails_' + side;
+      handNailMesh.castShadow = true;
+      handBone.add(handMesh, handNailMesh);
+      handCount += 1;
+
+      const toeInstances = makeToeInstances(sign);
+      const toeSkin = mergeEllipsoidInstances(source, toeInstances.skin);
+      geometries.push(toeSkin);
+      const toeNails = mergeEllipsoidInstances(source, toeInstances.nails);
+      geometries.push(toeNails);
+      const toeMesh = new THREE.Mesh(toeSkin, skinMaterial);
+      toeMesh.name = 'FootDigits_' + side;
+      toeMesh.castShadow = true;
+      toeMesh.receiveShadow = true;
+      const toeNailMesh = new THREE.Mesh(toeNails, nailMaterial);
+      toeNailMesh.name = 'ToeNails_' + side;
+      toeNailMesh.castShadow = true;
+      toesBone.add(toeMesh, toeNailMesh);
+      footCount += 1;
+    }
+  } catch (error) {
+    geometries.forEach((geometry) => geometry.dispose());
+    materials.forEach((material) => material.dispose());
+    throw error;
+  } finally {
+    source.dispose();
+  }
+  return { geometries, materials, handCount, fingerCount: handCount * 5, footCount, toeCount: footCount * 5 };
+}
+
 export function generateHumanoidAsset(options: HumanoidGenerationOptions): HumanoidAsset {
   if (!options || typeof options.prompt !== 'string') throw new TypeError('HUMANOID_PROMPT_MUST_BE_A_STRING');
   if (options.seed !== undefined && !Number.isSafeInteger(options.seed)) throw new RangeError('HUMANOID_SEED_MUST_BE_A_SAFE_INTEGER');
@@ -1120,9 +1291,30 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   mesh.userData.faceDetailPipeline = root.userData.faceDetailPipeline;
   mesh.userData.proceduralEyeCount = eyeResources.eyeCount;
 
+  const appendageResources = createProceduralHandFootDetails({
+    bones: rig.map,
+    bodyScale,
+    verticalScale,
+    skinColor,
+    qualityTier,
+    artStyle,
+  });
+  root.userData.appendageDetailPipeline = appendageResources.handCount > 0 ? 'MUNGIL_PROCEDURAL_HAND_FOOT_DETAILS_V1' : 'none';
+  root.userData.proceduralHandCount = appendageResources.handCount;
+  root.userData.proceduralFingerCount = appendageResources.fingerCount;
+  root.userData.proceduralFootCount = appendageResources.footCount;
+  root.userData.proceduralToeCount = appendageResources.toeCount;
+  mesh.userData.appendageDetailPipeline = root.userData.appendageDetailPipeline;
+  mesh.userData.proceduralFingerCount = appendageResources.fingerCount;
+  mesh.userData.proceduralToeCount = appendageResources.toeCount;
+
   const disposeEyeResources = () => {
     eyeResources.geometries.forEach((geometry) => geometry.dispose());
     eyeResources.materials.forEach((material) => material.dispose());
+  };
+  const disposeAppendageResources = () => {
+    appendageResources.geometries.forEach((geometry) => geometry.dispose());
+    appendageResources.materials.forEach((material) => material.dispose());
   };
   const baseAnimations = createAnimationClips(rig.map.get('Hips')?.position.y ?? 0.91);
   const existingClipNames = new Set(baseAnimations.map((clip) => clip.name));
@@ -1138,6 +1330,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     mesh.geometry.dispose();
     materials.forEach((material) => material.dispose());
     disposeEyeResources();
+    disposeAppendageResources();
     throw new Error(`HUMANOID_GENERATION_VALIDATION_FAILED:${report.issues.join(',')}`);
   }
   if (usePhysicalSurfaceMaps) {
@@ -1178,6 +1371,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       mesh.geometry.dispose();
       materials.forEach((material) => material.dispose());
       disposeEyeResources();
+      disposeAppendageResources();
       skeleton.dispose();
       throw error;
     }
@@ -1191,6 +1385,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       materials.forEach((material) => material.dispose());
       disposeSurfaceMaps();
       disposeEyeResources();
+      disposeAppendageResources();
       skeleton.dispose();
     },
   };
@@ -1705,6 +1900,22 @@ export async function renderHumanoidAnimationDirectionalViews(
     // clip/time sample and all eight subject-facing yaws. SkinnedMesh.computeBoundingBox
     // uses getVertexPosition(), so this prepass measures the actually deformed vertices.
     const sharedFramingBounds = new THREE.Box3().makeEmpty();
+    // SkinnedMesh.computeBoundingBox() measures only its own vertex stream.
+    // Keep local bounds for rigid detail meshes (eyes, fingers, nails, toes)
+    // so bone-parented accessories cannot be clipped by the shared atlas frame.
+    const attachedDetailBounds: Array<{ mesh: THREE.Mesh; localBounds: THREE.Box3 }> = [];
+    asset.root.traverse((object) => {
+      const detailMesh = object as THREE.Mesh;
+      if (!detailMesh.isMesh || object === asset.mesh) return;
+      const position = detailMesh.geometry.getAttribute('position');
+      if (!position || position.count === 0) return;
+      const localBounds = new THREE.Box3().makeEmpty();
+      const point = new THREE.Vector3();
+      for (let index = 0; index < position.count; index += 1) {
+        localBounds.expandByPoint(point.fromBufferAttribute(position, index));
+      }
+      if (!localBounds.isEmpty()) attachedDetailBounds.push({ mesh: detailMesh, localBounds });
+    });
     const directions = HUMANOID_DIRECTIONS;
     for (const clip of selectedClips) {
       const clipLooped = isLooped(clip.name);
@@ -1739,6 +1950,9 @@ export async function renderHumanoidAnimationDirectionalViews(
           asset.root.updateMatrixWorld(true);
           asset.mesh.skeleton.update();
           sharedFramingBounds.union(deformedLocalBounds.clone().applyMatrix4(asset.mesh.matrixWorld));
+          for (const detail of attachedDetailBounds) {
+            sharedFramingBounds.union(detail.localBounds.clone().applyMatrix4(detail.mesh.matrixWorld));
+          }
         }
       }
     }
