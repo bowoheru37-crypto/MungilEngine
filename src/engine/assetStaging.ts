@@ -98,11 +98,11 @@ const MAX_GLTF_TOTAL_COMPANION_BYTES = 24 * 1024 * 1024;
 const MAX_GLTF_BUNDLED_BYTES = 32 * 1024 * 1024;
 
 const STRICT_WORKSHOP_INTAKE_EXTENSIONS = new Set([
-  'glb', 'gltf', 'obj', 'svg', 'gif', 'json', 'png', 'jpg', 'jpeg',
+  'glb', 'gltf', 'obj', 'stl', 'ply', 'svg', 'gif', 'json', 'png', 'jpg', 'jpeg',
   'webp', 'avif', 'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm',
 ]);
 const STRICT_INTAKE_CATEGORIES: Readonly<Record<string, AssetRegistryCategory>> = Object.freeze({
-  glb: '3D', gltf: '3D', obj: '3D',
+  glb: '3D', gltf: '3D', obj: '3D', stl: '3D', ply: '3D',
   svg: 'Image', gif: 'Image', png: 'Image', jpg: 'Image', jpeg: 'Image',
   webp: 'Image', avif: 'Image',
   wav: 'Audio', ogg: 'Audio', oga: 'Audio', mp3: 'Audio', m4a: 'Audio',
