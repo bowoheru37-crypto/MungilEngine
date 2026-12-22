@@ -21,6 +21,7 @@ import {
   BOWO_PLAYER_JUMP_FLIGHT_SECONDS,
 } from '../game/bowoSim';
 import { toHumanoidGenerationOptions, type ConceptGenerationDraft } from '../engine/conceptAdapters';
+import { parseMediaPipeFaceReferenceInput, type MediaPipeFaceReferenceInput } from '../engine/humanoidAnatomy';
 
 const DIRECTIONAL_ATLAS_TARGETS = [
   { value: '2d_hero', label: '2D Hero' },
@@ -149,6 +150,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [artStyle, setArtStyle] = useState<HumanoidArtStyle>('stylized');
   const [bodyType, setBodyType] = useState<HumanoidBodyType>('athletic');
   const [rootMotion, setRootMotion] = useState(false);
+  const [faceLandmarkConsent, setFaceLandmarkConsent] = useState(false);
+  const [faceLandmarkReference, setFaceLandmarkReference] = useState<MediaPipeFaceReferenceInput | null>(null);
+  const faceLandmarkInputRef = useRef<HTMLInputElement | null>(null);
   const [selectedAnimation, setSelectedAnimation] = useState('Idle');
   const [animationLoop, setAnimationLoop] = useState(true);
   const [animationPlaying, setAnimationPlaying] = useState(true);
@@ -172,13 +176,41 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     return () => { mountedRef.current = false; };
   }, []);
 
+  const handleFaceLandmarkReferenceUpload = async (file?: File) => {
+    if (!file || busy) return;
+    if (!faceLandmarkConsent) {
+      setStatus('FACE_LANDMARK_CONSENT_REQUIRED');
+      return;
+    }
+    if (file.size < 8 || file.size > 128 * 1024) {
+      setStatus('FACE_LANDMARK_JSON_SIZE_OUT_OF_RANGE');
+      return;
+    }
+    try {
+      const parsed = parseMediaPipeFaceReferenceInput(JSON.parse(await file.text()) as unknown);
+      setFaceLandmarkReference(parsed);
+      setStatus(`Loaded ${parsed.landmarks.length} facial geometry landmarks · reference retained in memory only`);
+    } catch (error) {
+      setFaceLandmarkReference(null);
+      setStatus(error instanceof Error ? error.message : 'FACE_LANDMARK_JSON_INVALID');
+    }
+  };
+
   const generate = () => {
     setPreparedDirectionalAtlas(null);
     try {
-      const next = generateHumanoidAsset({ prompt, seed, qualityTier, artStyle, bodyType, rootMotion });
+      const next = generateHumanoidAsset({
+        prompt, seed, qualityTier, artStyle, bodyType, rootMotion,
+        ...(faceLandmarkReference ? { faceLandmarkReference } : {}),
+      });
+      const fittedReference = Boolean(next.root.userData.craniofacialConstruction &&
+        (next.root.userData.craniofacialConstruction as { referenceFit?: unknown }).referenceFit);
       setAsset(next);
-      setStatus(`${next.report.triangleCount.toLocaleString()} tris · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips`);
+      setStatus(`${next.report.triangleCount.toLocaleString()} tris · ${next.report.boneCount} bones · ${next.report.animationNames.length} clips${fittedReference ? ' · facial geometry reference fitted' : ''}`);
       setPreviewError('');
+      setFaceLandmarkReference(null);
+      setFaceLandmarkConsent(false);
+      if (faceLandmarkInputRef.current) faceLandmarkInputRef.current.value = '';
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'HUMANOID_GENERATION_FAILED');
     }
@@ -1111,6 +1143,61 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-[#090d16] dark:text-white"
           />
         </label>
+
+        <details className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-[#090d16]">
+          <summary className="cursor-pointer text-xs font-semibold text-slate-700 dark:text-slate-200">
+            Optional facial geometry reference
+            <span className="ml-2 font-normal text-slate-500">MediaPipe · 468/478 landmarks</span>
+          </summary>
+          <div className="mt-3 space-y-2.5">
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Import a single-face MediaPipe Face Landmarker JSON result. This fits geometric proportions only; it does not identify a person, compare identities or retain a source image. Raw landmark coordinates are used in memory for this generation and are not saved to the asset.
+            </p>
+            <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                checked={faceLandmarkConsent}
+                disabled={busy}
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setFaceLandmarkConsent(checked);
+                  if (!checked) {
+                    setFaceLandmarkReference(null);
+                    if (faceLandmarkInputRef.current) faceLandmarkInputRef.current.value = '';
+                  }
+                }}
+                className="mt-0.5 accent-amber-500"
+              />
+              <span>I have permission to use this face-geometry reference for character generation.</span>
+            </label>
+            <input
+              ref={faceLandmarkInputRef}
+              type="file"
+              accept="application/json,.json"
+              disabled={busy || !faceLandmarkConsent}
+              onChange={(event) => void handleFaceLandmarkReferenceUpload(event.target.files?.[0])}
+              className="hidden"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || !faceLandmarkConsent}
+                onClick={() => faceLandmarkInputRef.current?.click()}
+                className="min-h-9 rounded-lg border border-slate-300 px-3 text-xs font-semibold text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200"
+              >
+                Import landmark JSON
+              </button>
+              {faceLandmarkReference && (
+                <span className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                  {faceLandmarkReference.landmarks.length} landmarks ready
+                </span>
+              )}
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400">
+              JSON fields: <code>landmarks</code> or single-item <code>faceLandmarks</code>, <code>imageWidth</code>, <code>imageHeight</code>, optional <code>mirrored</code>. Maximum file size: 128 KiB.
+            </p>
+          </div>
+        </details>
 
         <div className="grid grid-cols-2 gap-2.5">
           <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
