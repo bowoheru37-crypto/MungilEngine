@@ -105,13 +105,11 @@ class ProceduralRuntimeBenchmarkTest {
         private const val EGL_WIDTH = 0x3057
         private const val EGL_HEIGHT = 0x3056
     }
-}
-
 
     @Test
     fun recordsActualSurfaceFrameIntervalsAndProcessMemory() {
         val frameIntervals = LongArray(180)
-        val frames = java.util.concurrent.CountDownLatch(frameIntervals.size.toLong())
+        val frames = java.util.concurrent.CountDownLatch(frameIntervals.size)
         val frameIndex = java.util.concurrent.atomic.AtomicInteger(0)
         val lastFrameNs = java.util.concurrent.atomic.AtomicLong(0L)
         val glError = java.util.concurrent.atomic.AtomicInteger(GLES30.GL_NO_ERROR)
@@ -180,4 +178,4 @@ class ProceduralRuntimeBenchmarkTest {
             scenario.close()
         }
     }
-
+}
