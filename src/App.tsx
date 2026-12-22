@@ -54,6 +54,7 @@ export function App() {
       const requestedMode = params.get('mode');
       if (requestedMode === '2d' || requestedMode === '3d') return 'play';
       if (params.get('view') === 'explore') return 'explore';
+      if (params.get('view') === 'my-games') return 'vault';
     }
     return 'studio';
   });
