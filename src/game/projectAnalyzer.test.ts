@@ -69,9 +69,9 @@ test('project analyzer rejects unsafe, duplicate and excessive file collections'
 
 
 test('Godot text scanning enforces the aggregate 4 MiB budget', async () => {
-  const chunk = '[gd_scene]\\n' + ' '.repeat(512 * 1024 - 11);
+  const chunk = '[gd_scene]\n' + ' '.repeat(512 * 1024 - 11);
   const files: ZipAssetFile[] = [
-    asset('Budget/project.godot', '[application]\\nconfig/name="Budget"'),
+    asset('Budget/project.godot', '[application]\nconfig/name="Budget"'),
     ...Array.from({ length: 9 }, (_, index) => asset('Budget/Scenes/Scene' + index + '.tscn', chunk)),
   ];
   const report = await analyzeGameProject(files);
@@ -79,10 +79,10 @@ test('Godot text scanning enforces the aggregate 4 MiB budget', async () => {
 });
 
 test('Unity build-scene dependency extraction stops at the reference budget', async () => {
-  const scenes = Array.from({ length: 1100 }, (_, index) => '  - enabled: 1\\n    path: Assets/Scenes/Scene' + index + '.unity').join('\\n');
+  const scenes = Array.from({ length: 1100 }, (_, index) => '  - enabled: 1\n    path: Assets/Scenes/Scene' + index + '.unity').join('\n');
   const report = await analyzeGameProject([
     asset('UnityBudget/ProjectSettings/ProjectVersion.txt', 'm_EditorVersion: 6000.0.24f1'),
-    asset('UnityBudget/ProjectSettings/EditorBuildSettings.asset', 'EditorBuildSettings:\\n  m_Scenes:\\n' + scenes),
+    asset('UnityBudget/ProjectSettings/EditorBuildSettings.asset', 'EditorBuildSettings:\n  m_Scenes:\n' + scenes),
   ]);
   assert.ok(report.dependencies.length <= 1024);
   assert.ok(report.warnings.includes('PROJECT_REFERENCE_BUDGET_REACHED'));
