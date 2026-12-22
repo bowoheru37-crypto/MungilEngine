@@ -31,6 +31,9 @@ export interface ArenaPlayer {
 export interface ArenaCompanion {
   x: number;
   y: number;
+  /** Actual fixed-step movement velocity, used by directional sprite resolution. */
+  vx: number;
+  vy: number;
   hp: number;
   maxHp: number;
   actionCd: number;
@@ -149,6 +152,8 @@ export function createArenaWorld(
     companion: {
       x: 48,
       y: ARENA_HEIGHT * 0.5 + 24,
+      vx: 0,
+      vy: 0,
       hp: 90,
       maxHp: 90,
       actionCd: 0,
@@ -269,6 +274,8 @@ export function stepArenaWorld(
   const activeItems = arena.items.filter((i) => !i.collected);
   const comp = arena.companion;
   comp.actionCd = Math.max(0, comp.actionCd - dt);
+  comp.vx = 0;
+  comp.vy = 0;
 
   if (arena.mode === 'coplay') {
     let targetX = p.x - p.facing * 26;
@@ -313,8 +320,13 @@ export function stepArenaWorld(
     const d = Math.hypot(dx, dy);
     if (d > 2) {
       const cSpeed = 95;
-      comp.x = clamp(comp.x + (dx / d) * Math.min(d, cSpeed * dt), 16, ARENA_WIDTH - 16);
-      comp.y = clamp(comp.y + (dy / d) * Math.min(d, cSpeed * dt), 18, ARENA_HEIGHT - 18);
+      const stepDistance = Math.min(d, cSpeed * dt);
+      const nextX = clamp(comp.x + (dx / d) * stepDistance, 16, ARENA_WIDTH - 16);
+      const nextY = clamp(comp.y + (dy / d) * stepDistance, 18, ARENA_HEIGHT - 18);
+      comp.vx = (nextX - comp.x) / dt;
+      comp.vy = (nextY - comp.y) / dt;
+      comp.x = nextX;
+      comp.y = nextY;
     }
     arena.aiThinkText = think;
     arena.aiPath = [

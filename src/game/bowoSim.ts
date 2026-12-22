@@ -17,6 +17,7 @@ export const MAX_POOLED_POPUPS = 16;
 export const BOWO_PLAYER_JUMP_INITIAL_VELOCITY = 295;
 export const BOWO_WORLD_GRAVITY = 860;
 export const BOWO_PLAYER_ATTACK_ANIMATION_SECONDS = 0.18;
+export const BOWO_ENEMY_TELEGRAPH_SECONDS = 0.25;
 export const BOWO_PLAYER_JUMP_FLIGHT_SECONDS =
   (2 * BOWO_PLAYER_JUMP_INITIAL_VELOCITY) / BOWO_WORLD_GRAVITY;
 
@@ -718,7 +719,7 @@ export function stepBowoWorld(
       p.invulnSec = 0.7;
       p.squash = 0.75;
       e.attackCd = 1.25;
-      e.telegraph = 0.25;
+      e.telegraph = BOWO_ENEMY_TELEGRAPH_SECONDS;
       world.shakeIntensity = 6;
       world.events.hit = true;
       spawnPooledPopup(world, p.x, p.y - 26, `-${dmg}`, '#f87171', 0.65);
