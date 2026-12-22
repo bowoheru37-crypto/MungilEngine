@@ -1788,6 +1788,146 @@ export async function renderHumanoidDirectionalViews(
 }
 
 
+
+export interface HumanoidCameraCoverageRenderOptions extends HumanoidCameraCoverageOptions {
+  /** Defaults to a review-friendly 256×256 render; gameplay sprites remain a separate 512px export. */
+  width?: number;
+  height?: number;
+  mimeType?: 'image/png' | 'image/webp';
+  quality?: number;
+  maxBytesPerView?: number;
+  maxTotalBytes?: number;
+}
+
+export interface HumanoidCameraCoverageRenderedArtifact extends HumanoidDirectionalRenderedArtifact {
+  coverageId: string;
+  elevationDeg: HumanoidCameraElevationPreset;
+  cameraOrbitMode: 'fixed' | 'per-direction';
+  cameraOrbitAzimuthDeg: number;
+}
+
+/**
+ * Renders the complete canonical camera matrix as byte-verified image artifacts.
+ * The default is 8 facings × 3 elevations × 2 projections × 2 orbit modes = 96 images.
+ * It reuses the canonical eight-direction renderer sequentially, bounds cumulative
+ * bytes, and leaves the caller's renderer, scene and subject pose restored per batch.
+ */
+export async function renderHumanoidCameraCoverageViews(
+  asset: HumanoidAsset,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  options: HumanoidCameraCoverageRenderOptions = {},
+): Promise<HumanoidCameraCoverageRenderedArtifact[]> {
+  const width = options.width ?? 256;
+  const height = options.height ?? 256;
+  const mimeType = options.mimeType ?? 'image/png';
+  const quality = options.quality ?? 0.92;
+  const maxBytesPerView = options.maxBytesPerView ?? 512 * 1024;
+  const maxTotalBytes = options.maxTotalBytes ?? 32 * 1024 * 1024;
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+      width < 64 || height < 64 || width > 2048 || height > 2048 || width * height > 4_194_304) {
+    throw new RangeError('HUMANOID_CAMERA_COVERAGE_RENDER_DIMENSIONS_OUT_OF_RANGE');
+  }
+  if (mimeType !== 'image/png' && mimeType !== 'image/webp') {
+    throw new RangeError('HUMANOID_CAMERA_COVERAGE_RENDER_MIME_UNSUPPORTED');
+  }
+  if (!Number.isFinite(quality) || quality < 0.1 || quality > 1) {
+    throw new RangeError('HUMANOID_CAMERA_COVERAGE_RENDER_QUALITY_OUT_OF_RANGE');
+  }
+  if (!Number.isSafeInteger(maxBytesPerView) || maxBytesPerView < 1024 || maxBytesPerView > 8 * 1024 * 1024 ||
+      !Number.isSafeInteger(maxTotalBytes) || maxTotalBytes < maxBytesPerView || maxTotalBytes > 64 * 1024 * 1024) {
+    throw new RangeError('HUMANOID_CAMERA_COVERAGE_RENDER_BYTE_BUDGET_OUT_OF_RANGE');
+  }
+
+  const {
+    elevationsDeg = HUMANOID_CAMERA_ELEVATION_PRESETS,
+    projections = ['orthographic', 'perspective'],
+    cameraOrbitModes = ['fixed', 'per-direction'],
+    ...cameraOptions
+  } = options;
+  const aspectRatio = width / height;
+  const coverage = buildHumanoidCameraCoverageSet(asset, {
+    ...cameraOptions,
+    elevationsDeg,
+    projections,
+    cameraOrbitModes,
+    aspectRatio,
+  });
+  const viewKey = (direction: HumanoidFacingDirection, elevationDeg: number, projection: string, orbitMode: string) =>
+    [direction, elevationDeg, projection, orbitMode].join('|');
+  const viewByKey = new Map(coverage.map((view) => [
+    viewKey(view.direction, view.elevationDeg, view.projection, view.cameraOrbitMode),
+    view,
+  ]));
+  const configurations = new Map<string, {
+    elevationDeg: HumanoidCameraElevationPreset;
+    projection: 'orthographic' | 'perspective';
+    cameraOrbitMode: 'fixed' | 'per-direction';
+  }>();
+  for (const view of coverage) {
+    const key = [view.elevationDeg, view.projection, view.cameraOrbitMode].join('|');
+    if (!configurations.has(key)) {
+      configurations.set(key, {
+        elevationDeg: view.elevationDeg,
+        projection: view.projection,
+        cameraOrbitMode: view.cameraOrbitMode,
+      });
+    }
+  }
+
+  const artifacts: HumanoidCameraCoverageRenderedArtifact[] = [];
+  let totalBytes = 0;
+  for (const configuration of configurations.values()) {
+    const remainingBytes = maxTotalBytes - totalBytes;
+    if (remainingBytes < 1024) throw new Error('HUMANOID_CAMERA_COVERAGE_TOTAL_BYTE_BUDGET_EXCEEDED');
+    const batchMaxBytesPerView = Math.min(maxBytesPerView, remainingBytes);
+    const batch = await renderHumanoidDirectionalViews(asset, renderer, scene, {
+      ...cameraOptions,
+      width,
+      height,
+      aspectRatio,
+      mimeType,
+      quality,
+      elevationDeg: configuration.elevationDeg,
+      projection: configuration.projection,
+      cameraOrbitMode: configuration.cameraOrbitMode,
+      maxBytesPerView: batchMaxBytesPerView,
+      maxTotalBytes: remainingBytes,
+    });
+    if (batch.length !== HUMANOID_DIRECTIONS.length) {
+      throw new Error('HUMANOID_CAMERA_COVERAGE_DIRECTION_BATCH_INCOMPLETE');
+    }
+    for (const artifact of batch) {
+      const coverageView = viewByKey.get(viewKey(
+        artifact.direction,
+        configuration.elevationDeg,
+        configuration.projection,
+        configuration.cameraOrbitMode,
+      ));
+      if (!coverageView) throw new Error('HUMANOID_CAMERA_COVERAGE_VIEW_METADATA_MISSING');
+      totalBytes += artifact.byteLength;
+      if (totalBytes > maxTotalBytes) throw new Error('HUMANOID_CAMERA_COVERAGE_TOTAL_BYTE_BUDGET_EXCEEDED');
+      const slug = coverageView.coverageId.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      artifacts.push({
+        ...artifact,
+        artifactId: `humanoid-${asset.seed}-camera-${slug}`,
+        coverageId: coverageView.coverageId,
+        elevationDeg: configuration.elevationDeg,
+        cameraOrbitMode: configuration.cameraOrbitMode,
+        cameraOrbitAzimuthDeg: coverageView.cameraOrbitAzimuthDeg,
+      });
+    }
+  }
+
+  const expectedCount = coverage.length;
+  if (artifacts.length !== expectedCount ||
+      new Set(artifacts.map((artifact) => artifact.coverageId)).size !== expectedCount ||
+      new Set(artifacts.map((artifact) => artifact.artifactId)).size !== expectedCount) {
+    throw new Error('HUMANOID_CAMERA_COVERAGE_RENDER_SET_INCOMPLETE');
+  }
+  return artifacts;
+}
+
 export interface HumanoidAnimationDirectionalRenderOptions extends HumanoidDirectionalRenderOptions {
   /** Exact clip names to render. Between one and four clips are accepted per export. */
   clipNames: readonly string[];
