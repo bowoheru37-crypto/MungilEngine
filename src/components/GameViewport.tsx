@@ -24,6 +24,7 @@ import type {
   ArtStyleId,
 } from '../engine/types';
 import {
+  BOWO_ENEMY_TELEGRAPH_SECONDS,
   MAX_POOLED_POPUPS,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -686,6 +687,9 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           const bank = spriteBankRef.current;
           const animTick = Math.floor(sim.elapsedSec * (eco30Fps ? 5 : 8));
           const customEnemyImg = liveAssetBridge.getLive2DImage('2d_enemy');
+          const customEnemyBinding = liveAssetBridge.getBinding('2d_enemy');
+          const customEnemyDirectionalSheet = customEnemyBinding?.directionalSpriteSheet ?? null;
+          const customEnemyElapsedMs = getLiveBindingElapsedMs(customEnemyBinding?.assignedAt, Date.now());
           const customHeroImg = liveAssetBridge.getLive2DImage('2d_hero');
           const customHeroBinding = liveAssetBridge.getBinding('2d_hero');
           const customHeroDirectionalSheet = customHeroBinding?.directionalSpriteSheet ?? null;
@@ -699,7 +703,41 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             ctx.beginPath();
             ctx.ellipse(e.x, e.y + size * 0.34, size * 0.3, size * 0.12, 0, 0, Math.PI * 2);
             ctx.fill();
-            if (customSprite) {
+            if (customSprite && customEnemyDirectionalSheet) {
+              ctx.save();
+              ctx.imageSmoothingEnabled = true;
+              if (e.hurtFlash > 0 && !eco30Fps) ctx.filter = 'brightness(2.2)';
+              const moving = Math.hypot(e.vx, e.vy) > 12;
+              const animationKey = e.telegraph > 0 ? 'attack' : moving ? 'walk' : 'idle';
+              const directionX = moving ? e.vx : sim.player.x - e.x;
+              const directionY = moving ? e.vy : sim.player.y - e.y;
+              const elapsedMs = animationKey === 'attack'
+                ? Math.max(0, Math.min(BOWO_ENEMY_TELEGRAPH_SECONDS, BOWO_ENEMY_TELEGRAPH_SECONDS - e.telegraph)) * 1000
+                : customEnemyElapsedMs;
+              const source = resolveLiveDirectionalSpriteFrame(
+                customEnemyDirectionalSheet,
+                directionX,
+                directionY,
+                sim.player.x < e.x ? -1 : 1,
+                elapsedMs,
+                animationKey,
+              );
+              if (source) {
+                ctx.drawImage(
+                  customSprite,
+                  source.x, source.y, source.width, source.height,
+                  e.x - size / 2, e.y - size / 2, size, size,
+                );
+              } else {
+                ctx.drawImage(customSprite, e.x - size / 2, e.y - size / 2, size, size);
+              }
+              if (e.hurtFlash > 0 && eco30Fps) {
+                ctx.globalAlpha = 0.45;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(e.x - size / 2, e.y - size / 2, size, size);
+              }
+              ctx.restore();
+            } else if (customSprite) {
               ctx.save();
               ctx.imageSmoothingEnabled = customSprite.naturalWidth > 64;
               if (e.hurtFlash > 0 && !eco30Fps) {
@@ -915,8 +953,17 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           }
 
           const customArenaHero = liveAssetBridge.getLive2DImage('2d_hero');
+          const customArenaHeroBinding = liveAssetBridge.getBinding('2d_hero');
+          const customArenaHeroDirectionalSheet = customArenaHeroBinding?.directionalSpriteSheet ?? null;
+          const customArenaHeroElapsedMs = getLiveBindingElapsedMs(customArenaHeroBinding?.assignedAt, now);
           const customArenaEnemy = liveAssetBridge.getLive2DImage('2d_enemy');
+          const customArenaEnemyBinding = liveAssetBridge.getBinding('2d_enemy');
+          const customArenaEnemyDirectionalSheet = customArenaEnemyBinding?.directionalSpriteSheet ?? null;
+          const customArenaEnemyElapsedMs = getLiveBindingElapsedMs(customArenaEnemyBinding?.assignedAt, now);
           const customArenaCompanion = liveAssetBridge.getLive2DImage('2d_companion');
+          const customArenaCompanionBinding = liveAssetBridge.getBinding('2d_companion');
+          const customArenaCompanionDirectionalSheet = customArenaCompanionBinding?.directionalSpriteSheet ?? null;
+          const customArenaCompanionElapsedMs = getLiveBindingElapsedMs(customArenaCompanionBinding?.assignedAt, now);
 
           const arenaAnimTick = Math.floor(now / (eco30Fps ? 200 : 125));
           for (let ei = 0; ei < arena.enemies.length; ei++) {
@@ -924,7 +971,35 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             if (e.dead) continue;
             const sheet = e.isBoss ? bank?.boss : bank?.enemy;
             const sz = e.isBoss ? 30 : 22;
-            if (customArenaEnemy) {
+            if (customArenaEnemy && customArenaEnemyDirectionalSheet) {
+              ctx.imageSmoothingEnabled = true;
+              const moving = Math.hypot(e.vx, e.vy) > 8;
+              const directionX = moving ? e.vx : arena.player.x - e.x;
+              const directionY = moving ? e.vy : arena.player.y - e.y;
+              const source = resolveLiveDirectionalSpriteFrame(
+                customArenaEnemyDirectionalSheet,
+                directionX,
+                directionY,
+                arena.player.x < e.x ? -1 : 1,
+                customArenaEnemyElapsedMs,
+                moving ? 'walk' : 'idle',
+              );
+              if (source) {
+                ctx.drawImage(
+                  customArenaEnemy,
+                  source.x, source.y, source.width, source.height,
+                  e.x - sz / 2, e.y - sz / 2, sz, sz,
+                );
+              } else {
+                ctx.drawImage(customArenaEnemy, e.x - sz / 2, e.y - sz / 2, sz, sz);
+              }
+              if (e.hurtFlash > 0 && eco30Fps) {
+                ctx.globalAlpha = 0.45;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(e.x - sz / 2, e.y - sz / 2, sz, sz);
+                ctx.globalAlpha = 1;
+              }
+            } else if (customArenaEnemy) {
               ctx.imageSmoothingEnabled = customArenaEnemy.naturalWidth > 64;
               ctx.drawImage(customArenaEnemy, e.x - sz / 2, e.y - sz / 2, sz, sz);
             } else if (sheet) {
@@ -955,7 +1030,29 @@ export const GameViewport: React.FC<GameViewportProps> = ({
           }
 
           if (arena.mode === 'coplay') {
-            if (customArenaCompanion) {
+            if (customArenaCompanion && customArenaCompanionDirectionalSheet) {
+              ctx.imageSmoothingEnabled = true;
+              const moving = Math.hypot(arena.companion.vx, arena.companion.vy) > 8;
+              const directionX = moving ? arena.companion.vx : arena.player.x - arena.companion.x;
+              const directionY = moving ? arena.companion.vy : arena.player.y - arena.companion.y;
+              const source = resolveLiveDirectionalSpriteFrame(
+                customArenaCompanionDirectionalSheet,
+                directionX,
+                directionY,
+                arena.player.facing,
+                customArenaCompanionElapsedMs,
+                moving ? 'walk' : 'idle',
+              );
+              if (source) {
+                ctx.drawImage(
+                  customArenaCompanion,
+                  source.x, source.y, source.width, source.height,
+                  arena.companion.x - 10, arena.companion.y - 10, 20, 20,
+                );
+              } else {
+                ctx.drawImage(customArenaCompanion, arena.companion.x - 10, arena.companion.y - 10, 20, 20);
+              }
+            } else if (customArenaCompanion) {
               ctx.imageSmoothingEnabled = customArenaCompanion.naturalWidth > 64;
               ctx.drawImage(customArenaCompanion, arena.companion.x - 10, arena.companion.y - 10, 20, 20);
             } else if (bank?.companion) {
@@ -981,7 +1078,27 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             drawCalls++;
           }
 
-          if (customArenaHero) {
+          if (customArenaHero && customArenaHeroDirectionalSheet) {
+            ctx.imageSmoothingEnabled = true;
+            const moving = Math.hypot(arena.player.vx, arena.player.vy) > 8;
+            const source = resolveLiveDirectionalSpriteFrame(
+              customArenaHeroDirectionalSheet,
+              moving ? arena.player.vx : arena.player.facing,
+              moving ? arena.player.vy : 0,
+              arena.player.facing,
+              customArenaHeroElapsedMs,
+              moving ? 'walk' : 'idle',
+            );
+            if (source) {
+              ctx.drawImage(
+                customArenaHero,
+                source.x, source.y, source.width, source.height,
+                arena.player.x - 12, arena.player.y - 12, 24, 24,
+              );
+            } else {
+              ctx.drawImage(customArenaHero, arena.player.x - 12, arena.player.y - 12, 24, 24);
+            }
+          } else if (customArenaHero) {
             ctx.imageSmoothingEnabled = customArenaHero.naturalWidth > 64;
             ctx.drawImage(customArenaHero, arena.player.x - 12, arena.player.y - 12, 24, 24);
           } else if (bank?.heroWalk) {
