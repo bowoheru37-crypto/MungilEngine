@@ -119,15 +119,33 @@ export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput,
 export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
   const cleanPrompt = input.prompt.trim();
   if (input.existingHtml && input.refinementPrompt) {
-    const variation = input.variationSalt?.trim();
+    return [
+      `Original game concept: ${cleanPrompt}`,
+      `Target dimension: ${input.dimension} | Art style: ${input.artStyle}`,
+      '',
+      'REQUESTED CHANGES:',
+      input.refinementPrompt.trim(),
+      '',
+      'EXISTING GAME HTML:',
+      input.existingHtml,
+      '',
+      'Return the complete updated standalone <!DOCTYPE html>...</html> game document with the requested changes implemented cleanly.',
+    ].join('\\n');
+  }
+
+  const variation = input.variationSalt?.trim();
   return [
-    `Create a complete, polished, playable HTML5 game from first principles based on this idea:`,
+    'Create a complete, polished, playable HTML5 game from first principles based on this idea:',
     cleanPrompt,
     '',
     `Dimension: ${input.dimension}`,
     `Art style: ${input.artStyle}`,
-    'Make every mechanic, visual element, enemy/obstacle, progression system, and sound effect genuinely tailored to this exact prompt. Do not remix a stock template or substitute a generic game loop.',
-    ...(variation ? [`Creative variation salt (use as a design-variation signal, not as visible game text): ${variation}`, 'Use this salt to make independent creative choices for the core mechanic, encounter structure, world layout, and progression. Different salts should produce meaningfully different designs; replaying the same salt should support reproducible comparison.'] : []),
+    'Invent the game design from this prompt. Do not select, reskin, remix, or parameterize a stock template or substitute a generic game loop.',
+    'Make the mechanics, world, characters, level logic, progression, visuals, animation, VFX, music, ambience and sound effects specific to this concept and to the actions the player performs.',
+    ...(variation ? [
+      `Creative variation salt (design signal, never visible game text): ${variation}`,
+      'Use this salt to independently vary the core mechanic, player verbs, encounter grammar, world layout, audiovisual motifs and progression. Distinct salts must lead to distinct design decisions; the same salt should allow reproducible evaluation.',
+    ] : []),
   ].join('\\n');
 }
 
