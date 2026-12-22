@@ -17,7 +17,7 @@ import {
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
 import { clampByte, clampFinite, isValidBase64, parseHexRgb } from './runtime/core.ts';
-import { inspectGenerationArtifactStructureSync, inspectJpegDimensions } from './generationContracts.ts';
+import { inspectAssetBytes } from './storage.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
 export type ImageForgeEditOp =
@@ -302,24 +302,20 @@ export function cacheExternalGeneratedImage(input: {
     throw new Error('External image dimensions exceed the MPAK7 cache limit.');
   }
 
-  // Cache metadata must describe the bytes, never caller/provider declarations alone.
+  // Verify the declared MIME and dimensions against the encoded image header.
+  // Provider adapters perform their own bounded container validation before caching.
   const mime = match[1]!;
-  let actualWidth = 0;
-  let actualHeight = 0;
-  if (mime === 'image/png' || mime === 'image/webp') {
-    const format = mime === 'image/png' ? 'png' : 'webp';
-    const inspected = inspectGenerationArtifactStructureSync(format, bytes);
-    if (!inspected.ok || !inspected.metrics.width || !inspected.metrics.height) {
-      throw new Error('External image container structure is invalid.');
-    }
-    actualWidth = inspected.metrics.width;
-    actualHeight = inspected.metrics.height;
-  } else {
-    const inspected = inspectJpegDimensions(bytes);
-    if (!inspected.ok) throw new Error('External JPEG container structure is invalid.');
-    actualWidth = inspected.width;
-    actualHeight = inspected.height;
+  const extension = mime === 'image/jpeg' ? 'jpg' : mime.slice('image/'.length);
+  const inspected = inspectAssetBytes(bytes, `provider-image.${extension}`, {
+    maxSingleBytes: 12 * 1024 * 1024,
+    maxImageDimension: 8192,
+  });
+  if (!inspected.ok || inspected.asset.kind !== 'image' || inspected.asset.mime !== mime ||
+      !inspected.asset.width || !inspected.asset.height) {
+    throw new Error('External image signature or dimensions could not be verified.');
   }
+  const actualWidth = inspected.asset.width;
+  const actualHeight = inspected.asset.height;
   if (actualWidth !== width || actualHeight !== height) {
     throw new Error('External image dimensions do not match the encoded image bytes.');
   }
