@@ -1,3 +1,5 @@
+import { ensureGlbBinaryFileReaderSupport } from "./gltfExportSupport.ts";
+import { preflightGltf } from "./gltfPreflight.ts";
 import {
   buildConstructiveDrawingPlan,
   type ConstructiveDrawingPlan,
@@ -805,63 +807,14 @@ export interface SceneEnvironmentGlbArtifact {
   readonly verificationStatus: "artifact-validated";
 }
 
-function ensureSceneNodeFileReader(): void {
-  if (typeof globalThis.FileReader !== "undefined") return;
-  class SceneNodeFileReader {
-    result: string | ArrayBuffer | null = null;
-    error: unknown = null;
-    readyState = 0;
-    onload: ((ev: unknown) => void) | null = null;
-    onloadend: ((ev: unknown) => void) | null = null;
-    onerror: ((ev: unknown) => void) | null = null;
-    readAsArrayBuffer(blob: Blob): void {
-      this.readyState = 1;
-      blob
-        .arrayBuffer()
-        .then((buf) => {
-          this.result = buf;
-          this.readyState = 2;
-          this.onload?.({});
-          this.onloadend?.({});
-        })
-        .catch((err) => {
-          this.error = err;
-          this.readyState = 2;
-          this.onerror?.({});
-          this.onloadend?.({});
-        });
-    }
-    readAsDataURL(blob: Blob): void {
-      this.readyState = 1;
-      blob
-        .arrayBuffer()
-        .then((buf) => {
-          const bytes = new Uint8Array(buf);
-          let b64: string;
-          if (typeof Buffer !== "undefined") {
-            b64 = Buffer.from(bytes).toString("base64");
-          } else {
-            let bin = "";
-            for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]!);
-            b64 = btoa(bin);
-          }
-          this.result = `data:${blob.type || "application/octet-stream"};base64,${b64}`;
-          this.readyState = 2;
-          this.onload?.({});
-          this.onloadend?.({});
-        })
-        .catch((err) => {
-          this.error = err;
-          this.readyState = 2;
-          this.onerror?.({});
-          this.onloadend?.({});
-        });
-    }
-  }
-  Object.defineProperty(globalThis, "FileReader", {
-    value: SceneNodeFileReader,
-    configurable: true,
-  });
+export interface SceneGlbArtifact {
+  readonly format: "glb";
+  readonly bytes: Uint8Array;
+  readonly byteLength: number;
+  readonly sha256: string;
+  readonly meshCount: number;
+  readonly materialCount: number;
+  readonly verificationStatus: "artifact-validated";
 }
 
 function getProfileColorHex(profile: ProceduralSurfaceProfile, kind?: SceneObjectKind): number {
@@ -891,7 +844,7 @@ export async function exportSceneEnvironmentGlb(
   const worldDepth = Math.max(8, Math.min(64, Number.isFinite(options.worldDepth) ? Number(options.worldDepth) : 16));
   const depthScale = dimensionMode === "2d" ? 0.15 : dimensionMode === "2.5d" ? 0.65 : 1.0;
 
-  ensureSceneNodeFileReader();
+  ensureGlbBinaryFileReaderSupport();
   const [THREE, { GLTFExporter }, { preflightGltf }] = await Promise.all([
     import("three"),
     import("three/examples/jsm/exporters/GLTFExporter.js"),
@@ -1128,4 +1081,34 @@ export async function exportSceneEnvironmentGlb(
       }
     }
   }
+}
+
+
+/**
+ * Compatibility adapter for callers using the earlier scene compiler API. The
+ * single canonical implementation is exportSceneEnvironmentGlb; this adapter
+ * exposes its validated artifact through the legacy mesh/material count shape.
+ */
+export async function compileSceneGlb(
+  composition: SceneComposition,
+): Promise<SceneGlbArtifact> {
+  if (!composition || !Array.isArray(composition.objects) || composition.objects.length > 256) {
+    throw new TypeError("SCENE_GLB_COMPOSITION_INVALID");
+  }
+  const artifact = await exportSceneEnvironmentGlb(composition, { dimensionMode: "3d" });
+  const report = preflightGltf(artifact.bytes);
+  if (!report.ok || report.stats.meshes < 1 || report.stats.materials < 1) {
+    throw new Error("SCENE_GLB_PREFLIGHT_FAILED:" + (report.issues[0]?.code ?? "EMPTY_SCENE"));
+  }
+  const inspection = inspectGenerationArtifactStructureSync("glb", artifact.bytes, artifact.sha256);
+  if (!inspection.ok) throw new Error("SCENE_GLB_ARTIFACT_REJECTED:" + inspection.error);
+  return {
+    format: "glb",
+    bytes: artifact.bytes,
+    byteLength: artifact.byteLength,
+    sha256: artifact.sha256,
+    meshCount: report.stats.meshes,
+    materialCount: report.stats.materials,
+    verificationStatus: "artifact-validated",
+  };
 }
