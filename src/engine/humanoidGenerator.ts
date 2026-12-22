@@ -702,6 +702,8 @@ interface ProceduralHandFootResources {
   readonly fingerCount: number;
   readonly footCount: number;
   readonly toeCount: number;
+  readonly fingerPhalangeCount: number;
+  readonly toePhalangeCount: number;
 }
 
 interface EllipsoidInstance {
@@ -747,7 +749,10 @@ function createProceduralHandFootDetails(input: {
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const realistic = input.artStyle === 'realistic' || input.artStyle === 'semi_realistic';
-  if (!realistic) return { geometries, materials, handCount: 0, fingerCount: 0, footCount: 0, toeCount: 0 };
+  if (!realistic) return {
+    geometries, materials, handCount: 0, fingerCount: 0, footCount: 0, toeCount: 0,
+    fingerPhalangeCount: 0, toePhalangeCount: 0,
+  };
 
   const radialSegments = input.qualityTier === 'mobile' ? 8 : input.qualityTier === 'hero' ? 10 : 12;
   const verticalSegments = Math.max(6, radialSegments - 2);
@@ -773,22 +778,43 @@ function createProceduralHandFootDetails(input: {
     ];
     const skin: EllipsoidInstance[] = [];
     const nails: EllipsoidInstance[] = [];
-    for (const finger of fingers) {
+    const phalangesPerFinger = [2, 3, 3, 3, 3] as const;
+    for (const [fingerIndex, finger] of fingers.entries()) {
       const length = finger.length * unitScale;
       const radius = finger.radius * unitScale;
       const direction = new THREE.Vector3(sign, 0, 0).applyAxisAngle(yAxis, finger.angle).normalize();
       const rotation = new THREE.Quaternion().setFromUnitVectors(xAxis, direction);
-      skin.push(
-        { position: finger.base.clone().addScaledVector(direction, length * 0.31), scale: new THREE.Vector3(length * 0.43, radius, radius * 0.92), rotation },
-        { position: finger.base.clone().addScaledVector(direction, length * 0.72), scale: new THREE.Vector3(length * 0.34, radius * 0.84, radius * 0.78), rotation },
-      );
+      const isThumb = fingerIndex === 0;
+      const centers = isThumb ? [0.29, 0.73] : [0.19, 0.48, 0.79];
+      const halfLengths = isThumb ? [0.30, 0.27] : [0.25, 0.24, 0.20];
+      const radiusFactors = isThumb ? [1, 0.84] : [1, 0.91, 0.79];
+      for (let segment = 0; segment < phalangesPerFinger[fingerIndex]; segment += 1) {
+        skin.push({
+          position: finger.base.clone().addScaledVector(direction, length * centers[segment]),
+          scale: new THREE.Vector3(
+            length * halfLengths[segment],
+            radius * radiusFactors[segment],
+            radius * radiusFactors[segment] * 0.92,
+          ),
+          rotation,
+        });
+        if (segment < phalangesPerFinger[fingerIndex] - 1) {
+          const jointAt = isThumb ? 0.51 : segment === 0 ? 0.335 : 0.635;
+          const jointRadius = radius * (isThumb ? 0.91 : 0.88);
+          skin.push({
+            position: finger.base.clone().addScaledVector(direction, length * jointAt),
+            scale: new THREE.Vector3(length * 0.075, jointRadius, jointRadius * 0.94),
+            rotation,
+          });
+        }
+      }
       nails.push({
-        position: finger.base.clone().addScaledVector(direction, length * 0.92).addScaledVector(yAxis, radius * 0.60),
+        position: finger.base.clone().addScaledVector(direction, length * 0.94).addScaledVector(yAxis, radius * 0.58),
         scale: new THREE.Vector3(length * 0.105, radius * 0.15, radius * 0.46),
         rotation,
       });
     }
-    return { skin, nails };
+    return { skin, nails, phalangesPerFinger, phalangeCount: phalangesPerFinger.reduce((sum, count) => sum + count, 0) };
   };
 
   const makeToeInstances = (sign: number) => {
@@ -796,6 +822,7 @@ function createProceduralHandFootDetails(input: {
     const radii = [0.0105, 0.0090, 0.0080, 0.0071, 0.0062] as const;
     const skin: EllipsoidInstance[] = [];
     const nails: EllipsoidInstance[] = [];
+    const phalangesPerToe = [2, 3, 3, 3, 3] as const;
     for (let i = 0; i < 5; i += 1) {
       const offsetX = (-sign * 0.024 + sign * 0.015 * i) * input.bodyScale.x;
       const length = lengths[i]! * unitScale;
@@ -804,21 +831,43 @@ function createProceduralHandFootDetails(input: {
       const direction = new THREE.Vector3(spread, 0, 1).normalize();
       const rotation = new THREE.Quaternion().setFromUnitVectors(xAxis, direction);
       const base = new THREE.Vector3(offsetX, -0.004 * input.verticalScale, 0);
-      skin.push(
-        { position: base.clone().addScaledVector(direction, length * 0.31), scale: new THREE.Vector3(length * 0.43, radius * 0.78, radius), rotation },
-        { position: base.clone().addScaledVector(direction, length * 0.72), scale: new THREE.Vector3(length * 0.33, radius * 0.68, radius * 0.83), rotation },
-      );
+      const isHallux = i === 0;
+      const centers = isHallux ? [0.30, 0.75] : [0.20, 0.51, 0.81];
+      const halfLengths = isHallux ? [0.31, 0.27] : [0.25, 0.24, 0.19];
+      const radiusFactors = isHallux ? [1, 0.84] : [1, 0.9, 0.78];
+      for (let segment = 0; segment < phalangesPerToe[i]; segment += 1) {
+        skin.push({
+          position: base.clone().addScaledVector(direction, length * centers[segment]),
+          scale: new THREE.Vector3(
+            length * halfLengths[segment],
+            radius * 0.78 * radiusFactors[segment],
+            radius * radiusFactors[segment],
+          ),
+          rotation,
+        });
+        if (segment < phalangesPerToe[i] - 1) {
+          const jointAt = isHallux ? 0.53 : segment === 0 ? 0.36 : 0.67;
+          const jointRadius = radius * 0.76 * (isHallux ? 0.9 : 0.86);
+          skin.push({
+            position: base.clone().addScaledVector(direction, length * jointAt),
+            scale: new THREE.Vector3(length * 0.075, jointRadius, jointRadius * 0.92),
+            rotation,
+          });
+        }
+      }
       nails.push({
-        position: base.clone().addScaledVector(direction, length * 0.91).addScaledVector(yAxis, radius * 0.72),
+        position: base.clone().addScaledVector(direction, length * 0.94).addScaledVector(yAxis, radius * 0.70),
         scale: new THREE.Vector3(length * 0.12, radius * 0.15, radius * 0.48),
         rotation,
       });
     }
-    return { skin, nails };
+    return { skin, nails, phalangesPerToe, phalangeCount: phalangesPerToe.reduce((sum, count) => sum + count, 0) };
   };
 
   let handCount = 0;
   let footCount = 0;
+  let fingerPhalangeCount = 0;
+  let toePhalangeCount = 0;
   try {
     for (const [side, sign] of [['Left', 1], ['Right', -1]] as const) {
       const handBone = input.bones.get(side + 'Hand');
@@ -832,6 +881,10 @@ function createProceduralHandFootDetails(input: {
       geometries.push(handNails);
       const handMesh = new THREE.Mesh(handSkin, skinMaterial);
       handMesh.name = 'HandDigits_' + side;
+      handMesh.userData.digits = 5;
+      handMesh.userData.phalangesPerDigit = handInstances.phalangesPerFinger;
+      handMesh.userData.phalangeSegmentCount = handInstances.phalangeCount;
+      fingerPhalangeCount += handInstances.phalangeCount;
       handMesh.castShadow = true;
       handMesh.receiveShadow = true;
       const handNailMesh = new THREE.Mesh(handNails, nailMaterial);
@@ -847,6 +900,10 @@ function createProceduralHandFootDetails(input: {
       geometries.push(toeNails);
       const toeMesh = new THREE.Mesh(toeSkin, skinMaterial);
       toeMesh.name = 'FootDigits_' + side;
+      toeMesh.userData.digits = 5;
+      toeMesh.userData.phalangesPerDigit = toeInstances.phalangesPerToe;
+      toeMesh.userData.phalangeSegmentCount = toeInstances.phalangeCount;
+      toePhalangeCount += toeInstances.phalangeCount;
       toeMesh.castShadow = true;
       toeMesh.receiveShadow = true;
       const toeNailMesh = new THREE.Mesh(toeNails, nailMaterial);
@@ -862,7 +919,10 @@ function createProceduralHandFootDetails(input: {
   } finally {
     source.dispose();
   }
-  return { geometries, materials, handCount, fingerCount: handCount * 5, footCount, toeCount: footCount * 5 };
+  return {
+    geometries, materials, handCount, fingerCount: handCount * 5, footCount, toeCount: footCount * 5,
+    fingerPhalangeCount, toePhalangeCount,
+  };
 }
 
 export function generateHumanoidAsset(options: HumanoidGenerationOptions): HumanoidAsset {
@@ -1318,14 +1378,20 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
     qualityTier,
     artStyle,
   });
-  root.userData.appendageDetailPipeline = appendageResources.handCount > 0 ? 'MUNGIL_PROCEDURAL_HAND_FOOT_DETAILS_V1' : 'none';
+  root.userData.appendageDetailPipeline = appendageResources.handCount > 0
+    ? 'MUNGIL_PROCEDURAL_HAND_FOOT_DETAILS_V2_PHALANGE_SURFACES'
+    : 'none';
   root.userData.proceduralHandCount = appendageResources.handCount;
   root.userData.proceduralFingerCount = appendageResources.fingerCount;
   root.userData.proceduralFootCount = appendageResources.footCount;
   root.userData.proceduralToeCount = appendageResources.toeCount;
+  root.userData.proceduralFingerPhalangeCount = appendageResources.fingerPhalangeCount;
+  root.userData.proceduralToePhalangeCount = appendageResources.toePhalangeCount;
   mesh.userData.appendageDetailPipeline = root.userData.appendageDetailPipeline;
   mesh.userData.proceduralFingerCount = appendageResources.fingerCount;
   mesh.userData.proceduralToeCount = appendageResources.toeCount;
+  mesh.userData.proceduralFingerPhalangeCount = appendageResources.fingerPhalangeCount;
+  mesh.userData.proceduralToePhalangeCount = appendageResources.toePhalangeCount;
 
   const disposeEyeResources = () => {
     eyeResources.geometries.forEach((geometry) => geometry.dispose());

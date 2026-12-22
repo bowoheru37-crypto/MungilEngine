@@ -579,3 +579,11 @@ Selection note: these ten repositories were selected for domain coverage, sustai
 - For any future reuse, pin exact commit and exact model/checkpoint; review code, model, dataset, extension, asset, voice/likeness and dependency licenses independently. A permissive repository license does not grant rights to every model weight or generated likeness.
 - For facial work, use geometric landmarks with explicit consent and data minimization. Do not introduce identity recognition, identity search or biometric identity templates as a character-generation dependency.
 - High-compute image/video/music models remain optional server-side provider adapters; mobile runtime consumes validated, compressed artifacts. Provider success is not artifact acceptance.
+
+
+## Hand and foot phalange surface refinement — 22 December 2026
+
+- The existing realistic appendage detail owner now models the thumb and hallux with two visible phalange surface segments and the remaining four digits with three segments each, plus bounded joint-transition volumes and distal nail plates.
+- Each hand and foot exposes validated mesh metadata with the phalanges-per-digit pattern [2, 3, 3, 3, 3] and a 14-segment count; both hands and both feet report 28 segments each. The existing 29-bone humanoid skeleton and GLB joint contract remain unchanged.
+- This is surface-level anatomical segmentation attached to the existing hand/toes bones. It is **not** independent finger/toe skeletal articulation, tendon simulation, deformable skin or artist-approved anatomy. Those remain separate acceptance requirements.
+- Non-realistic styles allocate none of the additional geometry. Mobile/hero/cinematic detail density continues to follow the existing quality-tier sphere tessellation.
