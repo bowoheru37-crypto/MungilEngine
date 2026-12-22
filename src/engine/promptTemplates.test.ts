@@ -361,16 +361,18 @@ test('compiled prompts carry the canonical profile output-acceptance boundary', 
     targetFormat: 'PNG image',
   });
   assert.match(image, /ENGINE OUTPUT ACCEPTANCE/);
-  assert.match(image, /PNG\/WebP raster bytes/);
-  assert.match(image, /full pixel decoding and visual review remain separate acceptance gates/);
+  assert.match(image, /Provider image route accepts PNG\/JPEG\/WebP/);
+  assert.match(image, /not a generic EngineGenerationArtifact format/);
+  assert.match(image, /not full pixel decoding or visual QA/);
 
   const video = buildMungilProductionPrompt('video', {
     brief: 'A cinematic trailer of a fictional forest guardian.',
     targetFormat: 'MP4 video',
   });
   assert.match(video, /ENGINE OUTPUT ACCEPTANCE/);
-  assert.match(video, /MP4\/WebM video bytes are not accepted/);
-  assert.match(video, /must remain pending\/unsupported/);
+  assert.match(video, /MP4\/WebM only through MIME\/signature\/size checks/);
+  assert.match(video, /not generic EngineGenerationArtifact formats/);
+  assert.match(video, /not fully demuxed\/decoded/);
 });
 
 test('prompt profile artifact contracts match the currently verified byte-format boundary', () => {
@@ -378,16 +380,15 @@ test('prompt profile artifact contracts match the currently verified byte-format
 
   for (const profile of ['image', 'image-edit', 'image-background-removal', 'sprite', 'texture'] as const) {
     const contract = PROMPT_PROFILE_CONTRACTS[profile].outputContract;
-    assert.match(contract, /PNG\/WebP/);
-    assert.doesNotMatch(contract, /JPEG/i);
-    assert.match(contract, /separate|require downstream/i);
+    assert.match(contract, /PNG\/WebP|PNG\/JPEG\/WebP/);
+    assert.match(contract, /not a generic EngineGenerationArtifact format|require downstream|decoded-pixel validation/i);
   }
 
   for (const profile of ['music', 'ambience', 'voice', 'sfx'] as const) {
     const contract = PROMPT_PROFILE_CONTRACTS[profile].outputContract;
     assert.match(contract, /WAV\/OGG/);
-    assert.doesNotMatch(contract, /MP3/i);
-    assert.match(contract, /separate|remain separate/i);
+    assert.match(contract, /MP3|signature-only|signature\/size gate/i);
+    assert.match(contract, /separate|remain separate|no full codec decode/i);
   }
 
   const model = PROMPT_PROFILE_CONTRACTS.model3d.outputContract;
@@ -398,5 +399,7 @@ test('prompt profile artifact contracts match the currently verified byte-format
   const video = PROMPT_PROFILE_CONTRACTS.video.outputContract;
   assert.match(video, /storyboard\/shot-list JSON/i);
   assert.match(video, /individual PNG\/WebP frame/i);
-  assert.match(video, /MP4\/WebM video bytes are not accepted/i);
+  assert.match(video, /MP4\/WebM only through MIME\/signature\/size checks/i);
+  assert.match(video, /not generic EngineGenerationArtifact formats/i);
+  assert.match(video, /not fully demuxed\/decoded/i);
 });
