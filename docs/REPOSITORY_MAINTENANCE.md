@@ -47,6 +47,11 @@ The focused semantic consolidation is tracked in [PR #677](https://github.com/bo
 - RuntimeKernel normal and fault teardown now share one reverse-order resource-release owner while preserving the distinct final states.
 - OBJ-to-GLB paths now share triangle-normal accumulation and vertex-normal normalization for grouped and flat mesh inputs; the grouped material index traversal remains distinct.
 - Media decoder RGB hex parsing now reuses the canonical color parser rather than maintaining a duplicate parser.
+- Prompt builders share one priority/guardrail header constructor; prompt text and prioritized prompt IR retain their separate assembly paths.
+- Low/high shelf EQ coefficients share one parameterized biquad implementation with opposite shelf signs; the acoustic formulas remain mathematically distinct.
+- Bounded crowd-neighbor insertion now uses one in-place sorted insertion path for both initial fill and replacement, retaining the fixed scratch arrays and tie-breaking.
+- Local provider-vault save and clear operations share one auth-generation-aware status/error handler; the server-backed clear flow remains separate.
+- Cloud Run validation and failover smoke scripts share local port allocation and readiness polling through `scripts/helpers/local-http-server.mjs`, with their different early-exit messages preserved.
 
 A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57ae2aa71bb652bbebba4` contained 915 entries and was not truncated. Exact blob-hash comparison found three duplicate-content groups:
 
