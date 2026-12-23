@@ -1,6 +1,6 @@
 import { createHash, createPublicKey, verify, type JsonWebKey, type KeyObject } from 'node:crypto';
 import { isPlainRecord, readBoundedResponseText, stripUnsafeKeysDeep } from './runtime/core.ts';
-import { resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 /**
  * Server-side Firebase ID Token verifier (SecureToken RS256 JWKS + session revocation watermarks).
@@ -202,17 +202,7 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
   private async execCommand<T>(command: unknown[]): Promise<T> {
     let response: Response;
     try {
-      response = await fetch(this.url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(command),
-        redirect: 'error',
-        signal: AbortSignal.timeout(this.timeoutMs),
-        cache: 'no-store',
-      });
+      response = await fetch(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
     } catch {
       throw new FirebaseTokenVerificationError(
         'FIREBASE_REVOCATION_UNAVAILABLE',
