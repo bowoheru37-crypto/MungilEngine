@@ -146,6 +146,27 @@ class LocalModelStoreTest {
         }
     }
 
+
+    @Test
+    fun acceptsLocalSafImportMarkerAndDetectsPostImportCorruption() = runBlocking {
+        val root = createTempDir(prefix = "mungil-model-store-")
+        try {
+            val store = LocalModelStore(root, minimumFreeBytesAfterImport = 0)
+            val bytes = validGguf()
+            val record = store.importGguf(
+                ByteArrayInputStream(bytes),
+                "local/imported-model",
+                "local-import",
+                license = "User-provided"
+            )
+            assertTrue(store.verifyModel(record.id))
+            File(root, record.fileName).writeBytes(bytes + byteArrayOf(1))
+            assertFalse(store.verifyModel(record.id))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun validGguf(version: Int = 3): ByteArray {
         val bytes = ByteArray(64)
         bytes[0] = 'G'.code.toByte()
