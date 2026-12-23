@@ -13,11 +13,47 @@ Mungil AI Development Center is the single server-side orchestration surface for
 | NVIDIA NIM | `NVIDIA_API_KEY` | Structured text / coding prompts | Model-specific free prototype endpoints; availability can change |
 | Cohere | `COHERE_API_KEY` | Structured text / coding prompts | Account/model-dependent trial or free allowance |
 | LM Studio | `LM_STUDIO_BASE_URL` or `LM_STUDIO_WS_URL` | Local text, coding and vision adapters | Local inference; hardware and electricity costs still apply |
+| Ollama | `OLLAMA_BASE_URL`, optional `OLLAMA_API_KEY`, `OLLAMA_TEXT_MODEL` | Server-side structured text/coding; Android local text chat and structured review | Local/self-hosted inference; host hardware and electricity costs apply |
 | Meta Muse | `META_MODEL_API_KEY` | Existing structured text adapter | Not assumed free; excluded by default free-only routing |
 | Stability AI / ComfyUI / Stable Diffusion | Existing image provider settings | Existing image generation | Local providers remain available; hosted Stability usage is not assumed free |
 | Gemini media APIs | Existing server-side media integration | Existing music/video paths | Must be checked against the selected account's current quota and billing tier |
 
 Provider capabilities in the registry are separated from implemented task adapters. A listed capability is not proof that a task adapter exists.
+
+## Provider configuration contract
+
+Configure provider credentials only in server-side secrets (Vercel/GitHub Environment secrets or the deployment secret manager). Model IDs and endpoint origins are non-secret configuration values. Never place provider credentials in `VITE_*`, browser storage, Android resources, project archives, logs, or committed files.
+
+| Provider group | Required server secret(s) | Optional non-secret settings | Runtime boundary |
+|---|---|---|---|
+| Gemini | `GEMINI_API_KEY` | `GEMINI_TEXT_MODEL` | Server text adapter; free-tier eligibility and data handling are account/region dependent. |
+| OpenAI | `OPENAI_API_KEY` | `OPENAI_TEXT_MODEL` | Server text/coding adapter; paid/account-billed and excluded by default free-only routing. |
+| Groq | `GROQ_API_KEY` | `GROQ_TEXT_MODEL` | Server text adapter; model/account rate limits apply. |
+| Cerebras | `CEREBRAS_API_KEY` | `CEREBRAS_TEXT_MODEL` | Server text/coding adapter; verify current model/account quota. |
+| NVIDIA NIM | `NVIDIA_API_KEY` | `NVIDIA_TEXT_MODEL` | Server text/coding adapter; endpoint/model access is account-dependent. |
+| Mistral | `MISTRAL_API_KEY` | `MISTRAL_TEXT_MODEL` | Server text/coding adapter; plan and model access vary. |
+| Cohere | `COHERE_API_KEY` | `COHERE_TEXT_MODEL` | Server text/coding adapter; trial and model access vary. |
+| Cloudflare Workers AI | `CLOUDFLARE_API_TOKEN` | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_TEXT_MODEL` | Server text and existing image adapters; Neurons and billing limits apply. |
+| Hugging Face | `HF_TOKEN` | `HF_TEXT_MODEL`, `HF_IMAGE_MODEL` | Only the task adapters listed in the registry are available. |
+| GitHub Models | `GITHUB_MODELS_TOKEN` | `GITHUB_MODELS_TEXT_MODEL` | Server text adapter; account and model quotas apply. |
+| OpenRouter | `OPENROUTER_API_KEY` | `OPENROUTER_FREE_MODEL` | Server text adapter; free-model availability is dynamic. |
+| Ollama | Optional `OLLAMA_API_KEY` for an authenticated proxy | `OLLAMA_BASE_URL`, `OLLAMA_TEXT_MODEL` | Server text adapter; local/VPS host must be reachable from the backend. |
+| Meta Muse | `META_MODEL_API_KEY` | `META_TEXT_MODEL` | Server text adapter; excluded while free-only mode is enabled. |
+| Image providers | Provider-specific secrets in [Image Generation Providers](IMAGE_GENERATION_PROVIDERS.md) | `IMAGE_GENERATION_PROVIDER`, workflow/model settings | Image adapters only; text capability does not imply image generation. |
+
+### Ollama deployment settings
+
+- Local development: `OLLAMA_BASE_URL=http://127.0.0.1:11434`; install the selected model on that Ollama host and set `OLLAMA_TEXT_MODEL`.
+- Optional `OLLAMA_API_KEY` is a Bearer token for a reverse proxy that actually enforces authentication. Ollama's local API does not add authentication by itself.
+- For a remote VPS, bind Ollama to a private interface and expose only a TLS reverse proxy with authentication, request-size limits and network allowlisting. Do not expose port 11434 directly.
+- A Vercel function cannot reach a developer laptop's loopback or private LAN. Its Ollama endpoint must be a reachable public HTTPS origin; keep the host protected and allowlisted.
+- Android's local Ollama adapter is configured in the existing Studio Agent/Local AI UI. Its optional token is held in session state and is not persisted. Loopback HTTP is allowed; private-LAN HTTP requires explicit opt-in; public HTTP is rejected.
+- The Android Ollama adapter reuses `LocalLlmBackend`, `LocalLlmCoordinator` and the bounded OpenAI-compatible HTTP provider. It is text-only; do not advertise model pull/unload, vision, embeddings, streaming or tool execution as integrated.
+- Ollama is a local/server adapter, not the standalone offline GGUF runtime. The Android in-process llama.cpp/JNI backend remains blocked on the exact API-21 native build and device acceptance gates in [Offline-first local AI adoption](OFFLINE_FIRST_LOCAL_AI.md).
+
+### Image provider distinction
+
+`COMFYUI_BASE_URL`, `COMFYUI_WORKFLOW_JSON` and `COMFYUI_NODE_MAP_JSON` configure the existing self-hosted ComfyUI adapter. They do not configure Comfy Cloud. Do not add a Comfy Cloud key to deployment settings until a server-side Cloud API adapter, auth handling, job lifecycle, bounded artifact retrieval and tests are implemented.
 
 ## Prompt generator production acceptance
 
