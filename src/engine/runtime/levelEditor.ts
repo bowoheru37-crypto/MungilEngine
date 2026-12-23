@@ -10,6 +10,7 @@
  */
 
 import { createPhysicsConfig } from '../engineCore.ts';
+import { clamp } from './core.ts';
 import type { EntityPhysicsConfig, PhysicsPresetId } from '../types.ts';
 import type { TileLayer2D, Tilemap2D } from './tilemap2d.ts';
 
@@ -418,7 +419,7 @@ export function paintBrushStroke(
   radius = 0,
   opts: { shape?: 'square' | 'circle'; mirrorX?: boolean } = {}
 ): Tilemap2D {
-  const safeRadius = Math.max(0, Math.min(MAX_BRUSH_RADIUS, Math.floor(radius)));
+  const safeRadius = clamp(Math.floor(radius), 0, MAX_BRUSH_RADIUS);
   const safeTileId = Number.isInteger(tileId) && tileId >= 0 && tileId <= 64 ? tileId : 0;
   const layer = map.layers.find((l) => l.id === layerId);
   if (!layer) return paintTileCell(map, layerId, col, row, safeTileId);
