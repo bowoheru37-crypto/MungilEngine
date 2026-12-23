@@ -31,10 +31,10 @@ No wholesale fork or source copy is authorized by this decision. Pin exact upstr
 
 1. Keep the existing Compose Studio Agent / Local AI UI, `LocalLlmBackend`, and `LocalLlmCoordinator` as the only application-level owners.
 2. Make Mungil Language the deterministic policy/task layer for local-AI work: it defines bounded task intent, allowed capabilities, generation budgets, and validated hand-off data. It must reuse the existing Typed IR / MBIN2 / C99 backend semantics and canonical GameSpec/asset pipeline; it must not create a second planner or provider registry.
-3. Keep JNI as a minimal Android ABI adapter, not as the place where task policy or prompt planning lives. The adapter owns only Android/native lifecycle and conversion of bounded host-owned buffers/handles. It forwards approved inference calls to the one pinned llama.cpp C API implementation. Kotlin still implements `LocalLlmBackend`; its JNI implementation delegates policy decisions to the Mungil Language host contract and native inference to llama.cpp.
+3. Keep JNI as a minimal Android ABI adapter, not as the place where task policy or prompt planning lives. The adapter owns only Android/native lifecycle and conversion of bounded host-owned buffers/handles. It forwards approved inference calls to the one pinned llama.cpp C API implementation. Kotlin still implements `LocalLlmBackend`; the future JNI implementation will route approved task policy through the Mungil Language host contract and native inference to llama.cpp.
 4. Do not claim that Mungil Language can currently replace JNI: Typed IR v1 supports only `i32`, `q8`, `bool`, and `void`; its C99 backend has no string/byte-array types, external host imports, pointer types, or FFI. Add a versioned, capability-gated host-call ABI before wiring `.mg` modules into native inference. Use opaque integer handles and caller-owned bounded buffers; never expose raw native pointers to `.mg` programs.
 5. Build a portable CPU-only NDK baseline compatible with minSdk 21. Keep optional optimized builds behind runtime feature detection. Current upstream llama.cpp Android examples show newer optimized Android platform settings; do not copy those settings blindly into the API-21 baseline.
-4. Store models under app-private persistent storage (for example, `noBackupFilesDir/models` or a dedicated private files directory). Do not put weights in the APK, assets bundle, public storage, or backup payload.
+6. Store models under app-private persistent storage (for example, `noBackupFilesDir/models` or a dedicated private files directory). Do not put weights in the APK, assets bundle, public storage, or backup payload.
 5. Support user-initiated HTTPS download and Android Storage Access Framework import. Use resumable downloads, a temporary `.part` file, atomic finalization, size limits, cancellation, free-space checks, and SHA-256 verification. Do not load a partial file.
 6. Record model ID, source, exact filename, byte size, format, quantization, license, expected checksum when the publisher provides one, computed checksum, and runtime compatibility. A computed local checksum detects later corruption but does not authenticate an untrusted first download.
 7. Default to CPU inference, context 1,024, output 256, and adaptive 2–4 threads. Start with GPU off; expose acceleration only after device-specific tests. Benchmark and enforce memory/latency gates before marking a model READY.
@@ -102,7 +102,7 @@ Production remains HOLD until these gates pass.
 6. **Browser PWA:** wllama worker, OPFS storage, service worker shell, offline recovery, WebGPU optional.
 7. **Desktop and extensions:** llama.cpp/Ollama adapter parity, then embeddings/RAG, vision, audio, and local image workflows only where hardware supports them.
 
-Do not start phases 5–6 before Android storage/runtime and game-generation acceptance are stable.
+Do not start phases 6–7 before Android storage/runtime and game-generation acceptance are stable.
 
 ## External references
 
