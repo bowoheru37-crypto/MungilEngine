@@ -2041,3 +2041,14 @@ Remaining acceptance work: visual review across all 12 UI art styles and scene g
 - Dependabot recreated/split PR #649 into the single-dependency update `kotlinx-coroutines 1.10.2 → 1.11.0`, exact head `ec7c6dec792690f91eea183351d010be59fa98dd`. This removes the API-37-only Navigation/Lifecycle artifacts from the candidate. Web/TypeScript, CodeQL and Android checks for this exact head are still running; no merge is claimed.
 - PR #650 (Firebase BoM 35.3.0) is now CLOSED WITHOUT MERGE after its confirmed API 24 App Check Debug conflict. This is a rejected dependency update, not a merged change. Reconsider only through a separately tested Firebase set that preserves API 21.
 - Current open PR inventory is now one item: #649. The API21 minimum is unchanged. Production remains HOLD until exact-head CI completes and required acceptance evidence is green.
+
+
+## PR #677 semantic deduplication continuation — 23 December 2026
+
+- Continued the existing canonical-owner consolidation in PR #677; no parallel runtime, parser, compiler, registry, asset pipeline or orchestrator was introduced.
+- Additional shared owners: cloud-save mutation commit flow, archive asset progress reporting, BMP bitfield mask validation, 3D hierarchy transform writes, compiled-image asset persistence records and canonical-envelope reference extraction.
+- TypeScript `tsc --noEmit` passed on the working snapshot. The focused regression set passed 50 tests across cloud saves, asset intake, archive export/import, compiled asset persistence and 3D navigation.
+- The full parallel `npm test` process exited 137 in the small compute environment (resource exhaustion). This is not a full-suite pass. `npm run build` was not run after that termination.
+- A jscpd 4.0.5 scan of a working-tree snapshot based on `cd9299cb2ecee44c0a2b1986326cb2c713598d4b` covered 529 source/config files and 136,477 lines. It found 65 clone pairs overall (748 duplicated lines, 0.55%); 32 candidate pairs remained after excluding test/spec paths. These are syntactic candidates, not confirmed semantic duplicates, and the branch advanced after the scan.
+- Current exact-head semantic scan, full candidate classification, full suite/build and current Web/Android/Cloud Run checks remain outstanding. PR #677 remains Draft and unmerged. Do not claim repository-wide duplication has been eliminated.
+- Preserve distinct collision-axis behavior, platform-specific adapters, provider-specific error contracts, format-specific binary validation and low-end hot loops unless a shared implementation can preserve their exact contracts and measured performance.
