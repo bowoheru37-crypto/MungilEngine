@@ -167,6 +167,38 @@ class LocalModelDownloaderTest {
         }
     }
 
+    @Test
+    fun rejectsDownloadWhenStorageReserveCannotBeSatisfied() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-storage-")
+        try {
+            val bytes = validGguf()
+            val connection = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_OK,
+                bytes,
+                mapOf("Content-Length" to bytes.size.toString(), "ETag" to "\"revision-1\"")
+            )
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                File(root, "staging"),
+                minimumFreeBytes = Long.MAX_VALUE,
+                connectionFactory = { connection }
+            )
+
+            try {
+                downloader.download(LocalModelDownloadSpec(MODEL_ID, SOURCE, "Apache-2.0"))
+                throw AssertionError("Expected storage reserve rejection")
+            } catch (_: java.io.IOException) {
+                // Expected: overflow-safe storage arithmetic rejects the request.
+            }
+            assertTrue(store.listModels().isEmpty())
+            assertFalse(File(root, "staging").listFiles().orEmpty().any { it.name.endsWith(".part") })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private class FakeConnection(
         url: URL,
         private val status: Int,
