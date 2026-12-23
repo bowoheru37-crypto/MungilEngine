@@ -577,39 +577,7 @@ export class OfflineFirstCloudSaveManager {
       syncVersion: this.record.syncVersion,
     };
 
-    const nextChecksum = computeCloudSaveChecksum({
-      ...candidateBase,
-      syncVersion: this.record.syncVersion + 1,
-    });
-    const currentComparable = computeCloudSaveChecksum({
-      ...candidateBase,
-      syncVersion: this.record.syncVersion,
-    });
-    if (currentComparable === this.record.checksum) {
-      return this.record;
-    }
-
-    const bumped = {
-      ...candidateBase,
-      syncVersion: this.record.syncVersion + 1,
-    };
-    this.record = {
-      ...bumped,
-      checksum: nextChecksum,
-      updatedAtIso: new Date().toISOString(),
-      pendingSync: true,
-    };
-    this.persistLocal();
-
-    if (this.user && this.online && this.transport?.isConfigured()) {
-      this.status = 'syncing';
-      this.scheduleFlush(1500);
-    } else {
-      this.status = 'offline_queued';
-    }
-
-    this.notify();
-    return this.record;
+    return this.commitRecordMutation(candidateBase);
   }
 
   recordSettingsUpdate(partial: Partial<CloudSaveSettings>): CloudSaveRecord {
@@ -633,15 +601,14 @@ export class OfflineFirstCloudSaveManager {
       settings,
       syncVersion: this.record.syncVersion,
     };
-    const currentComparable = computeCloudSaveChecksum(candidateBase);
-    if (currentComparable === this.record.checksum) {
-      return this.record;
-    }
-    const nextVersion = this.record.syncVersion + 1;
-    const bumped = {
-      ...candidateBase,
-      syncVersion: nextVersion,
-    };
+    return this.commitRecordMutation(candidateBase);
+  }
+
+  private commitRecordMutation(
+    candidateBase: Omit<CloudSaveRecord, 'checksum' | 'updatedAtIso' | 'pendingSync'>
+  ): CloudSaveRecord {
+    if (computeCloudSaveChecksum(candidateBase) === this.record.checksum) return this.record;
+    const bumped = { ...candidateBase, syncVersion: this.record.syncVersion + 1 };
     this.record = {
       ...bumped,
       checksum: computeCloudSaveChecksum(bumped),
@@ -649,14 +616,12 @@ export class OfflineFirstCloudSaveManager {
       pendingSync: true,
     };
     this.persistLocal();
-
     if (this.user && this.online && this.transport?.isConfigured()) {
       this.status = 'syncing';
       this.scheduleFlush(1500);
     } else {
       this.status = 'offline_queued';
     }
-
     this.notify();
     return this.record;
   }
