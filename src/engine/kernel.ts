@@ -183,19 +183,7 @@ export class RuntimeKernel<C extends KernelContext> {
 
   dispose(): void {
     if (this.state === 'disposed') return;
-    this.clock.pause();
-    this.resources.dispose();
-    for (let i = this.initializedCount - 1; i >= 0; i--) {
-      const system = this.systems[i];
-      try {
-        system?.dispose?.();
-      } catch (error) {
-        if (system) this.notifyError(system.id, error);
-      }
-    }
-    this.systems.length = 0;
-    this.initializedCount = 0;
-    this.state = 'disposed';
+    this.releaseSystems('disposed');
   }
 
   private notifyError(systemId: string, error: unknown): void {
@@ -214,6 +202,10 @@ export class RuntimeKernel<C extends KernelContext> {
   }
 
   private disposeFaulted(): void {
+    this.releaseSystems('faulted');
+  }
+
+  private releaseSystems(finalState: 'disposed' | 'faulted'): void {
     this.clock.pause();
     this.resources.dispose();
     for (let i = this.initializedCount - 1; i >= 0; i--) {
@@ -226,7 +218,7 @@ export class RuntimeKernel<C extends KernelContext> {
     }
     this.systems.length = 0;
     this.initializedCount = 0;
-    this.state = 'faulted';
+    this.state = finalState;
   }
 
   get status(): KernelState {
