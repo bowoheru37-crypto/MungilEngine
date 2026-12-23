@@ -92,3 +92,26 @@ Do not delete workflows just because they are old, infrequently triggered, slow,
 - A Dependency Review success with no head snapshot is not proof of a clean graph. The main Gradle dependency-submission workflow must first publish a comparable canonical main snapshot; then rerun the PR Dependency Review against that baseline.
 - The first PR #569 Web Dependency Review invocation completed with `No snapshots were found for the head SHA` and zero detected advisories. It is explicitly recorded as **inconclusive**, not a vulnerability-free result.
 - Require exact-head Android JVM tests, debug/release APK builds, API 21 compatibility, instrumentation, Web/TypeScript and CodeQL results before changing the PR from draft. Require a successful post-merge main dependency submission and fresh dependency inventory before closing issue #353 or #110.
+
+
+## 2026-12-23 continuation audit — PR and mainline CI reconciliation
+
+**Audited main before this documentation update:** `a82ff2c59abe87a60c530a13c21d0a223a59cc15`.
+
+- PR #651 merged as `a82ff2c59abe87a60c530a13c21d0a223a59cc15`. Its exact-head Web Node 22/24/26, Dependency Review, configured CodeQL and portable-core checks passed. Android source/build/instrumentation/API21 jobs were skipped because this PR changed GitHub Actions workflow files only.
+- PR #663 merged as `08cbe61786f066abdeb3595a3f8e29b9e807283a`; PR #666 merged as `b0e9d82d35fc4e5d4f686a3a0bf9b1d819e4d091`; PR #669 merged as `256fd882c4dea36486f38e5c1202d64c52caf552`; PR #672 merged as `30a15c54dae173a1f9aaa2dafaeedee965e4e186`.
+- PR #649 remains open: Android job failed `:app:checkDebugAarMetadata` because Navigation Compose 2.10.2 requires compileSdk 37+, while the app compiles against 36. This is tracked under issue #353.
+- PR #650 remains open: Android manifest merge failed because Firebase App Check Debug 20.1.1 requires minSdk 24, conflicting with the supported API 21 floor. Do not force the manifest merger or raise minSdk; choose compatible Firebase artifacts.
+- The findings were posted as comments to PR #649, PR #650 and issue #353. No failed dependency PR was merged.
+
+### Mainline workflow evidence
+
+| Workflow | Run ID | Result at audit |
+|---|---:|---|
+| Mungil Web & TypeScript CI | 51219460996 | In progress; Node 22/26, Dependency Review, CodeQL Actions/Python passed; Node 24 and CodeQL C/C++ and JavaScript/TypeScript were still running. |
+| MUNGIL Android CI | 51219460954 | Completed; Android scope passed, while Android build, instrumentation and API21 jobs were skipped for workflow-only changes. |
+| Portable Core CI | 51219460986 | Passed: GCC, Clang, WASM, JSON fixtures, Go, LuaJIT, Python and fuzz. |
+
+The earlier mainline runs after PR #669 (51219042135 and 51219042105) were cancelled when PR #651 advanced main. Cancellation is not a test failure and is not a passing result. The workflow-scope skip on run 51219460954 is not Android source validation. A fresh run is required after the status-documentation commit, and any exact-head Android acceptance must still be recorded separately.
+
+**Policy reaffirmed:** workflow-only changes do not prove Android runtime compatibility; compileSdk upgrades must remain separate from minSdk 21; do not merge a dependency PR with failed Android build/instrumentation checks; a passing CI run does not establish live provider, production identity, cross-device recovery or physical-device acceptance.
