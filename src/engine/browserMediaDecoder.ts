@@ -17,7 +17,7 @@ import {
   type MungilCompiledImagePackage,
   type MungilImageAssetRole,
 } from './mungilImageCompiler.ts';
-import { base64ToUint8, clampByte, readU32BE, uint8ToBase64 } from './runtime/core.ts';
+import { base64ToUint8, clampByte, parseHexRgb, readU32BE, uint8ToBase64 } from './runtime/core.ts';
 import {
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
@@ -105,10 +105,8 @@ function toHexColor(r: number, g: number, b: number): string {
 }
 
 function parseHexColor(hex: string): [number, number, number] | null {
-  const m = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
-  if (!m) return null;
-  const v = parseInt(m[1]!, 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  const normalized = hex.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(normalized) ? parseHexRgb(normalized) : null;
 }
 
 function writeU32BE(buf: Uint8Array, offset: number, val: number): void {
