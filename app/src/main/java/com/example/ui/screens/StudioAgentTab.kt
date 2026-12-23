@@ -312,19 +312,20 @@ fun StudioAgentTab(
                     var lmToken by remember { mutableStateOf("") } // Ephemeral in-memory only; never persisted
                     var showToken by remember { mutableStateOf(false) }
                     var enableEnhancement by remember { mutableStateOf(true) }
+                    var modelQuantization by remember { mutableStateOf("Q4_K_M") }
 
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Optional LM Studio & Hybrid Planner", style = MaterialTheme.typography.titleMedium)
+                            Text("Optional Local AI (LM Studio / Ollama) & Hybrid Planner", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Tier 0 LocalAiCore stays authoritative. Enable LM Studio over HTTPS or private LAN for optional design review.",
+                                "Tier 0 LocalAiCore stays authoritative. Connect LM Studio (port 1234) or Ollama (port 11434) over HTTPS or explicit private LAN for optional structured design review.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedTextField(
                                 value = lmState.endpointUrl,
                                 onValueChange = { viewModel.updateLmStudioDraft(endpointUrl = it) },
-                                label = { Text("LM Studio Endpoint Origin") },
+                                label = { Text("Local AI Endpoint Origin") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("lm_studio_endpoint_input")
                             )
@@ -364,7 +365,7 @@ fun StudioAgentTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Attach Optional LM Studio Review", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                Text("Attach Optional Local AI Review", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                                 Switch(
                                     checked = enableEnhancement,
                                     onCheckedChange = { enableEnhancement = it }
@@ -384,6 +385,73 @@ fun StudioAgentTab(
                                         )
                                     }
                                 }
+                            }
+                            if (lmState.endpointUrl.contains(":11434")) {
+                                Text("Ollama model selection", style = MaterialTheme.typography.titleSmall)
+                                Text("Use Probe Models to discover installed Ollama models. Native Ollama pull/list management is not yet connected here.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Text("LM Studio model management", style = MaterialTheme.typography.titleSmall)
+                                Text("Catalog, download, load and unload use LM Studio native API.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = { viewModel.refreshLmStudioCatalog(lmState.endpointUrl, lmState.modelId, lmState.allowPrivateNetwork, lmToken) },
+                                    enabled = !lmState.modelManagementBusy && !lmState.probing,
+                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("lm_studio_catalog_btn")
+                                ) { Text(if (lmState.modelManagementBusy) "Working..." else "Refresh Catalog") }
+                                OutlinedButton(
+                                    onClick = { viewModel.downloadLmStudioModel(lmState.modelId, modelQuantization.ifBlank { null }, lmState.endpointUrl, lmState.allowPrivateNetwork, lmToken) },
+                                    enabled = !lmState.modelManagementBusy && lmState.modelId.isNotBlank(),
+                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("lm_studio_download_btn")
+                                ) { Text("Download Model") }
+                            }
+                            OutlinedTextField(
+                                value = modelQuantization,
+                                onValueChange = { modelQuantization = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '-' }.take(32) },
+                                label = { Text("Download quantization (e.g. Q4_K_M)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().testTag("lm_studio_quantization_input")
+                            )
+                            lmState.downloadStatus?.let { download ->
+                                Text(
+                                    "Download ${download.status}" + (download.downloadedBytes?.let { done -> download.totalSizeBytes?.let { total -> " · ${(done / 1_048_576)} / ${(total / 1_048_576)} MiB" } } ?: ""),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                                if (download.jobId != null && download.status in setOf("downloading", "paused")) {
+                                    OutlinedButton(
+                                        onClick = { viewModel.refreshLmStudioDownloadStatus(lmState.endpointUrl, lmState.modelId, lmState.allowPrivateNetwork, lmToken) },
+                                        enabled = !lmState.modelManagementBusy,
+                                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("lm_studio_download_status_btn")
+                                    ) { Text("Refresh Download Status") }
+                                }
+                            }
+                            lmState.catalogModels.forEach { model ->
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), shape = RoundedCornerShape(10.dp)) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(model.displayName, style = MaterialTheme.typography.labelLarge)
+                                        Text("${model.key} · ${model.type}" + (model.sizeBytes?.let { " · ${(it / 1_048_576)} MiB" } ?: ""), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${if (model.supportsVision) "Vision" else "Text"} · ${if (model.supportsToolUse) "Tool-capable" else "No tool metadata"} · Loaded instances: ${model.loadedInstanceIds.size}", style = MaterialTheme.typography.labelSmall)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            OutlinedButton(
+                                                onClick = { viewModel.updateLmStudioDraft(modelId = model.key) },
+                                                modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                                            ) { Text(if (lmState.modelId == model.key) "Selected" else "Select") }
+                                            if (model.loadedInstanceIds.isEmpty()) {
+                                                Button(
+                                                    onClick = { viewModel.loadLmStudioModel(model.key, lmState.endpointUrl, lmState.allowPrivateNetwork, lmToken) },
+                                                    enabled = !lmState.modelManagementBusy,
+                                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("lm_studio_load_${model.key.hashCode()}")
+                                                ) { Text("Load") }
+                                            } else {
+                                                OutlinedButton(
+                                                    onClick = { viewModel.unloadLmStudioModel(model.loadedInstanceIds.first(), lmState.endpointUrl, model.key, lmState.allowPrivateNetwork, lmToken) },
+                                                    enabled = !lmState.modelManagementBusy,
+                                                    modifier = Modifier.weight(1f).minimumInteractiveComponentSize()
+                                                ) { Text("Unload") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             }
                             OutlinedTextField(
                                 value = lmPrompt,
@@ -440,11 +508,15 @@ fun StudioAgentTab(
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                         plan.enhancement?.let { enh ->
-                                            Text("LM Studio Review: ${enh.summary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                            Text("Local AI Review: ${enh.summary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                             enh.suggestions.forEach { tip ->
                                                 Text("• $tip", style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
+                                        Button(
+                                            onClick = { viewModel.applyHybridPlanToGame() },
+                                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("lm_studio_launch_game_btn")
+                                        ) { Text("Launch Playable Blueprint in Game") }
                                     }
                                 }
                             }
