@@ -12,6 +12,20 @@ MungilEngine currently has a **native Android Kotlin integration** for LM Studio
 
 This is deliberate SDK retirement, not proof of feature parity or a completed dependency-free Web REST replacement.
 
+## Android native REST model management
+
+The Android adapter now includes a dependency-free implementation of the LM Studio native v1 model-management endpoints alongside the OpenAI-compatible inference endpoints:
+
+| Operation | Endpoint | Implemented contract |
+|---|---|---|
+| Installed model catalog | `GET /api/v1/models` | Bounded model metadata, loaded instance IDs, vision/tool-use capability flags |
+| Load model | `POST /api/v1/models/load` | Validated model ID and bounded context/eval-batch/GPU options |
+| Unload model | `POST /api/v1/models/unload` | Exact instance-ID match required in the response |
+| Download model | `POST /api/v1/models/download` | Catalog IDs or exact HTTPS Hugging Face model URLs; optional bounded quantization |
+| Download status | `GET /api/v1/models/download/status/:job_id` | Bounded job ID and normalized progress/status fields |
+
+Implementation and contract tests live in `LmStudioProvider.kt` and `LmStudioProviderTest.kt`. Download polling/backoff remains the caller's responsibility; the adapter does not create an unbounded polling loop. Tokenization remains unsupported. This does not yet implement SSE streaming, a full tool-execution loop, or Android image/vision request payloads; those capabilities must not be advertised as complete.
+
 ## Android usage and security boundaries
 
 The Android provider is a direct Kotlin HTTP integration and does not bundle model weights in the APK. It is separate from the Web TypeScript dependency graph. The provider should be treated as a user-configured local/network service; it is not a hosted inference backend.
@@ -80,3 +94,17 @@ The Android Kotlin HTTP provider is a separate platform implementation. Its sour
 - exact dependency scans and Web/Android CI pass on the accepted mainline SHA.
 
 Do not reintroduce the old SDK, Zod 3 path, or an unverified forced Zod 4 override. Do not describe SDK removal as a complete feature-preserving remediation.
+
+
+## Native model lifecycle implementation — 23 December 2026
+
+A focused continuation adds Android support for the LM Studio 0.4+ native v1 model-management API: installed-model discovery, model load/unload, model download and download-job status. Requests use the existing bounded HTTP transport, authentication header, response byte ceiling, timeout configuration and cancellation checks. Identifiers, Hugging Face URLs, quantization values and resource settings are validated before requests.
+
+Mocked loopback contract tests cover the documented endpoints and reject unsafe identifiers, non-HTTPS Hugging Face URLs, query-bearing model URLs, invalid job IDs and out-of-range context settings. These tests are not a substitute for a live LM Studio version/model smoke test. Exact-head Android CI must pass before merge.
+
+Official API references:
+- [List models](https://lmstudio.ai/docs/developer/rest/list)
+- [Load model](https://lmstudio.ai/docs/developer/rest/load)
+- [Unload model](https://lmstudio.ai/docs/developer/rest/unload)
+- [Download model](https://lmstudio.ai/docs/developer/rest/download)
+- [Download status](https://lmstudio.ai/docs/developer/rest/download-status)
