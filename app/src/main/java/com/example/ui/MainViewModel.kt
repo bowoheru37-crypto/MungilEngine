@@ -32,7 +32,7 @@ data class LmStudioUiState(
     val catalogModels: List<LmStudioModel> = emptyList(),
     val modelManagementBusy: Boolean = false,
     val downloadStatus: LmStudioDownloadStatus? = null,
-    val statusMessage: String = "Offline Tier 0 ready. Optionally probe LM Studio server to attach model review.",
+    val statusMessage: String = "Offline Tier 0 ready. Optionally connect a local AI provider for model review.",
     val lastHybridResult: HybridGamePlanResult? = null
 )
 
@@ -720,6 +720,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         modelId: String? = null,
         allowPrivateNetwork: Boolean? = null
     ) {
+        if (endpointUrl != null && endpointUrl.trim() != _state.value.lmStudio.endpointUrl) {
+            modelManagementJob?.cancel()
+        }
         _state.update { current ->
             val nextEndpoint = endpointUrl?.trim()?.take(512) ?: current.lmStudio.endpointUrl
             val endpointChanged = nextEndpoint != current.lmStudio.endpointUrl
@@ -731,7 +734,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     reachable = if (endpointChanged) false else current.lmStudio.reachable,
                     discoveredModels = if (endpointChanged) emptyList() else current.lmStudio.discoveredModels,
                     catalogModels = if (endpointChanged) emptyList() else current.lmStudio.catalogModels,
-                    downloadStatus = if (endpointChanged) null else current.lmStudio.downloadStatus
+                    downloadStatus = if (endpointChanged) null else current.lmStudio.downloadStatus,
+                    modelManagementBusy = if (endpointChanged) false else current.lmStudio.modelManagementBusy
                 )
             )
         }
