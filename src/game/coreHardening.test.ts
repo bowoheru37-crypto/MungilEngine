@@ -573,6 +573,7 @@ test('shared binary readers decode bounded ASCII and little-/big-endian integers
   assert.equal(readAscii(bytes, 6, 4), 'AB');
   assert.equal(readAscii(bytes, -1, 2), '');
   assert.equal(readAscii(bytes, 0, -1), '');
+  assert.equal(readAscii(bytes, bytes.length, 1), '');
 });
 
 test('shared file-extension extraction is consistent for asset and archive paths', () => {
