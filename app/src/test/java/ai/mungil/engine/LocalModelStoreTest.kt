@@ -168,6 +168,42 @@ class LocalModelStoreTest {
         }
     }
 
+
+    @Test
+    fun recoversManifestBackupAfterInterruptedReplacement() = runBlocking {
+        val root = createTempDir(prefix = "mungil-model-store-")
+        try {
+            File(root, ".models.json.bak").writeText("""{"schemaVersion":1,"models":[]}""")
+            val store = LocalModelStore(root, minimumFreeBytesAfterImport = 0)
+            assertTrue(store.listModels().isEmpty())
+            assertTrue(File(root, LocalModelStore.MANIFEST_FILE).isFile)
+            assertFalse(File(root, ".models.json.bak").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsFilesAboveConfiguredSizeLimit() = runBlocking {
+        val root = createTempDir(prefix = "mungil-model-store-")
+        try {
+            val store = LocalModelStore(root, maxModelBytes = 32, minimumFreeBytesAfterImport = 0)
+            assertThrowsIOException {
+                runBlocking {
+                    store.importGguf(
+                        ByteArrayInputStream(validGguf()),
+                        "org/model",
+                        "https://huggingface.co/org/model",
+                        license = "Apache-2.0"
+                    )
+                }
+            }
+            assertTrue(store.listModels().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun validGguf(version: Int = 3): ByteArray {
         val bytes = ByteArray(64)
         bytes[0] = 'G'.code.toByte()
