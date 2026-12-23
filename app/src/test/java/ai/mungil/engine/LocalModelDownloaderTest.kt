@@ -273,6 +273,38 @@ class LocalModelDownloaderTest {
     }
 
     @Test
+    fun recoversCompletedStagingFileWithoutNetworkRequest() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-recover-")
+        try {
+            val bytes = validGguf()
+            val key = sha256(MODEL_ID.toByteArray(Charsets.UTF_8)).take(32)
+            val staging = File(root, "staging").apply { mkdirs() }
+            File(staging, "$key.gguf.part").writeBytes(bytes)
+            java.util.Properties().apply {
+                setProperty("url", SOURCE)
+                setProperty("etag", "\"revision-1\"")
+                setProperty("total", bytes.size.toString())
+            }.store(FileOutputStream(File(staging, "$key.properties")), "test fixture")
+
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                staging,
+                minimumFreeBytes = 0,
+                connectionFactory = { throw AssertionError("A complete staging file must not access the network.") }
+            )
+
+            val record = downloader.download(LocalModelDownloadSpec(MODEL_ID, SOURCE, "Apache-2.0"))
+            assertEquals(bytes.size.toLong(), record.sizeBytes)
+            assertTrue(store.verifyModel(MODEL_ID))
+            assertFalse(File(staging, "$key.gguf.part").exists())
+            assertFalse(File(staging, "$key.properties").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsDownloadWhenStorageReserveCannotBeSatisfied() = runBlocking {
         val root = createTempDir(prefix = "mungil-download-storage-")
         try {
