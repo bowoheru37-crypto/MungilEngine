@@ -1,7 +1,7 @@
 # Live repository status — 23 December 2026 (post-PR #651, #663, #666, #669 and #672)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
-**Canonical main:** `2087c6fbade4d97ad104720d477a60eca74a080a`  
+**Canonical main:** `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`  
 **Authority:** this is the live PR/issue/CI/release dashboard. `MASTER_PRODUCT_ROADMAP.md` owns durable product direction and acceptance sequencing. All sections below this current checkpoint are historical evidence and must not override it.
 
 ## Current GitHub inventory
@@ -35,15 +35,14 @@ Both blockers and their evidence were posted to PR #649, PR #650 and issue #353.
 
 ## Latest main CI checkpoint
 
-Main at `a82ff2c59abe87a60c530a13c21d0a223a59cc15`:
+Canonical main: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 
-| Workflow | Run | Status / evidence |
+| Workflow | Run | Result / evidence |
 |---|---:|---|
-| Mungil Web & TypeScript CI | [51219460996](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219460996) | In progress at last poll. Node 22 and 26, Dependency Review, CodeQL Actions/Python passed; Node 24 and CodeQL C/C++ and JavaScript/TypeScript were still running. |
-| MUNGIL Android CI | [51219460954](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219460954) | Workflow completed; Android scope passed and Android build, instrumentation and API21 jobs were skipped because this mainline commit only changed workflow files. |
-| Portable Core CI | [51219460986](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219460986) | Passed: GCC, Clang, WASM, JSON conformance, Go, LuaJIT, Python and fuzz jobs. |
+| Mungil Web & TypeScript CI | [51219883826](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219883826) | **PASS** — Node 22/24/26, Dependency Review, CodeQL C/C++, Python, JavaScript/TypeScript and Actions all passed. |
+| MUNGIL Android CI | [51219883823](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219883823) | Android scope passed; Android build, instrumentation and API 21 compatibility jobs were **SKIPPED** because this checkpoint changes documentation only. This is not fresh Android runtime evidence. |
 
-Earlier post-#669 run IDs were cancelled when the subsequent #651 commit superseded their mainline head. Their cancellation is not a failure result, but they do not provide a passing final-main Android build. The Android workflow-scope skip above also does not replace an exact-head Android build for #669's Android changes. Recheck the current run before treating the Web/CodeQL matrix as complete.
+The earlier runs `51219789696` and `51219789760` were cancelled when the subsequent main commit superseded them. The latest exact-main Web/security matrix is green; Android source validation remains unchanged and must be run on an Android-source commit or explicit workflow dispatch. Do not describe skipped Android jobs as passing.
 
 ## Open issue and workstream status
 
