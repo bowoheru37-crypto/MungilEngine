@@ -59,7 +59,7 @@ test('shared Upstash REST connection preserves domain-specific error labels for 
 });
 
 test('shared Upstash REST connection rejects weak or header-injecting bearer tokens', () => {
-  for (const token of ['', 'short', '0123456789abcdef\nInjected: true']) {
+  for (const token of ['', 'short', '0123456789abcdef\nInjected: true', '0123456789abcdef with space', 'x'.repeat(513)]) {
     assert.throws(
       () => resolveUpstashRestConnection({ url: 'https://redis.example.com', token }),
       /token is invalid/,
