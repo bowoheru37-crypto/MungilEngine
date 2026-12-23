@@ -752,6 +752,7 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
   assert.equal(clamp(-5, 0, 10), 0);
   assert.equal(clamp(15, 0, 10), 10);
   assert.equal(clamp(4.5, 0, 10), 4.5);
+  assert.equal(clamp(5, 10, 0), 10);
 
   assert.equal(clampByte(-3), 0);
   assert.equal(clampByte(300), 255);
