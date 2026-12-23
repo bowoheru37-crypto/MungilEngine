@@ -29,9 +29,11 @@ No wholesale fork or source copy is authorized by this decision. Pin exact upstr
 
 ### Android (API 21 baseline)
 
-1. Keep the existing Compose Studio Agent / Local AI UI and `LocalLlmCoordinator`.
-2. Add one `LlamaCppJniBackend` implementing `LocalLlmBackend`; it loads a model from app-private storage and performs inference in a worker/IO dispatcher, never on the UI or game/render thread.
-3. Build a portable CPU-only NDK baseline compatible with minSdk 21. Keep optional optimized builds behind runtime feature detection. Current upstream llama.cpp Android examples show newer optimized Android platform settings; do not copy those settings blindly into the API-21 baseline.
+1. Keep the existing Compose Studio Agent / Local AI UI, `LocalLlmBackend`, and `LocalLlmCoordinator` as the only application-level owners.
+2. Make Mungil Language the deterministic policy/task layer for local-AI work: it defines bounded task intent, allowed capabilities, generation budgets, and validated hand-off data. It must reuse the existing Typed IR / MBIN2 / C99 backend semantics and canonical GameSpec/asset pipeline; it must not create a second planner or provider registry.
+3. Keep JNI as a minimal Android ABI adapter, not as the place where task policy or prompt planning lives. The adapter owns only Android/native lifecycle and conversion of bounded host-owned buffers/handles. It forwards approved inference calls to the one pinned llama.cpp C API implementation. Kotlin still implements `LocalLlmBackend`; its JNI implementation delegates policy decisions to the Mungil Language host contract and native inference to llama.cpp.
+4. Do not claim that Mungil Language can currently replace JNI: Typed IR v1 supports only `i32`, `q8`, `bool`, and `void`; its C99 backend has no string/byte-array types, external host imports, pointer types, or FFI. Add a versioned, capability-gated host-call ABI before wiring `.mg` modules into native inference. Use opaque integer handles and caller-owned bounded buffers; never expose raw native pointers to `.mg` programs.
+5. Build a portable CPU-only NDK baseline compatible with minSdk 21. Keep optional optimized builds behind runtime feature detection. Current upstream llama.cpp Android examples show newer optimized Android platform settings; do not copy those settings blindly into the API-21 baseline.
 4. Store models under app-private persistent storage (for example, `noBackupFilesDir/models` or a dedicated private files directory). Do not put weights in the APK, assets bundle, public storage, or backup payload.
 5. Support user-initiated HTTPS download and Android Storage Access Framework import. Use resumable downloads, a temporary `.part` file, atomic finalization, size limits, cancellation, free-space checks, and SHA-256 verification. Do not load a partial file.
 6. Record model ID, source, exact filename, byte size, format, quantization, license, expected checksum when the publisher provides one, computed checksum, and runtime compatibility. A computed local checksum detects later corruption but does not authenticate an untrusted first download.
@@ -72,7 +74,7 @@ The Qwen2.5 official model card declares Apache-2.0 and multilingual/coding/math
 
 ## Runtime contract and game pipeline
 
-The native and browser backends implement the existing `LocalLlmBackend` interface and are selected through the existing local-AI coordinator. Do not add a second orchestrator, provider registry, planner, or runtime.
+The native and browser backends implement the existing `LocalLlmBackend` interface and are selected through the existing local-AI coordinator. Mungil Language owns deterministic task policy only after its versioned host-call contract is implemented; Kotlin owns Android lifecycle and bounded text/buffer transport; llama.cpp owns tensor inference. JNI is a narrow ABI shim between Kotlin and the native C/C++ libraries, not a second inference runtime. Do not add a second orchestrator, provider registry, planner, or runtime.
 
 The local model may propose and review a game concept, structured `GameSpec`, asset prompts, or bounded edits. All outputs pass existing schema validation, canonical engine contracts, deterministic seed rules, security validation, and asset pipeline acceptance checks. The model cannot directly execute generated code or bypass the game runtime. Tier-0 deterministic generation remains available offline even when no model is installed or a model fails its benchmark.
 
@@ -93,11 +95,12 @@ Production remains HOLD until these gates pass.
 ## Phased implementation
 
 1. **Model storage foundation:** manifest/schema, private model store, import, safe resumable downloader, integrity checks, cancellation, free-space checks, and tests.
-2. **Android native runtime:** pin llama.cpp, implement JNI backend and lifecycle, CPU baseline at API 21, model load/unload, context/output limits, warm-up benchmark, and low-memory handling.
-3. **Studio UI:** model catalog, download/import progress, checksum/status, load/unload, active model, benchmark results, delete, and offline state.
-4. **End-to-end game use:** local prompt → validated GameSpec → existing asset/blueprint pipeline → preview/playtest; offline network audit.
-5. **Browser PWA:** wllama worker, OPFS storage, service worker shell, offline recovery, WebGPU optional.
-6. **Desktop and extensions:** llama.cpp/Ollama adapter parity, then embeddings/RAG, vision, audio, and local image workflows only where hardware supports them.
+2. **Mungil Language host-call contract:** extend the existing Typed IR/C99/MBIN2 conformance model with versioned, capability-gated host imports and bounded opaque handles; preserve deterministic execution and fail-closed verification. No raw pointers, arbitrary native symbols, dynamic loading, filesystem, or network capability is exposed to `.mg` code.
+3. **Android native runtime:** pin llama.cpp, prove the CPU-only NDK baseline at API 21, then add one thin JNI `LocalLlmBackend` adapter and native resource lifecycle. Route validated task requests through the Mungil Language host-call contract; keep llama.cpp as the inference engine. Add model load/unload, cancellation, context/output limits, warm-up benchmark, and low-memory handling.
+4. **Studio UI:** model catalog, download/import progress, checksum/status, load/unload, active model, benchmark results, delete, and offline state.
+5. **End-to-end game use:** local prompt → validated GameSpec → existing asset/blueprint pipeline → preview/playtest; offline network audit.
+6. **Browser PWA:** wllama worker, OPFS storage, service worker shell, offline recovery, WebGPU optional.
+7. **Desktop and extensions:** llama.cpp/Ollama adapter parity, then embeddings/RAG, vision, audio, and local image workflows only where hardware supports them.
 
 Do not start phases 5–6 before Android storage/runtime and game-generation acceptance are stable.
 
