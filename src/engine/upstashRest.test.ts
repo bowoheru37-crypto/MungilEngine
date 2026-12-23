@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveUpstashRestConnection } from './upstashRest.ts';
+import {
+  isValidUpstashRestTokenFormat,
+  isValidUpstashRestUrlFormat,
+  resolveUpstashRestConnection,
+} from './upstashRest.ts';
+
+test('shared Upstash REST validators enforce the same URL and bearer-token contract for all consumers', () => {
+  assert.equal(isValidUpstashRestUrlFormat('https://redis.example.com'), true);
+  assert.equal(isValidUpstashRestUrlFormat('http://redis.example.com'), false);
+  assert.equal(isValidUpstashRestUrlFormat('https://user:pass@redis.example.com'), false);
+  assert.equal(isValidUpstashRestUrlFormat('https://redis.example.com?query=1'), false);
+
+  assert.equal(isValidUpstashRestTokenFormat(' 0123456789abcdef0123456789abcdef '), true);
+  assert.equal(isValidUpstashRestTokenFormat('0123456789abcdef with space'), false);
+  assert.equal(isValidUpstashRestTokenFormat('0123456789abcdef\\nInjected: true'), false);
+  assert.equal(isValidUpstashRestTokenFormat('x'.repeat(513)), false);
+  assert.equal(isValidUpstashRestTokenFormat('x'.repeat(512)), true);
+});
 
 test('shared Upstash REST connection normalizes HTTPS endpoint and bearer token once', () => {
   assert.deepEqual(
