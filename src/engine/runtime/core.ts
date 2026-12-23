@@ -654,6 +654,11 @@ function parseHexNibble(code: number): number {
   return n >= 0 ? (n << 4) | n : -1;
 }
 
+/** Format RGB channel values as a clamped six-digit CSS hex color. */
+export function rgbToHex(r: number, g: number, b: number): string {
+  return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
+}
+
 export function parseHexRgb(
   hex: string,
   fallback: readonly [number, number, number] = [255, 167, 38]
