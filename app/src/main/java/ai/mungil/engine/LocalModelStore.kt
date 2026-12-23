@@ -104,6 +104,7 @@ class LocalModelStore(
             "Publisher SHA-256 must contain exactly 64 hexadecimal characters."
         }
 
+        val importContext = currentCoroutineContext()
         synchronized(lock) {
             val manifest = readManifest()
             require(manifest.models.none { it.id == modelId }) { "Model is already imported." }
@@ -120,7 +121,7 @@ class LocalModelStore(
                     FileOutputStream(tempFile).use { output ->
                         val buffer = ByteArray(COPY_BUFFER_BYTES)
                         while (true) {
-                            currentCoroutineContext().ensureActive()
+                            importContext.ensureActive()
                             val count = input.read(buffer)
                             if (count < 0) break
                             if (count == 0) continue
