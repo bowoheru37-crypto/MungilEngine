@@ -856,6 +856,6 @@ test('shared printable ASCII secret validator enforces canonical length and char
   assert.equal(isValidPrintableAsciiSecret('x'.repeat(512)), true);
   assert.equal(isValidPrintableAsciiSecret('x'.repeat(513)), false);
   assert.equal(isValidPrintableAsciiSecret('0123456789abcdef with space'), false);
-  assert.equal(isValidPrintableAsciiSecret('0123456789abcdef\\nInjected: true'), false);
+  assert.equal(isValidPrintableAsciiSecret('0123456789abcdef\nInjected: true'), false);
   assert.equal(isValidPrintableAsciiSecret(undefined), false);
 });
