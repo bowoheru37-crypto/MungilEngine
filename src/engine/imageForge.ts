@@ -16,7 +16,7 @@ import {
   type RenderPixelSpriteOptions,
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
-import { base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb, utf8ToBase64 } from './runtime/core.ts';
+import { base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb, rgbToHex, utf8ToBase64 } from './runtime/core.ts';
 import { inspectAssetBytes } from './storage.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
@@ -47,10 +47,6 @@ export interface ForgedImageAsset {
   variantSignature?: string;
   creativeAngle?: string;
   silhouetteLabel?: string;
-}
-
-function rgbToHex(r: number, g: number, b: number): string {
-  return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
 }
 
 /** Physical skin/material shading is reserved for the PBR style, not painterly media. */
