@@ -44,6 +44,9 @@ The focused semantic consolidation is tracked in [PR #677](https://github.com/bo
 - Archive asset collection uses one progress reporter for accepted and rejected assets without changing skip reasons or progress text.
 - BMP bitfield mask validation, 3D scene-node transform writes, compiled-image persistence records, and canonical-envelope reference extraction each have one shared helper owner.
 - These are source-level deduplication changes; they do not collapse format-specific DIB offsets, structural versus relational contract validation, or IndexedDB/custom persistence boundaries.
+- RuntimeKernel normal and fault teardown now share one reverse-order resource-release owner while preserving the distinct final states.
+- OBJ-to-GLB paths now share triangle-normal accumulation and vertex-normal normalization for grouped and flat mesh inputs; the grouped material index traversal remains distinct.
+- Media decoder RGB hex parsing now reuses the canonical color parser rather than maintaining a duplicate parser.
 
 A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57ae2aa71bb652bbebba4` contained 915 entries and was not truncated. Exact blob-hash comparison found three duplicate-content groups:
 
