@@ -97,7 +97,7 @@ class LocalModelDownloader(
 
             val context = currentCoroutineContext()
             var offset = partial.takeIf { it.isFile }?.length() ?: 0L
-            val etag = properties.getProperty("etag")?.takeIf { it.isNotBlank() }
+            val etag = properties.getProperty("etag")?.takeIf { it.isNotBlank() && !it.startsWith("W/", ignoreCase = true) }
             var expectedTotal = properties.getProperty("total")?.toLongOrNull()
 
             // Recover a fully downloaded staging file after process death without
@@ -122,7 +122,7 @@ class LocalModelDownloader(
                     throw IOException("Model server returned HTTP $status.")
                 }
 
-                val responseEtag = connection.getHeaderField("ETag")?.takeIf { it.isNotBlank() }
+                val responseEtag = connection.getHeaderField("ETag")?.takeIf { it.isNotBlank() && !it.startsWith("W/", ignoreCase = true) }
                 if (status == HttpURLConnection.HTTP_PARTIAL) {
                     val range = parseContentRange(connection.getHeaderField("Content-Range"))
                     if (offset <= 0L || range.first != offset || range.second != range.third - 1L) {
@@ -164,24 +164,29 @@ class LocalModelDownloader(
 
                 writeMetadata(metadata, spec.sourceUrl, responseEtag, total)
                 FileOutputStream(partial, offset > 0L).use { output ->
-                    connection.inputStream.use { input ->
-                        val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        var downloaded = offset
-                        onProgress(LocalModelDownloadProgress(downloaded, total))
-                        while (true) {
-                            context.ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            if (count == 0) continue
-                            downloaded += count.toLong()
-                            if (downloaded > total || downloaded > maxDownloadBytes) {
-                                throw IOException("Model response exceeded its declared size.")
-                            }
-                            output.write(buffer, 0, count)
+                    try {
+                        connection.inputStream.use { input ->
+                            val buffer = ByteArray(COPY_BUFFER_BYTES)
+                            var downloaded = offset
                             onProgress(LocalModelDownloadProgress(downloaded, total))
+                            while (true) {
+                                context.ensureActive()
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count == 0) continue
+                                downloaded += count.toLong()
+                                if (downloaded > total || downloaded > maxDownloadBytes) {
+                                    throw IOException("Model response exceeded its declared size.")
+                                }
+                                output.write(buffer, 0, count)
+                                onProgress(LocalModelDownloadProgress(downloaded, total))
+                            }
                         }
+                    } finally {
+                        // Preserve a resumable prefix even when cancellation or
+                        // a network read failure exits the transfer loop.
+                        output.fd.sync()
                     }
-                    output.fd.sync()
                 }
 
                 if (!partial.isFile || partial.length() != total) {
