@@ -753,6 +753,8 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
   assert.equal(clamp(15, 0, 10), 10);
   assert.equal(clamp(4.5, 0, 10), 4.5);
   assert.equal(clamp(5, 10, 0), 10);
+  assert.equal(clamp(Infinity, 0, 1), 1);
+  assert.equal(clamp(-Infinity, 0, 1), 0);
 
   assert.equal(clampByte(-3), 0);
   assert.equal(clampByte(300), 255);
@@ -766,6 +768,8 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
 
   assert.equal(clampInt(4.9, 1, 10, 2), 4);
   assert.equal(clampInt(999, 0, 254, 10), 254);
+  assert.equal(clampInt(Infinity, 16, 1280, 320), 320);
+  assert.equal(clampInt(2000, 16, 1280, 320), 1280);
   assert.equal(clampInt(Infinity, 1, 10, 2), 2);
   assert.equal(clampInt(-8, 1, 10, 2), 1);
 
