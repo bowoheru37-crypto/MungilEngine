@@ -7,6 +7,7 @@ import {
   validateEncryptedEnvelopeStructure,
   type ProviderVaultEnvelopeV1,
 } from './providerVaultCrypto.ts';
+import { resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 /**
  * Server-side persistence abstraction for encrypted Provider Vault envelopes.
@@ -114,9 +115,7 @@ export class InMemoryProviderVaultServerStore implements ProviderVaultServerStor
   }
 }
 
-export interface UpstashProviderVaultServerStoreOptions {
-  url: string;
-  token: string;
+export interface UpstashProviderVaultServerStoreOptions extends UpstashRestConnectionOptions {
   prefix?: string;
   timeoutMs?: number;
   maxResponseBytes?: number;
@@ -153,26 +152,6 @@ const PUT_ENVELOPE_CAS_SCRIPT = [
   'return 1',
 ].join('\n');
 
-function validateUpstashRestUrl(raw: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new TypeError('Upstash Redis REST URL is invalid.');
-  }
-  if (
-    parsed.protocol !== 'https:' ||
-    !parsed.hostname ||
-    parsed.username ||
-    parsed.password ||
-    parsed.search ||
-    parsed.hash
-  ) {
-    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
-  }
-  return parsed.toString().replace(/\/$/, '');
-}
-
 function hashVaultOwnerKey(prefix: string, ownerId: string): string {
   const digest = createHash('sha256').update(ownerId).digest('hex');
   return `${prefix}:${digest}`;
@@ -194,10 +173,8 @@ export class UpstashProviderVaultServerStore implements ProviderVaultServerStore
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: UpstashProviderVaultServerStoreOptions) {
-    this.url = validateUpstashRestUrl(options.url);
-    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
-      throw new TypeError('Upstash Redis REST token is invalid.');
-    }
+    const connection = resolveUpstashRestConnection(options);
+    this.url = connection.url;
     const timeoutMs = options.timeoutMs ?? 2_000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 10_000) {
       throw new RangeError('timeoutMs must be between 100 and 10000.');
@@ -206,7 +183,7 @@ export class UpstashProviderVaultServerStore implements ProviderVaultServerStore
     if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 8 * 1024 || maxResponseBytes > 512 * 1024) {
       throw new RangeError('maxResponseBytes must be between 8 KiB and 512 KiB.');
     }
-    this.token = options.token.trim();
+    this.token = connection.token;
     this.prefix = (options.prefix ?? 'mungil:vault:v1').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 48) || 'mungil:vault:v1';
     this.timeoutMs = timeoutMs;
     this.maxResponseBytes = maxResponseBytes;

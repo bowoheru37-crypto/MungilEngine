@@ -6,6 +6,7 @@ import {
   type ProductionRunSnapshot,
 } from './productionRunJournal.ts';
 import { readBoundedResponseText } from './runtime/core.ts';
+import { resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 export const UPSTASH_RUN_JOURNAL_LIMITS = Object.freeze({
   maxEventBytes: 24 * 1024,
@@ -22,9 +23,7 @@ export const UPSTASH_RUN_JOURNAL_LIMITS = Object.freeze({
   defaultTtlSeconds: 7 * 24 * 60 * 60,
 });
 
-export interface UpstashProductionRunJournalOptions {
-  url: string;
-  token: string;
+export interface UpstashProductionRunJournalOptions extends UpstashRestConnectionOptions {
   prefix?: string;
   timeoutMs?: number;
   ttlSeconds?: number;
@@ -70,17 +69,6 @@ const APPEND_EVENT_SCRIPT = [
   'return {1, sequence}',
 ].join('\n');
 
-function validateRestUrl(raw: string): string {
-  let parsed: URL;
-  try { parsed = new URL(raw); } catch {
-    throw new TypeError('Upstash Redis REST URL is invalid.');
-  }
-  if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
-  }
-  return parsed.toString().replace(/\/$/, '');
-}
-
 function validRunId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(value);
 }
@@ -114,10 +102,8 @@ export class UpstashProductionRunJournalStore {
   private readonly maxEventBytes: number;
 
   constructor(options: UpstashProductionRunJournalOptions) {
-    this.url = validateRestUrl(options.url);
-    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
-      throw new TypeError('Upstash Redis REST token is invalid.');
-    }
+    const connection = resolveUpstashRestConnection(options);
+    this.url = connection.url;
     const timeoutMs = options.timeoutMs ?? UPSTASH_RUN_JOURNAL_LIMITS.defaultTimeoutMs;
     const ttlSeconds = options.ttlSeconds ?? UPSTASH_RUN_JOURNAL_LIMITS.defaultTtlSeconds;
     const maxEvents = options.maxEvents ?? UPSTASH_RUN_JOURNAL_LIMITS.maxEvents;
@@ -137,7 +123,7 @@ export class UpstashProductionRunJournalStore {
         maxEventBytes > UPSTASH_RUN_JOURNAL_LIMITS.maxConfigurableEventBytes) {
       throw new RangeError('maxEventBytes is outside the supported run-journal range.');
     }
-    this.token = options.token.trim();
+    this.token = connection.token;
     this.prefix = (options.prefix ?? 'mungil:run').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 48) || 'mungil:run';
     this.timeoutMs = timeoutMs;
     this.ttlSeconds = ttlSeconds;
