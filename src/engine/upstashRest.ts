@@ -39,14 +39,10 @@ export function resolveUpstashRestConnection(
   label = 'Upstash Redis REST',
 ): UpstashRestConnection {
   if (!isValidUpstashRestUrlFormat(options.url)) {
-    let parsed: URL;
     try {
-      parsed = new URL(options.url);
+      new URL(options.url);
     } catch {
       throw new TypeError(`${label} URL is invalid.`);
-    }
-    if (parsed.protocol !== 'https:') {
-      throw new TypeError(`${label} URL must be HTTPS without credentials, query or fragment.`);
     }
     throw new TypeError(`${label} URL must be HTTPS without credentials, query or fragment.`);
   }
