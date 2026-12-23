@@ -12,6 +12,7 @@ import type {
   MungilVideoResolution,
 } from './mungilVideo.ts';
 import { clampByte, fnv1a32Text, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
+import { clampFinite } from './runtime/core.ts';
 
 export const OFFLINE_VIDEO_MODEL_ID = 'offline-animator' as const;
 export const OFFLINE_VIDEO_FPS = 24;
@@ -214,7 +215,7 @@ export function computeFrameKinematics(
   plan: OfflineVideoPlan,
   progress: number
 ): FrameTransformMetrics {
-  const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  const p = clampFinite(progress, 0, 1, 0);
   const twoPi = Math.PI * 2;
 
   if (plan.motionMode === 'product_ad') {
@@ -288,7 +289,7 @@ export function renderOfflineVideoFrameRgba(
   const w = Math.max(16, Math.min(1280, Math.floor(Number.isFinite(plan.width) ? plan.width : 320)));
   const h = Math.max(16, Math.min(1280, Math.floor(Number.isFinite(plan.height) ? plan.height : 180)));
   const buf = out && out.length >= w * h * 4 ? out : new Uint8ClampedArray(w * h * 4);
-  const p = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
+  const p = clampFinite(progress, 0, 1, 0);
 
   const topRgb = hexToRgb(plan.bgTopHex);
   const botRgb = hexToRgb(plan.bgBottomHex);
