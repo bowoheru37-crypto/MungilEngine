@@ -816,6 +816,11 @@ export function isValidBase64(value: string): boolean {
 
 /** Decode base64 in Node and browser runtimes without duplicating conversion logic. */
 export function base64ToUint8(base64: string): Uint8Array {
+  // Buffer.from is intentionally permissive; enforce the same bounded alphabet/padding
+  // contract in Node and browsers before selecting the runtime-specific decoder.
+  if (base64 !== '' && !isValidBase64(base64)) {
+    throw new TypeError('Invalid base64 input.');
+  }
   if (typeof Buffer !== 'undefined') return Uint8Array.from(Buffer.from(base64, 'base64'));
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
