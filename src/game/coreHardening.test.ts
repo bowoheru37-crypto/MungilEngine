@@ -70,6 +70,7 @@ import {
   isValidBase64,
   parseHexRgb,
   parseHexRgba,
+  rgbToHex,
   base64ToUint8,
   readAscii,
   readU16BE,
@@ -679,6 +680,8 @@ test('Stage 2 MungilAudioBus guards post-dispose calls, oversized audio payloads
 test('Stage 3 unified hex color helpers, FNV-1a helper, and heap-free crowd steering permutation invariance', () => {
   assert.deepEqual(parseHexRgb('#38bdf8'), [56, 189, 248]);
   assert.deepEqual(parseHexRgb('#fa2'), [255, 170, 34]);
+  assert.equal(rgbToHex(255, 128, 0), '#ff8000');
+  assert.equal(rgbToHex(-1, 300, 15.9), '#00ff0f');
   assert.deepEqual(parseHexRgba('#0f0', 180), [0, 255, 0, 180]);
   assert.deepEqual(parseHexRgb('not-hex'), [255, 167, 38]);
 
