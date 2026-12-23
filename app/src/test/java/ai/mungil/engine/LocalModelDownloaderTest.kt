@@ -222,6 +222,57 @@ class LocalModelDownloaderTest {
     }
 
     @Test
+    fun interruptedSocketPersistsPrefixAndResumesOnRetry() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-interrupt-")
+        try {
+            val bytes = validGguf()
+            val first = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_OK,
+                bytes,
+                mapOf("Content-Length" to bytes.size.toString(), "ETag" to "\"revision-1\""),
+                FailingAfterChunkInputStream(bytes, 32)
+            )
+            val second = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_PARTIAL,
+                bytes.copyOfRange(32, bytes.size),
+                mapOf(
+                    "Content-Range" to "bytes 32-63/64",
+                    "Content-Length" to "32",
+                    "ETag" to "\"revision-1\""
+                )
+            )
+            var connectionIndex = 0
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                File(root, "staging"),
+                minimumFreeBytes = 0,
+                connectionFactory = { if (connectionIndex++ == 0) first else second }
+            )
+            val spec = LocalModelDownloadSpec(MODEL_ID, SOURCE, "Apache-2.0")
+
+            try {
+                downloader.download(spec)
+                throw AssertionError("Expected simulated network interruption")
+            } catch (_: java.io.IOException) {
+                // Expected: the first 32 bytes are durable and not selectable.
+            }
+
+            val key = sha256(MODEL_ID.toByteArray(Charsets.UTF_8)).take(32)
+            assertEquals(32L, File(root, "staging/$key.gguf.part").length())
+            assertTrue(store.listModels().isEmpty())
+            val record = downloader.download(spec)
+            assertEquals(64L, record.sizeBytes)
+            assertEquals("bytes=32-", second.requests["Range"])
+            assertTrue(store.verifyModel(MODEL_ID))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsDownloadWhenStorageReserveCannotBeSatisfied() = runBlocking {
         val root = createTempDir(prefix = "mungil-download-storage-")
         try {
@@ -272,6 +323,35 @@ class LocalModelDownloaderTest {
         override fun getInputStream() = responseStream
         override fun setRequestProperty(key: String, value: String) {
             requests[key] = value
+        }
+    }
+
+    private class FailingAfterChunkInputStream(
+        private val bytes: ByteArray,
+        private val chunkSize: Int
+    ) : InputStream() {
+        private var offset = 0
+        private var failed = false
+
+        override fun read(): Int {
+            if (offset >= chunkSize && !failed) {
+                failed = true
+                throw java.io.IOException("simulated socket reset")
+            }
+            if (offset >= bytes.size) return -1
+            return bytes[offset++].toInt() and 0xff
+        }
+
+        override fun read(buffer: ByteArray, start: Int, length: Int): Int {
+            if (offset >= chunkSize && !failed) {
+                failed = true
+                throw java.io.IOException("simulated socket reset")
+            }
+            if (offset >= bytes.size) return -1
+            val count = minOf(length, chunkSize - offset, bytes.size - offset)
+            bytes.copyInto(buffer, start, offset, offset + count)
+            offset += count
+            return count
         }
     }
 
