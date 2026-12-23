@@ -17,7 +17,7 @@ import {
   type MungilCompiledImagePackage,
   type MungilImageAssetRole,
 } from './mungilImageCompiler.ts';
-import { clampByte, readU32BE } from './runtime/core.ts';
+import { base64ToUint8, clampByte, readU32BE } from './runtime/core.ts';
 import {
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
@@ -245,15 +245,7 @@ export function decodeBase64DataUrlToBytes(
   if (!match) return null;
   const mime = match[1]!.toLowerCase();
   const b64 = match[2]!;
-  if (typeof Buffer !== 'undefined') {
-    return { mime, bytes: new Uint8Array(Buffer.from(b64, 'base64')) };
-  }
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return { mime, bytes };
+  return { mime, bytes: base64ToUint8(b64) };
 }
 
 async function inflateZlibStream(compressed: Uint8Array): Promise<Uint8Array | null> {
