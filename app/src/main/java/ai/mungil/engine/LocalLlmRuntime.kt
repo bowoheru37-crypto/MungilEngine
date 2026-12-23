@@ -194,7 +194,8 @@ data class OllamaLocalLlmConfig(
 
     companion object {
         private fun isLoopback(value: String): Boolean = try {
-            URI(value.trim()).host?.lowercase()?.removePrefix("[")?.removeSuffix("]") in setOf("127.0.0.1", "localhost", "::1")
+            val host = URI(value.trim()).host?.lowercase()?.removePrefix("[")?.removeSuffix("]")
+            host != null && host in setOf("127.0.0.1", "localhost", "::1")
         } catch (_: Exception) { false }
     }
 }
