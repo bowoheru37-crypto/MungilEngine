@@ -2061,3 +2061,13 @@ Remaining acceptance work: visual review across all 12 UI art styles and scene g
 - Media decoder RGB hex parsing reuses the canonical color parser.
 - These commits were added after the recorded jscpd working-tree scan. They are not included in its 65-pair/32-non-test-candidate snapshot. A new exact-head scan and exact-head CI are still required.
 - The latest full parallel test attempt ended with exit 137 from compute exhaustion; only the earlier focused 50-test set and TypeScript check are confirmed locally. The newest kernel/OBJ/media changes have not received local post-change test execution.
+
+
+### PR #677 further semantic consolidations — 23 December 2026
+
+- Shared local HTTP readiness and free-port helpers now serve Cloud Run validation and failover smoke scripts; their different early-exit diagnostics are preserved.
+- Production prompt text and prioritized prompt IR share one canonical header builder.
+- Low- and high-shelf biquad coefficients share a parameterized calculation with distinct signs.
+- Crowd-neighbor selection uses one in-place bounded insertion path for both initial fill and nearest-neighbor replacement, retaining deterministic tie-breaking and fixed scratch storage.
+- Local provider-vault save and clear operations share one auth-generation-aware state/error handler; server-backed clear remains separate.
+- These latest changes have not been included in the previous jscpd snapshot and have not received local post-change test execution. Keep PR #677 Draft until exact-head CI and a fresh semantic scan pass.
