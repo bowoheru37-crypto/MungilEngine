@@ -195,6 +195,13 @@ class LocalModelStore(
 
     private fun readManifest(): LocalModelManifest {
         val file = File(root, MANIFEST_FILE)
+        val backup = File(root, ".$MANIFEST_FILE.bak")
+        val staleTemp = File(root, ".$MANIFEST_FILE.tmp")
+        staleTemp.delete()
+        if (!file.exists() && backup.exists() && !backup.renameTo(file)) {
+            throw IOException("Unable to recover the previous model manifest.")
+        }
+        if (file.exists()) backup.delete()
         if (!file.exists()) return LocalModelManifest()
         if (!file.isFile || file.length() > MAX_MANIFEST_BYTES) throw IOException("Model manifest is invalid or too large.")
         return try {
