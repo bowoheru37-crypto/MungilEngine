@@ -6,7 +6,7 @@ import {
   type ProductionRunSnapshot,
 } from './productionRunJournal.ts';
 import { readBoundedResponseText } from './runtime/core.ts';
-import { resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 export const UPSTASH_RUN_JOURNAL_LIMITS = Object.freeze({
   maxEventBytes: 24 * 1024,
@@ -132,16 +132,7 @@ export class UpstashProductionRunJournalStore {
   }
 
   private async command<T>(command: unknown[], maxResponseBytes = UPSTASH_RUN_JOURNAL_LIMITS.maxResponseBytes): Promise<T> {
-    const response = await fetch(this.url, {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + this.token,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(command),
-      signal: AbortSignal.timeout(this.timeoutMs),
-      cache: 'no-store',
-    });
+    const response = await fetch(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
     if (!response.ok) throw new Error('Shared run journal returned HTTP ' + response.status + '.');
     const raw = (await readBoundedResponseText(response, maxResponseBytes, {
       checkContentLength: true,
