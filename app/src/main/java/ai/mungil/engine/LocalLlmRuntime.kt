@@ -172,7 +172,6 @@ data class OllamaLocalLlmConfig(
     val modelId: String,
     val apiToken: String? = null,
     val allowInsecurePrivateNetwork: Boolean = false,
-    val contextTokens: Int = 2_048,
     val maxOutputTokens: Int = 384,
     val connectTimeoutMs: Int = 4_000,
     val readTimeoutMs: Int = 45_000
@@ -181,10 +180,7 @@ data class OllamaLocalLlmConfig(
         require(modelId.isNotBlank() && modelId.length <= 256 && modelId.none { it.isISOControl() }) {
             "Ollama model id is invalid."
         }
-        require(contextTokens in 256..8_192) { "Ollama context length is outside the mobile-safe range." }
-        require(maxOutputTokens in 16..1_024 && maxOutputTokens < contextTokens) {
-            "Ollama output token limit must be smaller than its context."
-        }
+        require(maxOutputTokens in 16..512) { "Ollama output token limit is outside the mobile-safe range." }
         require(connectTimeoutMs in 500..30_000 && readTimeoutMs in 1_000..120_000) {
             "Ollama timeout is outside the allowed range."
         }
@@ -198,7 +194,7 @@ data class OllamaLocalLlmConfig(
 
     companion object {
         private fun isLoopback(value: String): Boolean = try {
-            URI(value.trim()).host?.lowercase() in setOf("127.0.0.1", "localhost", "::1")
+            URI(value.trim()).host?.lowercase()?.removePrefix("[")?.removeSuffix("]") in setOf("127.0.0.1", "localhost", "::1")
         } catch (_: Exception) { false }
     }
 }
