@@ -11,7 +11,7 @@ import type {
   MungilVideoContentKind,
   MungilVideoResolution,
 } from './mungilVideo.ts';
-import { clampByte, clampFinite, fnv1a32Text, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
+import { clampByte, clampFinite, clampInt, fnv1a32Text, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
 
 export const OFFLINE_VIDEO_MODEL_ID = 'offline-animator' as const;
 export const OFFLINE_VIDEO_FPS = 24;
@@ -285,8 +285,8 @@ export function renderOfflineVideoFrameRgba(
   sourceImage?: OfflineVideoSourceRaster | null,
   out?: Uint8ClampedArray
 ): Uint8ClampedArray {
-  const w = Math.max(16, Math.min(1280, Math.floor(Number.isFinite(plan.width) ? plan.width : 320)));
-  const h = Math.max(16, Math.min(1280, Math.floor(Number.isFinite(plan.height) ? plan.height : 180)));
+  const w = clampInt(plan.width, 16, 1280, 320);
+  const h = clampInt(plan.height, 16, 1280, 180);
   const buf = out && out.length >= w * h * 4 ? out : new Uint8ClampedArray(w * h * 4);
   const p = clampFinite(progress, 0, 1, 0);
 
