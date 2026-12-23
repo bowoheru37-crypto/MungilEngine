@@ -853,6 +853,7 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
 test('shared printable ASCII secret validator enforces canonical length and character boundaries', () => {
   assert.equal(isValidPrintableAsciiSecret(' 0123456789abcdef0123456789abcdef '), true);
   assert.equal(isValidPrintableAsciiSecret('x'.repeat(15)), false);
+  assert.equal(isValidPrintableAsciiSecret('x'.repeat(16)), true);
   assert.equal(isValidPrintableAsciiSecret('x'.repeat(512)), true);
   assert.equal(isValidPrintableAsciiSecret('x'.repeat(513)), false);
   assert.equal(isValidPrintableAsciiSecret('0123456789abcdef with space'), false);
