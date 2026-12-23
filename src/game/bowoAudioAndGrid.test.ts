@@ -258,8 +258,10 @@ test('inspectorGrid helpers snap coordinates, align entities to stage anchors, a
   assert.equal(normalizeGridSize(0), 16);
   assert.equal(normalizeGridSize(NaN), 16);
   assert.equal(normalizeGridSize(32.4), 32);
+  assert.equal(normalizeGridSize(1000), 256);
 
   assert.equal(snapScalarToGrid(19, 16), 16);
+  assert.equal(snapScalarToGrid(Number.NaN, 16), 0);
   assert.equal(snapScalarToGrid(25, 16), 32);
   assert.equal(snapScalarToGrid(-50, 16), 0);
   assert.equal(snapScalarToGrid(1200, 16), 960);
