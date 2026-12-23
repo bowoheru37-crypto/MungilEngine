@@ -8,7 +8,7 @@
 
 import { STYLE_MUSIC_THEMES, normalizeAudioSampleRate } from './audio.ts';
 import type { MungilMusicMode } from './mungilMusic.ts';
-import { fnv1a32Text, mulberry32, uint8ToBase64 } from './runtime/core.ts';
+import { clamp, fnv1a32Text, mulberry32, uint8ToBase64 } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export const OFFLINE_MUSIC_MODEL_ID = 'offline-studio-synth' as const;
@@ -124,10 +124,10 @@ export function extractImageMusicalMood(
   }
 
   return {
-    brightness: Math.max(0, Math.min(1, lumSum / count)),
-    saturation: Math.max(0, Math.min(1, satSum / count)),
+    brightness: clamp(lumSum / count, 0, 1),
+    saturation: clamp(satSum / count, 0, 1),
     warmth: Math.max(-1, Math.min(1, warmSum / count)),
-    edgeEnergy: Math.max(0, Math.min(1, (diffSum / Math.max(1, count - 1)) * 2.5)),
+    edgeEnergy: clamp((diffSum / Math.max(1, count - 1)) * 2.5, 0, 1),
     pixelHash: hash >>> 0,
   };
 }
@@ -395,7 +395,7 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
         motifA.push(-1); // expressive rest
       } else {
         const delta = Math.floor(rng() * 5) - 2;
-        cursor = Math.max(0, Math.min(scale.length - 1, cursor + delta));
+        cursor = clamp(cursor + delta, 0, scale.length - 1);
         motifA.push(cursor);
       }
     }
@@ -406,7 +406,7 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
         motifB.push(-1);
       } else {
         const delta = Math.floor(rng() * 5) - 2;
-        cursor = Math.max(0, Math.min(scale.length - 1, cursor + delta));
+        cursor = clamp(cursor + delta, 0, scale.length - 1);
         motifB.push(cursor);
       }
     }
