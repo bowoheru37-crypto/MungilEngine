@@ -1,8 +1,14 @@
 # Live repository status — 23 December 2026 (post-PR #651, #663, #666, #669 and #672)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
-**Canonical main:** `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`  
+**Canonical main:** `acfc2cff7aca54537d4582b5f8b22603196e6bc5`  
 **Authority:** this is the live PR/issue/CI/release dashboard. `MASTER_PRODUCT_ROADMAP.md` owns durable product direction and acceptance sequencing. All sections below this current checkpoint are historical evidence and must not override it.
+
+## Documentation synchronization — 23 December 2026
+
+- Exact-main Web/TypeScript and configured CodeQL passed on `d0ddb2f1917c8e7c0110f0e80d032415aab118c2` (run `51219883826`). Android scope passed; Android build/instrumentation/API21 were skipped because the change was documentation-only (run `51219883823`).
+- `docs/GITHUB_ACTIONS_HISTORY_AND_POLICY.md` was then updated in `acfc2cff7aca54537d4582b5f8b22603196e6bc5` with this evidence and the remaining PR blockers.
+- Current PR inventory remains #649 and #650. Both have `@dependabot rebase` requests posted; no new head SHA or rerun evidence is available yet.
 
 ## Current GitHub inventory
 
