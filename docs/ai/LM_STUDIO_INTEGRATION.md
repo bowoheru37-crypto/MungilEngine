@@ -12,6 +12,21 @@ MungilEngine currently has a **native Android Kotlin integration** for LM Studio
 
 This is deliberate SDK retirement, not proof of feature parity or a completed dependency-free Web REST replacement.
 
+## Android Ollama local runtime
+
+The Android local runtime can also use an Ollama server through its OpenAI-compatible endpoints. `OllamaLocalAiBackend` implements the existing `LocalLlmBackend` contract and reuses `LmStudioProvider` for bounded `GET /v1/models` and `POST /v1/chat/completions`; it does not create a second HTTP client or coordinator.
+
+- Default on-device endpoint: `http://127.0.0.1:11434`.
+- Loopback HTTP is permitted for local development.
+- Private-LAN HTTP requires explicit `allowInsecurePrivateNetwork=true`; public HTTP is rejected.
+- HTTPS endpoints are supported with normal TLS validation.
+- Optional API tokens are sent only as Bearer authorization headers and are not persisted.
+- Model discovery must succeed before the existing `LocalLlmCoordinator` warm-up benchmark can mark the backend READY.
+- No automatic cloud fallback is performed when local inference is unavailable.
+- Output tokens, response bytes and connection/read timeouts remain bounded by the existing mobile runtime contracts.
+
+The backend currently supports text chat only. It does not claim Ollama native model pull/list lifecycle, streaming, tool calling, vision, embeddings or standalone tokenization through this Android adapter. Model lifecycle management is a separate provider capability; see the LM Studio native REST section above.
+
 ## Android usage and security boundaries
 
 The Android provider is a direct Kotlin HTTP integration and does not bundle model weights in the APK. It is separate from the Web TypeScript dependency graph. The provider should be treated as a user-configured local/network service; it is not a hosted inference backend.
@@ -80,3 +95,10 @@ The Android Kotlin HTTP provider is a separate platform implementation. Its sour
 - exact dependency scans and Web/Android CI pass on the accepted mainline SHA.
 
 Do not reintroduce the old SDK, Zod 3 path, or an unverified forced Zod 4 override. Do not describe SDK removal as a complete feature-preserving remediation.
+
+
+## Android Ollama backend — 23 December 2026
+
+A separate focused continuation adds `OllamaLocalAiBackend` to the existing `LocalLlmCoordinator` path. The backend reuses the canonical OpenAI-compatible Kotlin HTTP adapter, verifies model presence through `/v1/models`, then performs bounded chat completion through `/v1/chat/completions`. Loopback HTTP is supported by default; private-LAN HTTP is an explicit opt-in; public plaintext HTTP is rejected.
+
+Loopback contract tests verify discovery, Bearer-token forwarding, model selection, chat output and the coordinator warm-up gate. They are mocked integration tests, not a live Ollama server/model acceptance run.
