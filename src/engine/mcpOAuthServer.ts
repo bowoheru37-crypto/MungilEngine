@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { readBoundedResponseText } from './runtime/core.ts';
-import { resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const OAUTH_CODE_TTL_MS = 120 * 1000; // 2 minutes (OAuth 2.1 short-lived single-use auth code)
@@ -1222,13 +1222,7 @@ export class UpstashMcpOAuthStore implements McpOAuthStore {
       if (Buffer.byteLength(serialized, 'utf8') > MAX_REDIS_RECORD_BYTES * 2) {
         throw new Error('Command payload exceeded limit');
       }
-      const response = await this.fetchImpl(this.url, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
-        body: serialized,
-        signal: AbortSignal.timeout(this.timeoutMs),
-        cache: 'no-store',
-      });
+      const response = await this.fetchImpl(this.url, createUpstashRestRequest(serialized, this.token, this.timeoutMs));
       if (!response.ok) throw new Error('Redis HTTP failure');
       const raw =
         (await readBoundedResponseText(response, MAX_REDIS_RESPONSE_BYTES, {
