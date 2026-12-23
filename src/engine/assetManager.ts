@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { computeChecksum } from './bytecode.ts';
 import { clearPixelSpriteCache, getPixelSpriteCacheStats } from './pixelSpriteEngine.ts';
-import { sanitizeAssetPath } from './runtime/core.ts';
+import { clamp, sanitizeAssetPath } from './runtime/core.ts';
 import {
   Mpak7BinaryAssetCache,
   mpak7AssetCache,
@@ -1067,7 +1067,7 @@ export class MungilAssetManager {
     const opts: PrefetchAssetsOptions =
       typeof maxCountOrOptions === 'number' ? { maxCount: maxCountOrOptions } : maxCountOrOptions;
     const maxCount = opts.maxCount ?? 4;
-    const bounded = keys.slice(0, Math.max(0, Math.min(16, Math.floor(maxCount))));
+    const bounded = keys.slice(0, clamp(Math.floor(maxCount), 0, 16));
     const stopBytes = Math.min(
       this.policy.evictTargetBytes,
       typeof opts.maxBytes === 'number' && Number.isFinite(opts.maxBytes)
