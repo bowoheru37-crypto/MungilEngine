@@ -16,7 +16,7 @@ import {
   type RenderPixelSpriteOptions,
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
-import { clampByte, clampFinite, isValidBase64, parseHexRgb } from './runtime/core.ts';
+import { base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb } from './runtime/core.ts';
 import { inspectAssetBytes } from './storage.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
@@ -292,7 +292,7 @@ export function cacheExternalGeneratedImage(input: {
 }): string {
   const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
   if (!match || !isValidBase64(match[2]!)) throw new Error('External image data URL is invalid.');
-  const bytes = Buffer.from(match[2]!, 'base64');
+  const bytes = base64ToUint8(match[2]!);
   if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) {
     throw new Error('External image exceeds the MPAK7 image cache limit.');
   }
