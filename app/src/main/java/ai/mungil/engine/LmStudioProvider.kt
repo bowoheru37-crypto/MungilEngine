@@ -128,6 +128,18 @@ data class LmStudioProbeResult(
     val error: String? = null
 )
 
+/** Installed model metadata exposed by LM Studio's native v1 API. */
+data class LmStudioModel(
+    val key: String, val displayName: String, val type: String, val sizeBytes: Long?,
+    val maxContextLength: Int?, val supportsVision: Boolean, val supportsToolUse: Boolean,
+    val loadedInstanceIds: List<String>
+)
+data class LmStudioModelLoadResult(val instanceId: String, val status: String, val loadTimeSeconds: Double?)
+data class LmStudioDownloadStatus(
+    val jobId: String?, val status: String, val totalSizeBytes: Long?, val downloadedBytes: Long?,
+    val bytesPerSecond: Double?, val estimatedCompletion: String?
+)
+
 class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvider {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -163,18 +175,6 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
     }
 
     
-/** Installed model metadata exposed by LM Studio's native v1 API. */
-data class LmStudioModel(
-    val key: String, val displayName: String, val type: String, val sizeBytes: Long?,
-    val maxContextLength: Int?, val supportsVision: Boolean, val supportsToolUse: Boolean,
-    val loadedInstanceIds: List<String>
-)
-data class LmStudioModelLoadResult(val instanceId: String, val status: String, val loadTimeSeconds: Double?)
-data class LmStudioDownloadStatus(
-    val jobId: String?, val status: String, val totalSizeBytes: Long?, val downloadedBytes: Long?,
-    val bytesPerSecond: Double?, val estimatedCompletion: String?
-)
-
 
     /** Lists installed models and their loaded instances using LM Studio's native v1 model-management API. */
     suspend fun listAvailableModels(): List<LmStudioModel> = withContext(Dispatchers.IO) {
@@ -250,7 +250,7 @@ data class LmStudioDownloadStatus(
 
     /** Starts a model download from a catalog id or exact Hugging Face HTTPS URL. */
     suspend fun downloadModel(model: String, quantization: String? = null): LmStudioDownloadStatus {
-        require(isSafeIdentifier(model) || isAllowedHuggingFaceModelUrl(model)) {
+        require(if (model.contains("://")) isAllowedHuggingFaceModelUrl(model) else isSafeIdentifier(model)) {
             "Model must be a valid catalog identifier or HTTPS Hugging Face model URL."
         }
         require(quantization == null || quantization.matches(Regex("[A-Za-z0-9_-]{1,32}"))) {
@@ -296,7 +296,8 @@ data class LmStudioDownloadStatus(
 
     private fun isSafeIdentifier(value: String): Boolean =
         value.isNotBlank() && value.length <= 256 &&
-            value.none { it.isISOControl() || it == '?' || it == '#' || it == '\\' }
+            value.none { it.isISOControl() || it == '?' || it == '#' || it == '\\' } &&
+            value.split('/').all { segment -> segment.isNotBlank() && segment != "." && segment != ".." }
 
     private fun isAllowedHuggingFaceModelUrl(value: String): Boolean = try {
         val uri = URI(value)
