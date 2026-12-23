@@ -4,6 +4,7 @@
  * Tile ID 0 is empty; positive IDs are 1-based atlas cells in row-major order.
  */
 
+import { clampFinite } from './core.ts';
 import type { Aabb2D } from './collision.ts';
 
 export interface TileLayer2D {
@@ -381,7 +382,7 @@ export function renderTilemap2D(
     );
     if (endCol <= startCol || endRow <= startRow) continue;
 
-    const opacity = Math.max(0, Math.min(1, finite(layer.opacity, 1)));
+    const opacity = clampFinite(layer.opacity, 0, 1, 1);
     ctx.save();
     ctx.globalAlpha = opacity;
     for (let row = startRow; row < endRow; row++) {
