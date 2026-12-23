@@ -2,7 +2,7 @@ import { getStyleSpec } from './artStyles.ts';
 import { computeChecksum } from './bytecode.ts';
 import { parseObjMesh } from './gltfPreflight.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
-import { readAscii, readU32BE, safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
+import { readAscii, readU32BE, safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath, utf8ToBase64 } from './runtime/core.ts';
 import { compileTilemapToRuntimeZones } from './runtime/levelEditor.ts';
 import type { Tilemap2D } from './runtime/tilemap2d.ts';
 import type { ArtStyleId } from './types.ts';
@@ -999,11 +999,7 @@ function encodeSpriteToCompactSvgDataUrl(width: number, height: number, rgba: Ui
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="crispEdges">${rects.join('')}</svg>`;
   const encoded =
-    typeof Buffer !== 'undefined'
-      ? Buffer.from(svg, 'utf8').toString('base64')
-      : typeof btoa === 'function'
-        ? btoa(unescape(encodeURIComponent(svg)))
-        : '';
+    typeof Buffer !== 'undefined' || typeof btoa === 'function' ? utf8ToBase64(svg) : '';
   return encoded ? `data:image/svg+xml;base64,${encoded}` : '';
 }
 
