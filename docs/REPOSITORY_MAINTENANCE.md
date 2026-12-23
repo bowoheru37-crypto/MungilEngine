@@ -32,7 +32,26 @@ Several similarly named MungilLang math documents are intentionally separate: AB
 
 **Cleanup boundary:** no source, test, runtime asset, manifest, lockfile, workflow or contract version was deleted in this pass. Three redirect-only audit stubs with no unique historical facts were removed after redirecting their only live reference; their prior contents remain recoverable in Git history. No code-level duplicate constructor/variable cleanup is claimed; that requires language-aware reference and symbol analysis plus tests, not a filename/hash heuristic.
 
-## 2. Safe branch retirement policy
+## 2. Source and file redundancy audit — 23 December 2026
+
+The focused semantic consolidation is tracked in [PR #677](https://github.com/bowoheru37-crypto/MungilEngine/pull/677). Its current scope centralizes the proven duplicate runtime owners and shared helpers without deleting compatibility entry points:
+
+- SoA ECS and prepared MBIN2 VM now have canonical implementations; `runtime/zeroGc.ts` remains a compatibility re-export.
+- Google media redirect validation has one owner; the legacy module remains a compatibility re-export.
+- Base64 decoding, byte formatting, file-extension extraction, Upstash REST connection validation, binary integer readers and bounded ASCII extraction now use existing shared utility owners.
+- Android/Web platform adapters and domain-specific validation remain separate where their contracts or execution environments differ.
+
+A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57ae2aa71bb652bbebba4` contained 915 entries and was not truncated. Exact blob-hash comparison found three duplicate-content groups:
+
+- `app/src/main/res/drawable/img_hero_stage.jpg` and `public/assets/img_hero_stage.jpg`.
+- `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`.
+- `public/apple-touch-icon.png` and `public/icons/mungil-192.png`.
+
+These are retained because they occupy distinct Android/browser/PWA resource roles; identical bytes alone do not establish that their references, packaging or lifecycle can be unified safely. Git does not track empty directories, so folder-level review must use the tracked tree and references rather than assuming a physical empty-folder inventory.
+
+The prior semantic clone scan reported 43 candidates across the selected source set (22 TypeScript, 20 Kotlin, 1 C; 0.49% duplicated lines). That scan predates the latest binary-reader consolidation and has not yet been rerun. The current PR's exact-head Android, Web/TypeScript and Cloud Run workflows pass, but the full semantic clone audit remains open. Do not claim that all source duplication has been eliminated, and do not merge platform-specific implementations merely because their code looks similar.
+
+## 3. Safe branch retirement policy
 
 A branch may be deleted only when all conditions hold:
 
@@ -47,7 +66,7 @@ An open PR's head and base branches must be preserved even if their base commit 
 
 Never delete branches based on naming similarity, age, inactivity, or an assumption that a PR was merged. Protect all current open PR head/base refs.
 
-## 3. Guarded pruning helper
+## 4. Guarded pruning helper
 
 The repository helper `scripts/prune-merged-branches.sh` is dry-run by default. It checks direct commit ancestry and exact head-SHA matches from merged PRs targeting main, while protecting open PR head/base references. It refreshes main and branch refs and repeats the open-PR check before deletion.
 
@@ -70,7 +89,7 @@ bash scripts/prune-merged-branches.sh --include-backups --delete
 
 The helper does not force-delete divergent branches and cannot decide whether unique unmerged work should be discarded. Review its dry-run output before using `--delete`.
 
-## 4. Historical cleanup record
+## 5. Historical cleanup record
 
 The prior cleanup recorded 213 branch refs at its start, deleting 38 ancestor-merged refs and 47 exact squash-merged PR head refs, leaving 128 refs at that time. Seven PRs were open at that historical checkpoint. These counts are historical and must not be represented as current.
 
@@ -78,7 +97,7 @@ The earlier cleanup preserved divergent branches and backup refs not proven inte
 
 The previous maintenance report recorded `main` as unprotected. This maintenance process does not change branch protection or required checks.
 
-## 5. Historical audit snapshot — 7 December 2026, 16:56 WIB
+## 6. Historical audit snapshot — 7 December 2026, 16:56 WIB
 
 > Historical evidence only. Do not use these counts, branches, PRs or SHAs as current repository state. The live status is maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md).
 
