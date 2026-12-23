@@ -10,21 +10,14 @@ export interface CanonicalV1ReferenceValidation {
   readonly errors: readonly string[];
 }
 
+import { hasUniqueStrings, isStrictOwnDataRecord } from './runtime/core.ts';
+
 type JsonRecord = Record<string, unknown>;
 
+/** Reuse the runtime's strict own-data record guard; preserve proxy-failure handling. */
 function asPlainRecord(value: unknown): JsonRecord | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   try {
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) return null;
-    const keys = Reflect.ownKeys(value);
-    const descriptors = Object.getOwnPropertyDescriptors(value);
-    for (const key of keys) {
-      if (typeof key !== 'string') return null;
-      const descriptor = descriptors[key];
-      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) return null;
-    }
-    return value as JsonRecord;
+    return isStrictOwnDataRecord(value) ? value : null;
   } catch {
     return null;
   }
@@ -74,7 +67,7 @@ function readStringArray(record: JsonRecord, key: string, maxItems: number): str
 }
 
 function duplicate(values: readonly string[]): boolean {
-  return new Set(values).size !== values.length;
+  return !hasUniqueStrings(values);
 }
 
 function finiteNumber(record: JsonRecord | null, key: string): number | null {
