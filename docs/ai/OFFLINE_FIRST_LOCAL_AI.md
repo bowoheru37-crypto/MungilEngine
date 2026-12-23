@@ -1,0 +1,116 @@
+# Offline-first local AI adoption
+
+**Decision date:** 23 December 2026  
+**Status:** Architecture decision and implementation acceptance plan  
+**Scope:** Existing MungilEngine Android app, web app/PWA, and desktop development workflow.
+
+## Decision
+
+Adopt a model-file-first, offline-first architecture. A user installs the MungilEngine runner, downloads or imports one compatible model artifact while online, and can then use local inference without an account, API key, cloud provider, or network connection. The model file is not bundled into the APK, repository, or web deployment.
+
+This is an implementation target, not a claim that the current app already embeds a GGUF inference runtime. The current `LocalLlmRuntime.kt` contains a loopback adapter for an independently running llama.cpp server; it does not yet load a GGUF file inside the Android process. LM Studio and Ollama remain optional remote/local-server adapters, not substitutes for the on-device runtime.
+
+## Reuse and upstream adoption
+
+Do not copy entire applications or introduce another provider registry.
+
+- **PocketPal AI** is the primary product/architecture reference for Android UX: model discovery, GGUF downloads, device-fit guidance, model load/unload, benchmarking, and on-device privacy. Its current implementation uses llama.cpp through `llama.rn`; that React Native binding is not a direct dependency for this Kotlin/Compose app. Reuse the product patterns, not the React Native application stack.
+- **llama.cpp** is the selected native inference engine for Android and desktop GGUF. Integrate through one JNI boundary and the existing `LocalLlmBackend` / `LocalLlmCoordinator` abstractions. Keep CPU as the universal baseline; make GPU acceleration optional and capability-gated.
+- **wllama** is the preferred browser GGUF runtime candidate. It runs llama.cpp in WebAssembly, supports CPU inference without WebGPU, runs inference in a worker, and uses OPFS-backed model caching with resumable downloads. Validate browser compatibility and package licensing before pinning it.
+- **Transformers.js** is a complementary browser runtime for smaller ONNX tasks (embeddings, classification, vision, audio); do not treat it as the primary GGUF chat engine.
+- **WebLLM** is an optional WebGPU acceleration tier, not the browser default. Preserve a CPU/WASM route for browsers without WebGPU.
+- **Maid** is a useful MIT-licensed reference application but the current F-Droid build requires Android 6.0+, so it cannot be the API-21 compatibility baseline.
+- **Google AI Edge Gallery** is a useful on-device multimodal/benchmark reference, but its current Android requirement is Android 12+, so it is not a MungilEngine low-end Android runtime dependency.
+- **Jan / Ollama** are desktop workflows. Ollama's OpenAI-compatible local API remains an optional server adapter; the standalone on-device path must not depend on it.
+
+No wholesale fork or source copy is authorized by this decision. Pin exact upstream revisions, review transitive dependencies, license notices, ABI/NDK requirements, and security advisories before vendoring or linking code.
+
+## Platform architecture
+
+### Android (API 21 baseline)
+
+1. Keep the existing Compose Studio Agent / Local AI UI and `LocalLlmCoordinator`.
+2. Add one `LlamaCppJniBackend` implementing `LocalLlmBackend`; it loads a model from app-private storage and performs inference in a worker/IO dispatcher, never on the UI or game/render thread.
+3. Build a portable CPU-only NDK baseline compatible with minSdk 21. Keep optional optimized builds behind runtime feature detection. Current upstream llama.cpp Android examples show newer optimized Android platform settings; do not copy those settings blindly into the API-21 baseline.
+4. Store models under app-private persistent storage (for example, `noBackupFilesDir/models` or a dedicated private files directory). Do not put weights in the APK, assets bundle, public storage, or backup payload.
+5. Support user-initiated HTTPS download and Android Storage Access Framework import. Use resumable downloads, a temporary `.part` file, atomic finalization, size limits, cancellation, free-space checks, and SHA-256 verification. Do not load a partial file.
+6. Record model ID, source, exact filename, byte size, format, quantization, license, expected checksum when the publisher provides one, computed checksum, and runtime compatibility. A computed local checksum detects later corruption but does not authenticate an untrusted first download.
+7. Default to CPU inference, context 1,024, output 256, and adaptive 2–4 threads. Start with GPU off; expose acceleration only after device-specific tests. Benchmark and enforce memory/latency gates before marking a model READY.
+8. Never assume a 4 GB device can safely run a 1.5B model merely because the file fits. Account for weights, KV cache, native runtime, UI, game runtime, OS pressure, and thermal throttling. Fall back to smaller models or Tier-0 deterministic planning when memory is insufficient.
+
+### Browser / PWA
+
+- Use wllama as the candidate general GGUF chat backend in a Web Worker, with CPU/WASM as the baseline.
+- Store model weights in OPFS where available; use a supported persistent fallback only after quota and eviction behavior are tested. Cache the app shell separately with a service worker.
+- Request persistent storage where supported, display actual model bytes and storage estimates, allow explicit deletion, and recover from eviction or interrupted downloads.
+- Cross-origin isolation headers are required for some multithreaded WASM modes; keep a single-thread-compatible route and do not make COOP/COEP a blanket deployment assumption.
+- Use Transformers.js for suitable ONNX tasks such as embeddings, small classifiers, and selected vision/audio utilities.
+- WebLLM is an opt-in WebGPU tier. Do not make WebGPU mandatory or assume it is available in Android WebView.
+- A previously downloaded model and cached app shell must pass an airplane-mode test. A cold first visit still requires connectivity to obtain the app and model.
+
+### Desktop
+
+- Support a direct llama.cpp local runner and optionally connect to Ollama's localhost OpenAI-compatible endpoint.
+- Jan and GPT4All may be documented as standalone user choices, not embedded as MungilEngine dependencies.
+- Keep model storage and lifecycle provider-neutral so desktop and Android share metadata and validation contracts.
+
+## Initial model catalog
+
+Use official or clearly attributed GGUF sources and show the exact quantization and file size before download. These are candidate profiles, not hard guarantees for every phone.
+
+| Profile | Candidate | Quantization / approximate file | Intended role |
+|---|---|---:|---|
+| Tiny | SmolLM2 360M Instruct GGUF | Q4, roughly 0.26 GB (verify exact file at catalog pin) | Lowest-memory smoke test |
+| Small | Qwen3 0.6B GGUF | Q4 about 0.43–0.48 GB depending on quantization | Default first device benchmark |
+| Medium | Qwen2.5 1.5B Instruct GGUF | Q4_K_M about 1.12 GB in official repository | Better instruction-following; optional on 4 GB devices after memory gate |
+| Code | Qwen2.5-Coder 1.5B Instruct GGUF | Official Q4_K_M about 1.12 GB; third-party quantizations differ | Game logic/code assistance; optional, not always resident |
+| Vision | Small compatible vision GGUF only after runtime and projector support are verified | Varies | Later phase; not part of text-only MVP |
+
+The Qwen2.5 official model card declares Apache-2.0 and multilingual/coding/math capabilities. Verify the exact repository license and model card for every catalog item. Never infer the license from a model family name. The official Qwen2.5 1.5B Q4_K_M file is approximately 1.12 GB, so the 1.04 GB estimate should not be hard-coded. The official Qwen2.5-Coder listing likewise differs from some community quantizations.
+
+**Low-memory recommendation:** first run the 0.6B Q4 profile with context 1,024 and output 256. Offer Qwen2.5 1.5B Q4_K_M only if available RAM, storage, and measured warm-up pass the device policy. Do not recommend 3B/7B/8B for a 4 GB class phone. Treat RAM extension/virtual RAM as non-equivalent to physical RAM.
+
+## Runtime contract and game pipeline
+
+The native and browser backends implement the existing `LocalLlmBackend` interface and are selected through the existing local-AI coordinator. Do not add a second orchestrator, provider registry, planner, or runtime.
+
+The local model may propose and review a game concept, structured `GameSpec`, asset prompts, or bounded edits. All outputs pass existing schema validation, canonical engine contracts, deterministic seed rules, security validation, and asset pipeline acceptance checks. The model cannot directly execute generated code or bypass the game runtime. Tier-0 deterministic generation remains available offline even when no model is installed or a model fails its benchmark.
+
+## Offline and security acceptance gates
+
+- Install the app, download/import a model, verify checksum, close/reopen, enable airplane mode, and complete a chat and a game-blueprint generation.
+- Confirm there are no DNS/network requests during local inference; cloud providers are never invoked as a silent fallback.
+- Interrupt and resume downloads; reject HTML/error pages, truncated files, invalid GGUF headers, mismatched checksums, unsafe paths, unsupported model metadata, and insufficient storage.
+- Delete a model and confirm storage is reclaimed; app upgrade must preserve valid models; uninstall behavior must be documented.
+- Cancel inference and model loading; ensure native resources are released and the game/render thread remains responsive.
+- Benchmark cold load, warm-up latency, tokens/sec, peak process memory, thermal behavior, and crash/OOM rate on representative API-21 devices, including the low-end target.
+- Validate structured output against the canonical `GameSpec`, generate the existing blueprint, run validation, preview, and playtest without a network connection.
+- Browser: install PWA online, cache app shell/model, reload offline, test quota/eviction, worker cancellation, and single-thread fallback.
+- Desktop: verify local-only binding, no external network dependency, and consistent model metadata.
+
+Production remains HOLD until these gates pass.
+
+## Phased implementation
+
+1. **Model storage foundation:** manifest/schema, private model store, import, safe resumable downloader, integrity checks, cancellation, free-space checks, and tests.
+2. **Android native runtime:** pin llama.cpp, implement JNI backend and lifecycle, CPU baseline at API 21, model load/unload, context/output limits, warm-up benchmark, and low-memory handling.
+3. **Studio UI:** model catalog, download/import progress, checksum/status, load/unload, active model, benchmark results, delete, and offline state.
+4. **End-to-end game use:** local prompt → validated GameSpec → existing asset/blueprint pipeline → preview/playtest; offline network audit.
+5. **Browser PWA:** wllama worker, OPFS storage, service worker shell, offline recovery, WebGPU optional.
+6. **Desktop and extensions:** llama.cpp/Ollama adapter parity, then embeddings/RAG, vision, audio, and local image workflows only where hardware supports them.
+
+Do not start phases 5–6 before Android storage/runtime and game-generation acceptance are stable.
+
+## External references
+
+- PocketPal AI source and implementation: https://github.com/a-ghorbani/pocketpal-ai
+- llama.cpp Android integration: https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
+- llama.cpp Android build guidance: https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+- wllama browser runtime and OPFS cache: https://github.com/ngxson/wllama
+- Transformers.js browser runtime: https://huggingface.co/docs/transformers.js
+- WebLLM browser runtime and cache examples: https://github.com/mlc-ai/web-llm
+- Maid Android package compatibility: https://f-droid.org/packages/com.danemadsen.maid/
+- Google AI Edge Gallery requirements: https://github.com/google-ai-edge/gallery
+- Qwen2.5 1.5B official GGUF model card: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
+- Qwen2.5-Coder 1.5B official GGUF model card: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
+- Qwen3 0.6B GGUF candidate: https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF
