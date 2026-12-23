@@ -27,7 +27,17 @@ MUNGIL_ABI_VERSION is the major ABI version. Existing enum values, signatures, o
 
 The portable CMake project builds mungil_abi as a shared library and runs mungil_abi_tests alongside existing portable-core tests. The header uses C99-compatible fixed-width types and opaque handles.
 
+## Local-AI integration boundary (planned; not implemented by ABI v1)
+
+The existing world ABI must not be overloaded with inference functions. Local AI needs a separate, versioned host-call contract owned by Mungil Language and the existing `LocalLlmBackend` / `LocalLlmCoordinator` path.
+
+- Mungil Language supplies deterministic task policy, bounded generation budgets, and capability decisions. The current Typed IR v1/C99 backend cannot yet express external host imports, strings, byte arrays, or opaque handles; this is a real prerequisite, not an implementation detail to bypass.
+- The future host ABI must use fixed-width scalar values, opaque integer handles, caller-owned bounded byte buffers, explicit buffer lengths, stable status codes, cancellation tokens, and versioned request/result records. It must never expose raw C/C++ pointers or arbitrary symbol lookup to `.mg` programs.
+- The Android adapter remains a thin JNI shim implementing the existing Kotlin `LocalLlmBackend`. It validates model identity and request bounds, marshals owned buffers/handles, and calls the pinned llama.cpp C API. It does not contain planner/policy logic or duplicate the model coordinator.
+- The native inference owner is llama.cpp. Mungil-generated C99 is compiled into the trusted app library and calls only explicitly linked host ABI functions after verifier and capability checks. Untrusted `.mg` code must continue to run through the bounded MBIN2/WASM sandbox, not as native machine code.
+- API 21 CPU-only NDK compatibility, native resource lifetime, cancellation, and OOM behavior must be proven before enabling this adapter.
+
 ## Explicit next step
 
-This ABI exposes portable world operations, not Mungil program invocation. A future compiler-runtime ABI must add verified module representation and bounded typed calls only after existing Typed IR/WASM/MBIN2 semantics and ownership rules are specified.
+This ABI exposes portable world operations, not Mungil program invocation. A future compiler-runtime ABI must add verified module representation and bounded typed calls only after existing Typed IR/WASM/MBIN2 semantics and ownership rules are specified. The local-AI host ABI is a separate contract and must not change ABI v1 world signatures or serialization formats.
 
