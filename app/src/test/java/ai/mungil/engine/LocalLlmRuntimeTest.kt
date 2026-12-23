@@ -118,7 +118,7 @@ class LocalLlmRuntimeTest {
             assertEquals(LocalLlmState.READY, coordinator.state)
             val result = coordinator.generate(LocalLlmRequest("Explain deterministic movement"))
             assertEquals("Ollama local response", result.text)
-            assertEquals(2, requests.count { it.startsWith("models:") })
+            assertEquals(1, requests.count { it.startsWith("models:") })
             assertTrue(requests.filter { it.startsWith("models:") }.all { it.endsWith("Bearer local-test-token") })
             assertTrue(requests.any { it.startsWith("chat:") && it.contains("\"model\":\"qwen3:4b\"") })
         } finally {
