@@ -17,7 +17,7 @@ import {
   type MungilCompiledImagePackage,
   type MungilImageAssetRole,
 } from './mungilImageCompiler.ts';
-import { base64ToUint8, clampByte, parseHexRgb, readU32BE, uint8ToBase64 } from './runtime/core.ts';
+import { base64ToUint8, clampByte, parseHexRgb, readU32BE, rgbToHex, uint8ToBase64 } from './runtime/core.ts';
 import {
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
@@ -98,10 +98,6 @@ export interface AutoCharacterSpriteSheetResult {
   pngBytes: Uint8Array;
   clips: AutoAnimatedClipSpec[];
   compiledPackage: MungilCompiledImagePackage | null;
-}
-
-function toHexColor(r: number, g: number, b: number): string {
-  return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
 }
 
 function parseHexColor(hex: string): [number, number, number] | null {
@@ -1070,7 +1066,7 @@ export function removeImageBackgroundRgba(
     removedPixelCount,
     foregroundPixelCount,
     foregroundRatio: Number((foregroundPixelCount / (w * h)).toFixed(4)),
-    backgroundColorHex: toHexColor(bgR, bgG, bgB),
+    backgroundColorHex: rgbToHex(bgR, bgG, bgB),
   };
 }
 
@@ -1206,7 +1202,7 @@ export function segmentImageObjects(
       pixelCount: reg.pixels.length,
       areaRatio,
       centroid: { x: cx, y: cy },
-      dominantColorHex: toHexColor(
+      dominantColorHex: rgbToHex(
         reg.sumR / reg.pixels.length,
         reg.sumG / reg.pixels.length,
         reg.sumB / reg.pixels.length
