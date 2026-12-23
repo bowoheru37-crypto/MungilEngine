@@ -284,7 +284,11 @@ class LocalModelDownloaderTest {
                 setProperty("url", SOURCE)
                 setProperty("etag", "\"revision-1\"")
                 setProperty("total", bytes.size.toString())
-            }.store(FileOutputStream(File(staging, "$key.properties")), "test fixture")
+            }.let { properties ->
+                FileOutputStream(File(staging, "$key.properties")).use {
+                    properties.store(it, "test fixture")
+                }
+            }
 
             val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
             val downloader = LocalModelDownloader(
