@@ -207,6 +207,7 @@ data class OllamaLocalLlmConfig(
 class OllamaLocalAiBackend(config: OllamaLocalLlmConfig) : LocalLlmBackend {
     override val id: String = "ollama-openai-compatible"
     private val modelId = config.modelId
+    private val maxOutputTokens = config.maxOutputTokens
     private val provider = LmStudioProvider(
         LmStudioConfig(
             baseUrl = config.baseUrl,
@@ -227,7 +228,7 @@ class OllamaLocalAiBackend(config: OllamaLocalLlmConfig) : LocalLlmBackend {
                 LmStudioMessage("system", request.systemInstruction),
                 LmStudioMessage("user", request.prompt)
             ),
-            maxTokens = minOf(request.maxOutputTokens, config.maxOutputTokens),
+            maxTokens = minOf(request.maxOutputTokens, maxOutputTokens),
             temperature = request.temperature
         )
 }
