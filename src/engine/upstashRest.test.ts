@@ -14,7 +14,7 @@ test('shared Upstash REST validators enforce the same URL and bearer-token contr
 
   assert.equal(isValidUpstashRestTokenFormat(' 0123456789abcdef0123456789abcdef '), true);
   assert.equal(isValidUpstashRestTokenFormat('0123456789abcdef with space'), false);
-  assert.equal(isValidUpstashRestTokenFormat('0123456789abcdef\\nInjected: true'), false);
+  assert.equal(isValidUpstashRestTokenFormat('0123456789abcdef\nInjected: true'), false);
   assert.equal(isValidUpstashRestTokenFormat('x'.repeat(513)), false);
   assert.equal(isValidUpstashRestTokenFormat('x'.repeat(512)), true);
 });
