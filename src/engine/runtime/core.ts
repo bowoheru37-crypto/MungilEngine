@@ -265,6 +265,13 @@ export function stripUnsafeKeysDeep<T>(value: T, depth = 0): T {
   return out as T;
 }
 
+/** Extract a normalized extension from a slash-separated asset or archive path. */
+export function getFileExtension(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
 export function sanitizeAssetPath(rawPath: string): { valid: boolean; normalized: string; reason?: string } {
   if (typeof rawPath !== 'string') {
     return { valid: false, normalized: '', reason: 'Path must be a string' };

@@ -1,5 +1,5 @@
 import type { ZipAssetFile } from './zipArchive';
-import { sanitizeAssetPath } from './runtime/core';
+import { getFileExtension, sanitizeAssetPath } from './runtime/core';
 
 export const PROJECT_ANALYSIS_LIMITS = Object.freeze({
   maxFiles: 256,
@@ -73,12 +73,6 @@ function lower(path: string): string {
   return path.toLowerCase();
 }
 
-function extension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
-
 function parentPath(path: string): string {
   const slash = path.lastIndexOf('/');
   return slash < 0 ? '' : path.slice(0, slash);
@@ -101,7 +95,7 @@ function findPath(files: ZipAssetFile[], target: string): ZipAssetFile | undefin
 }
 
 function classifyAsset(path: string): { category: string; target: CanonicalAssetTarget } {
-  const ext = extension(path);
+  const ext = getFileExtension(path);
   if (['tscn', 'scn', 'unity', 'umap'].includes(ext)) return { category: 'scene', target: 'scene' };
   if (['glb', 'gltf', 'obj', 'fbx', 'dae', '3ds', 'blend'].includes(ext)) return { category: '3d-model', target: 'model' };
   if (['png', 'jpg', 'jpeg', 'webp', 'avif', 'tga', 'bmp', 'exr', 'hdr', 'tif', 'tiff'].includes(ext)) return { category: 'image-texture', target: 'texture' };
@@ -219,7 +213,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
       category: classified.category,
       suggestedTarget: classified.target,
       mappingStatus: 'suggested-only' as const,
-      sourceExtension: extension(file.path),
+      sourceExtension: getFileExtension(file.path),
     };
   }).slice(0, PROJECT_ANALYSIS_LIMITS.maxFiles);
 
@@ -283,7 +277,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
   if (godotProject) {
     let scannedBytes = 0;
     for (const file of scoped) {
-      const ext = extension(file.path);
+      const ext = getFileExtension(file.path);
       if (ext === 'tscn' && scenes.length < PROJECT_ANALYSIS_LIMITS.maxScenes) scenes.push(file.path);
       if (!['tscn', 'tres', 'godot'].includes(ext)) continue;
       if (scannedBytes + file.bytes.byteLength > PROJECT_ANALYSIS_LIMITS.maxScannedTextBytes) {
@@ -322,7 +316,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
     }
     if (guidToPath.size === 0) warnings.push('UNITY_META_GUID_MAP_UNAVAILABLE');
     for (const file of scoped) {
-      const ext = extension(file.path);
+      const ext = getFileExtension(file.path);
       if (ext === 'unity' && scenes.length < PROJECT_ANALYSIS_LIMITS.maxScenes) scenes.push(file.path);
       if (!['unity', 'prefab', 'asset'].includes(ext)) continue;
       if (scannedBytes + file.bytes.byteLength > PROJECT_ANALYSIS_LIMITS.maxScannedTextBytes) {
@@ -385,7 +379,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
 
   if (unrealProject) {
     for (const file of scoped) {
-      const ext = extension(file.path);
+      const ext = getFileExtension(file.path);
       if (ext === 'umap' && scenes.length < PROJECT_ANALYSIS_LIMITS.maxScenes) scenes.push(file.path);
       if (['uasset', 'umap', 'pak', 'ucas', 'utoc'].includes(ext)) unsupported.add(file.path);
     }
@@ -393,7 +387,7 @@ export async function analyzeGameProject(input: readonly ZipAssetFile[]): Promis
 
   const unsupportedExtensions = new Set(['uasset', 'umap', 'pak', 'ucas', 'utoc', 'ress', 'resource', 'bank', 'bundle', 'assetbundle']);
   for (const file of scoped) {
-    if (unsupportedExtensions.has(extension(file.path))) unsupported.add(file.path);
+    if (unsupportedExtensions.has(getFileExtension(file.path))) unsupported.add(file.path);
   }
 
   return {

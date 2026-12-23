@@ -64,6 +64,7 @@ import {
   clampInt,
   fnv1a32BytesHex,
   fnv1a32Text,
+  getFileExtension,
   isPlainRecord,
   isValidBase64,
   parseHexRgb,
@@ -553,6 +554,14 @@ test('disassembler fails closed for malformed register bytecode', () => {
   const result = disassembleAssemblyBytecode(malformed);
   assert.equal(result.source, '');
   assert.ok(result.errors.some((error) => error.includes('reserved operand bits')));
+});
+
+test('shared file-extension extraction is consistent for asset and archive paths', () => {
+  assert.equal(getFileExtension('sprites/hero.PNG'), 'png');
+  assert.equal(getFileExtension('models/hero.glb'), 'glb');
+  assert.equal(getFileExtension('README'), '');
+  assert.equal(getFileExtension('.gitignore'), '');
+  assert.equal(getFileExtension('folder.with.dot/file'), '');
 });
 
 test('Stage 1 hardening guards traversal, prototype keys, SVG/HTML obfuscation, and mesh OOM counts', () => {

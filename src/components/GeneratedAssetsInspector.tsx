@@ -30,6 +30,7 @@ import {
   type ImageAssetKind,
 } from '../engine/studioImagePipeline';
 import type { ArtStyleId } from '../engine/types';
+import { base64ToUint8, formatBytes } from '../engine/runtime/domUtils';
 
 export interface GeneratedAssetsInspectorProps {
   conceptPrompt: string;
@@ -57,21 +58,6 @@ const INSPECTOR_SLOT_ORDER: readonly LiveGameplaySlotId[] = [
   '3d_prop',
   '3d_environment',
 ];
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function base64ToUint8(base64: string): Uint8Array {
-  const bin = atob(base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    out[i] = bin.charCodeAt(i);
-  }
-  return out;
-}
 
 function acceptForSlot(slotId: LiveGameplaySlotId): string {
   if (slotId === 'audio_bgm' || slotId === 'audio_sfx') {

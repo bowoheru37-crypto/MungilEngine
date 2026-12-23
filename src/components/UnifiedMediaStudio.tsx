@@ -89,7 +89,7 @@ import {
 } from '../engine/liveAssetBridge';
 import { compileImageToMungilAsset, type MungilImageAssetRole } from '../engine/mungilImageCompiler';
 import { isAssetRegistryAvailable, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
-import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { base64ToUint8, triggerBlobDownload } from '../engine/runtime/domUtils';
 import {
   ART_STYLE_TO_ENGINE,
   ENGINE_TO_ART_STYLE,
@@ -423,15 +423,6 @@ const ANIM_STATE_LABELS: Partial<Record<UniversalStateName, string>> = {
   stagger_hit: 'Hit',
   death: 'KO',
 };
-
-function base64ToUint8(base64: string): Uint8Array {
-  const bin = atob(base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    out[i] = bin.charCodeAt(i);
-  }
-  return out;
-}
 
 function extensionForMime(mimeType: string, fallback: 'wav' | 'mp3' | 'webm' | 'mp4'): string {
   const clean = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';

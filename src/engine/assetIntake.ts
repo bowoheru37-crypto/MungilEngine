@@ -1,4 +1,5 @@
 import { inspectAssetBytes } from './storage.ts';
+import { getFileExtension } from './runtime/core.ts';
 import { crc32 } from './zipArchive.ts';
 
 export type WorkshopIntakeKind = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
@@ -13,12 +14,6 @@ function ascii(bytes: Uint8Array, offset: number, value: string): boolean {
     if (bytes[offset + i] !== value.charCodeAt(i)) return false;
   }
   return true;
-}
-
-function extension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
 /** Canonical key for case- and Unicode-insensitive portable asset paths. */
@@ -379,7 +374,7 @@ export function classifyWorkshopIntake(
       maxBytes > MAX_WORKSHOP_INTAKE_BYTES ||
       bytes.byteLength < 1 ||
       bytes.byteLength > maxBytes) return null;
-  const ext = extension(path);
+  const ext = getFileExtension(path);
   const basename = path.slice(path.lastIndexOf('/') + 1);
 
   if (ext === 'glb' || ext === 'gltf' || ext === 'obj') {

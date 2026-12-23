@@ -1,8 +1,10 @@
 import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfPreflight.ts';
-import { sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
+import { getFileExtension, sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
 import { classifyWorkshopIntake, deduplicateWorkshopIntake, getWorkshopPortablePathKey, normalizeWorkshopFileName } from './assetIntake.ts';
+
+export { getFileExtension as getWorkshopExtension } from './runtime/core.ts';
 
 export type WorkshopAssetSupportStatus = 'supported' | 'blocked' | 'unsupported';
 export type ConflictPolicy = 'overwrite' | 'keep_both' | 'skip';
@@ -110,12 +112,6 @@ const STRICT_INTAKE_CATEGORIES: Readonly<Record<string, AssetRegistryCategory>> 
 });
 
 
-export function getWorkshopExtension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
-
 function textAt(bytes: Uint8Array, offset: number, value: string): boolean {
   if (offset < 0 || offset + value.length > bytes.length) return false;
   for (let i = 0; i < value.length; i++) {
@@ -171,7 +167,7 @@ function hasValidBinarySignature(ext: string, bytes: Uint8Array): boolean {
 }
 
 export function classifyWorkshopAsset(path: string, bytes: Uint8Array): WorkshopClassification {
-  const ext = getWorkshopExtension(path);
+  const ext = getFileExtension(path);
   if (BLOCKED_WORKSHOP_EXTENSIONS.has(ext)) {
     return {
       status: 'blocked',
@@ -654,7 +650,7 @@ export async function stageWorkshopAssetBatch(
       if (!safePath || !sanitized.valid) {
         unsupportedFiles.push({
           path: input.path,
-          ext: getWorkshopExtension(input.path),
+          ext: getFileExtension(input.path),
           reason: 'Unsafe or invalid relative asset path.',
         });
         continue;
@@ -673,7 +669,7 @@ export async function stageWorkshopAssetBatch(
     if (!sanitized.valid) {
       unsupportedFiles.push({
         path: item.path,
-        ext: getWorkshopExtension(item.path),
+        ext: getFileExtension(item.path),
         reason: 'Unsafe or invalid relative asset path.',
       });
       expanded.splice(index, 1);
@@ -684,7 +680,7 @@ export async function stageWorkshopAssetBatch(
     if (normalizedSegments.some((segment) => segment === null)) {
       unsupportedFiles.push({
         path: item.path,
-        ext: getWorkshopExtension(item.path),
+        ext: getFileExtension(item.path),
         reason: 'Path contains a non-portable filename segment or reserved device name.',
       });
       expanded.splice(index, 1);
@@ -697,7 +693,7 @@ export async function stageWorkshopAssetBatch(
   for (const path of deduplicated.conflictingPaths) {
     unsupportedFiles.push({
       path,
-      ext: getWorkshopExtension(path),
+      ext: getFileExtension(path),
       reason: 'NFC/case-insensitive path collision; all colliding entries were rejected.',
     });
   }
