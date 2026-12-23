@@ -193,17 +193,7 @@ export class UpstashProviderVaultServerStore implements ProviderVaultServerStore
   private async command<T>(command: unknown[]): Promise<T> {
     let response: Response;
     try {
-      response = await this.fetchImpl(this.url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(command),
-        redirect: 'error',
-        signal: AbortSignal.timeout(this.timeoutMs),
-        cache: 'no-store',
-      });
+      response = await this.fetchImpl(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
     } catch {
       throw new ProviderVaultStoreUnavailableError('Personal provider vault storage could not be reached.');
     }
