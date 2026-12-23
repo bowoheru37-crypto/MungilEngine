@@ -12,12 +12,13 @@ export interface UpstashRestConnection {
 /** Normalize and validate the common HTTPS endpoint and bearer-token contract once. */
 export function resolveUpstashRestConnection(
   options: UpstashRestConnectionOptions,
+  label = 'Upstash Redis REST',
 ): UpstashRestConnection {
   let parsed: URL;
   try {
     parsed = new URL(options.url);
   } catch {
-    throw new TypeError('Upstash Redis REST URL is invalid.');
+    throw new TypeError(`${label} URL is invalid.`);
   }
 
   if (
@@ -28,7 +29,7 @@ export function resolveUpstashRestConnection(
     parsed.search ||
     parsed.hash
   ) {
-    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
+    throw new TypeError(`${label} URL must be HTTPS without credentials, query or fragment.`);
   }
 
   if (
@@ -36,7 +37,7 @@ export function resolveUpstashRestConnection(
     options.token.trim().length < 16 ||
     /[\r\n]/.test(options.token)
   ) {
-    throw new TypeError('Upstash Redis REST token is invalid.');
+    throw new TypeError(`${label} token is invalid.`);
   }
 
   return {

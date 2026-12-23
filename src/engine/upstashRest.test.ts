@@ -30,6 +30,17 @@ test('shared Upstash REST connection rejects malformed, insecure and credential-
   }
 });
 
+test('shared Upstash REST connection preserves domain-specific error labels for adapters', () => {
+  assert.throws(
+    () => resolveUpstashRestConnection({ url: 'http://redis.example.com', token: '0123456789abcdef' }, 'OAuth Redis REST'),
+    /OAuth Redis REST URL must be HTTPS/,
+  );
+  assert.throws(
+    () => resolveUpstashRestConnection({ url: 'https://redis.example.com', token: 'short' }, 'OAuth Redis REST'),
+    /OAuth Redis REST token is invalid/,
+  );
+});
+
 test('shared Upstash REST connection rejects weak or header-injecting bearer tokens', () => {
   for (const token of ['', 'short', '0123456789abcdef\nInjected: true']) {
     assert.throws(
