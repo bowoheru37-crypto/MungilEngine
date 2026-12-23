@@ -741,6 +741,13 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
   return n < min ? min : n > max ? max : n;
 }
 
+/** Validate a shared printable ASCII secret without exposing or logging its value. */
+export function isValidPrintableAsciiSecret(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const normalized = value.trim();
+  return normalized.length >= 16 && normalized.length <= 512 && /^[!-~]+$/.test(normalized);
+}
+
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const proto = Object.getPrototypeOf(value);
