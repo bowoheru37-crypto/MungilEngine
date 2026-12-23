@@ -761,8 +761,10 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
   assert.equal(clampFinite('4' as unknown as number, 1, 5, 3), 3);
   assert.equal(clampFinite(9, 1, 5, 3), 5);
   assert.equal(clampFinite(2.5, 1, 5, 3), 2.5);
+  assert.equal(clampFinite(Infinity, 0, 1, 0), 0);
 
   assert.equal(clampInt(4.9, 1, 10, 2), 4);
+  assert.equal(clampInt(999, 0, 254, 10), 254);
   assert.equal(clampInt(Infinity, 1, 10, 2), 2);
   assert.equal(clampInt(-8, 1, 10, 2), 1);
 
