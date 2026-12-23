@@ -128,13 +128,25 @@ data class LmStudioProbeResult(
     val error: String? = null
 )
 
+/** Installed model metadata exposed by LM Studio's native v1 API. */
+data class LmStudioModel(
+    val key: String, val displayName: String, val type: String, val sizeBytes: Long?,
+    val maxContextLength: Int?, val supportsVision: Boolean, val supportsToolUse: Boolean,
+    val loadedInstanceIds: List<String>
+)
+data class LmStudioModelLoadResult(val instanceId: String, val status: String, val loadTimeSeconds: Double?)
+data class LmStudioDownloadStatus(
+    val jobId: String?, val status: String, val totalSizeBytes: Long?, val downloadedBytes: Long?,
+    val bytesPerSecond: Double?, val estimatedCompletion: String?
+)
+
 class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvider {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** A provider descriptor is READY only after a successful probe. */
     fun descriptor(probedReady: Boolean = false): ProviderDescriptor = ProviderDescriptor(
         id = "lm-studio",
-        capabilities = setOf("chat", "structured-json", "model-list", "embeddings"),
+        capabilities = setOf("chat", "structured-json", "model-list", "model-catalog", "model-load", "model-unload", "model-download", "embeddings"),
         state = if (probedReady) ProviderState.READY else ProviderState.AVAILABLE,
         isLocal = true,
         isMetered = false,
@@ -161,6 +173,149 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
             )
         }
     }
+
+
+    /** Lists installed models and their loaded instances using LM Studio's native v1 model-management API. */
+    suspend fun listAvailableModels(): List<LmStudioModel> = withContext(Dispatchers.IO) {
+        currentCoroutineContext().ensureActive()
+        val response = request("/api/v1/models", "GET", null)
+        val models = response.jsonObject["models"]?.jsonArray
+            ?: throw IOException("LM Studio model catalog response missing models array.")
+        models.take(MAX_MODELS).mapNotNull { element ->
+            val item = element as? JsonObject ?: return@mapNotNull null
+            val key = item["key"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            if (!isSafeIdentifier(key)) return@mapNotNull null
+            val caps = item["capabilities"] as? JsonObject
+            val instances = item["loaded_instances"] as? JsonArray ?: JsonArray(emptyList())
+            LmStudioModel(
+                key, item["display_name"]?.jsonPrimitive?.contentOrNull?.take(256) ?: key,
+                item["type"]?.jsonPrimitive?.contentOrNull?.take(24) ?: "unknown",
+                item["size_bytes"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0 },
+                item["max_context_length"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.takeIf { it > 0 },
+                caps?.get("vision")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+                caps?.get("trained_for_tool_use")?.jsonPrimitive?.contentOrNull?.toBooleanStrictOrNull() ?: false,
+                instances.mapNotNull { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull?.takeIf(::isSafeIdentifier) }
+                    .take(MAX_LOADED_INSTANCES)
+            )
+        }
+    }
+
+    /** Loads a model into memory with bounded resource settings. */
+    suspend fun loadModel(
+        modelId: String, contextLength: Int? = null, evalBatchSize: Int? = null,
+        flashAttention: Boolean? = null, offloadKvCacheToGpu: Boolean? = null
+    ): LmStudioModelLoadResult {
+        require(isSafeIdentifier(modelId)) { "LM Studio model id is invalid." }
+        require(contextLength == null || contextLength in 256..1_048_576) { "Context length is outside the allowed range." }
+        require(evalBatchSize == null || evalBatchSize in 1..16_384) { "Evaluation batch size is outside the allowed range." }
+        val body = buildJsonObject {
+            put("model", modelId)
+            contextLength?.let { put("context_length", it) }
+            evalBatchSize?.let { put("eval_batch_size", it) }
+            flashAttention?.let { put("flash_attention", it) }
+            offloadKvCacheToGpu?.let { put("offload_kv_cache_to_gpu", it) }
+        }
+        val encoded = json.encodeToString(JsonObject.serializer(), body)
+        val response = withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            request("/api/v1/models/load", "POST", encoded)
+        }.jsonObject
+        val instanceId = response["instance_id"]?.jsonPrimitive?.contentOrNull
+            ?: throw IOException("LM Studio load response missing instance_id.")
+        if (!isSafeIdentifier(instanceId)) throw IOException("LM Studio returned an invalid model instance id.")
+        val status = response["status"]?.jsonPrimitive?.contentOrNull ?: "unknown"
+        if (status != "loaded") throw IOException("LM Studio model load did not complete successfully.")
+        return LmStudioModelLoadResult(
+            instanceId, status,
+            response["load_time_seconds"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+        )
+    }
+
+    /** Unloads exactly one model instance. */
+    suspend fun unloadModel(instanceId: String): String {
+        require(isSafeIdentifier(instanceId)) { "LM Studio model instance id is invalid." }
+        val body = buildJsonObject { put("instance_id", instanceId) }
+        val encoded = json.encodeToString(JsonObject.serializer(), body)
+        val response = withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            request("/api/v1/models/unload", "POST", encoded)
+        }.jsonObject
+        val unloadedId = response["instance_id"]?.jsonPrimitive?.contentOrNull
+            ?: throw IOException("LM Studio unload response missing instance_id.")
+        if (unloadedId != instanceId) throw IOException("LM Studio unloaded a different model instance.")
+        return unloadedId
+    }
+
+    /** Starts a model download from a catalog id or exact Hugging Face HTTPS URL. */
+    suspend fun downloadModel(model: String, quantization: String? = null): LmStudioDownloadStatus {
+        require(if (model.contains("://")) isAllowedHuggingFaceModelUrl(model) else isSafeIdentifier(model)) {
+            "Model must be a valid catalog identifier or HTTPS Hugging Face model URL."
+        }
+        require(quantization == null || quantization.matches(Regex("[A-Za-z0-9_-]{1,32}"))) {
+            "Model quantization is invalid."
+        }
+        val body = buildJsonObject {
+            put("model", model)
+            quantization?.let { put("quantization", it) }
+        }
+        val encoded = json.encodeToString(JsonObject.serializer(), body)
+        val response = withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            request("/api/v1/models/download", "POST", encoded)
+        }
+        return parseDownloadStatus(response)
+    }
+
+    /** Reads one download job; polling and backoff remain with the caller. */
+    suspend fun getDownloadStatus(jobId: String): LmStudioDownloadStatus {
+        require(jobId.matches(Regex("[A-Za-z0-9_-]{1,128}"))) { "LM Studio download job id is invalid." }
+        val response = withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            request("/api/v1/models/download/status/$jobId", "GET", null)
+        }
+        return parseDownloadStatus(response)
+    }
+
+    private fun parseDownloadStatus(element: JsonElement): LmStudioDownloadStatus {
+        val obj = element as? JsonObject ?: throw IOException("LM Studio download response is invalid.")
+        val status = obj["status"]?.jsonPrimitive?.contentOrNull
+            ?: throw IOException("LM Studio download response missing status.")
+        if (status !in setOf("downloading", "paused", "completed", "failed", "already_downloaded")) {
+            throw IOException("LM Studio returned an unknown download status.")
+        }
+        val rawJobId = obj["job_id"]?.jsonPrimitive?.contentOrNull
+        val jobId = rawJobId?.also {
+            if (!it.matches(Regex("[A-Za-z0-9_-]{1,128}"))) throw IOException("LM Studio returned an invalid download job id.")
+        }
+        if (status != "already_downloaded" && jobId == null) {
+            throw IOException("LM Studio download response is missing its job id.")
+        }
+        fun number(name: String): Long? = obj[name]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0L }
+        val totalBytes = number("total_size_bytes")
+        val downloadedBytes = number("downloaded_bytes")
+        if (totalBytes != null && downloadedBytes != null && downloadedBytes > totalBytes) {
+            throw IOException("LM Studio download progress exceeds the reported total size.")
+        }
+        return LmStudioDownloadStatus(
+            jobId, status, totalBytes, downloadedBytes,
+            obj["bytes_per_second"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 },
+            obj["estimated_completion"]?.jsonPrimitive?.contentOrNull?.take(64)
+        )
+    }
+
+    private fun isSafeIdentifier(value: String): Boolean =
+        value.isNotBlank() && value.length <= 256 &&
+            value.none { it.isISOControl() || it == '?' || it == '#' || it == '\\' } &&
+            value.split('/').all { segment -> segment.isNotBlank() && segment != "." && segment != ".." }
+
+    private fun isAllowedHuggingFaceModelUrl(value: String): Boolean = try {
+        val uri = URI(value)
+        uri.scheme == "https" && uri.host.equals("huggingface.co", ignoreCase = true) &&
+            uri.userInfo == null && uri.query == null && uri.fragment == null &&
+            uri.path.length in 2..512 && uri.path.startsWith("/") &&
+            uri.path.split("/").drop(1).all { it.isNotBlank() && it != "." && it != ".." }
+    } catch (_: Exception) { false }
 
     /** Lists models exposed by GET /v1/models. */
     suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
@@ -350,6 +505,7 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
         const val MAX_OUTPUT_TOKENS = 2_048
         const val MAX_MESSAGES = 64
         const val MAX_MODELS = 64
+        const val MAX_LOADED_INSTANCES = 16
         const val MAX_EMBED_INPUTS = 16
         const val MAX_EMBED_CHARS = 8_192
     }

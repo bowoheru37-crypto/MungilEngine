@@ -117,3 +117,17 @@ Loopback contract tests verify discovery, Bearer-token forwarding, model selecti
 
 
 The Android Studio Agent settings card is now labeled for both LM Studio and Ollama. It accepts the Ollama local origin `http://127.0.0.1:11434` or an explicitly permitted private-LAN/TLS endpoint; the model discovery chips select the actual model ID returned by the server. Internal state identifiers and compatibility adapter names remain unchanged to preserve existing application contracts.
+
+
+## Native model lifecycle implementation — 23 December 2026
+
+A focused continuation adds Android support for the LM Studio 0.4+ native v1 model-management API: installed-model discovery, model load/unload, model download and download-job status. Requests use the existing bounded HTTP transport, authentication header, response byte ceiling, timeout configuration and cancellation checks. Identifiers, Hugging Face URLs, quantization values and resource settings are validated before requests.
+
+Mocked loopback contract tests cover the documented endpoints and reject unsafe identifiers, non-HTTPS Hugging Face URLs, query-bearing model URLs, invalid job IDs and out-of-range context settings. These tests are not a substitute for a live LM Studio version/model smoke test. Exact-head Android CI must pass before merge.
+
+Official API references:
+- [List models](https://lmstudio.ai/docs/developer/rest/list)
+- [Load model](https://lmstudio.ai/docs/developer/rest/load)
+- [Unload model](https://lmstudio.ai/docs/developer/rest/unload)
+- [Download model](https://lmstudio.ai/docs/developer/rest/download)
+- [Download status](https://lmstudio.ai/docs/developer/rest/download-status)
