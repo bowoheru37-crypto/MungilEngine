@@ -1,91 +1,68 @@
-# Live repository status — 23 December 2026 (post-PR #657; PR #658 CI checkpoint)
+# Live repository status — 23 December 2026 (post-PR #651, #663, #666, #669 and #672)
 
-**Canonical repository:** `bowoheru37-crypto/MungilEngine`
-**Canonical main:** `bb39c269b22f680409daecf97542e1544436dd57`
-**Authority:** this file is the live PR/issue/CI/release dashboard. `MASTER_PRODUCT_ROADMAP.md` owns durable product direction and acceptance sequencing. Older dated sections below are historical evidence only.
+**Canonical repository:** `bowoheru37-crypto/MungilEngine`  
+**Canonical main:** `a82ff2c59abe87a60c530a13c21d0a223a59cc15`  
+**Authority:** this is the live PR/issue/CI/release dashboard. `MASTER_PRODUCT_ROADMAP.md` owns durable product direction and acceptance sequencing. All sections below this current checkpoint are historical evidence and must not override it.
 
 ## Current GitHub inventory
 
-- **Open PRs: 5** — #637, #649, #650, #651, #658.
-- **Closed/superseded PRs:** #654 (replaced by #657), #656 (replaced by #658).
-- **Merged in this continuation:** #655 (Bun lock/My Games restore), #657 (live status refresh).
-- **Open issues: 12** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445.
-- **Remote branches: 655** across eight completed pages. Includes old feature/fix/docs/backup/recovery/Dependabot branches. This is an inventory, not deletion authorization. No branches were deleted; classify against PR heads, recoverability, and user retention policy first.
+- **Open PRs: 2** — #649, #650. Both are dependency updates and remain open because exact-head Android CI exposed compatibility blockers; neither is approved for merge.
+- **Merged in this continuation:** #651 (GitHub Actions dependency updates), #663 (verified provider scenes and 3D environment preview), #666 (OpenAI text provider), #669 (LM Studio model management and playable blueprint launch), #672 (private GGUF model-store / SAF import foundation).
+- **Previously merged and retained:** #653, #655, #657.
+- **Closed without merge / superseded:** #637 and #658; the provider-scene/environment work is represented by merged PR #663. Do not count #637 or #658 as merged.
+- **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- No remote branch deletion is recorded in this checkpoint. Branch pruning still requires a fresh full inventory and the safeguards in `REPOSITORY_MAINTENANCE.md`.
 
-## Merged mainline and exact commits
+## Mainline and merged PR evidence
 
-- **PR #653 — MERGED** as `059279c828067846cc1d6b27f28dd4aedb71cf93`: reconciled the web roadmap after the prompt smoke gate.
-- **PR #655 — MERGED** as `193cda000ea70bcb4d50075fa8010f56d9c5ea7b`: reconciled Bun 1.4.5 lockfile with package overrides; removed stale retired LM Studio/Zod lock records without restoring Zod; added validated atomic restoration of project gameplay-slot asset bindings and exposed the canonical project importer through My Games.
-- **PR #657 — MERGED** as `bb39c269b22f680409daecf97542e1544436dd57`: refreshed live status, branch/PR inventory, post-#655 cloud state, generator boundaries and release gates.
-- The original PR #637 branch has not been rewritten. It is being retained until PR #658 exact-head Android acceptance and review complete; then it should be closed as superseded, not merged alongside #658.
+- **PR #651 — MERGED** as `a82ff2c59abe87a60c530a13c21d0a223a59cc15`: updates GitHub Actions major versions (`setup-java`, `upload-artifact`, `setup-go`, Docker metadata and build/push actions). Exact-head Web Node 22/24/26, Dependency Review, configured CodeQL and portable-core conformance/fuzz/WASM/SDK checks passed. Android source/build/instrumentation/API21 jobs were correctly skipped for workflow-only scope; this is not Android source validation.
+- **PR #663 — MERGED** as `08cbe61786f066abdeb3595a3f8e29b9e807283a`: verified provider scenes and dedicated 3D environment preview.
+- **PR #666 — MERGED** as `b0e9d82d35fc4e5d4f686a3a0bf9b1d819e4d091`: OpenAI text provider integration.
+- **PR #669 — MERGED** as `256fd882c4dea36486f38e5c1202d64c52caf552`: LM Studio native model lifecycle UI and validated planner-to-playable-blueprint path. The PR documents live LM Studio/Ollama and physical-device acceptance as outstanding; the merge itself is not proof of those runtime tests.
+- **PR #672 — MERGED** as `30a15c54dae173a1f9aaa2dafaeedee965e4e186`: private GGUF model-store and Storage Access Framework import foundation. This does not establish a completed on-device llama.cpp inference runtime; issue #670 remains open.
 
-## PR #658 — provider-backed scene and environment GLB reconciliation
+## Remaining PR blockers
 
-**State: OPEN / mergeable / Android check pending.**
-- Branch: `reconcile/provider-glb-final-2026-12-23`
-- Exact head: `dd2427d3cefb8939485cf60df3aaf8b3aa13728c`
-- Exact base: `bb39c269b22f680409daecf97542e1544436dd57`
-- Changed files: 14; comparison is 1 commit ahead, 0 behind; the live status dashboard is deliberately excluded from this code PR.
+### PR #649 — Gradle / Android dependency group
 
-### Exact-head checks
+**State: OPEN / NOT MERGE-READY.** Exact-head Android CI failed at `:app:checkDebugAarMetadata`: `androidx.navigation:navigation-compose-android:2.10.2` requires compileSdk 37 or later, while the current project compiles against Android 36. Web Node 22/24/26, Dependency Review, CodeQL, Android scope and Gradle dependency submission passed. This is a concrete SDK/toolchain mismatch. Resolve through issue #353's coordinated toolchain plan and rerun the full Android/API 21/instrumentation matrix. Do not raise minSdk to fix it.
 
-- Web Node 22/24/26: **passed**.
-- Dependency Review: **passed**.
-- CodeQL JavaScript/TypeScript, C/C++, Python and Actions: **passed**.
-- TypeScript, unit tests, Firestore rule lint, production web build, repository security scan and multi-platform failover smoke: **passed**.
-- Firestore + Storage Emulator Suite on Node 24: **4 passed, 0 failed, 0 skipped**. Coverage: owner-scoped private metadata/revision checks; immutable/bounded archive objects; owner-only assets/MIME policy; resumable project archive transport with SHA-256 and optimistic revisions.
-- Cloud Run image build/start/HTTP health/frontend smoke: **passed**. Actual deployment and missing-config report: **skipped** because deployment configuration was unavailable.
-- Android CI: workflow remains **pending with no jobs assigned** at the last check. It is not a pass; exact-head Android build, GLES3 instrumentation and API 21 compatibility evidence remain required because this PR includes the benchmark harness under `app/`.
+### PR #650 — Firebase BOM 35.3.0
 
-### Local exact-source validation (Bun 1.4.5)
+**State: OPEN / NOT MERGE-READY.** Exact-head Android CI failed manifest merge because Firebase App Check Debug 20.1.1 declares minSdk 24, while MungilEngine's supported minimum remains API 21. Web and configured security checks passed, but Android build and instrumentation failed. Do not use `tools:overrideLibrary` or raise minSdk; select a Firebase dependency set that preserves API 21 and rerun exact-head Android validation.
 
-- `bun ci`, TypeScript/lint and `git diff --check`: passed.
-- Focused provider/scene/GLB/production-pipeline tests: 47 passed, 0 failed.
-- Full suite: 1,048 total; 1,042 passed, 0 failed, 6 skipped.
-- Production build: passed.
-- no-Zod verifier: passed (660 installed package manifests).
-- Build warnings for browser externalization of `node:crypto`/WABT `fs` and large worker/vendor chunks remain visible; they are not suppressed.
-- These local checks do not replace GitHub exact-head CI or human/runtime acceptance.
+Both blockers and their evidence were posted to PR #649, PR #650 and issue #353. Keep these PRs open until a compatible dependency/toolchain update is validated; do not force-merge.
 
-### Remaining generator acceptance
+## Latest main CI checkpoint
 
-- Live provider credential/model run and model-version evidence; current automation uses mocked provider tests.
-- Human visual review for art direction, scene fidelity, multi-view identity/anatomy/clothing/proportion/lighting and photoreal quality. Pixel/histogram distances are diversity diagnostics, not a quality score.
-- Environment GLB remains a verified visual/export artifact and Sandbox preview. Terrain collision, navigation, grounding, resource interaction and authoritative gameplay simulation are not yet synchronized to its geometry.
-- Physical API 21+ low-end device profiling (especially Itel A70); emulator harness/source is not physical-device certification.
+Main at `a82ff2c59abe87a60c530a13c21d0a223a59cc15`:
 
-## Security / cloud / website app
+| Workflow | Run | Status / evidence |
+|---|---:|---|
+| Mungil Web & TypeScript CI | [51219460996](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219460996) | In progress at last poll. Node 22 and 26, Dependency Review, CodeQL Actions/Python passed; Node 24 and CodeQL C/C++ and JavaScript/TypeScript were still running. |
+| MUNGIL Android CI | [51219460954](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219460954) | Workflow completed; Android scope passed and Android build, instrumentation and API21 jobs were skipped because this mainline commit only changed workflow files. |
+| Portable Core CI | [51219460986](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219460986) | Passed: GCC, Clang, WASM, JSON conformance, Go, LuaJIT, Python and fuzz jobs. |
 
-- **#110 remains the release blocker.** OAuth has the asynchronous store, Upstash Redis adapter and fail-closed production configuration. Remaining: production secret/runtime injection, authenticated application health, multi-instance OAuth/code/refresh/revocation tests, cross-tenant authorization negatives, CSRF/edge controls, distributed provider quotas, Firebase production bucket/rules deployment and real-account acceptance.
-- PR #657 exact-head Firebase emulator tests prove source-level Firestore/Storage rules behavior (4/4); they do not prove the rules are deployed to the production project or that real-account cross-device restore works. Do not bypass the Vercel Security Checkpoint or weaken auth/edge controls.
-- PRs #642–#648 and #655 are merged: Explore/Create/Play/My Games surfaces, verified built-in Explore experiences, private owner-scoped archive rules, resumable content-addressed archive transport, My Games backup/restore, Import Project and validated gameplay-slot asset-binding restoration.
-- Explore currently surfaces verified built-in experiences only. A real public catalog, creator ownership, moderation, public publishing and real social/play-count data remain unimplemented; do not fabricate users, ratings or engagement statistics.
-- Firebase rules and Storage bucket production configuration, signed-in real-account tests, quota/billing/CORS, cross-device restore and durable offline recovery remain OPEN.
+Earlier post-#669 run IDs were cancelled when the subsequent #651 commit superseded their mainline head. Their cancellation is not a failure result, but they do not provide a passing final-main Android build. The Android workflow-scope skip above also does not replace an exact-head Android build for #669's Android changes. Recheck the current run before treating the Web/CodeQL matrix as complete.
 
-## Asset I/O acceptance
+## Open issue and workstream status
 
-- **#328 remains OPEN / PARTIAL.** PR #655 restores explicit gameplay-slot bindings by re-reading bytes from the existing user Vault, checking path/metadata/checksum/format/slot/mobile budgets, and rolling back the binding map on persistence failure. The Library import control uses the existing importer and atomic archive commit/rollback.
-- The current project document stores `assetBindings` for known gameplay slots. `SceneEntityNode` does not yet expose stable references for arbitrary scene-node props, terrain, material/texture or procedural subgraph dependencies.
-- The AssetRegistry remains a user-wide Vault. Project ZIP export still collects the Vault bundle instead of an exact project dependency closure. A validated project-scoped asset manifest, dependency graph closure, stable ID/path remapping, incremental deduplicated transfer and explicit conversion/fidelity report remain future acceptance work.
-- Still open: durable offline bytes across reload/restart, production authenticated resumable transfer, multi-device asset conflict handling, complete scene/map/level round-trip, GLB/glTF companion fidelity, reviewed FBX adapter and Android/desktop native filesystem adapters.
-
-## Core engine / language / MCP / governance
-
-- **#113/#114/#265/#121 remain OPEN / PARTIAL:** canonical contract/replay parity, typed Mungil source/AST/semantic checker/IR, MBIN2/WASM/C99/Kotlin conformance, host resource proofs, physical API21+ performance and official MCP Streamable HTTP conformance are not complete.
-- **#183:** LM Studio SDK/Zod removal is complete on main; dependency-free capability parity remains a separate evidence-based product decision.
-- **#353:** Gradle/AGP/Kotlin/Compose/API coordination remains open. PRs #649–#651 are stale-base and GitHub reports them not mergeable; they require rebase and exact-head dependency/toolchain CI before any merge.
-- **#445:** Google AI Studio push/history provenance remains a partial audit; connector-level workspace push history was not available in this checkpoint. Do not integrate or delete static artifacts based on name alone.
-
-## Mainline CI after PR #657
-
-For main `bb39c269b22f680409daecf97542e1544436dd57`:
-- Web Node 22/24/26, Dependency Review, configured CodeQL and Vercel deployment status: **passed**.
-- Android scope classification: **passed**; full Android build/instrumentation/API21 jobs were skipped for this docs-only merge.
-- The Vercel check means the deployment check succeeded; it is not authenticated application health.
+- **#110 — RELEASE BLOCKER:** production secrets/runtime injection, authenticated health, multi-instance OAuth lifecycle, cross-tenant negative authorization, CSRF/edge controls, distributed quotas, Firebase production rules/bucket and real-account acceptance remain.
+- **#670 — OFFLINE LOCAL AI:** merged #672 supplies private GGUF storage/import foundation; on-device llama.cpp runtime, model lifecycle, low-memory execution, offline generation and physical-device tests remain.
+- **#353 — TOOLCHAIN COORDINATION:** #649/#650 blockers are now documented; keep compileSdk/toolchain planning separate from the API 21 minimum runtime contract.
+- **#183 — LM STUDIO PARITY:** SDK/Zod retirement is complete; dependency-free capability matrix and live interoperability evidence remain.
+- **#328 — ASSET I/O:** project-scoped dependency closure, arbitrary scene-node asset references, durable offline bytes, native filesystem adapters and full scene/map/level round-trip remain.
+- **#113/#114/#121/#265:** canonical engine contract/replay parity, typed Mungil language and deterministic IR, MCP Streamable HTTP conformance, and cross-target/API21 proof remain partial.
+- **#382:** production-grade prompt generation and end-to-end quality gates remain open; provider-backed runtime evidence and human quality review are not implied by merged provider wiring.
+- **#445:** Google AI Studio push/history provenance remains a partial audit; no unverified static artifact or branch is to be deleted.
+- **#106/#134:** quality governance and safe cross-engine project/optical-media analysis remain open.
+- **#121:** MCP compatibility remains open.
+- **#113/#114/#265:** maintain existing canonical subsystem owners; do not introduce duplicate runtime, parser, registry or orchestrator implementations.
 
 ## Release disposition
 
-**PRODUCTION: HOLD.** CI, emulator rules tests, a successful Vercel check or a Cloud Run image smoke do not prove authenticated production readiness, real-account cross-device recovery, live provider quality, full environment-to-gameplay geometry integration or physical-device performance. Do not release until #110 and each affected workstream's explicit acceptance evidence is attached.
+**PRODUCTION: HOLD.** A clean PR inventory is not the same as completed product acceptance. Remaining blockers include #110 security/production operations, the #649/#650 Android dependency compatibility work, exact-head Android evidence for merged Android changes, live LM Studio/Ollama tests, on-device GGUF/llama.cpp inference and physical API 21+ profiling, cross-device recovery, asset dependency closure, and human/provider-backed generator quality validation. Do not release until each affected acceptance gate has reproducible evidence.
+
 
 ---
 
