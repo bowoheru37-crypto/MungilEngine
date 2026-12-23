@@ -69,6 +69,11 @@ import {
   isValidBase64,
   parseHexRgb,
   parseHexRgba,
+  readAscii,
+  readU16BE,
+  readU16LE,
+  readU32LE,
+  readU32BE,
   readBoundedResponseBytes,
   readBoundedResponseText,
   sanitizeAssetPath,
@@ -554,6 +559,17 @@ test('disassembler fails closed for malformed register bytecode', () => {
   const result = disassembleAssemblyBytecode(malformed);
   assert.equal(result.source, '');
   assert.ok(result.errors.some((error) => error.includes('reserved operand bits')));
+});
+
+test('shared binary readers decode bounded ASCII and little-/big-endian integers consistently', () => {
+  const bytes = new Uint8Array([0x34, 0x12, 0x78, 0x56, 0x34, 0x12, 0x41, 0x42]);
+  assert.equal(readU16LE(bytes, 0), 0x1234);
+  assert.equal(readU16BE(bytes, 0), 0x3412);
+  assert.equal(readU32LE(bytes, 2), 0x12345678);
+  assert.equal(readU32BE(bytes, 2), 0x78563412);
+  assert.equal(readAscii(bytes, 6, 4), 'AB');
+  assert.equal(readAscii(bytes, -1, 2), '');
+  assert.equal(readAscii(bytes, 0, -1), '');
 });
 
 test('shared file-extension extraction is consistent for asset and archive paths', () => {

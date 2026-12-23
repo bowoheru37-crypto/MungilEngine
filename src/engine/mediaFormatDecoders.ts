@@ -10,7 +10,7 @@
  *  5) 3D Mesh Parsers for STL (binary + ASCII) and PLY (ASCII) into bounded Float32Arrays
  */
 
-import { readU32BE } from './runtime/core.ts';
+import { readAscii, readU16LE, readU32BE, readU32LE } from './runtime/core.ts';
 
 export const MAX_MEDIA_DECODE_BYTES = 16 * 1024 * 1024;
 export const MAX_DECODE_DIMENSION = 4096;
@@ -20,31 +20,8 @@ export const MAX_SVG_BYTES = 4 * 1024 * 1024;
 export const MAX_MESH_TRIANGLES = 200_000;
 export const MAX_MESH_VERTICES = 200_000;
 
-function readU16LE(b: Uint8Array, o: number): number {
-  return (b[o] ?? 0) | ((b[o + 1] ?? 0) << 8);
-}
-
-function readU32LE(b: Uint8Array, o: number): number {
-  return (
-    ((b[o] ?? 0) |
-      ((b[o + 1] ?? 0) << 8) |
-      ((b[o + 2] ?? 0) << 16) |
-      ((b[o + 3] ?? 0) << 24)) >>>
-    0
-  );
-}
-
 function readI32LE(b: Uint8Array, o: number): number {
   return readU32LE(b, o) | 0;
-}
-
-function readAscii(b: Uint8Array, o: number, len: number): string {
-  let out = '';
-  const end = Math.min(b.length, o + len);
-  for (let i = o; i < end; i += 1) {
-    out += String.fromCharCode(b[i]!);
-  }
-  return out;
 }
 
 // ============================================================================

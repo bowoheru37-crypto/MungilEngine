@@ -2,7 +2,7 @@ import { getStyleSpec } from './artStyles.ts';
 import { computeChecksum } from './bytecode.ts';
 import { parseObjMesh } from './gltfPreflight.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
-import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
+import { readAscii, readU32BE, safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
 import { compileTilemapToRuntimeZones } from './runtime/levelEditor.ts';
 import type { Tilemap2D } from './runtime/tilemap2d.ts';
 import type { ArtStyleId } from './types.ts';
@@ -435,24 +435,6 @@ export interface InspectedAssetMeta {
   height?: number;
 }
 
-function readAscii(bytes: Uint8Array, offset: number, len: number): string {
-  let s = '';
-  for (let i = 0; i < len && offset + i < bytes.length; i++) {
-    s += String.fromCharCode(bytes[offset + i]);
-  }
-  return s;
-}
-
-function readU32Be(bytes: Uint8Array, offset: number): number {
-  return (
-    ((bytes[offset] ?? 0) * 0x1000000 +
-      ((bytes[offset + 1] ?? 0) << 16) +
-      ((bytes[offset + 2] ?? 0) << 8) +
-      (bytes[offset + 3] ?? 0)) >>>
-    0
-  );
-}
-
 function decodeBasicNumericEntities(text: string): string {
   return text
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => {
@@ -552,7 +534,7 @@ function parseJpegDims(bytes: Uint8Array): { width?: number; height?: number } {
 
 function parseImageDims(bytes: Uint8Array, mime: string): { width?: number; height?: number } {
   if (mime === 'image/png' && bytes.length >= 24 && readAscii(bytes, 12, 4) === 'IHDR') {
-    return { width: readU32Be(bytes, 16), height: readU32Be(bytes, 20) };
+    return { width: readU32BE(bytes, 16), height: readU32BE(bytes, 20) };
   }
   if (mime === 'image/jpeg') return parseJpegDims(bytes);
   if (mime === 'image/gif' && bytes.length >= 10) {

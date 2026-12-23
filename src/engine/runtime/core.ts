@@ -761,6 +761,35 @@ export function isInt32(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= -0x8000_0000 && (value as number) <= 0x7fff_ffff;
 }
 
+/** Read unsigned 16-bit values with explicit byte order. */
+export function readU16LE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8);
+}
+
+export function readU16BE(bytes: Uint8Array, offset: number): number {
+  return ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
+}
+
+/** Read an unsigned 32-bit little-endian value without signed overflow. */
+export function readU32LE(bytes: Uint8Array, offset: number): number {
+  return (
+    ((bytes[offset] ?? 0) |
+      ((bytes[offset + 1] ?? 0) << 8) |
+      ((bytes[offset + 2] ?? 0) << 16) |
+      ((bytes[offset + 3] ?? 0) << 24)) >>>
+    0
+  );
+}
+
+/** Read a bounded ASCII byte range. */
+export function readAscii(bytes: Uint8Array, offset: number, length: number): string {
+  if (!Number.isInteger(offset) || !Number.isInteger(length) || offset < 0 || length < 0) return '';
+  let result = '';
+  const end = Math.min(bytes.length, offset + length);
+  for (let index = offset; index < end; index += 1) result += String.fromCharCode(bytes[index]!);
+  return result;
+}
+
 export function readU32BE(bytes: Uint8Array, offset: number): number {
   return (
     ((bytes[offset]! << 24) |
