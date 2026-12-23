@@ -7,7 +7,7 @@ import {
   validateEncryptedEnvelopeStructure,
   type ProviderVaultEnvelopeV1,
 } from './providerVaultCrypto.ts';
-import { resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 /**
  * Server-side persistence abstraction for encrypted Provider Vault envelopes.
