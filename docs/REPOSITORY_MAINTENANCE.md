@@ -117,7 +117,7 @@ The previous maintenance report recorded `main` as unprotected. This maintenance
 - GitHub reports `main.protected=false`; this was not changed.
 - Release blockers separate from branch cleanup: PWA/Workbox resolves vulnerable/unsupported `glob@11.1.0` and an affected minimatch range; `bun.lock` is out of sync with `package.json`, and Web CI currently uses lockless npm installation with audit disabled. Issue #110's browser-origin authentication gap, PR #164's unverified Base44 auth/PAT contract and missing physical-device/production evidence remain. See `docs/ROADMAP_AND_STATUS.md`.
 
-## 6. File and asset deletion rules
+## 7. File and asset deletion rules
 
 - Preserve active source, tests, manifests, lockfiles, workflows and referenced public assets.
 - Preserve JSONL evaluation fixtures and model catalogs; they are data inputs, not duplicate narrative documents.
@@ -126,7 +126,7 @@ The previous maintenance report recorded `main` as unprotected. This maintenance
 - Do not treat identical hashes as proof that provenance, licensing or runtime ownership is identical.
 - Delete stale docs only after their unique decisions and technical facts are migrated into the canonical category files.
 
-## 7. Source-document migration map
+## 8. Source-document migration map
 
 | Prior material | Canonical destination |
 |---|---|
