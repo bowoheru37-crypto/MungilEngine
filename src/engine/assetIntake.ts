@@ -141,6 +141,15 @@ function isWebm(bytes: Uint8Array): boolean {
     bytes[2] === 0xdf && bytes[3] === 0xa3;
 }
 
+function hasValidBmpBitfieldMasks(view: DataView, bitsPerPixel: number): boolean {
+  const masks = [view.getUint32(54, true), view.getUint32(58, true), view.getUint32(62, true)];
+  const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
+  return !masks.some((mask) => mask === 0 || mask > maskLimit) &&
+    (masks[0]! & masks[1]!) === 0 &&
+    (masks[0]! & masks[2]!) === 0 &&
+    (masks[1]! & masks[2]!) === 0;
+}
+
 function isBoundedBmp(bytes: Uint8Array): boolean {
   if (bytes.length < 54 || !readAscii(bytes, 0, 2) === 'BM') return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -176,29 +185,11 @@ function isBoundedBmp(bytes: Uint8Array): boolean {
   if (compression === 3 && dibSize === 40) {
     // BITMAPINFOHEADER stores the three channel masks after the 40-byte DIB.
     if (bytes.byteLength < 66) return false;
-    const masks = [
-      view.getUint32(54, true),
-      view.getUint32(58, true),
-      view.getUint32(62, true),
-    ];
-    const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
-    if (masks.some((mask) => mask === 0 || mask > maskLimit) ||
-        (masks[0]! & masks[1]!) !== 0 ||
-        (masks[0]! & masks[2]!) !== 0 ||
-        (masks[1]! & masks[2]!) !== 0) return false;
+    if (!hasValidBmpBitfieldMasks(view, bitsPerPixel)) return false;
     minimumPixelOffset += 12;
   } else if (compression === 3) {
     // BITMAPV2/V3 headers carry their masks inside the DIB header.
-    const masks = [
-      view.getUint32(54, true),
-      view.getUint32(58, true),
-      view.getUint32(62, true),
-    ];
-    const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
-    if (masks.some((mask) => mask === 0 || mask > maskLimit) ||
-        (masks[0]! & masks[1]!) !== 0 ||
-        (masks[0]! & masks[2]!) !== 0 ||
-        (masks[1]! & masks[2]!) !== 0) return false;
+    if (!hasValidBmpBitfieldMasks(view, bitsPerPixel)) return false;
   }
 
   const paletteEntries = colorsUsed || (bitsPerPixel <= 8 ? 1 << bitsPerPixel : 0);
