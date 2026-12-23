@@ -150,5 +150,93 @@ class LmStudioProviderTest {
         assertFalse(offlineProbe.reachable)
         assertEquals(ProviderState.AVAILABLE, offlineProbe.descriptor.state)
     }
-}
 
+    @Test
+    fun nativeModelCatalogLifecycleAndDownloadManagementUseBoundedV1Contracts() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
+        fun respond(exchange: com.sun.net.httpserver.HttpExchange, payload: String) {
+            val bytes = payload.toByteArray(StandardCharsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/api/v1/models") { ex ->
+            seen.add("GET /api/v1/models")
+            respond(ex, """{"models":[{"key":"qwen/qwen3-4b","display_name":"Qwen 3 4B","type":"llm","size_bytes":1024,"max_context_length":8192,"capabilities":{"vision":true,"trained_for_tool_use":true},"loaded_instances":[{"id":"qwen-instance-1"}]}]}""")
+        }
+        server.createContext("/api/v1/models/load") { ex ->
+            val body = ex.requestBody.readBytes().toString(StandardCharsets.UTF_8)
+            seen.add("POST /api/v1/models/load $body")
+            respond(ex, """{"instance_id":"qwen-instance-2","load_time_seconds":1.25,"status":"loaded"}""")
+        }
+        server.createContext("/api/v1/models/unload") { ex ->
+            val body = ex.requestBody.readBytes().toString(StandardCharsets.UTF_8)
+            seen.add("POST /api/v1/models/unload $body")
+            respond(ex, """{"instance_id":"qwen-instance-2"}""")
+        }
+        server.createContext("/api/v1/models/download") { ex ->
+            val body = ex.requestBody.readBytes().toString(StandardCharsets.UTF_8)
+            seen.add("POST /api/v1/models/download $body")
+            respond(ex, """{"job_id":"job_123","status":"downloading","total_size_bytes":2048,"downloaded_bytes":512}""")
+        }
+        server.createContext("/api/v1/models/download/status/job_123") { ex ->
+            seen.add("GET /api/v1/models/download/status/job_123")
+            respond(ex, """{"job_id":"job_123","status":"completed","total_size_bytes":2048,"downloaded_bytes":2048,"bytes_per_second":512.0}""")
+        }
+        server.start()
+        try {
+            val provider = LmStudioProvider(
+                LmStudioConfig("http://127.0.0.1:${server.address.port}", "qwen/qwen3-4b", allowInsecurePrivateNetwork = true)
+            )
+            val catalog = provider.listAvailableModels()
+            assertEquals(1, catalog.size)
+            assertEquals("qwen/qwen3-4b", catalog.single().key)
+            assertTrue(catalog.single().supportsVision)
+            assertTrue(catalog.single().supportsToolUse)
+            assertEquals(listOf("qwen-instance-1"), catalog.single().loadedInstanceIds)
+
+            val loaded = provider.loadModel("qwen/qwen3-4b", contextLength = 8192, evalBatchSize = 256, flashAttention = true)
+            assertEquals("qwen-instance-2", loaded.instanceId)
+            assertEquals("loaded", loaded.status)
+            assertEquals(1.25, loaded.loadTimeSeconds!!, 0.0001)
+            assertEquals("qwen-instance-2", provider.unloadModel(loaded.instanceId))
+
+            val started = provider.downloadModel("qwen/qwen3-4b", "Q4_K_M")
+            assertEquals("job_123", started.jobId)
+            assertEquals("downloading", started.status)
+            assertEquals(512L, started.downloadedBytes)
+            val finished = provider.getDownloadStatus("job_123")
+            assertEquals("completed", finished.status)
+            assertEquals(2048L, finished.downloadedBytes)
+            assertTrue(seen.any { it.contains("context_length") && it.contains("8192") })
+            assertTrue(seen.any { it.contains("instance_id") && it.contains("qwen-instance-2") })
+            assertTrue(seen.any { it.contains("quantization") && it.contains("Q4_K_M") })
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun nativeModelManagementRejectsUnsafeIdsUrlsAndResourceSettings() {
+        val provider = LmStudioProvider(
+            LmStudioConfig("https://ai.example.test", "qwen/qwen3-4b")
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking { provider.loadModel("../other-model") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking { provider.loadModel("qwen/qwen3-4b", contextLength = 1) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking { provider.downloadModel("http://huggingface.co/org/model") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking { provider.downloadModel("https://huggingface.co/org/model?token=secret") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            kotlinx.coroutines.runBlocking { provider.getDownloadStatus("../job") }
+        }
+    }
+
+}
