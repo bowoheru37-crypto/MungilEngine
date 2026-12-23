@@ -13,7 +13,7 @@
  */
 
 import { computeChecksum } from './bytecode.ts';
-import { base64ToUint8 } from './runtime/core.ts';
+import { base64ToUint8, clampInt } from './runtime/core.ts';
 import {
   computeProductionSchedule,
   type GameProductionCompileResult,
@@ -216,11 +216,6 @@ const NON_RETRYABLE_ERROR_PREFIXES = [
 function isDeterministicFailureCode(code: string): boolean {
   const upper = code.trim().toUpperCase();
   return NON_RETRYABLE_ERROR_PREFIXES.some((prefix) => upper.startsWith(prefix) || upper === prefix);
-}
-
-function clampFiniteInt(value: number | undefined, fallback: number, min: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  return Math.max(min, Math.min(max, Math.floor(value)));
 }
 
 function hasConsistentVerifiedArtifacts(record: ProductionTaskExecutionRecord): boolean {
@@ -1115,16 +1110,16 @@ export async function executeProductionPipeline(
     };
   }
 
-  const maxAttempts = clampFiniteInt(options.maxAttempts, 2, 1, 5);
-  const maxRepairAttemptsPerTask = clampFiniteInt(options.maxRepairAttemptsPerTask, 1, 0, 2);
-  const maxTotalArtifactBytes = clampFiniteInt(
+  const maxAttempts = clampInt(options.maxAttempts, 1, 5, 2);
+  const maxRepairAttemptsPerTask = clampInt(options.maxRepairAttemptsPerTask, 0, 2, 1);
+  const maxTotalArtifactBytes = clampInt(
     options.maxTotalArtifactBytes,
-    ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes,
     1024,
+    ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes,
     ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes
   );
   const maxDurationMs = options.maxDurationMs !== undefined
-    ? clampFiniteInt(options.maxDurationMs, 1, 1, 600_000)
+    ? clampInt(options.maxDurationMs, 1, 600_000, 1)
     : undefined;
   const nowFn = options.nowMs ?? (() => Date.now());
   const executor: ProductionTaskExecutorFn = options.taskExecutor ?? ((t, ctx) =>
