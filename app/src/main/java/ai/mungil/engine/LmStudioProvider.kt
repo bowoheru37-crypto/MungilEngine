@@ -225,7 +225,7 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
         if (!isSafeIdentifier(instanceId)) throw IOException("LM Studio returned an invalid model instance id.")
         val status = response["status"]?.jsonPrimitive?.contentOrNull ?: "unknown"
         if (status != "loaded") throw IOException("LM Studio model load did not complete successfully.")
-        LmStudioModelLoadResult(
+        return LmStudioModelLoadResult(
             instanceId, status,
             response["load_time_seconds"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
                 ?.takeIf { it.isFinite() && it >= 0.0 }
