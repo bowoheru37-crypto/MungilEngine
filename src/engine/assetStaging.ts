@@ -1,5 +1,5 @@
 import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfPreflight.ts';
-import { getFileExtension, sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite, uint8ToBase64 } from './runtime/core.ts';
+import { getFileExtension, readAscii, sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite, uint8ToBase64 } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
 import { classifyWorkshopIntake, deduplicateWorkshopIntake, getWorkshopPortablePathKey, normalizeWorkshopFileName } from './assetIntake.ts';
@@ -112,20 +112,12 @@ const STRICT_INTAKE_CATEGORIES: Readonly<Record<string, AssetRegistryCategory>> 
 });
 
 
-function textAt(bytes: Uint8Array, offset: number, value: string): boolean {
-  if (offset < 0 || offset + value.length > bytes.length) return false;
-  for (let i = 0; i < value.length; i++) {
-    if (bytes[offset + i] !== value.charCodeAt(i)) return false;
-  }
-  return true;
-}
-
 function hasValidBinarySignature(ext: string, bytes: Uint8Array): boolean {
   if (ext === 'png') {
     return (
       bytes.length >= 8 &&
       bytes[0] === 0x89 &&
-      textAt(bytes, 1, 'PNG') &&
+      readAscii(bytes, 1, 3) === 'PNG' &&
       bytes[4] === 0x0d &&
       bytes[5] === 0x0a &&
       bytes[6] === 0x1a &&
@@ -136,32 +128,32 @@ function hasValidBinarySignature(ext: string, bytes: Uint8Array): boolean {
     return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   }
   if (ext === 'webp') {
-    return bytes.length >= 12 && textAt(bytes, 0, 'RIFF') && textAt(bytes, 8, 'WEBP');
+    return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WEBP';
   }
   if (ext === 'avif') {
     return (
       bytes.length >= 12 &&
-      textAt(bytes, 4, 'ftyp') &&
-      (textAt(bytes, 8, 'avif') || textAt(bytes, 8, 'avis') || textAt(bytes, 8, 'mif1'))
+      readAscii(bytes, 4, 4) === 'ftyp' &&
+      (readAscii(bytes, 8, 4) === 'avif' || readAscii(bytes, 8, 4) === 'avis' || readAscii(bytes, 8, 4) === 'mif1')
     );
   }
   if (ext === 'wav') {
-    return bytes.length >= 12 && textAt(bytes, 0, 'RIFF') && textAt(bytes, 8, 'WAVE');
+    return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WAVE';
   }
   if (ext === 'ogg' || ext === 'oga') {
-    return bytes.length >= 4 && textAt(bytes, 0, 'OggS');
+    return bytes.length >= 4 && readAscii(bytes, 0, 4) === 'OggS';
   }
   if (ext === 'mp3') {
     return (
       bytes.length >= 3 &&
-      (textAt(bytes, 0, 'ID3') || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0))
+      (readAscii(bytes, 0, 3) === 'ID3' || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0))
     );
   }
   if (ext === 'm4a') {
-    return bytes.length >= 12 && textAt(bytes, 4, 'ftyp');
+    return bytes.length >= 12 && readAscii(bytes, 4, 4) === 'ftyp';
   }
   if (ext === 'glb') {
-    return bytes.length >= 12 && textAt(bytes, 0, 'glTF');
+    return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'glTF';
   }
   return true;
 }
