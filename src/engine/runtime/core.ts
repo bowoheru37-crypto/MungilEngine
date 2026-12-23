@@ -246,7 +246,7 @@ export class FixedObjectPool<T extends object> {
 export const MAX_STORAGE_KEY_LEN = 128;
 export const MAX_STORAGE_PAYLOAD_BYTES = 1024 * 1024; // 1 MiB cap
 
-const UNSAFE_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export const UNSAFE_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const MAX_JSON_SANITIZE_DEPTH = 16;
 
 export function stripUnsafeKeysDeep<T>(value: T, depth = 0): T {
@@ -764,6 +764,29 @@ export function readU32BE(bytes: Uint8Array, offset: number): number {
   );
 }
 
+export function readU16LE(bytes: Uint8Array, offset: number): number {
+  return (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8);
+}
+
+export function readU32LE(bytes: Uint8Array, offset: number): number {
+  return (
+    ((bytes[offset] ?? 0) |
+      ((bytes[offset + 1] ?? 0) << 8) |
+      ((bytes[offset + 2] ?? 0) << 16) |
+      ((bytes[offset + 3] ?? 0) << 24)) >>>
+    0
+  );
+}
+
+export function readAscii(bytes: Uint8Array, offset: number, len: number): string {
+  let out = '';
+  const end = Math.min(bytes.length, offset + len);
+  for (let i = Math.max(0, offset); i < end; i += 1) {
+    out += String.fromCharCode(bytes[i]!);
+  }
+  return out;
+}
+
 export function hasUniqueStrings(values: readonly string[]): boolean {
   return new Set(values).size === values.length;
 }
@@ -788,6 +811,29 @@ export function uint8ToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
   return btoa(binary);
+}
+
+export function base64ToUint8(base64: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') {
+    const buf = Buffer.from(base64, 'base64');
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength).slice();
+  }
+  const bin = atob(base64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) {
+    out[i] = bin.charCodeAt(i);
+  }
+  return out;
+}
+
+export function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function createAbortError(message = 'Operation aborted.'): Error {
+  const err = new Error(message);
+  err.name = 'AbortError';
+  return err;
 }
 
 export function truncateCodePoints(value: string, maxCodePoints: number): string {

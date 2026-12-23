@@ -22,18 +22,68 @@ import {
 export const MAX_AUDIO_VOICES = 16;
 export const MAX_CUSTOM_AUDIO_BYTES = 16 * 1024 * 1024;
 
-const SAFE_AUDIO_MIMES = new Set([
+/** Canonical safe audio MIME types shared across intake, storage, slots, and playback. */
+export const SAFE_AUDIO_MIMES: ReadonlySet<string> = new Set([
   'audio/ogg',
+  'audio/midi',
+  'audio/x-midi',
   'audio/webm',
   'audio/wav',
+  'audio/x-wav',
   'audio/mpeg',
+  'audio/mp3',
   'audio/mp4',
   'audio/aac',
   'audio/flac',
 ]);
 
+/** Canonical HTML file input accept string covering OGG, MIDI, WAV, MP3, WebM, AAC, M4A, and FLAC. */
+export const SUPPORTED_GAME_AUDIO_ACCEPT =
+  'audio/ogg,audio/midi,audio/x-midi,audio/wav,audio/x-wav,audio/mpeg,audio/mp3,audio/webm,audio/aac,audio/mp4,audio/flac,.ogg,.oga,.mid,.midi,.wav,.mp3,.webm,.aac,.m4a,.flac';
+
+export function isMidiMime(mime?: string): boolean {
+  const normalized = (mime ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  return normalized === 'audio/midi' || normalized === 'audio/x-midi';
+}
+
+export function isMidiBytes(bytes: Uint8Array): boolean {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 14) return false;
+  if (bytes[0] !== 0x4d || bytes[1] !== 0x54 || bytes[2] !== 0x68 || bytes[3] !== 0x64) return false;
+  const headerLen = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, false);
+  return headerLen === 6;
+}
+
+/**
+ * Matches raw ADTS AAC syncword (0xFFF0/0xFFF8 with layer bits == 00),
+ * cleanly separated from MP3 MPEG frames (layer bits != 00).
+ */
+export function isAdtsAacBytes(bytes: Uint8Array): boolean {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength < 7) return false;
+  return bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xf6) === 0xf0;
+}
+
+export function formatAudioBadgeLabel(mime?: string, midiNoteCount?: number): string {
+  const clean = (mime ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  if (clean === 'audio/midi' || clean === 'audio/x-midi') {
+    return typeof midiNoteCount === 'number' && midiNoteCount > 0
+      ? `MIDI · ${midiNoteCount} notes`
+      : 'MIDI';
+  }
+  if (clean === 'audio/ogg') return 'OGG';
+  if (clean === 'audio/wav' || clean === 'audio/x-wav') return 'WAV';
+  if (clean === 'audio/mpeg' || clean === 'audio/mp3') return 'MP3';
+  if (clean === 'audio/webm') return 'WebM Audio';
+  if (clean === 'audio/aac') return 'AAC';
+  if (clean === 'audio/mp4') return 'M4A / AAC';
+  if (clean === 'audio/flac') return 'FLAC';
+  return clean.split('/')[1]?.toUpperCase() || 'AUDIO';
+}
+
 function sanitizeAudioMime(mime?: string): string {
   const normalized = (mime ?? 'audio/ogg').split(';')[0]?.trim().toLowerCase() ?? 'audio/ogg';
+  if (normalized === 'audio/mp3') return 'audio/mpeg';
+  if (normalized === 'audio/x-wav') return 'audio/wav';
+  if (normalized === 'audio/x-midi') return 'audio/midi';
   return SAFE_AUDIO_MIMES.has(normalized) ? normalized : 'audio/ogg';
 }
 
@@ -431,11 +481,11 @@ export interface MungilAudioBus {
   setCustomBgmFromBytes: (
     bytes: Uint8Array | null,
     mime?: string
-  ) => Promise<{ ok: boolean; durationSec?: number; reason?: string }>;
+  ) => Promise<{ ok: boolean; durationSec?: number; format?: string; noteCount?: number; reason?: string }>;
   setCustomSfxFromBytes: (
     bytes: Uint8Array | null,
     mime?: string
-  ) => Promise<{ ok: boolean; durationSec?: number; reason?: string }>;
+  ) => Promise<{ ok: boolean; durationSec?: number; format?: string; noteCount?: number; reason?: string }>;
   playCustomSfx: () => boolean;
   hasCustomBgm: () => boolean;
   hasCustomSfx: () => boolean;
@@ -493,9 +543,15 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
   let customBgmSource: AudioBufferSourceNode | null = null;
   let customBgmElement: HTMLAudioElement | null = null;
   let customBgmBlobUrl: string | null = null;
+  let customBgmMidiPlan: MidiPlaybackPlan | null = null;
+  let midiBgmTimer = 0;
+  let midiBgmLoopStartSec = 0;
+  let midiBgmNextIdx = 0;
+  let midiBgmLastPosSec = 0;
   let customSfxBuffer: AudioBuffer | null = null;
   let customSfxElement: HTMLAudioElement | null = null;
   let customSfxBlobUrl: string | null = null;
+  let customSfxMidiPlan: MidiPlaybackPlan | null = null;
 
   function setAudioParamSmooth(param: AudioParam | undefined, targetValue: number): void {
     if (!param || !ctx || !Number.isFinite(targetValue)) return;
@@ -741,6 +797,64 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
     stepIdx = (stepIdx + 1) % 8;
   }
 
+  function midiChannelWave(channel: number): OscillatorType {
+    if (channel === 9) return 'triangle';
+    if (channel === 1 || channel === 2) return 'sawtooth';
+    if (channel === 3 || channel === 4) return 'square';
+    return 'triangle';
+  }
+
+  function tickMidiBgmScheduler(): void {
+    if (disposed || muted || !appActive || !ctx || ctx.state !== 'running' || !customBgmMidiPlan) {
+      return;
+    }
+    const plan = customBgmMidiPlan;
+    if (plan.notes.length === 0 || plan.totalDurationSec <= 0) return;
+    const loopDur = Math.max(0.25, plan.totalDurationSec);
+    const lookaheadSec = lowPowerMode ? 0.14 : 0.2;
+    const now = ctx.currentTime;
+    const elapsed = now - midiBgmLoopStartSec;
+    if (elapsed >= loopDur) {
+      const wrapped = elapsed % loopDur;
+      midiBgmLoopStartSec = now - wrapped;
+      midiBgmNextIdx = 0;
+      midiBgmLastPosSec = -0.001;
+    }
+    const relNow = now - midiBgmLoopStartSec;
+    const windowEnd = relNow + lookaheadSec;
+    let scheduled = 0;
+    const maxPerTick = lowPowerMode ? 6 : 12;
+
+    while (midiBgmNextIdx < plan.notes.length && scheduled < maxPerTick) {
+      const note = plan.notes[midiBgmNextIdx]!;
+      if (note.timeSec > windowEnd) break;
+      midiBgmNextIdx += 1;
+      if (note.timeSec + 0.04 < midiBgmLastPosSec) continue;
+      const delaySec = Math.max(0, note.timeSec - relNow);
+      const isDrum = note.channel === 9;
+      const peakGain = Math.min(0.2, Math.max(0.03, note.velocity * (isDrum ? 0.16 : 0.13)));
+      const pan = ((note.channel % 5) - 2) * 0.14;
+      scheduleTone(
+        'music',
+        isDrum ? (note.midiNote < 40 ? 92 : note.midiNote < 48 ? 168 : 290) : note.freqHz,
+        isDrum ? 0.075 : note.durationSec,
+        midiChannelWave(note.channel),
+        peakGain,
+        isDrum ? 44 : undefined,
+        pan,
+        delaySec,
+      );
+      scheduled += 1;
+    }
+    midiBgmLastPosSec = relNow;
+
+    if (midiBgmNextIdx >= plan.notes.length && windowEnd >= loopDur) {
+      midiBgmLoopStartSec += loopDur;
+      midiBgmNextIdx = 0;
+      midiBgmLastPosSec = -0.001;
+    }
+  }
+
   function stopCustomBgmPlayback(): void {
     if (customBgmSource) {
       try {
@@ -751,6 +865,10 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       }
       customBgmSource = null;
     }
+    if (typeof window !== 'undefined' && midiBgmTimer !== 0) {
+      window.clearInterval(midiBgmTimer);
+    }
+    midiBgmTimer = 0;
     if (customBgmElement) {
       try {
         customBgmElement.pause();
@@ -777,7 +895,16 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         customBgmSource = null;
       }
     }
-    if (customBgmElement && !customBgmBuffer) {
+    if (customBgmMidiPlan && ctx && musicGain && ctx.state === 'running' && typeof window !== 'undefined') {
+      if (midiBgmTimer !== 0) return;
+      midiBgmLoopStartSec = ctx.currentTime;
+      midiBgmNextIdx = 0;
+      midiBgmLastPosSec = -0.001;
+      tickMidiBgmScheduler();
+      midiBgmTimer = window.setInterval(tickMidiBgmScheduler, lowPowerMode ? 90 : 65);
+      return;
+    }
+    if (customBgmElement && !customBgmBuffer && !customBgmMidiPlan) {
       customBgmElement.muted = muted;
       customBgmElement.volume = 0.25;
       void customBgmElement.play().catch(() => undefined);
@@ -786,7 +913,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
 
   function startSequencer(): void {
     if (disposed || typeof window === 'undefined' || muted || !appActive) return;
-    if (customBgmBuffer || customBgmElement) {
+    if (customBgmBuffer || customBgmMidiPlan || customBgmElement) {
       startCustomBgmPlayback();
       return;
     }
@@ -1097,7 +1224,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         reverbActive: Boolean(sfxConvolver && audioFxConfig.enabled && audioFxConfig.reverbWetMix > 0),
         activeStyleId: currentStyleId,
         chapter,
-        sequencerRunning: seqTimer !== 0 || Boolean(customBgmSource),
+        sequencerRunning: seqTimer !== 0 || Boolean(customBgmSource) || midiBgmTimer !== 0,
         lowPowerMode,
       };
     },
@@ -1115,6 +1242,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       }
       stopCustomBgmPlayback();
       customBgmBuffer = null;
+      customBgmMidiPlan = null;
       if (customBgmElement) {
         customBgmElement.src = '';
         customBgmElement = null;
@@ -1133,6 +1261,32 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       const safeMime = sanitizeAudioMime(mime);
       stopSequencer();
       const ac = ensureContext();
+
+      if (isMidiMime(safeMime) || isMidiBytes(bytes)) {
+        const plan = buildMidiPlaybackPlan(bytes, 512);
+        if (plan.noteCount === 0) {
+          options.onDiagnostic?.({
+            severity: 'warning',
+            code: 'AUDIO.CUSTOM_BGM_MIDI_EMPTY',
+            message: 'MIDI file contains no playable Note-On events.',
+          });
+          return { ok: false, reason: 'MIDI_EMPTY_OR_INVALID' };
+        }
+        if (disposed || reqId !== bgmLoadSeq) {
+          return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+        }
+        customBgmMidiPlan = plan;
+        if (ac && !muted && appActive && ac.state === 'running') {
+          startCustomBgmPlayback();
+        }
+        return {
+          ok: true,
+          durationSec: Number(plan.totalDurationSec.toFixed(2)),
+          format: 'midi',
+          noteCount: plan.noteCount,
+        };
+      }
+
       const copyBuf = new Uint8Array(bytes).buffer;
       if (ac) {
         try {
@@ -1193,6 +1347,7 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
         return { ok: false, reason: 'AUDIO_TOO_LARGE' };
       }
       customSfxBuffer = null;
+      customSfxMidiPlan = null;
       if (customSfxElement) {
         customSfxElement.src = '';
         customSfxElement = null;
@@ -1205,6 +1360,22 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       if (typeof window === 'undefined') return { ok: false, reason: 'NO_BROWSER_AUDIO' };
       const safeMime = sanitizeAudioMime(mime);
       const ac = ensureContext();
+      if (isMidiMime(safeMime) || isMidiBytes(bytes)) {
+        const plan = buildMidiPlaybackPlan(bytes, 32);
+        if (plan.noteCount === 0) {
+          return { ok: false, reason: 'MIDI_EMPTY_OR_INVALID' };
+        }
+        if (disposed || reqId !== sfxLoadSeq) {
+          return { ok: false, reason: disposed ? 'AUDIO_DISPOSED' : 'SUPERSEDED' };
+        }
+        customSfxMidiPlan = plan;
+        return {
+          ok: true,
+          durationSec: Number(Math.min(2.5, plan.totalDurationSec).toFixed(2)),
+          format: 'midi',
+          noteCount: plan.noteCount,
+        };
+      }
       if (ac) {
         try {
           const decoded = await ac.decodeAudioData(new Uint8Array(bytes).buffer);
@@ -1273,6 +1444,27 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
           return false;
         }
       }
+      if (customSfxMidiPlan && ctx && sfxGain && ctx.state === 'running') {
+        const notes = customSfxMidiPlan.notes.slice(0, 12);
+        const baseTime = notes[0]?.timeSec ?? 0;
+        let triggered = false;
+        for (const n of notes) {
+          const delaySec = Math.max(0, Math.min(1, n.timeSec - baseTime));
+          const isDrum = n.channel === 9;
+          scheduleTone(
+            'sfx',
+            isDrum ? (n.midiNote < 44 ? 110 : 280) : n.freqHz,
+            Math.min(0.45, Math.max(0.05, n.durationSec)),
+            midiChannelWave(n.channel),
+            Math.min(0.24, Math.max(0.05, n.velocity * 0.22)),
+            isDrum ? 48 : undefined,
+            0,
+            delaySec,
+          );
+          triggered = true;
+        }
+        return triggered;
+      }
       if (customSfxElement) {
         try {
           customSfxElement.currentTime = 0;
@@ -1285,8 +1477,8 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       }
       return false;
     },
-    hasCustomBgm: () => Boolean(customBgmBuffer || customBgmElement),
-    hasCustomSfx: () => Boolean(customSfxBuffer || customSfxElement),
+    hasCustomBgm: () => Boolean(customBgmBuffer || customBgmMidiPlan || customBgmElement),
+    hasCustomSfx: () => Boolean(customSfxBuffer || customSfxMidiPlan || customSfxElement),
     getAudioFxConfig: () => ({ ...audioFxConfig }),
     setAudioFxConfig(next: Partial<AudioFxConfig>) {
       audioFxConfig = normalizeAudioFxConfig({ ...audioFxConfig, ...next });
@@ -1302,7 +1494,9 @@ export function createMungilAudioBus(options: MungilAudioBusOptions = {}): Mungi
       stopSequencer();
       voicePool.reset();
       customBgmBuffer = null;
+      customBgmMidiPlan = null;
       customSfxBuffer = null;
+      customSfxMidiPlan = null;
       if (customBgmElement) {
         customBgmElement.src = '';
         customBgmElement = null;
@@ -1687,4 +1881,218 @@ export function parseMidiToBytecode(bytes: Uint8Array, maxNotes = 512): MidiByte
     notes,
   };
 }
+
+export interface MidiPlaybackNote {
+  timeSec: number;
+  freqHz: number;
+  midiNote: number;
+  velocity: number;
+  channel: number;
+  durationSec: number;
+}
+
+export interface MidiPlaybackPlan {
+  format: number;
+  division: number;
+  bpm: number;
+  noteCount: number;
+  totalDurationSec: number;
+  notes: MidiPlaybackNote[];
+}
+
+export function midiNoteToHz(midiNote: number): number {
+  const safe = Number.isFinite(midiNote) ? Math.max(0, Math.min(127, midiNote)) : 69;
+  return normalizeFreq(440 * Math.pow(2, (safe - 69) / 12));
+}
+
+/**
+ * Compiles a Standard MIDI (.mid/.midi) file (Type 0 or Type 1) into a bounded,
+ * time-sorted Web Audio playback plan supporting tempo events, polyphony, and drums.
+ */
+export function buildMidiPlaybackPlan(bytes: Uint8Array, maxNotes = 512): MidiPlaybackPlan {
+  const empty: MidiPlaybackPlan = {
+    format: 0,
+    division: 480,
+    bpm: 120,
+    noteCount: 0,
+    totalDurationSec: 0,
+    notes: [],
+  };
+  if (!isMidiBytes(bytes) || bytes.byteLength > MAX_MIDI_BYTES) return empty;
+  const noteLimit = Number.isSafeInteger(maxNotes) ? Math.max(0, Math.min(MAX_MIDI_NOTES, maxNotes)) : 512;
+  if (noteLimit === 0) return empty;
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const format = view.getUint16(8, false);
+  const trackCount = Math.min(512, view.getUint16(10, false));
+  const rawDivision = view.getUint16(12, false) || 480;
+  // Negative division indicates SMPTE frames-per-second; fall back to 480 PPQ safely.
+  const division = (rawDivision & 0x8000) !== 0 ? 480 : Math.max(1, rawDivision);
+
+  interface RawTrackEvent {
+    tick: number;
+    kind: 'on' | 'off' | 'tempo';
+    channel: number;
+    note: number;
+    velocity: number;
+    microsPerQuarter: number;
+  }
+
+  const events: RawTrackEvent[] = [];
+  let offset = 14;
+  const maxRawEvents = noteLimit * 3 + 128;
+
+  for (let t = 0; t < trackCount && offset + 8 <= bytes.byteLength && events.length < maxRawEvents; t++) {
+    const chunkId = view.getUint32(offset, false);
+    const chunkLen = view.getUint32(offset + 4, false);
+    offset += 8;
+    const trackEnd = Math.min(bytes.byteLength, offset + chunkLen);
+    if (chunkId !== 0x4d54726b) {
+      offset = trackEnd;
+      continue;
+    }
+
+    let pos = offset;
+    let absTick = 0;
+    let runningStatus = 0;
+    while (pos < trackEnd && events.length < maxRawEvents) {
+      let delta = 0;
+      for (let k = 0; k < 4 && pos < trackEnd; k++) {
+        const b = bytes[pos++]!;
+        delta = (delta << 7) | (b & 0x7f);
+        if ((b & 0x80) === 0) break;
+      }
+      absTick += delta;
+      if (pos >= trackEnd) break;
+
+      let status = bytes[pos]!;
+      if (status < 0x80) {
+        status = runningStatus;
+      } else {
+        pos++;
+        if (status < 0xf0) runningStatus = status;
+      }
+
+      if (status === 0xff) {
+        if (pos >= trackEnd) break;
+        const metaType = bytes[pos++]!;
+        let metaLen = 0;
+        for (let k = 0; k < 4 && pos < trackEnd; k++) {
+          const b = bytes[pos++]!;
+          metaLen = (metaLen << 7) | (b & 0x7f);
+          if ((b & 0x80) === 0) break;
+        }
+        if (metaType === 0x51 && metaLen === 3 && pos + 3 <= trackEnd) {
+          const mpq = (bytes[pos]! << 16) | (bytes[pos + 1]! << 8) | bytes[pos + 2]!;
+          if (mpq >= 100_000 && mpq <= 2_000_000) {
+            events.push({
+              tick: absTick,
+              kind: 'tempo',
+              channel: 0,
+              note: 0,
+              velocity: 0,
+              microsPerQuarter: mpq,
+            });
+          }
+        }
+        pos = Math.min(trackEnd, pos + metaLen);
+      } else if (status === 0xf0 || status === 0xf7) {
+        let sysLen = 0;
+        for (let k = 0; k < 4 && pos < trackEnd; k++) {
+          const b = bytes[pos++]!;
+          sysLen = (sysLen << 7) | (b & 0x7f);
+          if ((b & 0x80) === 0) break;
+        }
+        pos = Math.min(trackEnd, pos + sysLen);
+      } else {
+        const high = status & 0xf0;
+        const ch = status & 0x0f;
+        const d1 = pos < trackEnd ? bytes[pos++]! : 0;
+        const d2 = high === 0xc0 || high === 0xd0 ? 0 : pos < trackEnd ? bytes[pos++]! : 0;
+        if (high === 0x90 && d2 > 0) {
+          events.push({
+            tick: absTick,
+            kind: 'on',
+            channel: ch,
+            note: d1 & 0x7f,
+            velocity: d2 & 0x7f,
+            microsPerQuarter: 0,
+          });
+        } else if (high === 0x80 || (high === 0x90 && d2 === 0)) {
+          events.push({
+            tick: absTick,
+            kind: 'off',
+            channel: ch,
+            note: d1 & 0x7f,
+            velocity: 0,
+            microsPerQuarter: 0,
+          });
+        }
+      }
+    }
+    offset = trackEnd;
+  }
+
+  events.sort((a, b) => a.tick - b.tick || (a.kind === 'tempo' ? -1 : b.kind === 'tempo' ? 1 : 0));
+
+  let microsPerQuarter = 500_000;
+  let initialBpm = 120;
+  let seenTempo = false;
+  let lastTick = 0;
+  let currentTimeSec = 0;
+  const activeNotes = new Map<string, MidiPlaybackNote>();
+  const notes: MidiPlaybackNote[] = [];
+
+  for (const ev of events) {
+    const dtTicks = Math.max(0, ev.tick - lastTick);
+    currentTimeSec += (dtTicks / division) * (microsPerQuarter / 1_000_000);
+    lastTick = ev.tick;
+
+    if (ev.kind === 'tempo') {
+      microsPerQuarter = ev.microsPerQuarter;
+      if (!seenTempo) {
+        seenTempo = true;
+        initialBpm = Math.max(30, Math.min(300, Math.round(60_000_000 / microsPerQuarter)));
+      }
+      continue;
+    }
+
+    const key = `${ev.channel}:${ev.note}`;
+    if (ev.kind === 'on') {
+      if (notes.length >= noteLimit || currentTimeSec > 300) continue;
+      const entry: MidiPlaybackNote = {
+        timeSec: Number(currentTimeSec.toFixed(4)),
+        freqHz: midiNoteToHz(ev.note),
+        midiNote: ev.note,
+        velocity: Math.max(0.08, Math.min(1, ev.velocity / 127)),
+        channel: ev.channel,
+        durationSec: 0.28,
+      };
+      notes.push(entry);
+      activeNotes.set(key, entry);
+    } else if (ev.kind === 'off') {
+      const open = activeNotes.get(key);
+      if (open) {
+        open.durationSec = Math.max(0.05, Math.min(2.0, Number((currentTimeSec - open.timeSec).toFixed(3))));
+        activeNotes.delete(key);
+      }
+    }
+  }
+
+  let totalDurationSec = 0;
+  for (const n of notes) {
+    const end = n.timeSec + n.durationSec;
+    if (end > totalDurationSec) totalDurationSec = end;
+  }
+
+  return {
+    format,
+    division,
+    bpm: initialBpm,
+    noteCount: notes.length,
+    totalDurationSec: Number(Math.max(0, Math.min(300, totalDurationSec)).toFixed(3)),
+    notes,
+  };
+}
+
 

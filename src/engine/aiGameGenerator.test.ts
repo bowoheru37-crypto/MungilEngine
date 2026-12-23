@@ -154,5 +154,21 @@ test('prompt builders separate initial creation from iterative refinement and in
   assert.match(originalA, /do not select, reskin, remix.*stock template/i);
   assert.match(originalA, /creative-run-a/);
   assert.match(originalB, /creative-run-b/);
+  assert.match(originalA, /Visual & atmosphere blueprint \(CV-[0-9A-F]{8}\)/);
+  assert.match(originalA, /Sky & backdrop framing \(anti-cliché\):/);
+  assert.match(originalA, /Distinctive mechanic twist angle:/);
+  assert.match(originalA, /World\/level composition grammar:/);
+  assert.match(originalA, /Original Web Audio motif direction:/);
+  assert.match(originalA, /Signature juice & visual feedback language:/);
+  assert.match(sysInitial, /ZERO horizontal overflow/i);
+  assert.match(sysInitial, /articulated head, shoulders/i);
   assert.notEqual(originalA, originalB);
+
+  const replayA = buildAiGameUserPrompt({
+    prompt: 'A courier pilots a magnetic submarine through a flooded archive to recover lost memories.',
+    dimension: '2.5D',
+    artStyle: 'watercolor_hand',
+    variationSalt: 'creative-run-a',
+  });
+  assert.equal(originalA, replayA);
 });

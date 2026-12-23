@@ -1,5 +1,10 @@
 import wabtFactory from 'wabt';
-import { inspectWasmImportsExports, inspectWasmSections, MAX_WASM_MODULE_BYTES } from '../engine/wasm/moduleInspector';
+import {
+  formatWorkerErrorMessage,
+  inspectWasmImportsExports,
+  inspectWasmSections,
+  MAX_WASM_MODULE_BYTES,
+} from '../engine/wasm/moduleInspector';
 import { validateWatSource } from '../engine/wasm/compilerLimits';
 
 interface CompileRequest {
@@ -13,11 +18,6 @@ interface WorkerScope {
 
 const workerScope = self as unknown as WorkerScope;
 let wabtPromise: ReturnType<typeof wabtFactory> | null = null;
-
-function safeErrorMessage(error: unknown): string {
-  const raw = error instanceof Error ? error.message : 'WAT_COMPILE_FAILED';
-  return raw.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240);
-}
 
 workerScope.addEventListener('message', (event) => {
   void (async () => {
@@ -55,7 +55,7 @@ workerScope.addEventListener('message', (event) => {
         log: output.log,
       }, [transferBuffer]);
     } catch (error) {
-      workerScope.postMessage({ ok: false, error: safeErrorMessage(error) });
+      workerScope.postMessage({ ok: false, error: formatWorkerErrorMessage(error, 'WAT_COMPILE_FAILED', 240) });
     } finally {
       parsed?.destroy();
     }

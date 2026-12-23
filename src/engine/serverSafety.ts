@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { clampFinite, isPlainRecord } from './runtime/core.ts';
+import { clampFinite, createAbortError, isPlainRecord } from './runtime/core.ts';
 
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
 export const MAX_GUIDE_QUESTION_CHARS = 1_500;
@@ -514,11 +514,7 @@ const TRANSIENT_ERROR_CODES = new Set([
   'UND_ERR_CONNECT_TIMEOUT',
 ]);
 
-export function createAbortError(message = 'Operation aborted.'): Error {
-  const err = new Error(message);
-  err.name = 'AbortError';
-  return err;
-}
+export { createAbortError };
 
 export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';

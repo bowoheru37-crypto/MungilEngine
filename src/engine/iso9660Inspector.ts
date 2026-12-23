@@ -1,4 +1,4 @@
-import { readU32BE } from './runtime/core.ts';
+import { readU16LE, readU32BE, readU32LE } from './runtime/core.ts';
 
 export const ISO9660_LOGICAL_BLOCK_SIZE = 2048;
 export const ISO9660_PRIMARY_VOLUME_DESCRIPTOR_SECTOR = 16;
@@ -56,21 +56,8 @@ interface PendingDirectory {
   depth: number;
 }
 
-function readU16LE(bytes: Uint8Array, offset: number): number {
-  return bytes[offset]! | (bytes[offset + 1]! << 8);
-}
-
 function readU16BE(bytes: Uint8Array, offset: number): number {
   return (bytes[offset]! << 8) | bytes[offset + 1]!;
-}
-
-function readU32LE(bytes: Uint8Array, offset: number): number {
-  return (
-    bytes[offset]! |
-    (bytes[offset + 1]! << 8) |
-    (bytes[offset + 2]! << 16) |
-    (bytes[offset + 3]! << 24)
-  ) >>> 0;
 }
 
 function readBothU16(bytes: Uint8Array, offset: number): number | null {

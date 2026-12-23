@@ -14,7 +14,7 @@ import {
 import { requestAiGeneratedGame, type AiGameStreamProgress } from '../engine/aiGameClient';
 import type { AiGeneratedGamePackage } from '../engine/aiGameGenerator';
 import { sanitizeDownloadFileName, saveAiGameToLibrary } from '../engine/aiGameLibrary';
-import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { formatBytes, triggerBlobDownload } from '../engine/runtime/domUtils';
 
 export interface AiGamePlayerProps {
   game: AiGeneratedGamePackage;
@@ -28,10 +28,6 @@ const QUICK_REFINES = [
   'Add power-ups and combo multiplier scoring',
   'Make mobile touch controls bigger and smoother',
 ] as const;
-
-function formatKb(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)} KB`;
-}
 
 export const AiGamePlayer: React.FC<AiGamePlayerProps> = ({
   game,
@@ -106,7 +102,7 @@ export const AiGamePlayer: React.FC<AiGamePlayerProps> = ({
       onGameUpdated(updated);
       setRefinePrompt('');
       setIframeKey((k) => k + 1);
-      setFeedback({ tone: 'ok', text: `Updated to v${updated.version} (${formatKb(updated.byteLength)}).` });
+      setFeedback({ tone: 'ok', text: `Updated to v${updated.version} (${formatBytes(updated.byteLength)}).` });
     } catch (err) {
       if (controller.signal.aborted) {
         setFeedback({ tone: 'err', text: 'Update cancelled.' });
@@ -151,7 +147,7 @@ export const AiGamePlayer: React.FC<AiGamePlayerProps> = ({
               </span>
             </div>
             <p className="truncate text-[11px] text-slate-400">
-              {game.genre} · {formatKb(game.byteLength)}
+              {game.genre} · {formatBytes(game.byteLength)}
             </p>
           </div>
         </div>
@@ -218,7 +214,7 @@ export const AiGamePlayer: React.FC<AiGamePlayerProps> = ({
             <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-amber-400" />
             <span className="truncate font-medium">
               {progress?.message || 'Updating game…'}
-              {progress && progress.bytes > 0 ? ` · ${formatKb(progress.bytes)}` : ''}
+              {progress && progress.bytes > 0 ? ` · ${formatBytes(progress.bytes)}` : ''}
             </span>
           </div>
         )}

@@ -37,7 +37,7 @@ import { ART_STYLES } from '../engine/artStyles';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
 const AccountAiKeysCard = React.lazy(() => import('./AccountAiKeysCard').then((m) => ({ default: m.AccountAiKeysCard })));
-import { uint8ToBase64 } from '../engine/runtime/core';
+import { base64ToUint8, uint8ToBase64 } from '../engine/runtime/core';
 import { createMungilVideoSdk, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES, MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
 import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
@@ -423,15 +423,6 @@ const ANIM_STATE_LABELS: Partial<Record<UniversalStateName, string>> = {
   stagger_hit: 'Hit',
   death: 'KO',
 };
-
-function base64ToUint8(base64: string): Uint8Array {
-  const bin = atob(base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    out[i] = bin.charCodeAt(i);
-  }
-  return out;
-}
 
 function extensionForMime(mimeType: string, fallback: 'wav' | 'mp3' | 'webm' | 'mp4'): string {
   const clean = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
@@ -971,8 +962,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       return;
     }
 
-    const nextSalt = remix ? allocateVariationSalt() : salt;
-    if (remix) setSalt(nextSalt);
+    const nextSalt = (mode === 'create' || remix) ? allocateVariationSalt() : salt;
+    if (nextSalt !== salt) setSalt(nextSalt);
 
     if (imageModel === 'local-fast-raster') {
       if (mode !== 'create') {
@@ -985,7 +976,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       const rendered = renderLocalAssetForKind(imageKind, cleanPrompt, activeStyleId, nextSalt, aspectRatio);
       setImageNotice({
         tone: 'ok',
-        text: `Generated ${imageKind === 'scene' ? 'Scene' : 'Sprite'} ${rendered.width}x${rendered.height} (${rendered.renderingMode}).`,
+        text: `Generated ${imageKind === 'scene' ? 'Scene' : 'Sprite'} ${rendered.width}x${rendered.height} (${rendered.renderingMode} · ${rendered.variationSignature}).`,
       });
       return;
     }
@@ -1011,6 +1002,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             kind: imageKind,
             styleId: activeStyleId,
             transparentBg,
+            seed,
+            salt: nextSalt,
           })
         : cleanPrompt || activeRaster.prompt;
       const resp = await backendFetch('/api/images/gemini', {
@@ -1024,6 +1017,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           imageSize: imageModel === 'gemini-nano-banana-3' && geminiSize === '512' ? '1K' : geminiSize,
           transparentBackground: imageKind === 'sprite' ? (transparentBg || mode === 'remove_bg') : mode === 'remove_bg',
           seed,
+          variationSalt: nextSalt,
           camera, lens, focalLengthMm, aperture,
           ...(sourceImageBase64 ? { sourceImageBase64, sourceMimeType: 'image/png' } : {}),
           ...(referenceImages.length > 0 ? { referenceImages } : {}),
@@ -1035,6 +1029,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         model?: string;
         error?: string;
         code?: string;
+        variantSignature?: string;
       };
       if (!resp.ok || !payload.dataUrl) {
         throw new Error(payload.error || `Request failed (${resp.status}).`);
@@ -1056,7 +1051,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         kind: imageKind,
         renderingMode: isPixelArtStyleId(activeStyleId) ? 'pixel-grid' : 'continuous',
       });
-      setImageNotice({ tone: 'ok', text: `${mode === 'edit' ? 'Edited' : `Generated ${imageKind}`} with ${payload.model}.` });
+      const sigBadge = payload.variantSignature ? ` · ${payload.variantSignature}` : '';
+      setImageNotice({ tone: 'ok', text: `${mode === 'edit' ? 'Edited' : `Generated ${imageKind}`} with ${payload.model}${sigBadge}.` });
     } catch (err) {
       setImageNotice({
         tone: 'err',
@@ -2216,7 +2212,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   <input
                     ref={uploadInputRef}
                     type="file"
-                    accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
+                    accept="image/png,image/webp,image/jpeg,image/svg+xml,image/avif,image/gif,.png,.webp,.jpg,.jpeg,.svg,.avif,.gif"
                     onChange={(e) => void handleUploadImage(e)}
                     className="hidden"
                   />
@@ -2684,7 +2680,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     <input
                       ref={musicUploadInputRef}
                       type="file"
-                      accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
+                      accept="image/png,image/webp,image/jpeg,image/svg+xml,image/avif,image/gif,.png,.webp,.jpg,.jpeg,.svg,.avif,.gif"
                       onChange={(e) => void handleUploadMusicImage(e)}
                       className="hidden"
                     />
@@ -2883,7 +2879,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     <input
                       ref={videoUploadInputRef}
                       type="file"
-                      accept="image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg"
+                      accept="image/png,image/webp,image/jpeg,image/svg+xml,image/avif,image/gif,.png,.webp,.jpg,.jpeg,.svg,.avif,.gif"
                       onChange={(e) => void handleUploadVideoSourceImage(e)}
                       className="hidden"
                     />

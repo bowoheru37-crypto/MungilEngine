@@ -3,7 +3,7 @@ import {
   type ConceptAnalysis,
   type ConceptIntent,
 } from './conceptIntelligence.ts';
-import { uniqueItems as unique } from './runtime/core.ts';
+import { escapeRegExp as baseEscapeRegExp, uniqueItems as unique } from './runtime/core.ts';
 import {
   validateEngineGenerationRequest,
   type EngineGenerationModule,
@@ -124,7 +124,7 @@ const COLOR_TERMS = [
 ];
 
 function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  return baseEscapeRegExp(value).replace(/\s+/g, '\\s+');
 }
 
 function containsTerm(prompt: string, term: string): boolean {

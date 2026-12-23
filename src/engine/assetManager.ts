@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { computeChecksum } from './bytecode.ts';
 import { clearPixelSpriteCache, getPixelSpriteCacheStats } from './pixelSpriteEngine.ts';
-import { sanitizeAssetPath } from './runtime/core.ts';
+import { createAbortError, sanitizeAssetPath } from './runtime/core.ts';
 import {
   Mpak7BinaryAssetCache,
   mpak7AssetCache,
@@ -663,12 +663,6 @@ export interface PrefetchAssetsOptions {
 interface LoadWaiterEntry {
   start: () => void;
   cancel: (reason: Error) => void;
-}
-
-function createAbortError(message = 'Asset load aborted.'): Error {
-  const err = new Error(message);
-  err.name = 'AbortError';
-  return err;
 }
 
 export interface AssetDiagnosticEvent {

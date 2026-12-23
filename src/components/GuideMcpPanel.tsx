@@ -858,7 +858,7 @@ export const GuideMcpPanel: React.FC = () => {
             <input
               type="file"
               aria-label="Attach image, audio, video, or PDF for decision evaluation"
-              accept="image/png,image/jpeg,image/webp,image/gif,audio/wav,audio/mp3,audio/mpeg,audio/ogg,video/mp4,video/webm,application/pdf"
+              accept="image/png,image/jpeg,image/webp,image/gif,image/avif,audio/ogg,audio/midi,audio/x-midi,audio/wav,audio/mp3,audio/mpeg,audio/webm,audio/aac,audio/mp4,audio/flac,.ogg,.oga,.mid,.midi,.wav,.mp3,.webm,.aac,.m4a,.flac,video/mp4,video/webm,application/pdf"
               onChange={handleDecisionFileChange}
               className="sr-only"
             />

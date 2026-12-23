@@ -17,7 +17,7 @@
  *   and bounded immutable-return LRU cache for mobile low-RAM devices.
  */
 
-import { getStyleSpec } from './artStyles.ts';
+import { BAYER_4X4, getStyleSpec } from './artStyles.ts';
 import {
   buildConstructiveDrawingPlan,
   type ConstructiveDrawingPlan,
@@ -136,13 +136,6 @@ const CACHE_LARGE_RENDER_MAX = 4;
 
 const CLAUSE_SPLIT =
   /\s*·\s*(?:\[|Lens:|Mechanic:|Silhouette:|Biome:|Harmony:|Chemistry:|Boundaries:|Direction:)/i;
-
-const BAYER_4X4: readonly number[] = [
-  0, 8, 2, 10,
-  12, 4, 14, 6,
-  3, 11, 1, 9,
-  15, 7, 13, 5,
-];
 
 const RE = {
   attack: /attack|serang|slash|slam|fierce|marah/i,

@@ -1,4 +1,4 @@
-import { ART_STYLES, getStyleSpec, type ArtStyleSpec } from './artStyles.ts';
+import { ART_STYLES, BAYER_4X4, getStyleSpec, type ArtStyleSpec } from './artStyles.ts';
 import { encodeRgbaToCrispDataUrl } from './imageForge.ts';
 import { clampByte, parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
@@ -29,13 +29,6 @@ export interface ArtStyleFilterPreview {
   rgba: Uint8ClampedArray;
   dataUrl: string;
 }
-
-const BAYER_4X4 = [
-  0, 8, 2, 10,
-  12, 4, 14, 6,
-  3, 11, 1, 9,
-  15, 7, 13, 5,
-] as const;
 
 function luma(r: number, g: number, b: number): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;

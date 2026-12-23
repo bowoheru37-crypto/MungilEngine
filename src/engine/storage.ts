@@ -1,8 +1,9 @@
 import { getStyleSpec } from './artStyles.ts';
+import { isAdtsAacBytes, isMidiBytes } from './audio.ts';
 import { computeChecksum } from './bytecode.ts';
 import { parseObjMesh } from './gltfPreflight.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
-import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
+import { readAscii, readU32BE, safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
 import { compileTilemapToRuntimeZones } from './runtime/levelEditor.ts';
 import type { Tilemap2D } from './runtime/tilemap2d.ts';
 import type { ArtStyleId } from './types.ts';
@@ -435,23 +436,6 @@ export interface InspectedAssetMeta {
   height?: number;
 }
 
-function readAscii(bytes: Uint8Array, offset: number, len: number): string {
-  let s = '';
-  for (let i = 0; i < len && offset + i < bytes.length; i++) {
-    s += String.fromCharCode(bytes[offset + i]);
-  }
-  return s;
-}
-
-function readU32Be(bytes: Uint8Array, offset: number): number {
-  return (
-    ((bytes[offset] ?? 0) * 0x1000000 +
-      ((bytes[offset + 1] ?? 0) << 16) +
-      ((bytes[offset + 2] ?? 0) << 8) +
-      (bytes[offset + 3] ?? 0)) >>>
-    0
-  );
-}
 
 function decodeBasicNumericEntities(text: string): string {
   return text
@@ -552,7 +536,7 @@ function parseJpegDims(bytes: Uint8Array): { width?: number; height?: number } {
 
 function parseImageDims(bytes: Uint8Array, mime: string): { width?: number; height?: number } {
   if (mime === 'image/png' && bytes.length >= 24 && readAscii(bytes, 12, 4) === 'IHDR') {
-    return { width: readU32Be(bytes, 16), height: readU32Be(bytes, 20) };
+    return { width: readU32BE(bytes, 16), height: readU32BE(bytes, 20) };
   }
   if (mime === 'image/jpeg') return parseJpegDims(bytes);
   if (mime === 'image/gif' && bytes.length >= 10) {
@@ -653,6 +637,13 @@ export function inspectAssetBytes(
     kind = 'image';
     mime = 'image/gif';
     dims = parseImageDims(bytes, mime);
+  } else if (
+    bytes.length >= 12 &&
+    readAscii(bytes, 4, 4) === 'ftyp' &&
+    (readAscii(bytes, 8, 4) === 'avif' || readAscii(bytes, 8, 4) === 'avis' || readAscii(bytes, 8, 4) === 'mif1')
+  ) {
+    kind = 'image';
+    mime = 'image/avif';
   } else if (bytes.length >= 12 && bytes[0] === 0xab && readAscii(bytes, 1, 6) === 'KTX 20') {
     kind = 'texture';
     mime = 'image/ktx2';
@@ -662,6 +653,12 @@ export function inspectAssetBytes(
   } else if (bytes.length >= 4 && readAscii(bytes, 0, 4) === 'OggS') {
     kind = 'audio';
     mime = 'audio/ogg';
+  } else if (isMidiBytes(bytes)) {
+    kind = 'audio';
+    mime = 'audio/midi';
+  } else if (bytes.length >= 42 && readAscii(bytes, 0, 4) === 'fLaC') {
+    kind = 'audio';
+    mime = 'audio/flac';
   } else if (
     bytes.length >= 4 &&
     bytes[0] === 0x1a &&
@@ -671,6 +668,19 @@ export function inspectAssetBytes(
   ) {
     kind = 'audio';
     mime = 'audio/webm';
+  } else if (isAdtsAacBytes(bytes)) {
+    kind = 'audio';
+    mime = 'audio/aac';
+  } else if (
+    bytes.length >= 12 &&
+    readAscii(bytes, 4, 4) === 'ftyp' &&
+    (rawName.toLowerCase().endsWith('.m4a') ||
+      rawName.toLowerCase().endsWith('.aac') ||
+      readAscii(bytes, 8, 4) === 'M4A ' ||
+      readAscii(bytes, 8, 4) === 'M4B ')
+  ) {
+    kind = 'audio';
+    mime = 'audio/mp4';
   } else if (bytes.length >= 3 && (readAscii(bytes, 0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0))) {
     kind = 'audio';
     mime = 'audio/mpeg';

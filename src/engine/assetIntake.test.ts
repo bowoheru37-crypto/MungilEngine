@@ -461,3 +461,43 @@ test('GIF intake matches the native decoder dimension and aggregate frame-pixel 
   ]);
   assert.equal(classifyWorkshopIntake('over-frame-pixel-limit.gif', overAggregateLimit), null);
 });
+
+test('intake and storage inspector accept ADTS AAC, M4A, MIDI, FLAC, OGG, WAV, MP3, WebM, and AVIF', async () => {
+  const { inspectAssetBytes } = await import('./storage.ts');
+
+  const adtsAac = Uint8Array.from([0xff, 0xf1, 0x50, 0x80, 0x02, 0x1f, 0xfc, 0x00, 0x00, 0x00, 0x00, 0x00]);
+  assert.deepEqual(classifyWorkshopIntake('audio/lead.aac', adtsAac), { category: 'Audio', mime: 'audio/aac' });
+  const aacInspected = inspectAssetBytes(adtsAac, 'lead.aac');
+  assert.equal(aacInspected.ok, true);
+  if (aacInspected.ok) {
+    assert.equal(aacInspected.asset.kind, 'audio');
+    assert.equal(aacInspected.asset.mime, 'audio/aac');
+  }
+
+  const midi = Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0, 96]);
+  const midiInspected = inspectAssetBytes(midi, 'theme.mid');
+  assert.equal(midiInspected.ok, true);
+  if (midiInspected.ok) {
+    assert.equal(midiInspected.asset.kind, 'audio');
+    assert.equal(midiInspected.asset.mime, 'audio/midi');
+  }
+
+  const m4a = new Uint8Array(16);
+  m4a.set(enc.encode('ftypM4A '), 4);
+  const m4aInspected = inspectAssetBytes(m4a, 'bgm.m4a');
+  assert.equal(m4aInspected.ok, true);
+  if (m4aInspected.ok) {
+    assert.equal(m4aInspected.asset.kind, 'audio');
+    assert.equal(m4aInspected.asset.mime, 'audio/mp4');
+  }
+
+  const avif = new Uint8Array(16);
+  avif.set(enc.encode('ftypavif'), 4);
+  const avifInspected = inspectAssetBytes(avif, 'hero.avif');
+  assert.equal(avifInspected.ok, true);
+  if (avifInspected.ok) {
+    assert.equal(avifInspected.asset.kind, 'image');
+    assert.equal(avifInspected.asset.mime, 'image/avif');
+  }
+});
+

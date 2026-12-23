@@ -18,6 +18,7 @@ import {
   ASM_MAX_PROGRAM_WORDS,
   ASM_REGISTER_COUNT,
   ASM_SANDBOX_MEM_WORDS,
+  SIN_Q8_LUT,
   buildAssemblySourceMap,
   compileAssembly,
   runRegisterVm,
@@ -319,12 +320,6 @@ const ALL_TYPES = new Set<string>(['i32', 'q8', 'bool', 'void']);
 const CAPABILITY_SET = new Set<string>(ALL_MUNGIL_CAPABILITIES);
 const isMungilCapability = (value: unknown): value is MungilCapability =>
   typeof value === "string" && CAPABILITY_SET.has(value as MungilCapability);
-
-// Match bytecode.ts SIN_Q8_LUT identically so IR oracle and Register VM agree bit-for-bit.
-const SIN_Q8_LUT = new Int16Array(64);
-for (let i = 0; i < 64; i += 1) {
-  SIN_Q8_LUT[i] = Math.round(Math.sin((i / 64) * Math.PI * 2) * 256);
-}
 
 function diag(
   code: string,

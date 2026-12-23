@@ -204,3 +204,8 @@ export function inspectWasmImportsExports(bytes: Uint8Array): WasmModuleMetadata
   }
   return { imports, exports };
 }
+
+export function formatWorkerErrorMessage(error: unknown, fallback: string, maxLen = 240): string {
+  const raw = error instanceof Error ? error.message : fallback;
+  return raw.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, maxLen);
+}

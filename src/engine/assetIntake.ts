@@ -1,3 +1,5 @@
+import { isAdtsAacBytes, isMidiBytes } from './audio.ts';
+import { MAX_GIF_FRAMES } from './mediaFormatDecoders.ts';
 import { inspectAssetBytes } from './storage.ts';
 import { crc32 } from './zipArchive.ts';
 
@@ -231,9 +233,7 @@ function isBoundedBmp(bytes: Uint8Array): boolean {
 }
 
 function isMidi(bytes: Uint8Array): boolean {
-  if (bytes.length < 14 || !ascii(bytes, 0, 'MThd')) return false;
-  const headerLen = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, false);
-  return headerLen === 6;
+  return isMidiBytes(bytes);
 }
 
 const MAX_BINARY_STL_TRIANGLES = 200_000;
@@ -260,7 +260,6 @@ function isBoundedPly(bytes: Uint8Array): boolean {
 const MAX_GIF_DIMENSION = 4096;
 const MAX_GIF_CANVAS_PIXELS = 4_194_304;
 const MAX_GIF_TOTAL_FRAME_PIXELS = 4_194_304;
-const MAX_GIF_FRAMES = 120;
 
 function isBoundedGif(bytes: Uint8Array): boolean {
   if (bytes.length < 27 || !(ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a'))) return false;
@@ -431,6 +430,9 @@ export function classifyWorkshopIntake(
   }
   if ((ext === 'mid' || ext === 'midi') && isMidi(bytes)) {
     return { category: 'Audio', mime: 'audio/midi' };
+  }
+  if (ext === 'aac' && (isAdtsAacBytes(bytes) || isMp4(bytes))) {
+    return { category: 'Audio', mime: isAdtsAacBytes(bytes) ? 'audio/aac' : 'audio/mp4' };
   }
   if (ext === 'mp3' && bytes.length >= 3 &&
       (ascii(bytes, 0, 'ID3') || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0))) {

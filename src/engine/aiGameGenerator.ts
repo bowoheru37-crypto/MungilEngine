@@ -4,6 +4,10 @@
  * and the browser client.
  */
 
+import { escapeRegExp, fnv1a32Text } from './runtime/core.ts';
+import { buildCreativeVariationPlan, formatCreativeVariationBrief } from './creativeVariation.ts';
+import type { ArtStyleId } from './types.ts';
+
 export type AiGameDimension = '2D' | '2.5D' | '3D';
 
 export interface AiGeneratedGamePackage {
@@ -103,9 +107,12 @@ export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput,
     '- GAME FEEDBACK: make important state changes legible through animation, sound, VFX and UI. Avoid generic score popups or screen shake when they do not fit the genre.',
     '- Ensure physics/scoring/collisions are fair, bug-free, deterministic per frame, and playable immediately without soft-locks.',
     '- Match the language of visible UI text (title, buttons, short instructions) to the language of the user prompt (Indonesian if user writes Indonesian, English if English).',
+    '- Make character, enemy, and prop silhouettes genuinely expressive and multi-layered (articulated head, shoulders, flowing scarf/cloak, weapon/prop, contact shadow, directional rim highlight, multi-tone cel shading) rather than bare circles or plain trapezoids.',
+    '- Keep HUD typography, meter style (pips/gems vs curved bar vs diegetic ring), and panel aesthetic distinct and faithful to the chosen art direction and world tone.',
     '',
     'DESKTOP + MOBILE RESPONSIVENESS & OPTIMIZATION:',
-    '- Full viewport layout: html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; }.',
+    '- Full viewport layout: *, *::before, *::after { box-sizing: border-box; } html, body { margin: 0; padding: 0; width: 100%; max-width: 100vw; height: 100%; overflow: hidden; touch-action: none; user-select: none; }.',
+    '- Keep HUD bars and touch controls strictly inside viewport width using max-width: 100%; flex-wrap: wrap; and compact padding so 390px mobile screens have ZERO horizontal overflow.',
     '- Cap canvas DPR for mobile efficiency: const dpr = Math.min(window.devicePixelRatio || 1, 2); resize cleanly on window resize and orient changes.',
     '- Always clamp delta time: const dt = Math.min((now - last) / 1000, 0.05);.',
     '- Bound particle, projectile, and enemy arrays with sensible caps, and avoid expensive per-particle canvas shadowBlur or heavy CSS backdrop-filter loops so low-entry Android devices stay smooth at 60 FPS.',
@@ -119,6 +126,66 @@ export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput,
     '- Keep JavaScript clean, syntactically valid, wrapped in an IIFE, with zero runtime errors even if AudioContext is blocked until user gesture.',
   ].join('\n');
 }
+
+const GAME_STYLE_TO_ENGINE_ID: Readonly<Record<string, ArtStyleId>> = Object.freeze({
+  pixel_art: 'pixel',
+  retro_8bit: 'retro',
+  anime_cel: 'anime',
+  clay_pastel: 'clay',
+  cyberpunk_neon: 'cyberpunk',
+  dark_gothic: 'dark',
+  flat_vector: 'flat',
+  watercolor_hand: 'watercolor',
+  isometric_tactical: 'isometric',
+  lowpoly_3d: 'vector',
+  semi_realistic_pbr: 'realistis',
+  retro_raycast: 'raycast',
+});
+
+const GAME_CORE_TWIST_AXES = [
+  'risk-reward momentum window where bold timing amplifies reward without changing the prompt genre',
+  'spatial polarity or lane/zone interaction where positioning alters how obstacles or props respond',
+  'chain-reaction resonance connecting consecutive player actions into escalating audiovisual payoff',
+  'resource conversion loop turning danger or near-misses into a brief tactical advantage',
+  'evolving environment rule that shifts subtly as the player reaches each milestone or stage beat',
+  'companion or world-prop synergy providing secondary tactical timing and readable visual contrast',
+  'dual-tempo pacing alternating calm setup/anticipation beats with crisp high-satisfaction bursts',
+  'telegraphed environmental discovery rewarding observation, angle reading, or pattern mastery',
+] as const;
+
+const GAME_LEVEL_GRAMMAR_AXES = [
+  'asymmetric landmarks and stepped depth planes guiding the eye toward goals',
+  'rhythmic repeating arches/structures interrupted by memorable focal set-pieces',
+  'open breathing negative space framing compact high-contrast interactive clusters',
+  'curved flowing sightlines leading from spawn safety into escalating focal encounters',
+  'layered vertical elevation tiers with readable contact shadows and parallax silhouettes',
+  'central iconic focal arena surrounded by dynamic peripheral landmarks and hazards',
+] as const;
+
+const GAME_AUDIO_MOTIF_AXES = [
+  'pentatonic plucked motif with warm airy pad and crisp tactile percussion',
+  'syncopated synth bass pulse with crystalline arpeggio shimmer and punchy transient hits',
+  'hand-drum rhythmic bed with breathy flute/bell accents and soft atmospheric wind',
+  'warm Rhodes-like chords with delicate chime triggers and subtle ambient bed',
+  'driving staccato ostinato with resonant low boom and bright harmonic reward stings',
+  'dreamy ambient drone with sparse melodic drops and glistening feedback chimes',
+] as const;
+
+const GAME_PLAYER_FEEDBACK_AXES = [
+  'layered ribbon/motion trails, subtle anticipation squash-stretch, and chromatic rim flashes',
+  'diegetic world indicators, crisp ring ripples, and warm particle bursts tied directly to player state',
+  'ink-like sweeping arcs, floating ambient dust/spores, and crisp micro-pause on pivotal hits',
+  'smooth elastic UI pulse, directional spark cones, and evolving sky/backdrop tint across phases',
+] as const;
+
+const GAME_SKY_FRAMING_AXES = [
+  'luminous peach-gold sunrise band emerging behind layered mountain silhouettes (NO lone white circle moon in the upper-right)',
+  'soft misty jade daylight canopy with diagonal volumetric sunbeams (NO generic dark navy moon sky)',
+  'rich coral-to-violet dusk horizon with glowing cloud edges and silhouetted landmarks (NO lone white moon corner)',
+  'silver overcast storm sky with subtle mist bands and warm practical light pools (NO flat navy sky)',
+  'crisp pale dawn horizon shifting into warm amber zenith haze with parallax haze ribbons (NO white circle moon)',
+  'deep twilight sky crossed by subtle aurora or drifting lantern constellations (NO plain top-right circle moon)',
+] as const;
 
 export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
   const cleanPrompt = input.prompt.trim();
@@ -138,6 +205,34 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
   }
 
   const variation = input.variationSalt?.trim();
+  const variationBlock: string[] = [];
+  if (variation) {
+    const seedNum = fnv1a32Text(`aigame:${variation}`, 0x811c9dc5) >>> 0;
+    const variationIdx = fnv1a32Text(`aigame-var:${variation}:${cleanPrompt.slice(0, 240)}`, 0x9e3779b9) >>> 0;
+    const lockedStyleId = GAME_STYLE_TO_ENGINE_ID[input.artStyle];
+    const plan = buildCreativeVariationPlan({
+      prompt: cleanPrompt,
+      seed: seedNum,
+      variationIndex: variationIdx,
+      ...(lockedStyleId ? { styleId: lockedStyleId } : {}),
+    });
+    const twistIdx = fnv1a32Text(`twist:${variation}`, 0x13572469) % GAME_CORE_TWIST_AXES.length;
+    const levelIdx = fnv1a32Text(`level:${variation}`, 0x2468135b) % GAME_LEVEL_GRAMMAR_AXES.length;
+    const audioIdx = fnv1a32Text(`audio:${variation}`, 0x3579246d) % GAME_AUDIO_MOTIF_AXES.length;
+    const fxIdx = fnv1a32Text(`fx:${variation}`, 0x468a357f) % GAME_PLAYER_FEEDBACK_AXES.length;
+    const skyIdx = fnv1a32Text(`sky:${variation}`, 0x579b4681) % GAME_SKY_FRAMING_AXES.length;
+
+    variationBlock.push(
+      `Creative variation salt (design signal, never visible game text): ${variation}`,
+      `Visual & atmosphere blueprint (${plan.variantSignature}): ${formatCreativeVariationBrief(plan, { includeConstraints: true })}`,
+      `Sky & backdrop framing (anti-cliché): ${GAME_SKY_FRAMING_AXES[skyIdx]}`,
+      `Distinctive mechanic twist angle: ${GAME_CORE_TWIST_AXES[twistIdx]}`,
+      `World/level composition grammar: ${GAME_LEVEL_GRAMMAR_AXES[levelIdx]}`,
+      `Original Web Audio motif direction: ${GAME_AUDIO_MOTIF_AXES[audioIdx]}`,
+      `Signature juice & visual feedback language: ${GAME_PLAYER_FEEDBACK_AXES[fxIdx]}`,
+      'Use this variation blueprint to make THIS run unmistakably unique in sky/time-of-day, palette harmony, atmosphere, lighting, level geometry, articulated entity silhouettes, HUD styling, core-loop twist, pacing, and audio motif — even when given the exact same prompt — while ALWAYS keeping the user prompt genre, subject, requested colors, language, and explicit exclusions strictly intact. Same salt enables reproducible evaluation; distinct salts must produce distinctly different games.',
+    );
+  }
   return [
     'Create a complete, polished, playable HTML5 game from first principles based on this idea:',
     cleanPrompt,
@@ -147,10 +242,7 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
     'Invent the game design from this prompt. Do not select, reskin, remix, or parameterize a stock template or substitute a generic game loop.',
     'Make the mechanics, world, characters, level logic, progression, visuals, animation, VFX, music, ambience and sound effects specific to this concept and to the actions the player performs. Return a complete game, not a pitch, prototype shell, static scene or UI-only mockup.',
     'Before returning HTML, play through the first minute and a complete success/failure cycle in your reasoning. Fix dead ends, impossible objectives, unreachable states, inert controls, missing feedback and audio that never starts or cannot be muted.',
-    ...(variation ? [
-      `Creative variation salt (design signal, never visible game text): ${variation}`,
-      'Use this salt to independently vary the core mechanic, player verbs, encounter grammar, world layout, audiovisual motifs and progression. Distinct salts must lead to distinct design decisions; the same salt should allow reproducible evaluation.',
-    ] : []),
+    ...variationBlock,
   ].join('\n');
 }
 
@@ -175,10 +267,6 @@ export function extractHtmlDocument(rawText: string): string {
     return sliced.slice(0, htmlEndIdx + '</html>'.length).trim();
   }
   return sliced.trim();
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function extractMetaContent(html: string, metaName: string): string {

@@ -5,6 +5,7 @@
  * This backend intentionally supports only the current scalar Typed IR v1 contract.
  * It does not emit native machine code and does not alter MBIN2 or WASM ABIs.
  */
+import { SIN_Q8_LUT } from './bytecode.ts';
 import {
   MAX_MUNGIL_IR_STEPS,
   checkAndLowerAstToIr,
@@ -36,10 +37,6 @@ const CAP_BITS: Readonly<Record<MungilCapability, number>> = Object.freeze({
   roty: 4,
   mem: 8,
 });
-const SIN_Q8_LUT = Array.from(
-  { length: 64 },
-  (_, i) => Math.round(Math.sin((i / 64) * Math.PI * 2) * 256)
-);
 
 export interface MungilC99LowerResult {
   ok: boolean;

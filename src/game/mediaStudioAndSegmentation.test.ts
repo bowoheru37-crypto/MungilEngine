@@ -406,3 +406,52 @@ test('generateAutoCharacterSpriteSheet builds multi-state PNG sprite sheet and i
   }
   liveAssetBridge.clearSlot('2d_hero');
 });
+
+test('image optimization bounds respect mobile tiers, power-of-two textures, crisp pixel sprites, and extract HUD/VFX accents', async () => {
+  const {
+    SAFE_SLOT_MIMES,
+    computeOptimalSlotImageBounds,
+    extractAccentPaletteFromRgba,
+  } = await import('../engine/liveAssetBridge.ts');
+
+  for (const mime of ['image/png', 'image/webp', 'image/jpeg', 'image/svg+xml', 'image/avif', 'image/gif', 'audio/ogg', 'audio/midi', 'audio/wav', 'audio/mpeg', 'audio/webm', 'audio/aac', 'audio/mp4', 'audio/flac']) {
+    assert.equal(SAFE_SLOT_MIMES.has(mime), true, `missing slot mime ${mime}`);
+  }
+
+  const backdropLow = computeOptimalSlotImageBounds('2d_backdrop', 1920, 1080, 0);
+  assert.equal(backdropLow.shouldResize, true);
+  assert.equal(backdropLow.width, 640);
+  assert.equal(backdropLow.height, 360);
+
+  const texLow = computeOptimalSlotImageBounds('3d_texture', 700, 700, 0);
+  assert.equal(texLow.powerOfTwo, true);
+  assert.equal(texLow.width, 256);
+  assert.equal(texLow.height, 256);
+
+  const texMid = computeOptimalSlotImageBounds('3d_texture', 600, 300, 1);
+  assert.equal(texMid.width, 512);
+  assert.equal(texMid.height, 256);
+
+  const pixelHero = computeOptimalSlotImageBounds('2d_hero', 64, 64, 0);
+  assert.equal(pixelHero.shouldResize, false);
+  assert.equal(pixelHero.preserveCrispPixels, true);
+
+  // 4x4 RGBA sprite: transparent corners, amber primary, cyan secondary.
+  const rgba = new Uint8Array(4 * 4 * 4);
+  for (let i = 0; i < 16; i += 1) {
+    const o = i * 4;
+    if (i < 4) {
+      rgba[o + 3] = 0; // transparent
+    } else if (i < 12) {
+      rgba[o] = 245; rgba[o + 1] = 158; rgba[o + 2] = 11; rgba[o + 3] = 255;
+    } else {
+      rgba[o] = 34; rgba[o + 1] = 211; rgba[o + 2] = 238; rgba[o + 3] = 255;
+    }
+  }
+  const palette = extractAccentPaletteFromRgba(rgba, 4, 4);
+  assert.ok(palette);
+  assert.match(palette.primaryHex, /^#[0-9a-f]{6}$/);
+  assert.match(palette.secondaryHex, /^#[0-9a-f]{6}$/);
+  assert.notEqual(palette.primaryHex, palette.secondaryHex);
+});
+

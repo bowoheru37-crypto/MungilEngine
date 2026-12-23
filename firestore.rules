@@ -412,10 +412,7 @@ service cloud.firestore {
     }
 
     match /userProviderKeys/{userId} {
-      allow get: if isSignedIn() &&
-        isValidId(userId) &&
-        userId == request.auth.uid &&
-        (resource == null || existing().ownerId == request.auth.uid);
+      allow get: if isSignedInAs(userId) && isValidId(userId);
 
       allow list: if false;
 

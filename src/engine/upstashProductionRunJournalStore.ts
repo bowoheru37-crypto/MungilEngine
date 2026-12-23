@@ -6,6 +6,7 @@ import {
   type ProductionRunSnapshot,
 } from './productionRunJournal.ts';
 import { readBoundedResponseText } from './runtime/core.ts';
+import { validateUpstashRestUrl } from './upstashQuotaStore.ts';
 
 export const UPSTASH_RUN_JOURNAL_LIMITS = Object.freeze({
   maxEventBytes: 24 * 1024,
@@ -70,17 +71,6 @@ const APPEND_EVENT_SCRIPT = [
   'return {1, sequence}',
 ].join('\n');
 
-function validateRestUrl(raw: string): string {
-  let parsed: URL;
-  try { parsed = new URL(raw); } catch {
-    throw new TypeError('Upstash Redis REST URL is invalid.');
-  }
-  if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
-  }
-  return parsed.toString().replace(/\/$/, '');
-}
-
 function validRunId(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,95}$/.test(value);
 }
@@ -114,7 +104,7 @@ export class UpstashProductionRunJournalStore {
   private readonly maxEventBytes: number;
 
   constructor(options: UpstashProductionRunJournalOptions) {
-    this.url = validateRestUrl(options.url);
+    this.url = validateUpstashRestUrl(options.url);
     if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
       throw new TypeError('Upstash Redis REST token is invalid.');
     }

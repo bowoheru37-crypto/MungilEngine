@@ -7,6 +7,7 @@ import {
   validateEncryptedEnvelopeStructure,
   type ProviderVaultEnvelopeV1,
 } from './providerVaultCrypto.ts';
+import { validateUpstashRestUrl } from './upstashQuotaStore.ts';
 
 /**
  * Server-side persistence abstraction for encrypted Provider Vault envelopes.
@@ -153,25 +154,6 @@ const PUT_ENVELOPE_CAS_SCRIPT = [
   'return 1',
 ].join('\n');
 
-function validateUpstashRestUrl(raw: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new TypeError('Upstash Redis REST URL is invalid.');
-  }
-  if (
-    parsed.protocol !== 'https:' ||
-    !parsed.hostname ||
-    parsed.username ||
-    parsed.password ||
-    parsed.search ||
-    parsed.hash
-  ) {
-    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
-  }
-  return parsed.toString().replace(/\/$/, '');
-}
 
 function hashVaultOwnerKey(prefix: string, ownerId: string): string {
   const digest = createHash('sha256').update(ownerId).digest('hex');

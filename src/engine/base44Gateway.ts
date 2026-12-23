@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { UNSAFE_JSON_KEYS } from './runtime/core.ts';
 const DEFAULT_URL='https://qolbu-core-build.base44.app/api', MAX_RESPONSE=1_048_576;
 const FIELDS=new Set(['title','tagline','idea','genre','art_style','camera','device','prototype_mode','palette','play_count','blueprint']);
 export function normalizeBase44BaseUrl(value:string|undefined):string {
@@ -7,7 +8,6 @@ export function normalizeBase44BaseUrl(value:string|undefined):string {
  if(process.env.NODE_ENV==='production'&&u.hostname!=='qolbu-core-build.base44.app')throw Error('Unexpected production Base44 host');
  return raw.replace(/\/+$/,'');
 }
-const UNSAFE_JSON_KEYS=new Set(['__proto__','constructor','prototype']);
 const validId=(s:string)=>/^[A-Za-z0-9_-]{1,128}$/.test(s);
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 export function sanitizeBoundedJson(v:unknown,depth=0,seen=new WeakSet<object>()):unknown{

@@ -80,7 +80,6 @@ export const UNSUPPORTED_WORKSHOP_FORMATS: Readonly<Record<string, string>> = Ob
   tif: 'TIFF .tif raster images are unsupported. Convert to PNG or WebP.',
   tiff: 'TIFF .tiff raster images are unsupported. Convert to PNG or WebP.',
   flac: 'FLAC lossless audio is unsupported in low-end Android fallback targets. Export as OGG/WAV/MP3.',
-  aac: 'Raw ADTS .aac is unsupported. Wrap in M4A or export as OGG/WAV/MP3.',
   wma: 'Windows Media Audio .wma is unsupported. Convert to OGG, MP3, or WAV.',
   mkv: 'Matroska .mkv video containers are unsupported. Convert to MP4 or WebM.',
   mov: 'QuickTime .mov containers are unsupported. Convert to MP4 (H.264) or WebM.',
@@ -99,13 +98,14 @@ const MAX_GLTF_BUNDLED_BYTES = 32 * 1024 * 1024;
 
 const STRICT_WORKSHOP_INTAKE_EXTENSIONS = new Set([
   'glb', 'gltf', 'obj', 'stl', 'ply', 'svg', 'gif', 'json', 'png', 'jpg', 'jpeg',
-  'webp', 'avif', 'wav', 'ogg', 'oga', 'mp3', 'm4a', 'mp4', 'webm',
+  'webp', 'avif', 'wav', 'ogg', 'oga', 'mid', 'midi', 'mp3', 'aac', 'm4a', 'mp4', 'webm',
 ]);
 const STRICT_INTAKE_CATEGORIES: Readonly<Record<string, AssetRegistryCategory>> = Object.freeze({
   glb: '3D', gltf: '3D', obj: '3D', stl: '3D', ply: '3D',
   svg: 'Image', gif: 'Image', png: 'Image', jpg: 'Image', jpeg: 'Image',
   webp: 'Image', avif: 'Image',
-  wav: 'Audio', ogg: 'Audio', oga: 'Audio', mp3: 'Audio', m4a: 'Audio',
+  wav: 'Audio', ogg: 'Audio', oga: 'Audio', mid: 'Audio', midi: 'Audio',
+  mp3: 'Audio', aac: 'Audio', m4a: 'Audio',
   mp4: 'Video', webm: 'Video', json: 'Other',
 });
 

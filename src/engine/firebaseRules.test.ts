@@ -212,3 +212,86 @@ test('Firebase project archive transport uploads resumably, verifies SHA-256, an
   assert.equal(second.archiveSha256, first.archiveSha256);
   assert.equal(second.title, 'Cloud archive renamed');
 });
+
+function validProviderKeysMap() {
+  return {
+    geminiApiKey: '',
+    groqApiKey: '',
+    cerebrasApiKey: '',
+    cloudflareApiToken: '',
+    cloudflareAccountId: '',
+    openrouterApiKey: '',
+    nvidiaApiKey: '',
+    mistralApiKey: '',
+    cohereApiKey: '',
+    huggingfaceApiKey: '',
+    githubModelsToken: '',
+    stabilityApiKey: '',
+    braveApiKey: '',
+    metaApiKey: '',
+    lmStudioEndpoint: '',
+    lmStudioApiToken: '',
+  };
+}
+
+function validProviderVaultDoc(ownerId = OWNER_UID) {
+  return {
+    ownerId,
+    preferUserKeys: true,
+    preferredTextProvider: 'auto',
+    preferredImageProvider: 'auto',
+    keys: validProviderKeysMap(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+test('userProviderKeys enforces path-bound owner get, no list, and strict schema on writes', async () => {
+  const ownerDb = environment.authenticatedContext(OWNER_UID, { email_verified: true }).firestore();
+  const otherDb = environment.authenticatedContext('other_uid_02', { email_verified: true }).firestore();
+  const unverifiedDb = environment.authenticatedContext(OWNER_UID, { email_verified: false }).firestore();
+  const anonymousDb = environment.unauthenticatedContext().firestore();
+  const ownerVaultRef = doc(ownerDb, 'userProviderKeys', OWNER_UID);
+
+  // Owner can get non-existent doc cleanly; other/unverified/anonymous users are denied.
+  const emptySnap = await assertSucceeds(getDoc(ownerVaultRef));
+  assert.equal(emptySnap.exists(), false);
+  await assertFails(getDoc(doc(otherDb, 'userProviderKeys', OWNER_UID)));
+  await assertFails(getDoc(doc(unverifiedDb, 'userProviderKeys', OWNER_UID)));
+  await assertFails(getDoc(doc(anonymousDb, 'userProviderKeys', OWNER_UID)));
+  await assertFails(getDocs(collection(ownerDb, 'userProviderKeys')));
+
+  // Legacy doc missing ownerId is still readable by the path owner, never by others.
+  await environment.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'userProviderKeys', OWNER_UID), {
+      preferUserKeys: true,
+      preferredTextProvider: 'auto',
+      preferredImageProvider: 'auto',
+      keys: validProviderKeysMap(),
+    });
+  });
+  await assertSucceeds(getDoc(ownerVaultRef));
+  await assertFails(getDoc(doc(otherDb, 'userProviderKeys', OWNER_UID)));
+
+  // Verify strict create/update lifecycle for a fresh account.
+  const freshUid = 'vault_user_04';
+  const freshDb = environment.authenticatedContext(freshUid, { email_verified: true }).firestore();
+  const freshRef = doc(freshDb, 'userProviderKeys', freshUid);
+
+  await assertFails(setDoc(freshRef, { ...validProviderVaultDoc(freshUid), isAdmin: true }));
+  await assertFails(setDoc(freshRef, {
+    ...validProviderVaultDoc(freshUid),
+    keys: { ...validProviderKeysMap(), geminiApiKey: 'AIza\r\nX-Injected: 1' },
+  }));
+  await assertSucceeds(setDoc(freshRef, validProviderVaultDoc(freshUid)));
+  await assertSucceeds(getDoc(freshRef));
+  await assertSucceeds(updateDoc(freshRef, {
+    preferUserKeys: false,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(freshRef, {
+    ownerId: 'other_uid_02',
+    updatedAt: serverTimestamp(),
+  }));
+});
+

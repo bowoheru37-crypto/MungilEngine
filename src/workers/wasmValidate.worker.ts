@@ -1,4 +1,5 @@
 import {
+  formatWorkerErrorMessage,
   inspectWasmImportsExports,
   inspectWasmSections,
   MAX_WASM_MODULE_BYTES,
@@ -6,11 +7,6 @@ import {
 
 interface ValidationRequest {
   buffer: ArrayBuffer;
-}
-
-function safeErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message.slice(0, 180);
-  return 'WASM_VALIDATION_FAILED';
 }
 
 self.addEventListener('message', (event: MessageEvent<ValidationRequest>) => {
@@ -41,6 +37,6 @@ self.addEventListener('message', (event: MessageEvent<ValidationRequest>) => {
       },
     });
   } catch (error) {
-    self.postMessage({ ok: false, error: safeErrorMessage(error) });
+    self.postMessage({ ok: false, error: formatWorkerErrorMessage(error, 'WASM_VALIDATION_FAILED', 180) });
   }
 });

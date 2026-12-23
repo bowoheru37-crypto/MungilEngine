@@ -153,7 +153,7 @@ const MAX_RLE_OUTPUT_BYTES = 2 * 1024 * 1024; // 2 MiB strict anti-zip-bomb limi
 const MAX_RLE_INPUT_BYTES = 2 * 1024 * 1024; // Bound encoder input before allocating UTF-8 and RLE buffers
 
 // Deterministic 64-entry Q8.8 sine lookup table (zero cross-CPU FPU trig drift)
-const SIN_Q8_LUT = new Int16Array(64);
+export const SIN_Q8_LUT = new Int16Array(64);
 for (let i = 0; i < 64; i += 1) {
   SIN_Q8_LUT[i] = Math.round(Math.sin((i / 64) * Math.PI * 2) * 256);
 }

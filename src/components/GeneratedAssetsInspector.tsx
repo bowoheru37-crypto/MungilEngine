@@ -5,22 +5,36 @@ import {
   Layers,
   LoaderCircle,
   Music,
+  Play,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Upload,
   Volume2,
 } from 'lucide-react';
+import {
+  buildMidiPlaybackPlan,
+  createMungilAudioBus,
+  formatAudioBadgeLabel,
+  isMidiMime,
+  type MungilAudioBus,
+} from '../engine/audio';
 import { getStyleSpec } from '../engine/artStyles';
 import { encodeRgbaToPngBytes } from '../engine/browserMediaDecoder';
 import {
   LIVE_GAMEPLAY_SLOTS,
   liveAssetBridge,
+  optimizeImageFileForSlot,
+  SUPPORTED_GAME_AUDIO_ACCEPT,
+  SUPPORTED_GAME_IMAGE_ACCEPT,
   type LiveGameplaySlotId,
   type LiveSlotBinding,
 } from '../engine/liveAssetBridge';
 import { synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
 import { nextForgeSalt } from '../engine/imageForge';
+import { base64ToUint8 } from '../engine/runtime/core';
+import { formatBytes } from '../engine/runtime/domUtils';
 import {
   buildStarterAssetSpecs,
   generateProceduralSceneAsset,
@@ -58,32 +72,17 @@ const INSPECTOR_SLOT_ORDER: readonly LiveGameplaySlotId[] = [
   '3d_environment',
 ];
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-function base64ToUint8(base64: string): Uint8Array {
-  const bin = atob(base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    out[i] = bin.charCodeAt(i);
-  }
-  return out;
-}
-
 function acceptForSlot(slotId: LiveGameplaySlotId): string {
   if (slotId === 'audio_bgm' || slotId === 'audio_sfx') {
-    return 'audio/wav,audio/ogg,audio/webm,audio/mpeg,.wav,.ogg,.webm,.mp3';
+    return SUPPORTED_GAME_AUDIO_ACCEPT;
   }
   if (slotId === '3d_hero' || slotId === '3d_npc' || slotId === '3d_prop' || slotId === '3d_environment') {
     return '.glb,.gltf,.obj,model/gltf-binary,model/gltf+json,model/obj';
   }
   if (slotId === 'ui_hud' || slotId === 'vfx_effect') {
-    return 'image/png,image/webp,image/jpeg,image/svg+xml,application/json,.png,.webp,.jpg,.jpeg,.svg,.json';
+    return `${SUPPORTED_GAME_IMAGE_ACCEPT},application/json,.json`;
   }
-  return 'image/png,image/webp,image/jpeg,image/svg+xml,.png,.webp,.jpg,.jpeg,.svg';
+  return SUPPORTED_GAME_IMAGE_ACCEPT;
 }
 
 function isSceneSlot(slotId: LiveGameplaySlotId): boolean {
@@ -121,8 +120,12 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
     () => liveAssetBridge.getLiveVfxConfig(),
   );
   const [busySlot, setBusySlot] = useState<LiveGameplaySlotId | 'all' | null>(null);
+  const [playingAudioSlot, setPlayingAudioSlot] = useState<LiveGameplaySlotId | null>(null);
+  const [midiMetaBySlot, setMidiMetaBySlot] = useState<Partial<Record<LiveGameplaySlotId, { bpm: number; noteCount: number; durationSec: number }>>>({});
   const [statusMsg, setStatusMsg] = useState<{ tone: 'ok' | 'err' | 'info'; text: string } | null>(null);
   const fileInputsRef = useRef<Partial<Record<LiveGameplaySlotId, HTMLInputElement | null>>>({});
+  const previewBusRef = useRef<MungilAudioBus | null>(null);
+  const previewStopTimerRef = useRef<number>(0);
   const urlCacheRef = useRef<Map<string, string>>(new Map());
   const revokeTimersRef = useRef<Set<number>>(new Set());
   const lastAutoSignalRef = useRef<number>(autoGenerateSignal);
@@ -218,8 +221,26 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
         }
       }
 
+      const nextMidiMeta: Partial<Record<LiveGameplaySlotId, { bpm: number; noteCount: number; durationSec: number }>> = {};
+      for (const slotId of ['audio_bgm', 'audio_sfx'] as const) {
+        const b = bindings[slotId];
+        if (!b || !isMidiMime(b.mime)) continue;
+        const slotData = await liveAssetBridge.getSlotBytes(slotId);
+        if (slotData?.bytes && !cancelled) {
+          const plan = buildMidiPlaybackPlan(slotData.bytes, slotId === 'audio_sfx' ? 32 : 512);
+          if (plan.noteCount > 0) {
+            nextMidiMeta[slotId] = {
+              bpm: plan.bpm,
+              noteCount: plan.noteCount,
+              durationSec: plan.totalDurationSec,
+            };
+          }
+        }
+      }
+
       if (cancelled) return;
       setPreviewUrls(next);
+      setMidiMetaBySlot(nextMidiMeta);
       setHydratedHudAccent(nextHud);
       setHydratedVfxConfig(nextVfx);
 
@@ -243,6 +264,12 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
 
   useEffect(() => {
     return () => {
+      if (previewStopTimerRef.current) {
+        window.clearTimeout(previewStopTimerRef.current);
+        previewStopTimerRef.current = 0;
+      }
+      previewBusRef.current?.dispose();
+      previewBusRef.current = null;
       for (const timer of revokeTimersRef.current) {
         window.clearTimeout(timer);
       }
@@ -253,6 +280,51 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
       urlCacheRef.current.clear();
     };
   }, []);
+
+  const stopAudioPreview = () => {
+    if (previewStopTimerRef.current) {
+      window.clearTimeout(previewStopTimerRef.current);
+      previewStopTimerRef.current = 0;
+    }
+    if (previewBusRef.current) {
+      previewBusRef.current.dispose();
+      previewBusRef.current = null;
+    }
+    setPlayingAudioSlot(null);
+  };
+
+  const handleToggleAudioPreview = async (slotId: 'audio_bgm' | 'audio_sfx') => {
+    if (playingAudioSlot === slotId) {
+      stopAudioPreview();
+      return;
+    }
+    stopAudioPreview();
+    const slotData = await liveAssetBridge.getSlotBytes(slotId);
+    if (!slotData) return;
+    const bus = createMungilAudioBus();
+    previewBusRef.current = bus;
+    bus.unlock();
+    if (slotId === 'audio_sfx') {
+      const loaded = await bus.setCustomSfxFromBytes(slotData.bytes, slotData.binding.mime);
+      if (!loaded.ok) {
+        stopAudioPreview();
+        setStatusMsg({ tone: 'err', text: `Audio preview failed (${loaded.reason ?? 'unsupported'}).` });
+        return;
+      }
+      setPlayingAudioSlot(slotId);
+      bus.playCustomSfx();
+      const durMs = Math.min(3000, Math.max(450, Math.round((loaded.durationSec ?? 0.8) * 1000) + 150));
+      previewStopTimerRef.current = window.setTimeout(() => stopAudioPreview(), durMs);
+      return;
+    }
+    const loaded = await bus.setCustomBgmFromBytes(slotData.bytes, slotData.binding.mime);
+    if (!loaded.ok) {
+      stopAudioPreview();
+      setStatusMsg({ tone: 'err', text: `Audio preview failed (${loaded.reason ?? 'unsupported'}).` });
+      return;
+    }
+    setPlayingAudioSlot(slotId);
+  };
 
   const regenerateSingleSlot = async (
     slotId: LiveGameplaySlotId,
@@ -475,16 +547,34 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
     if (!file) return;
     setBusySlot(slotId);
     setStatusMsg(null);
+    if (playingAudioSlot === slotId) stopAudioPreview();
     try {
-      const res = await liveAssetBridge.importAndBindFile(file, slotId);
+      const isImageSlot =
+        !isAudioSlot(slotId) &&
+        !isModel3DSlot(slotId) &&
+        (file.type.startsWith('image/') || /\.(png|webp|jpe?g|svg|avif|gif)$/i.test(file.name));
+      const optimized = isImageSlot ? await optimizeImageFileForSlot(file, slotId) : null;
+      const uploadFile = optimized?.file ?? file;
+      const res = await liveAssetBridge.importAndBindFile(uploadFile, slotId);
       if (!res.ok) {
         setStatusMsg({ tone: 'err', text: `Upload failed: ${res.error}` });
         return;
       }
+      if (optimized?.extractedAccent) {
+        liveAssetBridge.setImageAccent(res.asset.id, optimized.extractedAccent);
+      }
       onAssetApplied?.(slotId);
+      const slotLabel = LIVE_GAMEPLAY_SLOTS.find((s) => s.id === slotId)?.label ?? slotId;
+      const dimLabel =
+        res.asset.width && res.asset.height ? ` · ${res.asset.width}x${res.asset.height}` : '';
+      const savedPct =
+        optimized?.optimized && optimized.originalBytes > 0 && optimized.savedBytes > 0
+          ? ` · optimized -${Math.round((optimized.savedBytes / optimized.originalBytes) * 100)}%`
+          : '';
+      const audioLabel = isAudioSlot(slotId) ? ` · ${formatAudioBadgeLabel(res.asset.mime)}` : '';
       setStatusMsg({
         tone: 'ok',
-        text: `Replaced ${LIVE_GAMEPLAY_SLOTS.find((s) => s.id === slotId)?.label ?? slotId} with ${file.name}.`,
+        text: `Replaced ${slotLabel} with ${file.name}${dimLabel}${savedPct}${audioLabel}.`,
       });
     } catch (err) {
       setStatusMsg({
@@ -595,7 +685,11 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
                   </div>
                   <p className="mt-0.5 truncate text-[10px] text-slate-500 dark:text-slate-400">
                     {binding
-                      ? `${binding.width && binding.height ? `${binding.width}x${binding.height} · ` : ''}${formatBytes(binding.bytes)} · ${binding.mime.split('/')[1]?.toUpperCase() ?? 'DATA'}`
+                      ? `${binding.width && binding.height ? `${binding.width}x${binding.height} · ` : ''}${formatBytes(binding.bytes)} · ${
+                          audioSlot
+                            ? formatAudioBadgeLabel(binding.mime, midiMetaBySlot[slot.id]?.noteCount)
+                            : binding.mime.split('/')[1]?.toUpperCase() ?? 'DATA'
+                        }`
                       : `Not generated yet · ${slot.accepts}`}
                   </p>
                 </div>
@@ -612,22 +706,79 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
 
               <div className="flex min-h-[104px] items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-[repeating-conic-gradient(#1e293b_0%_25%,#0f172a_0%_50%)] bg-[length:16px_16px] p-2 dark:border-slate-800">
                 {audioSlot ? (
-                  previewUrl ? (
+                  binding ? (
                     <div className="flex w-full flex-col items-center gap-1.5">
-                      <Music className="h-5 w-5 text-cyan-400" />
-                      <audio controls preload="none" src={previewUrl} className="h-8 w-full max-w-[220px]" />
+                      <div className="flex w-full max-w-[230px] items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-semibold text-cyan-200">
+                          <Music className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                          <span className="truncate">
+                            {formatAudioBadgeLabel(binding.mime, midiMetaBySlot[slot.id]?.noteCount)}
+                          </span>
+                          {isMidiMime(binding.mime) && midiMetaBySlot[slot.id] && (
+                            <span className="font-mono text-[9px] text-slate-300 tabular-nums">
+                              {midiMetaBySlot[slot.id]!.bpm} BPM
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleAudioPreview(slot.id as 'audio_bgm' | 'audio_sfx')}
+                          aria-label={playingAudioSlot === slot.id ? `Stop ${slot.label}` : `Play ${slot.label}`}
+                          className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[10px] font-bold transition cursor-pointer ${
+                            playingAudioSlot === slot.id
+                              ? 'bg-rose-500/25 text-rose-200 hover:bg-rose-500/35'
+                              : 'bg-cyan-500/25 text-cyan-100 hover:bg-cyan-500/35'
+                          }`}
+                        >
+                          {playingAudioSlot === slot.id ? (
+                            <Square className="h-2.5 w-2.5 fill-current" />
+                          ) : (
+                            <Play className="h-2.5 w-2.5 fill-current" />
+                          )}
+                          <span>{playingAudioSlot === slot.id ? 'Stop' : 'Play'}</span>
+                        </button>
+                      </div>
+                      {isMidiMime(binding.mime) ? (
+                        <div className="flex h-7 w-full max-w-[230px] items-center justify-between gap-1 rounded-md border border-cyan-500/25 bg-slate-950/75 px-2 text-[10px] text-slate-300">
+                          <span className="font-mono text-cyan-300">Web Audio Synth</span>
+                          <span className="font-mono tabular-nums text-slate-400">
+                            {midiMetaBySlot[slot.id]
+                              ? `${midiMetaBySlot[slot.id]!.durationSec.toFixed(1)}s`
+                              : 'Ready'}
+                          </span>
+                        </div>
+                      ) : (
+                        previewUrl && (
+                          <audio controls preload="none" src={previewUrl} className="h-8 w-full max-w-[230px]" />
+                        )
+                      )}
                     </div>
                   ) : (
                     <span className="text-[11px] text-slate-400">No audio bound</span>
                   )
                 ) : previewUrl && isImageMime(binding?.mime) ? (
-                  <img
-                    src={previewUrl}
-                    alt={`${slot.label} preview`}
-                    className={`${
-                      pixelStyle && (binding?.width ?? 0) <= 384 ? 'pixel-crisp' : ''
-                    } ${sceneSlot ? 'h-24 w-full rounded object-cover' : 'h-24 w-24 object-contain'}`}
-                  />
+                  <div className="flex w-full flex-col items-center gap-1.5">
+                    <img
+                      src={previewUrl}
+                      alt={`${slot.label} preview`}
+                      className={`${
+                        pixelStyle && (binding?.width ?? 0) <= 384 ? 'pixel-crisp' : ''
+                      } ${sceneSlot ? 'h-24 w-full rounded object-cover' : 'h-20 w-20 object-contain'}`}
+                    />
+                    {slot.id === 'ui_hud' && hudAccent && (
+                      <div className="flex items-center gap-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-mono text-slate-200">
+                        <span className="h-2.5 w-2.5 rounded-sm border border-white/25" style={{ backgroundColor: hudAccent }} />
+                        <span>HUD {hudAccent.toUpperCase()}</span>
+                      </div>
+                    )}
+                    {slot.id === 'vfx_effect' && vfxConfig && (
+                      <div className="flex items-center gap-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-mono text-slate-200">
+                        <span className="h-2.5 w-2.5 rounded-full border border-white/25" style={{ backgroundColor: vfxConfig.primaryHex }} />
+                        <span className="h-2.5 w-2.5 rounded-full border border-white/25" style={{ backgroundColor: vfxConfig.secondaryHex }} />
+                        <span>{vfxConfig.maxParticles} fx</span>
+                      </div>
+                    )}
+                  </div>
                 ) : binding && slot.id === 'ui_hud' && hudAccent ? (
                   <div className="flex w-full max-w-[200px] flex-col gap-2 rounded-lg border border-white/15 bg-slate-950/80 p-2.5">
                     <div className="flex items-center justify-between text-[10px] font-bold text-slate-200">

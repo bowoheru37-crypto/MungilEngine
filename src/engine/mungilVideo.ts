@@ -5,7 +5,7 @@
  * receives network credentials, media bytes, or provider-specific objects.
  */
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
-import { isPlainRecord, isValidBase64 } from './runtime/core.ts';
+import { createAbortError, isPlainRecord, isValidBase64 } from './runtime/core.ts';
 
 export const MUNGIL_VIDEO_CONTRACT_VERSION = '1.0.0' as const;
 export const MUNGIL_VIDEO_MODEL_ID = 'gemini-omni-1.2-flash' as const;
@@ -300,17 +300,12 @@ function isRetryableVideoPollStatus(status: number): boolean {
     status === 500 || status === 502 || status === 503 || status === 504;
 }
 
-function createAbortError(): Error {
-  const error = new Error('Video generation was cancelled.');
-  error.name = 'AbortError';
-  return error;
-}
-
 function waitForPoll(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(createAbortError());
+  const cancelled = () => createAbortError('Video generation was cancelled.');
+  if (signal?.aborted) return Promise.reject(cancelled());
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { cleanup(); resolve(); }, ms);
-    const onAbort = () => { clearTimeout(timer); cleanup(); reject(createAbortError()); };
+    const onAbort = () => { clearTimeout(timer); cleanup(); reject(cancelled()); };
     const cleanup = () => signal?.removeEventListener('abort', onAbort);
     signal?.addEventListener('abort', onAbort, { once: true });
   });

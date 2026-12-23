@@ -1,4 +1,9 @@
 import { getStyleSpec } from './artStyles.ts';
+import {
+  buildCreativeVariationPlan,
+  formatCreativeVariationBrief,
+  type CreativeVariationPlan,
+} from './creativeVariation.ts';
 import { createForgedImageFromPrompt, encodeRgbaToCrispDataUrl, type ForgedImageAsset } from './imageForge.ts';
 import { DEFAULT_GENERATION_CONTEXT } from './generators.ts';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceProfile } from './proceduralSurfaceMaterials.ts';
@@ -70,15 +75,32 @@ export function buildTypedImagePrompt(input: {
   kind: ImageAssetKind;
   styleId: ArtStyleId;
   transparentBg?: boolean;
+  seed?: number;
+  salt?: number;
+  creativePlan?: CreativeVariationPlan;
 }): string {
   const clean = input.prompt.trim();
   const styleDirective = getArtStylePromptDirective(input.styleId);
+  const variationPlan = input.creativePlan ?? (
+    input.salt !== undefined
+      ? buildCreativeVariationPlan({
+          prompt: clean || (input.kind === 'scene' ? 'game environment scene' : 'game sprite character'),
+          seed: Number.isSafeInteger(input.seed) ? input.seed! : 2026,
+          variationIndex: Math.max(0, Math.floor(input.salt)) >>> 0,
+          styleId: input.styleId,
+        })
+      : undefined
+  );
+  const variationCue = variationPlan
+    ? `Creative variation (${variationPlan.variantSignature}): camera ${variationPlan.camera}, composition ${variationPlan.composition}, palette ${variationPlan.palette} (${variationPlan.colorTemperature}), atmosphere ${variationPlan.atmosphere}, lighting ${variationPlan.lightDirection}, surface ${variationPlan.surfaceTechnique}, material ${variationPlan.materialFinish}, linework ${variationPlan.lineLanguage}, focal treatment ${variationPlan.focalTreatment}, scale ${variationPlan.scaleContrast}, secondary motif ${variationPlan.elementTwist}. Keep the user subject, identity, colors, and exclusions invariant`
+    : '';
   if (input.kind === 'scene') {
     return [
       clean,
       `Game environment scene backdrop`,
       `Art style: ${styleDirective}`,
       `Composition: wide environmental depth with distinct sky, far background, midground landmarks, playable ground plane, and atmospheric lighting; no isolated UI icons or text`,
+      variationCue,
     ].filter(Boolean).join('. ');
   }
   const bgDirective = input.transparentBg
@@ -89,6 +111,7 @@ export function buildTypedImagePrompt(input: {
     `Single isolated game sprite asset`,
     `Art style: ${styleDirective}`,
     `Framing: centered full silhouette, strong figure-ground readability, consistent studio lighting, ${bgDirective}; no scenery clutter or text`,
+    variationCue,
   ].filter(Boolean).join('. ');
 }
 
@@ -143,6 +166,42 @@ export interface GeneratedSceneAssetResult {
   layers: readonly string[];
   paletteHex: string[];
   sourceLabel: string;
+  variationSignature: string;
+  variationDirection: string;
+}
+
+const LIGHT_DIRECTION_VECTORS: Readonly<Record<CreativeVariationPlan['lightDirection'], readonly [number, number, number]>> = Object.freeze({
+  'front-soft': [-0.18, -0.22, 0.96],
+  'side-key': [-0.72, -0.28, 0.64],
+  'back-rim': [0.58, -0.42, 0.69],
+  'top-diffuse': [0.06, -0.68, 0.73],
+  'underlight': [-0.24, 0.64, 0.73],
+  'environment-wrap': [0.32, -0.34, 0.88],
+});
+
+const TEMPERATURE_RGB_BIAS: Readonly<Record<CreativeVariationPlan['colorTemperature'], readonly [number, number, number]>> = Object.freeze({
+  'warm-biased': [1.06, 1.01, 0.93],
+  'cool-biased': [0.94, 1.01, 1.07],
+  'dual-split': [1.03, 0.98, 1.04],
+  'neutral-balanced': [1.0, 1.0, 1.0],
+  'jewel-rich': [1.04, 0.99, 1.03],
+  'pastel-airy': [1.05, 1.04, 1.04],
+  'ochre-vintage': [1.07, 1.02, 0.9],
+});
+
+function buildAtmosphereHintPhrase(plan: CreativeVariationPlan): string {
+  switch (plan.atmosphere) {
+    case 'clear-dawn': return 'dawn morning sky';
+    case 'golden-hour-haze': return 'golden sunset haze';
+    case 'monsoon-mist': return 'rain mist clouds';
+    case 'zenith-crisp': return 'bright daylight';
+    case 'twilight-indigo': return 'indigo twilight dusk';
+    case 'amber-dusk': return 'amber sunset';
+    case 'bioluminescent-night': return 'glowing night lantern';
+    case 'overcast-silver': return 'silver mist overcast';
+    case 'dust-storm-glow': return 'warm golden dust';
+    case 'lantern-fog': return 'foggy lantern night';
+  }
 }
 
 export function generateProceduralSceneAsset(input: {
@@ -161,9 +220,20 @@ export function generateProceduralSceneAsset(input: {
   const effectiveSeed = ((input.seed >>> 0) ^ Math.imul(input.salt >>> 0, 2654435761)) >>> 0;
   const artStyle = ENGINE_TO_ART_STYLE[input.styleId] ?? 'anime_cel';
   const renderingMode: 'continuous' | 'pixel-grid' = isPixelArtStyleId(input.styleId) ? 'pixel-grid' : 'continuous';
+  const basePrompt = input.prompt.trim() || 'Misty bamboo sanctum sunset environment';
+  const creativePlan = buildCreativeVariationPlan({
+    prompt: basePrompt,
+    seed: Number.isSafeInteger(input.seed) ? input.seed : (input.seed >>> 0),
+    variationIndex: Math.max(0, Math.floor(input.salt)) >>> 0,
+    styleId: input.styleId,
+  });
+  // Keep user prompt primary while subtly weaving atmospheric & motif cues on varied runs.
+  const scenePrompt = input.salt > 0
+    ? `${basePrompt}, ${buildAtmosphereHintPhrase(creativePlan)}, ${creativePlan.elementTwist.replace(/-/g, ' ')}`
+    : basePrompt;
 
   const scene = composeProceduralScene({
-    prompt: input.prompt.trim() || 'Misty bamboo sanctum sunset environment',
+    prompt: scenePrompt,
     seed: effectiveSeed,
     width,
     height,
@@ -189,8 +259,10 @@ export function generateProceduralSceneAsset(input: {
     layers: scene.layers,
     paletteHex: styleSpec.palette.slice(0, 6),
     sourceLabel: renderingMode === 'pixel-grid'
-      ? `Scene Compositor · Pixel (${scene.width}x${scene.height})`
-      : `Scene Compositor · ${styleSpec.label} (${scene.width}x${scene.height})`,
+      ? `Scene Compositor · Pixel (${scene.width}x${scene.height}) · ${creativePlan.variantSignature}`
+      : `Scene Compositor · ${styleSpec.label} (${scene.width}x${scene.height}) · ${creativePlan.variantSignature}`,
+    variationSignature: creativePlan.variantSignature,
+    variationDirection: formatCreativeVariationBrief(creativePlan, { compact: true }),
   };
 }
 
@@ -209,6 +281,8 @@ export interface GeneratedSpriteAssetResult {
   salt: number;
   forgedAsset: ForgedImageAsset;
   sourceLabel: string;
+  variationSignature: string;
+  variationDirection: string;
 }
 
 export interface GeneratedTextureAssetResult {
@@ -227,6 +301,8 @@ export interface GeneratedTextureAssetResult {
   profile: ProceduralSurfaceProfile;
   paletteHex: string[];
   sourceLabel: string;
+  variationSignature: string;
+  variationDirection: string;
 }
 
 function inferGroundProfileAndColors(
@@ -282,6 +358,13 @@ export function generateProceduralTextureAsset(input: {
   const pixelStyle = isPixelArtStyleId(input.styleId);
   const renderingMode: 'continuous' | 'pixel-grid' = pixelStyle ? 'pixel-grid' : 'continuous';
   const mapSize = pixelStyle ? 64 : (input.size ?? 128);
+  const basePrompt = input.prompt.trim() || 'Tileable game ground surface texture';
+  const creativePlan = buildCreativeVariationPlan({
+    prompt: basePrompt,
+    seed: Number.isSafeInteger(input.seed) ? input.seed : (input.seed >>> 0),
+    variationIndex: Math.max(0, Math.floor(input.salt)) >>> 0,
+    styleId: input.styleId,
+  });
   const styleSpec = getStyleSpec(input.styleId);
   const { profile, baseHex, midHex, highlightHex } = inferGroundProfileAndColors(input.prompt, styleSpec);
   const baseRgb = parseHexRgb(baseHex);
@@ -289,12 +372,18 @@ export function generateProceduralTextureAsset(input: {
   const hiRgb = parseHexRgb(highlightHex);
   const lower = input.prompt.toLowerCase();
   const isStoneGrid = /stone|cobble|tile|brick|temple|ruin|dungeon|sanctum|cyber|grid/.test(lower);
+  const reliefBase = isStoneGrid ? 0.28 : 0.2;
+  const reliefStrength = creativePlan.detailDensity === 'micro-dense'
+    ? reliefBase + 0.06
+    : creativePlan.detailDensity === 'sparse-focal'
+      ? Math.max(0.12, reliefBase - 0.06)
+      : reliefBase;
 
   const maps = createProceduralPbrSurfaceMaps({
     seed: effectiveSeed,
     size: mapSize,
     profile,
-    reliefStrength: isStoneGrid ? 0.28 : 0.2,
+    reliefStrength,
   });
 
   try {
@@ -302,9 +391,13 @@ export function generateProceduralTextureAsset(input: {
     const baseData = maps.baseColorMap.image.data as Uint8Array;
     const normalData = maps.normalMap.image.data as Uint8Array;
     const aoData = maps.aoMap.image.data as Uint8Array;
-    const lightX = -0.52;
-    const lightY = -0.46;
-    const lightZ = 0.72;
+    const [lightX, lightY, lightZ] = LIGHT_DIRECTION_VECTORS[creativePlan.lightDirection];
+    const [tempR, tempG, tempB] = TEMPERATURE_RGB_BIAS[creativePlan.colorTemperature];
+    const tileCount = creativePlan.detailDensity === 'micro-dense'
+      ? 5
+      : creativePlan.detailDensity === 'sparse-focal'
+        ? 3
+        : 4;
 
     for (let y = 0; y < mapSize; y++) {
       for (let x = 0; x < mapSize; x++) {
@@ -320,7 +413,6 @@ export function generateProceduralTextureAsset(input: {
         // Optional seamless stone/tile grout bevel for architectural/sanctum ground prompts.
         let groutMask = 1;
         if (isStoneGrid) {
-          const tileCount = 4;
           const u = ((x / mapSize) * tileCount) % 1;
           const row = Math.floor((y / mapSize) * tileCount);
           const uOff = (u + (row % 2) * 0.5) % 1;
@@ -343,9 +435,9 @@ export function generateProceduralTextureAsset(input: {
           : midRgb[2] + (hiRgb[2] - midRgb[2]) * ((tone - 0.5) * 2);
 
         const shade = ao * ndotl * groutMask;
-        out[idx] = clampByte(rBase * shade);
-        out[idx + 1] = clampByte(gBase * shade);
-        out[idx + 2] = clampByte(bBase * shade);
+        out[idx] = clampByte(rBase * shade * tempR);
+        out[idx + 1] = clampByte(gBase * shade * tempG);
+        out[idx + 2] = clampByte(bBase * shade * tempB);
         out[idx + 3] = 255;
       }
     }
@@ -367,8 +459,10 @@ export function generateProceduralTextureAsset(input: {
       profile,
       paletteHex: [baseHex, midHex, highlightHex, ...styleSpec.palette.slice(0, 3)],
       sourceLabel: renderingMode === 'pixel-grid'
-        ? `Tileable Surface · Pixel (${mapSize}x${mapSize})`
-        : `PBR Ground Surface · ${styleSpec.label} (${mapSize}x${mapSize})`,
+        ? `Tileable Surface · Pixel (${mapSize}x${mapSize}) · ${creativePlan.variantSignature}`
+        : `PBR Ground Surface · ${styleSpec.label} (${mapSize}x${mapSize}) · ${creativePlan.variantSignature}`,
+      variationSignature: creativePlan.variantSignature,
+      variationDirection: formatCreativeVariationBrief(creativePlan, { compact: true }),
     };
   } finally {
     maps.dispose();
@@ -386,8 +480,15 @@ export function generateProceduralSpriteAsset(input: {
   const artStyle = ENGINE_TO_ART_STYLE[input.styleId] ?? 'anime_cel';
   const pixelStyle = isPixelArtStyleId(input.styleId);
   const targetSize: 64 | 128 | 256 = pixelStyle ? (input.size ?? 64) : 256;
+  const basePrompt = input.prompt.trim() || 'Hero guardian character game sprite';
+  const creativePlan = buildCreativeVariationPlan({
+    prompt: basePrompt,
+    seed: Number.isSafeInteger(input.seed) ? input.seed : (input.seed >>> 0),
+    variationIndex: Math.max(0, Math.floor(input.salt)) >>> 0,
+    styleId: input.styleId,
+  });
   const created = createForgedImageFromPrompt({
-    prompt: input.prompt.trim() || 'Hero guardian character game sprite',
+    prompt: basePrompt,
     context: {
       ...DEFAULT_GENERATION_CONTEXT,
       ArtStyle: artStyle,
@@ -413,8 +514,10 @@ export function generateProceduralSpriteAsset(input: {
     salt: created.salt,
     forgedAsset: created,
     sourceLabel: created.renderingMode === 'pixel-grid'
-      ? `Sprite Forge · Pixel (${created.width}x${created.height})`
-      : `Sprite Forge · ${styleSpec.label} (${created.width}x${created.height})`,
+      ? `Sprite Forge · Pixel (${created.width}x${created.height}) · ${creativePlan.variantSignature}`
+      : `Sprite Forge · ${styleSpec.label} (${created.width}x${created.height}) · ${creativePlan.variantSignature}`,
+    variationSignature: creativePlan.variantSignature,
+    variationDirection: formatCreativeVariationBrief(creativePlan, { compact: true }),
   };
 }
 

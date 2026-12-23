@@ -403,3 +403,25 @@ test('prompt profile artifact contracts match the currently verified byte-format
   assert.match(video, /not generic EngineGenerationArtifact formats/i);
   assert.match(video, /not fully demuxed\/decoded/i);
 });
+
+test('prompt templates emit distinct creative variation direction for identical briefs while keeping explicit intent intact', async () => {
+  const { compileMungilPromptProgram } = await import('./promptTemplates.ts');
+  const brief = 'A scarlet lantern courier crossing misty bamboo bridges, no text';
+  const baseline = buildMungilProductionPrompt('image', { brief });
+  assert.doesNotMatch(baseline, /CREATIVE VARIATION DIRECTION/);
+
+  const variantA = buildMungilProductionPrompt('image', { brief, variationSeed: 100, variationIndex: 1 });
+  const variantB = buildMungilProductionPrompt('image', { brief, variationSeed: 100, variationIndex: 2 });
+  assert.match(variantA, /CREATIVE VARIATION DIRECTION/);
+  assert.match(variantB, /CREATIVE VARIATION DIRECTION/);
+  assert.notEqual(variantA, variantB);
+  assert.ok(variantA.includes(brief));
+  assert.ok(variantB.includes(brief));
+  assert.match(variantA, /scarlet/i);
+  assert.match(variantA, /no text/i);
+
+  const compiledA = compileMungilPromptProgram('image', { brief, variationSeed: 100, variationIndex: 3 });
+  const compiledB = compileMungilPromptProgram('image', { brief, variationSeed: 100, variationIndex: 4 });
+  assert.ok(compiledA.sections.some((s) => s.id === 'creative_variation'));
+  assert.notEqual(compiledA.text, compiledB.text);
+});

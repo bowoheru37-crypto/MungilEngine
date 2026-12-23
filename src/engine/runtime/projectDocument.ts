@@ -15,7 +15,7 @@ import type {
 import { safeJsonStorageRead, safeJsonStorageWrite } from './core';
 import { validateAndNormalizeTilemap } from './levelEditor';
 import type { Tilemap2D } from './tilemap2d';
-import type { LiveDirectionalSpriteSheet, LiveGameplaySlotId, LiveSlotBinding } from '../liveAssetBridge';
+import { SAFE_SLOT_MIMES, type LiveDirectionalSpriteSheet, type LiveGameplaySlotId, type LiveSlotBinding } from '../liveAssetBridge';
 
 export const MUNGIL_PROJECT_SCHEMA_VERSION = '7.2.0';
 export const MUNGIL_LOCAL_PROJECT_KEY = 'mungil_active_project_doc';
@@ -103,22 +103,6 @@ const VALID_ASSET_BINDING_SLOTS = new Set<LiveGameplaySlotId>([
   'audio_sfx',
 ]);
 
-const VALID_ASSET_BINDING_MIMES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-  'image/svg+xml',
-  'image/ktx2',
-  'model/gltf-binary',
-  'model/gltf+json',
-  'application/json',
-  'audio/wav',
-  'audio/ogg',
-  'audio/webm',
-  'audio/mpeg',
-]);
-
 function normalizeProjectAssetBindings(
   raw: unknown,
 ): Partial<Record<LiveGameplaySlotId, LiveSlotBinding>> | null {
@@ -139,7 +123,7 @@ function normalizeProjectAssetBindings(
       typeof rec.assetId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(rec.assetId) ||
       typeof path !== 'string' || path.length < 1 || path.length > 180 ||
       path.startsWith('/') || path.includes('..') || path.includes(String.fromCharCode(92)) || [...path].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
-      typeof rec.mime !== 'string' || !VALID_ASSET_BINDING_MIMES.has(rec.mime) ||
+      typeof rec.mime !== 'string' || !SAFE_SLOT_MIMES.has(rec.mime) ||
       typeof rec.bytes !== 'number' || !Number.isFinite(rec.bytes) || rec.bytes < 1 || rec.bytes > 32 * 1024 * 1024 ||
       typeof rec.checksum !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(rec.checksum) ||
       typeof assignedAt !== 'string' || assignedAt.length < 1 || assignedAt.length > 64 ||

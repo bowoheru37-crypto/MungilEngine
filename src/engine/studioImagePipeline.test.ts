@@ -183,3 +183,29 @@ test('buildStarterAssetSpecs covers all generated visual and audio gameplay slot
     assert.ok(ids.includes(required as typeof ids[number]), `missing slot ${required}`);
   }
 });
+
+test('identical prompts with different salts yield unique prompts, signatures, and rendered pixels across scene, sprite, and texture', () => {
+  const prompt = 'Lantern shrine beside misty bamboo cliffs';
+  const p1 = buildTypedImagePrompt({ prompt, kind: 'scene', styleId: 'anime', seed: 2026, salt: 1 });
+  const p2 = buildTypedImagePrompt({ prompt, kind: 'scene', styleId: 'anime', seed: 2026, salt: 2 });
+  assert.notEqual(p1, p2);
+  assert.match(p1, /Creative variation \(CV-[0-9A-F]{8}\)/);
+  assert.match(p2, /Creative variation \(CV-[0-9A-F]{8}\)/);
+  assert.match(p1, /NO pixel grid/i);
+
+  const s1 = generateProceduralSceneAsset({ prompt, styleId: 'anime', seed: 2026, salt: 1, aspectRatio: '16:9' });
+  const s2 = generateProceduralSceneAsset({ prompt, styleId: 'anime', seed: 2026, salt: 2, aspectRatio: '16:9' });
+  assert.notEqual(s1.variationSignature, s2.variationSignature);
+  assert.notEqual(s1.variationDirection, s2.variationDirection);
+  assert.notEqual(s1.dataUrl, s2.dataUrl);
+
+  const sp1 = generateProceduralSpriteAsset({ prompt, styleId: 'anime', seed: 2026, salt: 1 });
+  const sp2 = generateProceduralSpriteAsset({ prompt, styleId: 'anime', seed: 2026, salt: 2 });
+  assert.notEqual(sp1.variationSignature, sp2.variationSignature);
+  assert.notEqual(sp1.dataUrl, sp2.dataUrl);
+
+  const t1 = generateProceduralTextureAsset({ prompt: 'Mossy stone temple tiles', styleId: 'anime', seed: 2026, salt: 1, size: 64 });
+  const t2 = generateProceduralTextureAsset({ prompt: 'Mossy stone temple tiles', styleId: 'anime', seed: 2026, salt: 2, size: 64 });
+  assert.notEqual(t1.variationSignature, t2.variationSignature);
+  assert.notEqual(t1.dataUrl, t2.dataUrl);
+});

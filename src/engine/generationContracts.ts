@@ -1,3 +1,4 @@
+import { isAdtsAacBytes, isMidiBytes } from './audio.ts';
 import { preflightGltf } from './gltfPreflight.ts';
 import { compileMungilSource } from './mungilLang.ts';
 import { buildEngineGenerationSystemPrompt } from './promptTemplates.ts';
@@ -720,7 +721,7 @@ export function inspectJpegDimensions(
 export function inspectAudioContainerBytes(
   mimeType: string,
   bytes: Uint8Array,
-): { ok: true; format: 'wav' | 'ogg' | 'mp3' | 'mp4'; byteLength: number } | { ok: false; details: string } {
+): { ok: true; format: 'wav' | 'ogg' | 'mp3' | 'mp4' | 'aac' | 'webm' | 'midi' | 'flac'; byteLength: number } | { ok: false; details: string } {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 12 || bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
     return { ok: false, details: 'Audio buffer empty or out of bounds.' };
   }
@@ -750,11 +751,29 @@ export function inspectAudioContainerBytes(
   }
   if (cleanMime === 'audio/mp4' || cleanMime === 'audio/aac') {
     const isFtyp = ascii(4, 4) === 'ftyp';
-    const isAdts = bytes[0] === 0xff && (bytes[1]! & 0xf0) === 0xf0;
+    const isAdts = isAdtsAacBytes(bytes);
     if (!isFtyp && !isAdts) {
       return { ok: false, details: 'AAC/MP4 bytes missing ftyp box or ADTS sync.' };
     }
-    return { ok: true, format: 'mp4', byteLength: bytes.byteLength };
+    return { ok: true, format: isAdts && cleanMime === 'audio/aac' ? 'aac' : 'mp4', byteLength: bytes.byteLength };
+  }
+  if (cleanMime === 'audio/webm') {
+    if (bytes[0] !== 0x1a || bytes[1] !== 0x45 || bytes[2] !== 0xdf || bytes[3] !== 0xa3) {
+      return { ok: false, details: 'WebM audio bytes missing EBML header.' };
+    }
+    return { ok: true, format: 'webm', byteLength: bytes.byteLength };
+  }
+  if (cleanMime === 'audio/midi' || cleanMime === 'audio/x-midi') {
+    if (!isMidiBytes(bytes)) {
+      return { ok: false, details: 'MIDI bytes missing valid MThd header.' };
+    }
+    return { ok: true, format: 'midi', byteLength: bytes.byteLength };
+  }
+  if (cleanMime === 'audio/flac') {
+    if (bytes.byteLength < 42 || ascii(0, 4) !== 'fLaC') {
+      return { ok: false, details: 'FLAC bytes missing valid fLaC header.' };
+    }
+    return { ok: true, format: 'flac', byteLength: bytes.byteLength };
   }
   return { ok: false, details: `Unsupported audio MIME type ${cleanMime || 'unknown'}.` };
 }

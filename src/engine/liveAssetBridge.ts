@@ -3,7 +3,12 @@ import {
   detectDefaultAssetTier,
   type AssetDeviceTier,
 } from './assetManager.ts';
-import type { MungilAudioBus } from './audio.ts';
+import {
+  SAFE_AUDIO_MIMES,
+  SUPPORTED_GAME_AUDIO_ACCEPT,
+  type MungilAudioBus,
+} from './audio.ts';
+export { SUPPORTED_GAME_AUDIO_ACCEPT };
 import {
   buildUnifiedAssetContract,
   UNIFIED_ASSET_BYTE_CEILINGS,
@@ -54,20 +59,20 @@ export interface LiveSlotDescriptor {
 }
 
 export const LIVE_GAMEPLAY_SLOTS: readonly LiveSlotDescriptor[] = [
-  { id: '2d_hero', label: '2D Hero Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / SVG / WEBP', hint: 'Replaces player character in 2D Story & Arena' },
-  { id: '2d_enemy', label: '2D Enemy Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / SVG / WEBP', hint: 'Replaces enemies in 2D Story & Arena' },
-  { id: '2d_companion', label: '2D Companion Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / SVG / WEBP', hint: 'Replaces AI Companion Qolbu in Co-Play' },
-  { id: '2d_backdrop', label: '2D Arena Backdrop', category: '2d', assetClass: 'image', accepts: 'PNG / SVG / WEBP', hint: 'Replaces floor/arena background layer in 2D' },
+  { id: '2d_hero', label: '2D Hero Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / WEBP / JPG / SVG / AVIF / GIF', hint: 'Replaces player character in 2D Story & Arena' },
+  { id: '2d_enemy', label: '2D Enemy Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / WEBP / JPG / SVG / AVIF / GIF', hint: 'Replaces enemies in 2D Story & Arena' },
+  { id: '2d_companion', label: '2D Companion Sprite', category: '2d', assetClass: 'sprite', accepts: 'PNG / WEBP / JPG / SVG / AVIF / GIF', hint: 'Replaces AI Companion Qolbu in Co-Play' },
+  { id: '2d_backdrop', label: '2D Arena Backdrop', category: '2d', assetClass: 'image', accepts: 'PNG / WEBP / JPG / SVG / AVIF / GIF', hint: 'Replaces floor/arena background layer in 2D' },
   { id: '3d_hero', label: '3D Hero Model', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Replaces player 3D rig in Sandbox & 3D Sanctum' },
   { id: '3d_humanoid', label: '3D Humanoid Rig', category: '3d', assetClass: 'humanoid', accepts: 'GLB / GLTF 2.0 / JSON', hint: 'Skinned humanoid character & rig animations' },
   { id: '3d_npc', label: '3D NPC / Boss Model', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Replaces Villager Kael (Sandbox) & Keeper (3D Arena)' },
   { id: '3d_prop', label: '3D World Prop', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Spawns standardized 3D landmark/prop near plaza' },
   { id: '3d_environment', label: '3D Environment Preview', category: '3d', assetClass: 'glb', accepts: 'GLB / GLTF 2.0', hint: 'Previews the generated environment in Sandbox; gameplay collision/navigation remain simulation-owned' },
-  { id: '3d_texture', label: '3D Surface Texture', category: '3d', assetClass: 'image', accepts: 'PNG / SVG / WEBP', hint: 'Applies repeating terrain/plaza surface texture' },
-  { id: 'ui_hud', label: 'HUD Theme / Overlay', category: '2d', assetClass: 'hud', accepts: 'JSON / PNG / SVG', hint: 'Customizes HUD accent & overlay styling' },
-  { id: 'vfx_effect', label: 'VFX Particle Spec', category: '3d', assetClass: 'vfx', accepts: 'JSON / PNG / WEBP', hint: 'Customizes particle burst palette & density (<=64)' },
-  { id: 'audio_bgm', label: 'Music Track (BGM)', category: 'audio', assetClass: 'audio', accepts: 'OGG / WEBM / WAV / MP3', hint: 'Replaces looping BGM across 2D, 3D & Sandbox' },
-  { id: 'audio_sfx', label: 'Action SFX', category: 'audio', assetClass: 'audio', accepts: 'OGG / WEBM / WAV / MP3', hint: 'Plays on attack, harvest, & interaction events' },
+  { id: '3d_texture', label: '3D Surface Texture', category: '3d', assetClass: 'image', accepts: 'PNG / WEBP / JPG / SVG / AVIF / GIF', hint: 'Applies repeating terrain/plaza surface texture' },
+  { id: 'ui_hud', label: 'HUD Theme / Overlay', category: '2d', assetClass: 'hud', accepts: 'PNG / WEBP / SVG / AVIF / JSON', hint: 'Customizes HUD accent & overlay styling' },
+  { id: 'vfx_effect', label: 'VFX Particle Spec', category: '3d', assetClass: 'vfx', accepts: 'PNG / WEBP / SVG / AVIF / JSON', hint: 'Customizes particle burst palette & density (<=64)' },
+  { id: 'audio_bgm', label: 'Music Track (BGM)', category: 'audio', assetClass: 'audio', accepts: 'OGG / MIDI / WAV / MP3 / WEBM / AAC', hint: 'Replaces looping BGM across 2D, 3D & Sandbox' },
+  { id: 'audio_sfx', label: 'Action SFX', category: 'audio', assetClass: 'audio', accepts: 'OGG / MIDI / WAV / MP3 / WEBM / AAC', hint: 'Plays on attack, harvest, & interaction events' },
 ];
 
 export const SLOT_TO_UNIFIED_CLASS: Readonly<Record<LiveGameplaySlotId, UnifiedAssetClass>> = {
@@ -117,16 +122,6 @@ export interface LiveDirectionalSpriteSheet {
   directionOrder: typeof LIVE_DIRECTIONAL_SPRITE_ORDER;
   /** Present only in schema v2; each action owns eight contiguous direction rows. */
   animationStates?: readonly LiveDirectionalAnimationState[];
-}
-
-export interface LiveDirectionalSpriteFrameRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  frameIndex: number;
-  directionIndex: number;
-  direction: typeof LIVE_DIRECTIONAL_SPRITE_ORDER[number];
 }
 
 export function validateLiveDirectionalSpriteSheet(
@@ -312,22 +307,310 @@ export function suggestGameplaySlot(
   return null;
 }
 
+/** Canonical HTML accept string for all game-ready image formats. */
+export const SUPPORTED_GAME_IMAGE_ACCEPT =
+  'image/png,image/webp,image/jpeg,image/svg+xml,image/avif,image/gif,.png,.webp,.jpg,.jpeg,.svg,.avif,.gif';
+
 const VALID_LIVE_SLOT_IDS = new Set<string>(LIVE_GAMEPLAY_SLOTS.map((slot) => slot.id));
-const SAFE_SLOT_MIMES = new Set([
+/** Canonical safe MIME set shared by liveAssetBridge and projectDocument validation. */
+export const SAFE_SLOT_MIMES: ReadonlySet<string> = new Set([
   'image/png',
   'image/jpeg',
   'image/webp',
   'image/gif',
+  'image/avif',
   'image/svg+xml',
   'image/ktx2',
   'model/gltf-binary',
   'model/gltf+json',
   'application/json',
-  'audio/wav',
-  'audio/ogg',
-  'audio/webm',
-  'audio/mpeg',
+  ...SAFE_AUDIO_MIMES,
 ]);
+
+export interface OptimalImageBounds {
+  width: number;
+  height: number;
+  maxEdge: number;
+  shouldResize: boolean;
+  preserveCrispPixels: boolean;
+  powerOfTwo: boolean;
+}
+
+function nearestPow2Clamped(value: number, maxPow2: number): number {
+  const safe = Math.max(16, Math.min(maxPow2, Math.floor(value)));
+  let p = 16;
+  while (p * 2 <= maxPow2 && Math.abs(p * 2 - safe) < Math.abs(p - safe)) {
+    p *= 2;
+  }
+  return p;
+}
+
+/**
+ * Computes optimal game-ready dimensions for an uploaded image slot bounded by
+ * the active device tier (low-end Android tier 0 gets tighter memory caps).
+ */
+export function computeOptimalSlotImageBounds(
+  slotId: LiveGameplaySlotId,
+  srcWidth: number,
+  srcHeight: number,
+  tier: AssetDeviceTier = 1,
+): OptimalImageBounds {
+  const safeW = Math.max(1, Math.min(LIVE_BRIDGE_MAX_IMAGE_DIM, Math.floor(Number.isFinite(srcWidth) ? srcWidth : 1)));
+  const safeH = Math.max(1, Math.min(LIVE_BRIDGE_MAX_IMAGE_DIM, Math.floor(Number.isFinite(srcHeight) ? srcHeight : 1)));
+
+  if (slotId === '3d_texture') {
+    const maxEdge = tier === 0 ? 256 : tier === 1 || tier === 2 ? 512 : 1024;
+    const width = nearestPow2Clamped(Math.min(safeW, maxEdge), maxEdge);
+    const height = nearestPow2Clamped(Math.min(safeH, maxEdge), maxEdge);
+    return {
+      width,
+      height,
+      maxEdge,
+      shouldResize: width !== safeW || height !== safeH,
+      preserveCrispPixels: safeW <= 128 && safeH <= 128,
+      powerOfTwo: true,
+    };
+  }
+
+  const maxEdge =
+    slotId === '2d_backdrop'
+      ? tier === 0
+        ? 640
+        : tier === 1
+          ? 1024
+          : tier === 2
+            ? 1280
+            : 1536
+      : slotId === 'ui_hud' || slotId === 'vfx_effect'
+        ? tier === 0
+          ? 256
+          : 512
+        : tier === 0
+          ? 256
+          : tier === 1
+            ? 384
+            : 512;
+
+  const largest = Math.max(safeW, safeH);
+  const scale = largest > maxEdge ? maxEdge / largest : 1;
+  const width = Math.max(1, Math.round(safeW * scale));
+  const height = Math.max(1, Math.round(safeH * scale));
+  const isSprite = slotId === '2d_hero' || slotId === '2d_enemy' || slotId === '2d_companion';
+
+  return {
+    width,
+    height,
+    maxEdge,
+    shouldResize: scale < 0.999,
+    preserveCrispPixels: isSprite && safeW <= 160 && safeH <= 160,
+    powerOfTwo: false,
+  };
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+  return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
+}
+
+/**
+ * Extracts a readable primary/secondary accent hex pair from an RGBA pixel buffer
+ * so uploaded HUD or VFX images automatically drive matching live UI and particle tints.
+ */
+export function extractAccentPaletteFromRgba(
+  rgba: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+): { primaryHex: string; secondaryHex: string } | null {
+  if (!width || !height || rgba.length < width * height * 4) return null;
+  const totalPixels = width * height;
+  const stride = Math.max(1, Math.floor(totalPixels / 1024));
+  const buckets = new Map<number, { count: number; rSum: number; gSum: number; bSum: number; satSum: number }>();
+
+  for (let i = 0; i < totalPixels; i += stride) {
+    const o = i * 4;
+    const a = rgba[o + 3] ?? 0;
+    if (a < 96) continue;
+    const r = rgba[o] ?? 0;
+    const g = rgba[o + 1] ?? 0;
+    const b = rgba[o + 2] ?? 0;
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
+    const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    // Skip very dark shadows / near-white backgrounds when scoring vibrant UI/VFX accents
+    const weight = luma < 0.08 || luma > 0.94 ? 0.15 : 1 + sat * 2.5;
+    const key = ((r >> 5) << 6) | ((g >> 5) << 3) | (b >> 5);
+    const prev = buckets.get(key);
+    if (prev) {
+      prev.count += weight;
+      prev.rSum += r * weight;
+      prev.gSum += g * weight;
+      prev.bSum += b * weight;
+      prev.satSum += sat * weight;
+    } else {
+      buckets.set(key, { count: weight, rSum: r * weight, gSum: g * weight, bSum: b * weight, satSum: sat * weight });
+    }
+  }
+
+  if (buckets.size === 0) return null;
+  const ranked = [...buckets.values()].sort((a, b) => b.count * (1 + b.satSum / Math.max(0.01, b.count)) - a.count * (1 + a.satSum / Math.max(0.01, a.count)));
+  const top = ranked[0]!;
+  const primary = { r: top.rSum / top.count, g: top.gSum / top.count, b: top.bSum / top.count };
+  let second = ranked[1];
+  for (let i = 1; i < ranked.length; i += 1) {
+    const c = ranked[i]!;
+    const dist = Math.hypot(c.rSum / c.count - primary.r, c.gSum / c.count - primary.g, c.bSum / c.count - primary.b);
+    if (dist > 70) {
+      second = c;
+      break;
+    }
+  }
+  const secondaryHex = second
+    ? rgbToHex(second.rSum / second.count, second.gSum / second.count, second.bSum / second.count)
+    : rgbToHex(Math.min(255, primary.r + 48), Math.min(255, primary.g + 48), Math.min(255, primary.b + 48));
+
+  return {
+    primaryHex: rgbToHex(primary.r, primary.g, primary.b),
+    secondaryHex,
+  };
+}
+
+export interface OptimizedImageUploadResult {
+  file: File;
+  optimized: boolean;
+  originalBytes: number;
+  finalBytes: number;
+  savedBytes: number;
+  width?: number;
+  height?: number;
+  extractedAccent?: { primaryHex: string; secondaryHex: string } | null;
+}
+
+/**
+ * Downscales oversized raster images for mobile/low-end game slots, keeps SVG and animated GIF untouched,
+ * prefers WebP/PNG whichever is smaller, and extracts HUD/VFX accent palettes automatically.
+ */
+export async function optimizeImageFileForSlot(
+  file: File,
+  slotId: LiveGameplaySlotId,
+  tier: AssetDeviceTier = detectDefaultAssetTier(),
+): Promise<OptimizedImageUploadResult> {
+  const originalBytes = file.size;
+  const fallback: OptimizedImageUploadResult = {
+    file,
+    optimized: false,
+    originalBytes,
+    finalBytes: originalBytes,
+    savedBytes: 0,
+  };
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || typeof URL === 'undefined') {
+    return fallback;
+  }
+  const mime = file.type.toLowerCase();
+  const isImage = mime.startsWith('image/') || /\.(png|webp|jpe?g|svg|avif|gif)$/i.test(file.name);
+  if (!isImage) return fallback;
+  const isVector = mime === 'image/svg+xml' || /\.svg$/i.test(file.name);
+  const isAnimatedCandidate = mime === 'image/gif' || /\.gif$/i.test(file.name);
+  const wantsAccent = slotId === 'ui_hud' || slotId === 'vfx_effect';
+  if ((isVector || isAnimatedCandidate) && !wantsAccent) {
+    return fallback;
+  }
+
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+      const el = new Image();
+      const done = (v: HTMLImageElement | null) => {
+        el.onload = null;
+        el.onerror = null;
+        resolve(v);
+      };
+      el.onload = () => done(el.naturalWidth > 0 && el.naturalHeight > 0 ? el : null);
+      el.onerror = () => done(null);
+      el.src = url;
+    });
+    if (!img) return fallback;
+
+    const bounds = computeOptimalSlotImageBounds(slotId, img.naturalWidth, img.naturalHeight, tier);
+    const canvas = document.createElement('canvas');
+    canvas.width = bounds.width;
+    canvas.height = bounds.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return fallback;
+    ctx.imageSmoothingEnabled = !bounds.preserveCrispPixels;
+    if ('imageSmoothingQuality' in ctx && !bounds.preserveCrispPixels) {
+      ctx.imageSmoothingQuality = 'high';
+    }
+    ctx.clearRect(0, 0, bounds.width, bounds.height);
+    ctx.drawImage(img, 0, 0, bounds.width, bounds.height);
+
+    let extractedAccent: { primaryHex: string; secondaryHex: string } | null = null;
+    if (wantsAccent) {
+      try {
+        const sampleW = Math.min(64, bounds.width);
+        const sampleH = Math.min(64, bounds.height);
+        const probeCanvas = document.createElement('canvas');
+        probeCanvas.width = sampleW;
+        probeCanvas.height = sampleH;
+        const pCtx = probeCanvas.getContext('2d');
+        if (pCtx) {
+          pCtx.drawImage(img, 0, 0, sampleW, sampleH);
+          const pixels = pCtx.getImageData(0, 0, sampleW, sampleH).data;
+          extractedAccent = extractAccentPaletteFromRgba(pixels, sampleW, sampleH);
+        }
+      } catch {
+        extractedAccent = null;
+      }
+    }
+
+    if (isVector || isAnimatedCandidate) {
+      return {
+        ...fallback,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        extractedAccent,
+      };
+    }
+
+    const toBlob = (targetMime: string, quality?: number) =>
+      new Promise<Blob | null>((resolve) => canvas.toBlob((blob) => resolve(blob), targetMime, quality));
+
+    const webpQuality = slotId === '2d_backdrop' ? 0.86 : slotId === '3d_texture' ? 0.88 : 0.9;
+    const webpBlob = await toBlob('image/webp', webpQuality);
+    const pngBlob = !webpBlob || (bounds.preserveCrispPixels && webpBlob.size > 0) ? await toBlob('image/png') : null;
+    const bestBlob =
+      webpBlob && pngBlob
+        ? webpBlob.size <= pngBlob.size
+          ? webpBlob
+          : pngBlob
+        : webpBlob ?? pngBlob;
+
+    if (!bestBlob) {
+      return { ...fallback, width: img.naturalWidth, height: img.naturalHeight, extractedAccent };
+    }
+
+    const shouldSwap = bounds.shouldResize || bestBlob.size < originalBytes * 0.94;
+    if (!shouldSwap) {
+      return { ...fallback, width: img.naturalWidth, height: img.naturalHeight, extractedAccent };
+    }
+
+    const ext = bestBlob.type === 'image/webp' ? 'webp' : 'png';
+    const stem = file.name.replace(/\.[^.]+$/, '') || slotId;
+    const nextFile = new File([bestBlob], `${stem}.${ext}`, { type: bestBlob.type, lastModified: Date.now() });
+    return {
+      file: nextFile,
+      optimized: true,
+      originalBytes,
+      finalBytes: bestBlob.size,
+      savedBytes: Math.max(0, originalBytes - bestBlob.size),
+      width: bounds.width,
+      height: bounds.height,
+      extractedAccent,
+    };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 function isValidStoredBinding(slotId: string, raw: unknown): raw is LiveSlotBinding {
   if (!VALID_LIVE_SLOT_IDS.has(slotId) || !raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -422,6 +705,7 @@ export class BoundedLiveAssetBridge {
   private readonly bytesCache = new Map<string, Uint8Array>();
   private bytesCacheTotalBytes = 0;
   private readonly image2dCache = new Map<string, HTMLImageElement>();
+  private readonly imageAccentCache = new Map<string, { primaryHex: string; secondaryHex: string }>();
   private readonly loadingImages = new Set<string>();
   private readonly inFlightBytes = new Map<
     string,
@@ -519,6 +803,7 @@ export class BoundedLiveAssetBridge {
     this.loadingImages.delete(assetId);
     this.inFlightBytes.delete(assetId);
     this.image2dCache.delete(assetId);
+    this.imageAccentCache.delete(assetId);
   }
 
   cacheBytes(assetId: string, bytes: Uint8Array): void {
@@ -680,9 +965,25 @@ export class BoundedLiveAssetBridge {
     return [...merged.values()];
   }
 
+  setImageAccent(assetId: string, accent: { primaryHex: string; secondaryHex: string } | null): void {
+    if (!accent) {
+      this.imageAccentCache.delete(assetId);
+      return;
+    }
+    if (/^#[0-9a-fA-F]{6}$/.test(accent.primaryHex) && /^#[0-9a-fA-F]{6}$/.test(accent.secondaryHex)) {
+      this.imageAccentCache.set(assetId, {
+        primaryHex: accent.primaryHex.toLowerCase(),
+        secondaryHex: accent.secondaryHex.toLowerCase(),
+      });
+    }
+  }
+
   getLiveHudAccent(): string | null {
     const binding = this.bindings.ui_hud;
     if (!binding) return null;
+    if (binding.mime.startsWith('image/')) {
+      return this.imageAccentCache.get(binding.assetId)?.primaryHex ?? null;
+    }
     const raw = this.bytesCache.get(binding.assetId);
     if (!raw || binding.mime !== 'application/json') return null;
     try {
@@ -699,6 +1000,15 @@ export class BoundedLiveAssetBridge {
   getLiveVfxConfig(): { primaryHex: string; secondaryHex: string; maxParticles: number } | null {
     const binding = this.bindings.vfx_effect;
     if (!binding) return null;
+    if (binding.mime.startsWith('image/')) {
+      const cached = this.imageAccentCache.get(binding.assetId);
+      if (!cached) return null;
+      return {
+        primaryHex: cached.primaryHex,
+        secondaryHex: cached.secondaryHex,
+        maxParticles: this.activeTier === 0 ? 18 : 32,
+      };
+    }
     const raw = this.bytesCache.get(binding.assetId);
     if (!raw || binding.mime !== 'application/json') return null;
     try {
@@ -729,6 +1039,7 @@ export class BoundedLiveAssetBridge {
     this.bytesCache.clear();
     this.bytesCacheTotalBytes = 0;
     this.image2dCache.clear();
+    this.imageAccentCache.clear();
     this.unifiedRegistry.clear();
   }
 
@@ -789,15 +1100,17 @@ export class BoundedLiveAssetBridge {
   }
 
   private async hydrateBoundImages(): Promise<void> {
-    const slots: Array<'2d_hero' | '2d_enemy' | '2d_companion' | '2d_backdrop'> = [
+    const slots: Array<LiveGameplaySlotId> = [
       '2d_hero',
       '2d_enemy',
       '2d_companion',
       '2d_backdrop',
+      'ui_hud',
+      'vfx_effect',
     ];
     for (const s of slots) {
       const b = this.bindings[s];
-      if (b) {
+      if (b && b.mime.startsWith('image/')) {
         await this.ensureImageLoaded(b.assetId, b.mime);
       }
     }
@@ -1044,6 +1357,30 @@ export class BoundedLiveAssetBridge {
       });
       if (img && loadEpoch === (this.imageLoadEpoch.get(assetId) ?? 0)) {
         this.cacheImage2d(assetId, img);
+        // Extract palette automatically when an image is bound to HUD or VFX slots.
+        if (
+          !this.imageAccentCache.has(assetId) &&
+          (this.bindings.ui_hud?.assetId === assetId || this.bindings.vfx_effect?.assetId === assetId) &&
+          typeof document !== 'undefined'
+        ) {
+          try {
+            const pCanvas = document.createElement('canvas');
+            pCanvas.width = Math.min(64, img.naturalWidth);
+            pCanvas.height = Math.min(64, img.naturalHeight);
+            const pCtx = pCanvas.getContext('2d');
+            if (pCtx) {
+              pCtx.drawImage(img, 0, 0, pCanvas.width, pCanvas.height);
+              const accent = extractAccentPaletteFromRgba(
+                pCtx.getImageData(0, 0, pCanvas.width, pCanvas.height).data,
+                pCanvas.width,
+                pCanvas.height,
+              );
+              if (accent) this.setImageAccent(assetId, accent);
+            }
+          } catch {
+            // ignore tainted/restricted canvas reads
+          }
+        }
         // On low-memory Android tiers, drop raw encoded image bytes once decoded into Canvas bitmap
         // unless another non-2D slot (e.g. 3D texture) still shares this assetId.
         if (
@@ -1466,6 +1803,7 @@ export class BoundedLiveAssetBridge {
     }
     this.evictBytesEntry(assetId);
     this.image2dCache.delete(assetId);
+    this.imageAccentCache.delete(assetId);
     mpak7AssetCache.delete(`vault/${assetId}`);
     const deleted = await localAssetVault.delete(assetId);
     if (changed) {

@@ -5,9 +5,13 @@ import {
   MAX_AUDIO_VOICES,
   MAX_MIDI_BYTES,
   MAX_MIDI_NOTES,
+  SAFE_AUDIO_MIMES,
+  buildMidiPlaybackPlan,
   createMungilAudioBus,
   decodeAdpcmBytecode,
   encodeAdpcmBytecode,
+  formatAudioBadgeLabel,
+  isAdtsAacBytes,
   normalizeAudioSampleRate,
   parseMidiToBytecode,
   parseWavPcm,
@@ -297,4 +301,104 @@ test('createMungilAudioBus builds EQ BiquadFilterNode chain + ConvolverNode reve
     }
   }
 });
+
+test('all six requested audio formats are recognized, ADTS AAC is separated from MP3, and MIDI plays offline via Web Audio', async () => {
+  for (const mime of ['audio/ogg', 'audio/midi', 'audio/wav', 'audio/mpeg', 'audio/webm', 'audio/aac', 'audio/mp4', 'audio/flac']) {
+    assert.equal(SAFE_AUDIO_MIMES.has(mime), true, `missing ${mime}`);
+  }
+  assert.equal(formatAudioBadgeLabel('audio/ogg'), 'OGG');
+  assert.equal(formatAudioBadgeLabel('audio/midi', 12), 'MIDI · 12 notes');
+  assert.equal(formatAudioBadgeLabel('audio/wav'), 'WAV');
+  assert.equal(formatAudioBadgeLabel('audio/mpeg'), 'MP3');
+  assert.equal(formatAudioBadgeLabel('audio/webm'), 'WebM Audio');
+  assert.equal(formatAudioBadgeLabel('audio/aac'), 'AAC');
+
+  const adtsAac = Uint8Array.from([0xff, 0xf1, 0x50, 0x80, 0x02, 0x1f, 0xfc, 0x00]);
+  const mp3Frame = Uint8Array.from([0xff, 0xfb, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00]);
+  assert.equal(isAdtsAacBytes(adtsAac), true);
+  assert.equal(isAdtsAacBytes(mp3Frame), false);
+
+  // Type-1 MIDI with 2 tracks: tempo 150 BPM (400_000 us/quarter) + simultaneous melody & bass notes.
+  const midi = Uint8Array.from([
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 2, 0, 96,
+    0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 19,
+    0, 0xff, 0x51, 0x03, 0x06, 0x1a, 0x80,
+    0, 0x90, 69, 100,
+    96, 0x80, 69, 0,
+    0, 0xff, 0x2f, 0,
+    0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 13,
+    0, 0x91, 48, 90,
+    48, 0x81, 48, 0,
+    0, 0xff, 0x2f, 0,
+  ]);
+  const plan = buildMidiPlaybackPlan(midi, 64);
+  assert.equal(plan.format, 1);
+  assert.equal(plan.bpm, 150);
+  assert.equal(plan.noteCount, 2);
+  assert.ok(Math.abs(plan.notes[0]!.freqHz - 440) < 0.5 || Math.abs(plan.notes[1]!.freqHz - 440) < 0.5);
+  assert.equal(plan.notes[0]!.timeSec, 0);
+  assert.equal(plan.notes[1]!.timeSec, 0);
+
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  let scheduledOscs = 0;
+  const makeParam = (initial = 0) => ({
+    value: initial,
+    setValueAtTime: () => undefined,
+    exponentialRampToValueAtTime: () => undefined,
+    setTargetAtTime: () => undefined,
+  });
+  class FakeMidiContext {
+    state: AudioContextState = 'running';
+    currentTime = 0;
+    sampleRate = 48_000;
+    destination = {};
+    createGain = () => ({ gain: makeParam(1), connect: () => undefined, disconnect: () => undefined });
+    createOscillator = () => {
+      scheduledOscs += 1;
+      return {
+        type: 'triangle' as OscillatorType,
+        frequency: makeParam(440),
+        connect: () => undefined,
+        disconnect: () => undefined,
+        start: () => undefined,
+        stop: () => undefined,
+        onended: null,
+      };
+    };
+    resume = async () => { this.state = 'running'; };
+    suspend = async () => { this.state = 'suspended'; };
+    close = async () => { this.state = 'closed'; };
+  }
+  (globalThis as { window?: unknown }).window = {
+    AudioContext: FakeMidiContext,
+    setInterval: () => 42,
+    clearInterval: () => undefined,
+  };
+  try {
+    const bus = createMungilAudioBus();
+    bus.unlock();
+    const bgmRes = await bus.setCustomBgmFromBytes(midi, 'audio/midi');
+    assert.equal(bgmRes.ok, true);
+    assert.equal(bgmRes.format, 'midi');
+    assert.equal(bgmRes.noteCount, 2);
+    assert.equal(bus.hasCustomBgm(), true);
+    assert.equal(bus.getStats().sequencerRunning, true);
+    assert.ok(scheduledOscs >= 2);
+
+    const beforeSfx = scheduledOscs;
+    const sfxRes = await bus.setCustomSfxFromBytes(midi, 'audio/midi');
+    assert.equal(sfxRes.ok, true);
+    assert.equal(bus.hasCustomSfx(), true);
+    assert.equal(bus.playCustomSfx(), true);
+    assert.ok(scheduledOscs > beforeSfx);
+    bus.dispose();
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  }
+});
+
 
