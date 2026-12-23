@@ -814,6 +814,15 @@ export function isValidBase64(value: string): boolean {
   return value.length - padding > 0;
 }
 
+/** Decode base64 in Node and browser runtimes without duplicating conversion logic. */
+export function base64ToUint8(base64: string): Uint8Array {
+  if (typeof Buffer !== 'undefined') return Uint8Array.from(Buffer.from(base64, 'base64'));
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
 export function uint8ToBase64(bytes: Uint8Array): string {
   if (typeof Buffer !== 'undefined') {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');

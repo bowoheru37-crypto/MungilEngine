@@ -13,6 +13,7 @@
  */
 
 import { computeChecksum } from './bytecode.ts';
+import { base64ToUint8 } from './runtime/core.ts';
 import {
   computeProductionSchedule,
   type GameProductionCompileResult,
@@ -247,18 +248,6 @@ function sanitizeJournalToken(raw: string, fallback: string, maxLen: number): st
   const cleaned = raw.replace(/[^A-Za-z0-9._:-]/g, '_').replace(/^[^A-Za-z0-9]+/, '');
   const value = cleaned.length > 0 ? cleaned : fallback;
   return value.slice(0, maxLen);
-}
-
-function decodeBase64Universal(b64: string): Uint8Array {
-  if (typeof Buffer !== 'undefined') {
-    return Uint8Array.from(Buffer.from(b64, 'base64'));
-  }
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
 }
 
 /**
@@ -510,7 +499,7 @@ async function defaultOfflineTaskExecutor(
           }
           const comma = generated.dataUrl.indexOf(',');
           if (comma < 0) return { ok: false, errorCode: 'SCENE_PROVIDER_DATA_URL_INVALID', retryable: false };
-          const bytes = decodeBase64Universal(generated.dataUrl.slice(comma + 1));
+          const bytes = base64ToUint8(generated.dataUrl.slice(comma + 1));
           const format: EngineArtifactFormat = generated.mimeType === 'image/png'
             ? 'png'
             : generated.mimeType === 'image/webp'
@@ -800,7 +789,7 @@ async function defaultOfflineTaskExecutor(
     });
     const b64Part = forged.dataUrl.split(',')[1] ?? '';
     const format: EngineArtifactFormat = forged.dataUrl.startsWith('data:image/svg+xml') ? 'svg' : 'png';
-    const bytes = decodeBase64Universal(b64Part);
+    const bytes = base64ToUint8(b64Part);
     const ref = sanitizeJournalToken(`asset:raster:${task.kind}:${forged.id}`, `asset:raster:${task.id}`, 160);
     return {
       ok: true,
