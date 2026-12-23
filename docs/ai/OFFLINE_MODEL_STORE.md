@@ -21,7 +21,7 @@ LocalModelStore persists GGUF files under an app-private directory and maintains
 - Private .part staging and bounded metadata sidecar; partial files never enter the selectable model manifest.
 - Declared content-length, maximum model size, and free-space checks sized for both staging and the atomic copy into the model store.
 - Coroutine cancellation checks, progress callbacks, fsync, recovery of a fully downloaded staging file, and final GGUF/checksum validation through the existing store.
-- Unit coverage for normal download, ETag resume, untrusted redirect rejection, and publisher checksum mismatch.
+- Unit coverage for normal download, ETag resume, cancellation/restart, untrusted redirect rejection, publisher checksum mismatch, and storage-reserve rejection.
 
 The proposed downloader intentionally rejects unknown-length responses and non-allowlisted redirect hosts. If a model host changes its CDN topology, update the explicit allowlist only after security review. Network failures preserve resumable partial data; a file becomes selectable only after LocalModelStore.importGguf validates and publishes it.
 
@@ -29,7 +29,7 @@ The proposed downloader intentionally rejects unknown-length responses and non-a
 
 - Embedded llama.cpp JNI runtime or model load/unload.
 - Model catalog UI, model selection, benchmark display, and inference wiring.
-- Explicit tests for cancellation, interrupted socket recovery, and storage exhaustion; these remain required before Phase 1 can be considered complete.
+- Explicit recovery coverage for arbitrary socket/process interruption (beyond the cancellation/resume test) remains required before Phase 1 can be considered complete.
 - Airplane-mode/no-network audit, API-21 device profiling, and end-to-end playable GameSpec tests.
 
 The merged storage PR and proposed downloader are only Phase 1 foundations for issue #670. Do not mark issue #670 complete or production-ready from these changes alone.
