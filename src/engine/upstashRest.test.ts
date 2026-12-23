@@ -76,6 +76,7 @@ test('shared Upstash REST request builder fixes the same POST, redirect and time
     'Content-Type': 'application/json',
   });
   assert.equal(request.body, JSON.stringify(['SET', 'key', 'value']));
+  assert.equal(createUpstashRestRequest('{"command":"PING"}', '0123456789abcdef', 1_000).body, '{"command":"PING"}');
   assert.equal(request.redirect, 'error');
   assert.equal(request.cache, 'no-store');
   assert.ok(request.signal instanceof AbortSignal);
