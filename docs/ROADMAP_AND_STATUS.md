@@ -1,7 +1,7 @@
 # Live repository status — 23 December 2026 (post-PR #651, #663, #666, #669 and #672)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
-**Canonical main:** `a82ff2c59abe87a60c530a13c21d0a223a59cc15`  
+**Canonical main:** `2087c6fbade4d97ad104720d477a60eca74a080a`  
 **Authority:** this is the live PR/issue/CI/release dashboard. `MASTER_PRODUCT_ROADMAP.md` owns durable product direction and acceptance sequencing. All sections below this current checkpoint are historical evidence and must not override it.
 
 ## Current GitHub inventory
@@ -58,6 +58,15 @@ Earlier post-#669 run IDs were cancelled when the subsequent #651 commit superse
 - **#106/#134:** quality governance and safe cross-engine project/optical-media analysis remain open.
 - **#121:** MCP compatibility remains open.
 - **#113/#114/#265:** maintain existing canonical subsystem owners; do not introduce duplicate runtime, parser, registry or orchestrator implementations.
+
+## Documentation audit commit and latest CI
+
+- The live status dashboard was reconciled in commit `d60a92f948f8130148495454f4a809146965b7ca`.
+- The canonical GitHub Actions history was updated in commit `2087c6fbade4d97ad104720d477a60eca74a080a`.
+- These documentation-only commits triggered fresh mainline workflows:
+  - [Web & TypeScript CI run 51219789696](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219789696): in progress at last poll; Dependency Review passed, remaining Node/CodeQL jobs were running or queued.
+  - [Android CI run 51219789760](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219789760): pending at last poll, no jobs assigned yet.
+- These runs are not yet green. Recheck their final conclusions after they complete; do not infer success from queued/pending state.
 
 ## Release disposition
 
