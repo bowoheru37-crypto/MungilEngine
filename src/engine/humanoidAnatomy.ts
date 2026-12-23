@@ -1,3 +1,5 @@
+import { clamp, isPlainRecord } from './runtime/core.ts';
+
 /**
  * Deterministic craniofacial construction primitives for the procedural humanoid.
  *
@@ -69,8 +71,6 @@ export interface CraniofacialConstruction {
   limitations: readonly string[];
 }
 
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
 
 function finiteMetric(name: string, value: number): number {
   if (!Number.isFinite(value)) throw new RangeError(`CRANIOFACIAL_${name.toUpperCase()}_MUST_BE_FINITE`);
@@ -84,18 +84,14 @@ interface MediaPipeFaceFit {
   readonly metadata: CraniofacialReferenceFit;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
+
 
 /**
  * Parses consented MediaPipe Face Landmarker JSON into a bounded geometry-only
  * input. The returned object contains fresh coordinate records and no source image.
  */
 export function parseMediaPipeFaceReferenceInput(value: unknown): MediaPipeFaceReferenceInput {
-  if (!isPlainObject(value)) throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
+  if (!isPlainRecord(value)) throw new TypeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID');
   const nestedFaces = value.faceLandmarks;
   if (Array.isArray(nestedFaces) && nestedFaces.length !== 1) {
     throw new TypeError('CRANIOFACIAL_MEDIAPIPE_SINGLE_FACE_REQUIRED');
@@ -119,7 +115,7 @@ export function parseMediaPipeFaceReferenceInput(value: unknown): MediaPipeFaceR
     throw new TypeError('CRANIOFACIAL_MEDIAPIPE_MIRROR_FLAG_INVALID');
   }
   const landmarks = rawLandmarks.map((entry) => {
-    if (!isPlainObject(entry)) throw new RangeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID');
+    if (!isPlainRecord(entry)) throw new RangeError('CRANIOFACIAL_MEDIAPIPE_LANDMARK_VALUE_INVALID');
     const x = entry.x;
     const y = entry.y;
     const z = entry.z;
