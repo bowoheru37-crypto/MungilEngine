@@ -3,6 +3,7 @@ package ai.mungil.engine
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
@@ -14,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.CancellationException
 
 class LocalModelDownloaderTest {
     @Test
@@ -168,6 +170,58 @@ class LocalModelDownloaderTest {
     }
 
     @Test
+    fun cancellationPersistsPrefixAndNextCallResumesIt() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-cancel-")
+        try {
+            val bytes = validGguf()
+            val first = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_OK,
+                bytes,
+                mapOf("Content-Length" to bytes.size.toString(), "ETag" to "\"revision-1\""),
+                ChunkedInputStream(bytes, 32)
+            )
+            val second = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_PARTIAL,
+                bytes.copyOfRange(32, bytes.size),
+                mapOf(
+                    "Content-Range" to "bytes 32-63/64",
+                    "Content-Length" to "32",
+                    "ETag" to "\"revision-1\""
+                )
+            )
+            var connectionIndex = 0
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                File(root, "staging"),
+                minimumFreeBytes = 0,
+                connectionFactory = { if (connectionIndex++ == 0) first else second }
+            )
+            val spec = LocalModelDownloadSpec(MODEL_ID, SOURCE, "Apache-2.0")
+
+            try {
+                downloader.download(spec) { progress ->
+                    if (progress.downloadedBytes >= 32L) throw CancellationException("test cancellation")
+                }
+                throw AssertionError("Expected cancellation")
+            } catch (_: CancellationException) {
+                // Expected: the downloaded prefix remains staged and resumable.
+            }
+
+            val key = sha256(MODEL_ID.toByteArray(Charsets.UTF_8)).take(32)
+            assertEquals(32L, File(root, "staging/$key.gguf.part").length())
+            val record = downloader.download(spec)
+            assertEquals(64L, record.sizeBytes)
+            assertEquals("bytes=32-", second.requests["Range"])
+            assertTrue(store.verifyModel(MODEL_ID))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun rejectsDownloadWhenStorageReserveCannotBeSatisfied() = runBlocking {
         val root = createTempDir(prefix = "mungil-download-storage-")
         try {
@@ -203,7 +257,8 @@ class LocalModelDownloaderTest {
         url: URL,
         private val status: Int,
         private val body: ByteArray,
-        private val headers: Map<String, String>
+        private val headers: Map<String, String>,
+        private val responseStream: InputStream = ByteArrayInputStream(body)
     ) : HttpURLConnection(url) {
         val requests = mutableMapOf<String, String>()
         var disconnectCount = 0
@@ -214,9 +269,29 @@ class LocalModelDownloaderTest {
         override fun getResponseCode(): Int = status
         override fun getHeaderField(name: String): String? =
             headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
-        override fun getInputStream() = ByteArrayInputStream(body)
+        override fun getInputStream() = responseStream
         override fun setRequestProperty(key: String, value: String) {
             requests[key] = value
+        }
+    }
+
+    private class ChunkedInputStream(
+        private val bytes: ByteArray,
+        private val chunkSize: Int
+    ) : InputStream() {
+        private var offset = 0
+
+        override fun read(): Int {
+            if (offset >= bytes.size) return -1
+            return bytes[offset++].toInt() and 0xff
+        }
+
+        override fun read(buffer: ByteArray, start: Int, length: Int): Int {
+            if (offset >= bytes.size) return -1
+            val count = minOf(length, chunkSize, bytes.size - offset)
+            bytes.copyInto(buffer, start, offset, offset + count)
+            offset += count
+            return count
         }
     }
 
