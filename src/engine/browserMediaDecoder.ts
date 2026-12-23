@@ -17,7 +17,7 @@ import {
   type MungilCompiledImagePackage,
   type MungilImageAssetRole,
 } from './mungilImageCompiler.ts';
-import { base64ToUint8, clampByte, readU32BE } from './runtime/core.ts';
+import { base64ToUint8, clampByte, readU32BE, uint8ToBase64 } from './runtime/core.ts';
 import {
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
@@ -224,17 +224,7 @@ export function encodeRgbaToPngDataUrl(
   rgba: Uint8Array | Uint8ClampedArray
 ): string {
   const png = encodeRgbaToPngBytes(width, height, rgba);
-  let base64: string;
-  if (typeof Buffer !== 'undefined') {
-    base64 = Buffer.from(png).toString('base64');
-  } else {
-    let bin = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < png.length; i += chunk) {
-      bin += String.fromCharCode(...png.subarray(i, i + chunk));
-    }
-    base64 = btoa(bin);
-  }
+  const base64 = uint8ToBase64(png);
   return `data:image/png;base64,${base64}`;
 }
 
