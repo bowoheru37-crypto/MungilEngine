@@ -38,7 +38,7 @@ The focused semantic consolidation is tracked in [PR #677](https://github.com/bo
 
 - SoA ECS and prepared MBIN2 VM now have canonical implementations; `runtime/zeroGc.ts` remains a compatibility re-export.
 - Google media redirect validation has one owner; the legacy module remains a compatibility re-export.
-- Base64 decoding now has one Node/browser-compatible `runtime/core.ts` owner used by media, music, scene and pipeline code (with a compatibility re-export from `runtime/domUtils.ts`); byte formatting, file-extension extraction, Upstash REST connection validation across the quota, Provider Vault, production-run journal, Firebase revocation and MCP OAuth stores, binary integer readers and bounded ASCII extraction also use shared utility owners.
+- Base64 byte encoding and decoding now have one Node/browser-compatible `runtime/core.ts` owner used by media, music, scene, pipeline, Studio and typed-bundle serialization (with a compatibility re-export from `runtime/domUtils.ts`); typed-bundle's public whitespace-tolerant/null-on-invalid decoder contract is preserved. Byte formatting, file-extension extraction, Upstash REST connection validation across quota, Provider Vault, production-run journal, Firebase revocation and MCP OAuth stores, binary integer readers, bounded ASCII extraction, plain-record validation and numeric clamping also use shared utility owners. `humanoidAnatomy.ts` now reuses the shared `isPlainRecord` and `clamp` instead of keeping local copies.
 - Android/Web platform adapters and domain-specific validation remain separate where their contracts or execution environments differ.
 
 A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57ae2aa71bb652bbebba4` contained 915 entries and was not truncated. Exact blob-hash comparison found three duplicate-content groups:
@@ -49,7 +49,7 @@ A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57
 
 These are retained because they occupy distinct Android/browser/PWA resource roles; identical bytes alone do not establish that their references, packaging or lifecycle can be unified safely. Git does not track empty directories, so folder-level review must use the tracked tree and references rather than assuming a physical empty-folder inventory.
 
-The prior semantic clone scan reported 43 candidates across the selected source set (22 TypeScript, 20 Kotlin, 1 C; 0.49% duplicated lines). That scan predates the latest binary-reader consolidation and has not yet been rerun. The current PR's exact-head Android, Web/TypeScript and Cloud Run workflows pass, but the full semantic clone audit remains open. Do not claim that all source duplication has been eliminated, and do not merge platform-specific implementations merely because their code looks similar.
+The prior semantic clone scan reported 43 candidates across the selected source set (22 TypeScript, 20 Kotlin, 1 C; 0.49% duplicated lines). That scan predates the later binary-reader, Base64 codec, typed-bundle and humanoid-helper consolidations and has not yet been rerun; its counts are historical only. Exact-head CI for the current PR head is pending at this documentation update. The full semantic clone audit remains open. Do not claim that all source duplication has been eliminated, and do not merge platform-specific implementations merely because their code looks similar.
 
 ## 3. Safe branch retirement policy
 
