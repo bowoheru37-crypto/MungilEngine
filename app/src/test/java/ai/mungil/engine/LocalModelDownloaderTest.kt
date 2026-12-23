@@ -319,11 +319,12 @@ class LocalModelDownloaderTest {
                 bytes,
                 mapOf("Content-Length" to bytes.size.toString(), "ETag" to "\"revision-1\"")
             )
+            val staging = File(root, "staging").apply { mkdirs() }
             val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
             val downloader = LocalModelDownloader(
                 store,
-                File(root, "staging"),
-                minimumFreeBytes = Long.MAX_VALUE,
+                staging,
+                minimumFreeBytes = maxOf(1L, staging.usableSpace),
                 connectionFactory = { connection }
             )
 
