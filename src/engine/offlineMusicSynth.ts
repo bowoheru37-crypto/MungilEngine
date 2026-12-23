@@ -126,7 +126,7 @@ export function extractImageMusicalMood(
   return {
     brightness: clamp(lumSum / count, 0, 1),
     saturation: clamp(satSum / count, 0, 1),
-    warmth: Math.max(-1, Math.min(1, warmSum / count)),
+    warmth: clamp(warmSum / count, -1, 1),
     edgeEnergy: clamp((diffSum / Math.max(1, count - 1)) * 2.5, 0, 1),
     pixelHash: hash >>> 0,
   };
