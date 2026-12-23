@@ -174,7 +174,6 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
         }
     }
 
-    
 
     /** Lists installed models and their loaded instances using LM Studio's native v1 model-management API. */
     suspend fun listAvailableModels(): List<LmStudioModel> = withContext(Dispatchers.IO) {
@@ -285,10 +284,21 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
         if (status !in setOf("downloading", "paused", "completed", "failed", "already_downloaded")) {
             throw IOException("LM Studio returned an unknown download status.")
         }
+        val rawJobId = obj["job_id"]?.jsonPrimitive?.contentOrNull
+        val jobId = rawJobId?.also {
+            if (!it.matches(Regex("[A-Za-z0-9_-]{1,128}"))) throw IOException("LM Studio returned an invalid download job id.")
+        }
+        if (status != "already_downloaded" && jobId == null) {
+            throw IOException("LM Studio download response is missing its job id.")
+        }
         fun number(name: String): Long? = obj[name]?.jsonPrimitive?.contentOrNull?.toLongOrNull()?.takeIf { it >= 0L }
+        val totalBytes = number("total_size_bytes")
+        val downloadedBytes = number("downloaded_bytes")
+        if (totalBytes != null && downloadedBytes != null && downloadedBytes > totalBytes) {
+            throw IOException("LM Studio download progress exceeds the reported total size.")
+        }
         return LmStudioDownloadStatus(
-            obj["job_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,128}")) },
-            status, number("total_size_bytes"), number("downloaded_bytes"),
+            jobId, status, totalBytes, downloadedBytes,
             obj["bytes_per_second"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 },
             obj["estimated_completion"]?.jsonPrimitive?.contentOrNull?.take(64)
         )
@@ -307,7 +317,7 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
             uri.path.split("/").drop(1).all { it.isNotBlank() && it != "." && it != ".." }
     } catch (_: Exception) { false }
 
-/** Lists models exposed by GET /v1/models. */
+    /** Lists models exposed by GET /v1/models. */
     suspend fun listModels(): List<String> = withContext(Dispatchers.IO) {
         currentCoroutineContext().ensureActive()
         val response = request("/v1/models", "GET", null)
