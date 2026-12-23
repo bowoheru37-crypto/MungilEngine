@@ -46,6 +46,7 @@ Create these as **Environment secrets** in each environment, using the matching 
 | `OPENAI_API_KEY` | Server-only OpenAI text/coding provider credential; never expose to browser or mobile clients |
 | `OPENAI_TEXT_MODEL` | Optional OpenAI model ID; defaults to `gpt-4.1-mini` and server-side overrides are allow-listed |
 | `OPENROUTER_API_KEY` | OpenRouter provider |
+| `OLLAMA_API_KEY` | Optional Bearer token for an authenticated Ollama HTTPS reverse proxy; never required for local Ollama itself |
 | `META_MODEL_API_KEY` | Preferred Meta model credential |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI |
 | `STABILITY_API_KEY` | Stability AI image generation |
@@ -56,7 +57,7 @@ Create these as **Environment secrets** in each environment, using the matching 
 | `MUNGIL_OAUTH_ENCRYPTION_KEY` | Required 32-byte server-only key whenever MCP Google OIDC durable storage is enabled; provision with both Redis REST variables. Leave unset while MCP Google OIDC is disabled. |
 | `MUNGIL_PROVIDER_VAULT_KEYRING` | Provider-vault encryption keyring; configure only with the documented keyring format |
 | `MUNGIL_REDIS_REST_TOKEN` | Optional shared Redis authentication |
-| `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `HF_TOKEN`, `GITHUB_MODELS_TOKEN` | Optional provider credentials; add only for an implemented and enabled adapter |
+| `CEREBRAS_API_KEY`, `MISTRAL_API_KEY`, `NVIDIA_API_KEY`, `COHERE_API_KEY`, `HF_TOKEN`, `GITHUB_MODELS_TOKEN` | Optional provider credentials for implemented adapters; add only when the matching provider is enabled |
 
 Compatibility aliases, only if required by the corresponding integration:
 - `META_API_KEY` and `MODEL_API_KEY` (legacy Meta credential aliases)
@@ -125,6 +126,10 @@ The following non-secret values have been populated across Production, Preview a
 | `FIREBASE_PROJECT_ID` | `ace-catcher-n9brs` |
 | `FIREBASE_FIRESTORE_DATABASE_ID` | `ai-studio-mungilenginev7bo-ce23576e-b682-4716-a40f-ccb3c29e8bc7` |
 | `GEMINI_TEXT_MODEL` | `gemini-3.8-flash` |
+| `OLLAMA_BASE_URL` | Leave unset unless a reachable Ollama server is intentionally configured; hosted Vercel requires public HTTPS, not localhost/private LAN |
+| `OLLAMA_TEXT_MODEL` | `qwen2.5:7b` (must be installed on the Ollama host and permitted by free-only model policy) |
+| `IMAGE_GENERATION_PROVIDER` | `auto` unless an implemented image adapter is explicitly selected |
+| `COMFYUI_BASE_URL`, `COMFYUI_WORKFLOW_JSON`, `COMFYUI_NODE_MAP_JSON` | Self-hosted ComfyUI only; do not treat these as Comfy Cloud API settings |
 | `GROQ_TEXT_MODEL` | `openai/gpt-oss-120b` |
 | `OPENROUTER_FREE_MODEL` | `openrouter/free` |
 | `CLOUDFLARE_TEXT_MODEL` | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` |

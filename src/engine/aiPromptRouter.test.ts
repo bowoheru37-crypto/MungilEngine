@@ -457,6 +457,39 @@ test('bounded transient retry honors Retry-After and detailed outcome reports no
   }
 });
 
+test('Ollama uses its server-side bearer token and configured model for the default endpoint', async () => {
+  let seenAuth = '';
+  let seenModel = '';
+  let seenUrl = '';
+  const fetchMock: typeof fetch = async (input, init) => {
+    seenUrl = String(input);
+    seenAuth = new Headers(init?.headers).get('authorization') ?? '';
+    const body = JSON.parse(String(init?.body)) as { model?: string };
+    seenModel = body.model ?? '';
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '{"ollamaServerConfig":true}' } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a small offline puzzle game.' },
+    (text) => text.includes('"ollamaServerConfig":true'),
+    {
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
+      OLLAMA_API_KEY: 'ollama-server-test-token',
+      OLLAMA_TEXT_MODEL: 'qwen2.5:7b',
+      MUNGIL_AI_FREE_ONLY: 'true',
+    },
+    fetchMock,
+  );
+
+  assert.equal(result?.provider, 'ollama');
+  assert.equal(seenUrl, 'http://127.0.0.1:11434/v1/chat/completions');
+  assert.equal(seenAuth, 'Bearer ollama-server-test-token');
+  assert.equal(seenModel, 'qwen2.5:7b');
+  assert.equal(JSON.stringify(result).includes('ollama-server-test-token'), false);
+});
+
 test('router strips server OLLAMA_API_KEY on endpoint override and extracts uppercase JSON fences', async () => {
   let seenAuth = '';
   const fetchMock: typeof fetch = async (_input, init) => {

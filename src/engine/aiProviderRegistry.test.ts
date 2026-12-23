@@ -140,6 +140,8 @@ test('Brave Search is registered only for web-search and never exposes server cr
 test('free/open-tier providers (Ollama, Cerebras, Mistral, Hugging Face, GitHub Models) register without leaking secrets', () => {
   const fullEnv = {
     OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
+    OLLAMA_API_KEY: 'ollama-registry-secret',
+    OLLAMA_TEXT_MODEL: 'qwen2.5:7b',
     CEREBRAS_API_KEY: 'cerebras-secret-key',
     MISTRAL_API_KEY: 'mistral-secret-key',
     HF_TOKEN: 'hf_secret_token_123',
@@ -154,6 +156,7 @@ test('free/open-tier providers (Ollama, Cerebras, Mistral, Hugging Face, GitHub 
   assert.equal(serialized.includes('mistral-secret-key'), false);
   assert.equal(serialized.includes('hf_secret_token_123'), false);
   assert.equal(serialized.includes('ghm_secret_token_123'), false);
+  assert.equal(serialized.includes('ollama-registry-secret'), false);
 
   const imgProviders = getConfiguredProvidersForTask('image-generation', fullEnv).map((entry) => entry.id);
   assert.ok(imgProviders.includes('huggingface'));

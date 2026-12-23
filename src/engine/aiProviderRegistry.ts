@@ -35,7 +35,7 @@ const DEFINITIONS: readonly AiProviderDefinition[] = [
   {
     id: 'ollama',
     label: 'Ollama (Local / Open Weights)',
-    envKeys: ['OLLAMA_BASE_URL'],
+    envKeys: ['OLLAMA_BASE_URL', 'OLLAMA_API_KEY', 'OLLAMA_TEXT_MODEL'],
     capabilities: ['text', 'coding', 'vision'],
     implementedTasks: ['text', 'coding'],
     routingPriority: 16,
