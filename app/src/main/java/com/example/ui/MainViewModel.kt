@@ -743,7 +743,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     modelId = targetModel,
                     allowPrivateNetwork = allowPrivateNetwork,
                     probing = true,
-                    statusMessage = "Probing LM Studio on background I/O thread..."
+                    statusMessage = "Probing local AI provider on background I/O thread..."
                 )
             )
         }
@@ -769,9 +769,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             modelId = resolvedModel,
                             discoveredModels = result.models,
                             statusMessage = if (result.reachable) {
-                                "LM Studio READY (${result.models.size} model(s) discovered)."
+                                "Local AI READY (${result.models.size} model(s) discovered)."
                             } else {
-                                "LM Studio offline (${result.error ?: "unreachable"}). Offline Tier 0 remains active."
+                                "Local AI offline (${result.error ?: "unreachable"}). Offline Tier 0 remains active."
                             }
                         )
                     )
@@ -786,7 +786,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             probing = false,
                             reachable = false,
                             discoveredModels = emptyList(),
-                            statusMessage = "LM Studio config/probe error: ${err.message?.take(120) ?: "invalid configuration"}"
+                            statusMessage = "Local AI config/probe error: ${err.message?.take(120) ?: "invalid configuration"}"
                         )
                     )
                 }
@@ -819,7 +819,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     modelId = targetModel,
                     allowPrivateNetwork = allowPrivateNetwork,
                     generating = true,
-                    statusMessage = "Building Tier 0 offline plan" + if (enableEnhancement) " + optional LM Studio review..." else "..."
+                    statusMessage = "Building Tier 0 offline plan" + if (enableEnhancement) " + optional local AI review..." else "..."
                 )
             )
         }
@@ -850,11 +850,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val summaryStatus = when {
                     result.source == HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO ->
-                        "Hybrid plan verified (${result.spec.genre} · LM Studio enhancement attached)."
+                        "Hybrid plan verified (${result.spec.genre} · local AI enhancement attached)."
                     enableEnhancement && provider == null ->
-                        "Invalid LM Studio endpoint; produced authoritative offline Tier 0 plan (${result.spec.genre})."
+                        "Invalid local AI endpoint; produced authoritative offline Tier 0 plan (${result.spec.genre})."
                     result.warning != null ->
-                        "LM Studio fallback (${result.warning}); authoritative offline Tier 0 plan ready (${result.spec.genre})."
+                        "Local AI fallback (${result.warning}); authoritative offline Tier 0 plan ready (${result.spec.genre})."
                     else ->
                         "Offline Tier 0 plan ready (${result.spec.genre}, ${result.tasks.size} tasks)."
                 }
