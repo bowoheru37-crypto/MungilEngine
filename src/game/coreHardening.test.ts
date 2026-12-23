@@ -780,6 +780,8 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
   const bytes = new Uint8Array([77, 117, 110, 103, 105, 108]);
   assert.equal(uint8ToBase64(bytes), 'TXVuZ2ls');
   assert.deepEqual(base64ToUint8('TXVuZ2ls'), bytes);
+  assert.deepEqual(Array.from(base64ToUint8('AAECA/8=')), [0, 1, 2, 3, 255]);
+  assert.deepEqual(base64ToUint8(''), new Uint8Array(0));
   assert.equal(fnv1a32BytesHex(bytes), 'a8dde9b1');
   assert.equal(fnv1a32Text('Mungil').toString(16).padStart(8, '0'), 'a8dde9b1');
   assert.notEqual(fnv1a32Text('Mungil'), fnv1a32Text('mungil'));
