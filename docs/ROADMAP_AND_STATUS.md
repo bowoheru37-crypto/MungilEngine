@@ -2052,3 +2052,12 @@ Remaining acceptance work: visual review across all 12 UI art styles and scene g
 - A jscpd 4.0.5 scan of a working-tree snapshot based on `cd9299cb2ecee44c0a2b1986326cb2c713598d4b` covered 529 source/config files and 136,477 lines. It found 65 clone pairs overall (748 duplicated lines, 0.55%); 32 candidate pairs remained after excluding test/spec paths. These are syntactic candidates, not confirmed semantic duplicates, and the branch advanced after the scan.
 - Current exact-head semantic scan, full candidate classification, full suite/build and current Web/Android/Cloud Run checks remain outstanding. PR #677 remains Draft and unmerged. Do not claim repository-wide duplication has been eliminated.
 - Preserve distinct collision-axis behavior, platform-specific adapters, provider-specific error contracts, format-specific binary validation and low-end hot loops unless a shared implementation can preserve their exact contracts and measured performance.
+
+
+### PR #677 follow-up source owners — 23 December 2026
+
+- RuntimeKernel normal disposal and fault cleanup now share one reverse-order teardown routine while preserving `disposed` versus `faulted` state outcomes.
+- OBJ-to-GLB conversion paths share triangle-normal accumulation and vertex-normal normalization; material-group traversal remains specific to the grouped OBJ path.
+- Media decoder RGB hex parsing reuses the canonical color parser.
+- These commits were added after the recorded jscpd working-tree scan. They are not included in its 65-pair/32-non-test-candidate snapshot. A new exact-head scan and exact-head CI are still required.
+- The latest full parallel test attempt ended with exit 137 from compute exhaustion; only the earlier focused 50-test set and TypeScript check are confirmed locally. The newest kernel/OBJ/media changes have not received local post-change test execution.
