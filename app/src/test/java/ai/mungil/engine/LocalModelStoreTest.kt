@@ -160,7 +160,8 @@ class LocalModelStoreTest {
                 license = "User-provided"
             )
             assertTrue(store.verifyModel(record.id))
-            File(root, record.fileName).writeBytes(bytes + byteArrayOf(1))
+            val corrupted = bytes.copyOf().also { it[30] = (it[30].toInt() xor 0x01).toByte() }
+            File(root, record.fileName).writeBytes(corrupted)
             assertFalse(store.verifyModel(record.id))
         } finally {
             root.deleteRecursively()
