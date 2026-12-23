@@ -32,6 +32,25 @@ export function isValidUpstashRestTokenFormat(raw: string): boolean {
   return isValidPrintableAsciiSecret(raw);
 }
 
+/** Build the identical bounded, non-redirecting REST POST used by every Upstash store. */
+export function createUpstashRestRequest(
+  command: unknown[],
+  token: string,
+  timeoutMs: number,
+): RequestInit {
+  return {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(command),
+    redirect: 'error',
+    signal: AbortSignal.timeout(timeoutMs),
+    cache: 'no-store',
+  };
+}
+
 /** Normalize and validate the common HTTPS endpoint and bearer-token contract once. */
 export function resolveUpstashRestConnection(
   options: UpstashRestConnectionOptions,
