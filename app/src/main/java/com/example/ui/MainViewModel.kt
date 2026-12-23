@@ -721,11 +721,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         allowPrivateNetwork: Boolean? = null
     ) {
         _state.update { current ->
+            val nextEndpoint = endpointUrl?.trim()?.take(512) ?: current.lmStudio.endpointUrl
+            val endpointChanged = nextEndpoint != current.lmStudio.endpointUrl
             current.copy(
                 lmStudio = current.lmStudio.copy(
-                    endpointUrl = endpointUrl?.take(512) ?: current.lmStudio.endpointUrl,
+                    endpointUrl = nextEndpoint,
                     modelId = modelId?.take(256) ?: current.lmStudio.modelId,
-                    allowPrivateNetwork = allowPrivateNetwork ?: current.lmStudio.allowPrivateNetwork
+                    allowPrivateNetwork = allowPrivateNetwork ?: current.lmStudio.allowPrivateNetwork,
+                    reachable = if (endpointChanged) false else current.lmStudio.reachable,
+                    discoveredModels = if (endpointChanged) emptyList() else current.lmStudio.discoveredModels,
+                    catalogModels = if (endpointChanged) emptyList() else current.lmStudio.catalogModels,
+                    downloadStatus = if (endpointChanged) null else current.lmStudio.downloadStatus
                 )
             )
         }
@@ -920,6 +926,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             append("; audio style: ").append(spec.audioStyle)
             if (spec.mechanics.isNotEmpty()) append("; mechanics: ").append(spec.mechanics.take(8).joinToString(", "))
             if (spec.controls.isNotEmpty()) append("; controls: ").append(spec.controls.take(6).joinToString(", "))
+            if (spec.proposals.isNotEmpty()) append("; design proposals: ").append(spec.proposals.take(6).joinToString(", "))
         }.take(2_048)
         val blueprint = MeshAndBlueprintGenerators.generateCompleteGameBlueprint(
             seed = _state.value.sandboxSeed,
