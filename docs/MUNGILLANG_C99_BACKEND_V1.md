@@ -57,3 +57,9 @@ The backend emits C99 source; it does not include or invoke a native C compiler.
 4. Run ASan/UBSan and deterministic fuzzing on generated and externally supplied IR.
 5. Verify byte-for-byte reproducibility for a pinned compiler/backend version.
 6. Benchmark code size, stack use, runtime and memory on Android ARMv7/ARM64 devices at the configured `minSdk 21` baseline, including physical ARMv7/ARM64 profiling.
+
+## Host-call / native AI boundary
+
+Typed IR v1 and the C99 backend currently have no external host-import mechanism, string/byte-array types, or opaque-handle types. Therefore `.mg` source cannot directly invoke llama.cpp, transport arbitrary prompts, or replace Android JNI today. Do not simulate this with integer-to-pointer casts, generated raw symbol names, or unrestricted C `extern` declarations.
+
+A future versioned extension must define typed host imports in the module manifest/IR, verifier rules, capability allowlists, fixed-width status codes, caller-owned bounded buffers, opaque integer handles, cancellation semantics, and deterministic test fixtures. The Android app will still need a minimal JNI ABI shim for Kotlin/native interop; Mungil Language should own deterministic task policy and call only the explicitly permitted host ABI. Native model inference remains in llama.cpp. The host-call extension must be implemented consistently across C99, MBIN2, and WASM or explicitly declare a backend capability gap; it must not silently change semantics between targets.
