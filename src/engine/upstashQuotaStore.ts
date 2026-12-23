@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { ClientRateLimitInfo, Store } from 'express-rate-limit';
 import { readBoundedResponseText } from './runtime/core.ts';
-import { resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 export interface UpstashQuotaStoreOptions extends UpstashRestConnectionOptions {
   windowMs: number;
