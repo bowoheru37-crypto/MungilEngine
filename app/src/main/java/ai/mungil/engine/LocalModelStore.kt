@@ -218,13 +218,20 @@ class LocalModelStore(
         if (manifest.models.size > MAX_MODELS) throw IOException("Model catalog limit reached.")
         val temp = File(root, ".$MANIFEST_FILE.tmp")
         val target = File(root, MANIFEST_FILE)
+        val backup = File(root, ".$MANIFEST_FILE.bak")
         try {
             FileOutputStream(temp).use { output ->
                 output.write(json.encodeToString(manifest).toByteArray(Charsets.UTF_8))
                 output.fd.sync()
             }
-            if (target.exists() && !target.delete()) throw IOException("Unable to replace model manifest.")
-            if (!temp.renameTo(target)) throw IOException("Unable to finalize model manifest.")
+            if (backup.exists() && !backup.delete()) throw IOException("Unable to clear stale manifest backup.")
+            val hadTarget = target.exists()
+            if (hadTarget && !target.renameTo(backup)) throw IOException("Unable to stage current model manifest.")
+            if (!temp.renameTo(target)) {
+                if (hadTarget) backup.renameTo(target)
+                throw IOException("Unable to finalize model manifest.")
+            }
+            backup.delete()
         } finally {
             temp.delete()
         }
@@ -268,10 +275,11 @@ class LocalModelStore(
 
     private fun validateSource(value: String) {
         require(value.length <= 2_048 && value.none { it.isISOControl() }) { "Model source is invalid." }
+        if (value == "local-import") return
         val uri = try { URI(value) } catch (_: Exception) { throw IllegalArgumentException("Model source URI is invalid.") }
         require(uri.scheme == "https" && !uri.host.isNullOrBlank() && uri.userInfo == null &&
             uri.query == null && uri.fragment == null) {
-            "Model source must be an HTTPS URI without credentials, query, or fragment."
+            "Model source must be HTTPS or the local-import marker, without credentials, query, or fragment."
         }
     }
 
