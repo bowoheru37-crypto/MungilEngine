@@ -7,7 +7,12 @@ import java.io.IOException
 
 /** Android Storage Access Framework bridge backed by app-private, no-backup storage. */
 class AndroidLocalModelStore(context: Context) {
-    private val store = LocalModelStore(File(context.applicationContext.noBackupFilesDir, "models"))
+    private val appContext = context.applicationContext
+    private val store = LocalModelStore(File(appContext.noBackupFilesDir, "models"))
+    private val downloader = LocalModelDownloader(
+        store = store,
+        stagingDirectory = File(appContext.noBackupFilesDir, "model-downloads")
+    )
 
     suspend fun importFromUri(
         uri: Uri,
@@ -29,6 +34,11 @@ class AndroidLocalModelStore(context: Context) {
             runtimeCompatibility = runtimeCompatibility
         )
     }
+
+    suspend fun downloadFromHttps(
+        spec: LocalModelDownloadSpec,
+        onProgress: (LocalModelDownloadProgress) -> Unit = {}
+    ): LocalModelRecord = downloader.download(spec, onProgress)
 
     suspend fun listModels(): List<LocalModelRecord> = store.listModels()
     suspend fun findModel(modelId: String): LocalModelRecord? = store.findModel(modelId)
