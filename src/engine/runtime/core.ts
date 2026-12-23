@@ -847,6 +847,12 @@ export function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** Encode UTF-8 text as base64 consistently in Node and older browser runtimes. */
+export function utf8ToBase64(value: string): string {
+  if (typeof Buffer !== 'undefined') return Buffer.from(value, 'utf8').toString('base64');
+  return btoa(unescape(encodeURIComponent(value)));
+}
+
 export function truncateCodePoints(value: string, maxCodePoints: number): string {
   if (maxCodePoints <= 0) return '';
   // UTF-16 code units are never fewer than Unicode code points, making length check a safe O(1) fast path.
