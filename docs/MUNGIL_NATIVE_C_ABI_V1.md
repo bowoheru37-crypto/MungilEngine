@@ -39,6 +39,25 @@ The existing world ABI must not be overloaded with inference functions. Local AI
 - The native inference owner is llama.cpp. Mungil-generated C99 is compiled into the trusted app library and calls only explicitly linked host ABI functions after verifier and capability checks. Untrusted `.mg` code must continue to run through the bounded MBIN2/WASM sandbox, not as native machine code.
 - API 21 CPU-only NDK compatibility, native resource lifetime, cancellation, and OOM behavior must be proven before enabling this adapter.
 
+## Android JNI backend contract gap (required before native implementation)
+
+The current Kotlin `LocalLlmBackend` contract exposes only `probe()` and `generate(request)`. It has no explicit model load/unload or cancellation operation. The current coordinator's coroutine timeout bounds the caller's wait, but it does not by itself prove that a blocking JNI/native generation call has stopped. Do not implement JNI as a blocking call and then treat coroutine cancellation as native cancellation.
+
+Before enabling a native backend, evolve the existing backend contract (without creating a second coordinator) to define:
+
+- **Model lifecycle:** explicit load/ready/unload semantics; one model handle per backend instance; reject generation before successful load and after unload.
+- **Cancellation:** a request-scoped cancellation token that reaches native code; native generation checks it between decode steps and returns a stable cancelled status. Coroutine cancellation must signal native cancellation and await worker termination before releasing model/context resources.
+- **Concurrency:** one active generation per model context for the first mobile implementation. Serialize load, generate, cancel, and unload; never free a context while a generation is in flight.
+- **Threading:** all model load and inference work runs on a bounded IO/native worker, never the Compose main thread, game tick, or render thread. Do not create an unbounded thread per request.
+- **Bounds:** validate canonical private model path, model file size/hash before load, context and output limits, prompt/system byte lengths, and response byte capacity on both Kotlin and native sides. Reject embedded NUL where a C string is used; prefer length-delimited UTF-8 buffers.
+- **Errors:** return stable status codes for invalid state/input, unsupported model, allocation/OOM, native failure, timeout, and cancellation. Do not pass native exception text or memory addresses across JNI.
+- **Lifetime:** use an opaque monotonically allocated Kotlin-visible handle, not a raw pointer. Native registry entries are invalidated exactly once on unload; stale handles fail closed. Ensure JNI global/local references and pinned arrays are released on every path.
+- **Recovery:** after OOM or native fault, mark the backend degraded, cancel/stop active work, release the context safely, and require a fresh explicit load/benchmark before READY.
+
+Keep the first release CPU-only. Do not add GPU backends, model downloads, planner logic, or a second provider registry in this JNI slice. The `LocalModelStore` remains the owner of model metadata and verified private files; the JNI backend consumes only a verified record/path supplied by the existing app layer.
+
+Acceptance tests must cover load failure, invalid GGUF, successful tiny-model generation, output truncation, cancellation during decode, repeated load/unload, concurrent requests, stale handles, OOM/error cleanup, and airplane-mode generation. Unit fakes are insufficient: API-21 instrumentation on a physical device/emulator and CI NDK cross-build evidence are required.
+
 ## Explicit next step
 
 This ABI exposes portable world operations, not Mungil program invocation. A future compiler-runtime ABI must add verified module representation and bounded typed calls only after existing Typed IR/WASM/MBIN2 semantics and ownership rules are specified. The local-AI host ABI is a separate contract and must not change ABI v1 world signatures or serialization formats.
