@@ -2071,3 +2071,6 @@ Remaining acceptance work: visual review across all 12 UI art styles and scene g
 - Crowd-neighbor selection uses one in-place bounded insertion path for both initial fill and nearest-neighbor replacement, retaining deterministic tie-breaking and fixed scratch storage.
 - Local provider-vault save and clear operations share one auth-generation-aware state/error handler; server-backed clear remains separate.
 - These latest changes have not been included in the previous jscpd snapshot and have not received local post-change test execution. Keep PR #677 Draft until exact-head CI and a fresh semantic scan pass.
+
+
+- Upstash quota, Provider Vault and Firebase revocation stores now build their REST POST request through `createUpstashRestRequest()`; response size limits, custom fetch support and per-domain error handling remain independent.
