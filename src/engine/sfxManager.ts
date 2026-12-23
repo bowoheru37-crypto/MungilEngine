@@ -14,7 +14,7 @@
  * - Pre-generated reusable mono white-noise `AudioBuffer` (zero GC churn per attack)
  * - Graceful degradation on minimal `AudioContext` mocks or headless/autoplay-restricted browsers
  */
-import { clampFinite } from './runtime/core.ts';
+import { clamp, clampFinite } from './runtime/core.ts';
 
 export const SFX_MAX_VOICES = 16;
 export const SHARD_COMBO_WINDOW_MS = 2500;
@@ -94,7 +94,7 @@ export interface WebAudioSfxManager {
 }
 
 export function computeShardStreakMultiplier(streakIndex: number): number {
-  const step = Math.max(0, Math.min(SHARD_MAX_COMBO_STEP, Math.floor(streakIndex)));
+  const step = clamp(Math.floor(streakIndex), 0, SHARD_MAX_COMBO_STEP);
   // Chromatic/pentatonic gentle upward transposition (~1 semitone per shard in combo)
   return Math.pow(2, step / 12);
 }
@@ -431,7 +431,7 @@ export function createWebAudioSfxManager(
       if (!canTrigger('shard', 40)) return false;
       const now = getNowMs();
       if (typeof comboHint === 'number' && Number.isFinite(comboHint)) {
-        shardStreak = Math.max(0, Math.min(SHARD_MAX_COMBO_STEP, Math.floor(comboHint)));
+        shardStreak = clamp(Math.floor(comboHint), 0, SHARD_MAX_COMBO_STEP);
       } else if (now - lastShardMs <= SHARD_COMBO_WINDOW_MS) {
         shardStreak = Math.min(SHARD_MAX_COMBO_STEP, shardStreak + 1);
       } else {
