@@ -34,7 +34,7 @@ export function isValidUpstashRestTokenFormat(raw: string): boolean {
 
 /** Build the identical bounded, non-redirecting REST POST used by every Upstash store. */
 export function createUpstashRestRequest(
-  command: unknown[],
+  command: unknown[] | string,
   token: string,
   timeoutMs: number,
 ): RequestInit {
@@ -44,7 +44,7 @@ export function createUpstashRestRequest(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(command),
+    body: typeof command === 'string' ? command : JSON.stringify(command),
     redirect: 'error',
     signal: AbortSignal.timeout(timeoutMs),
     cache: 'no-store',
