@@ -206,7 +206,7 @@ The JSON Schema is strict: unknown properties are rejected, required keys must b
 
 ### Text provider routing
 
-Supported provider IDs are `meta-model-api`, `lm-studio`, `google-gemini`, `groq`, `cloudflare-workers-ai`, and `openrouter`.
+Supported provider IDs include `meta-model-api`, `lm-studio`, `google-gemini`, `openai`, `groq`, `cerebras`, `nvidia-nim`, `mistral`, `cohere`, `cloudflare-workers-ai`, `huggingface`, `github-models`, and `openrouter`. OpenAI text generation uses the server-only `OPENAI_API_KEY` and defaults to `gpt-4.1-mini` (override with `OPENAI_TEXT_MODEL`); it is excluded when `MUNGIL_AI_FREE_ONLY` is enabled because OpenAI API usage is account-billed.
 
 - `auto` uses only server-configured provider credentials and follows the bounded fallback order.
 - `lm-studio` uses the official `@lmstudio/sdk` (`v2.1.0`) client over `ws:` / `wss:` with clean OpenAI-compatible HTTP fallback (`GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/embeddings`) when connecting to `http:` / `https:` endpoints that do not expose LM Studio WebSocket RPC.
