@@ -1,8 +1,8 @@
 # GitHub Actions Development History and Canonical Workflow Policy
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
-**Baseline reviewed:** `main` at `561dd545741a42d47ac9f0ee5e3f4f2d74ef9c79`  
-**Review date:** 20 December 2026  
+**Baseline reviewed:** `main` at `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`  
+**Review date:** 23 December 2026  
 **Purpose:** Preserve workflow decisions and verification evidence while removing duplicate execution. This file is the canonical narrative record; GitHub Actions run records remain the source of truth for individual run IDs, timestamps, logs and artifacts.
 
 ## 1. Development history
@@ -115,3 +115,15 @@ Do not delete workflows just because they are old, infrequently triggered, slow,
 The earlier mainline runs after PR #669 (51219042135 and 51219042105) were cancelled when PR #651 advanced main. Cancellation is not a test failure and is not a passing result. The workflow-scope skip on run 51219460954 is not Android source validation. A fresh run is required after the status-documentation commit, and any exact-head Android acceptance must still be recorded separately.
 
 **Policy reaffirmed:** workflow-only changes do not prove Android runtime compatibility; compileSdk upgrades must remain separate from minSdk 21; do not merge a dependency PR with failed Android build/instrumentation checks; a passing CI run does not establish live provider, production identity, cross-device recovery or physical-device acceptance.
+
+
+## 2026-12-23 exact-main CI reconciliation
+
+Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
+
+- Web & TypeScript CI run [51219883826](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219883826) passed Node 22/24/26, Dependency Review, and CodeQL C/C++, Python, JavaScript/TypeScript and Actions.
+- Android CI run [51219883823](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219883823) passed Android scope validation. Android JVM/build, instrumentation and API 21 jobs were skipped because the commit was documentation-only. Skips are not runtime acceptance.
+- Previous runs [51219789696](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219789696) and [51219789760](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51219789760) were cancelled by newer-main concurrency. They are superseded, not failures and not passes.
+- Open PR inventory remains #649 and #650. #649 is blocked by Navigation Compose 2.10.2 requiring compileSdk 37+ while the app uses 36. #650 is blocked by Firebase App Check Debug 20.1.1 requiring minSdk 24 while the product contract is API 21. Both require compatible dependency/toolchain changes and exact-head full Android validation; do not bypass AAR/manifest checks or raise minSdk.
+- PR #649 also upgrades kotlinx.serialization runtime to 1.13.0, whose published release notes identify Kotlin 2.4.10 as its compiler baseline, while the current Kotlin Gradle plugins remain 2.2.21. Treat this as an additional compatibility item to verify in the coordinated #353 toolchain matrix, not as an independently proven failure.
+
