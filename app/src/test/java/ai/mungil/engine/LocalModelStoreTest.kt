@@ -47,7 +47,7 @@ class LocalModelStoreTest {
         val root = createTempDir(prefix = "mungil-model-store-")
         try {
             val store = LocalModelStore(root, minimumFreeBytesAfterImport = 0)
-            assertThrowsIllegalArgument {
+            assertThrowsIOException {
                 runBlocking {
                     store.importGguf(
                         ByteArrayInputStream(ByteArray(64)),
