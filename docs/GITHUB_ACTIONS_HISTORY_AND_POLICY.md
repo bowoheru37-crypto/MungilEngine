@@ -136,3 +136,10 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - PR #650 head `3f85146844aeec19cc55e293b506d609ac821f4a`: Android run [51179887769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51179887769) failed manifest merge because Firebase App Check Debug 20.1.1 requires minSdk 24 against the app's API 21 floor. Keep minSdk 21; do not apply `tools:overrideLibrary`.
 - Both PRs remain open/unmerged. Their findings were posted to the PRs and issue #353. A green Dependency Review or Web/CodeQL matrix does not compensate for failed Android build/instrumentation. `mergeable=true` is GitHub's merge-conflict assessment, not acceptance evidence.
 - No dependency PR was merged and no Android toolchain/runtime behavior was changed as part of this audit. Keep issue #353 open until a coordinated, compatible toolchain/dependency change passes the complete exact-head matrix.
+
+
+## 2026-12-23 PR disposition correction
+
+- Dependabot split/recreated PR #649 as a single update, `kotlinx-coroutines 1.10.2 → 1.11.0`, at exact head `ec7c6dec792690f91eea183351d010be59fa98dd`. The prior API 37 Navigation/Lifecycle changes are no longer in this PR. Exact-head Web/TypeScript, CodeQL, Android build and instrumentation workflows are in progress; do not merge until all required jobs complete successfully.
+- PR #650 (Firebase BoM 35.3.0) is CLOSED WITHOUT MERGE after confirmed Firebase App Check Debug 20.1.1 minSdk 24 conflict. This is a rejected update, not a successful merge. Keep API 21; revisit only via a separately validated compatible dependency set.
+- Current open PR inventory: #649 only. Production remains HOLD pending exact-head CI and platform acceptance.
