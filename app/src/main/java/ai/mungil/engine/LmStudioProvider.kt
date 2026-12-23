@@ -146,7 +146,7 @@ class LmStudioProvider(private val config: LmStudioConfig) : StructuredAiProvide
     /** A provider descriptor is READY only after a successful probe. */
     fun descriptor(probedReady: Boolean = false): ProviderDescriptor = ProviderDescriptor(
         id = "lm-studio",
-        capabilities = setOf("chat", "structured-json", "model-list", "embeddings"),
+        capabilities = setOf("chat", "structured-json", "model-list", "model-catalog", "model-load", "model-unload", "model-download", "embeddings"),
         state = if (probedReady) ProviderState.READY else ProviderState.AVAILABLE,
         isLocal = true,
         isMetered = false,
