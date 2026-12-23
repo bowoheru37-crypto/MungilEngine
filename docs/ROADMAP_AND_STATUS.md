@@ -2032,3 +2032,10 @@ Remaining acceptance work: visual review across all 12 UI art styles and scene g
 - New focused PR #649 head: ec7c6dec792690f91eea183351d010be59fa98dd, based on main fd7b6bc80673b83c9b03be3ff51c5fd1b3442170. Dependency Review passed; Android scope classifier passed; Android build/instrumentation and Web/CodeQL jobs were still queued or running at this documentation checkpoint. Do not merge until all exact-head required jobs, including API 21, finish successfully.
 - Open PR inventory at this checkpoint: #649 only. #650 is closed unmerged. The previous five-update dependency batch is not accepted; the narrowed coroutine-only change is pending validation.
 - Issue #353 remains open for the coordinated Android toolchain and dependency compatibility work. Product minSdk remains 21 and compileSdk remains 36.
+
+
+## PR disposition correction — 23 December 2026
+
+- Dependabot recreated/split PR #649 into the single-dependency update `kotlinx-coroutines 1.10.2 → 1.11.0`, exact head `ec7c6dec792690f91eea183351d010be59fa98dd`. This removes the API-37-only Navigation/Lifecycle artifacts from the candidate. Web/TypeScript, CodeQL and Android checks for this exact head are still running; no merge is claimed.
+- PR #650 (Firebase BoM 35.3.0) is now CLOSED WITHOUT MERGE after its confirmed API 24 App Check Debug conflict. This is a rejected dependency update, not a merged change. Reconsider only through a separately tested Firebase set that preserves API 21.
+- Current open PR inventory is now one item: #649. The API21 minimum is unchanged. Production remains HOLD until exact-head CI completes and required acceptance evidence is green.
