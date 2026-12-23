@@ -4,7 +4,7 @@ import {
   listRegisteredAssetMetadata,
   type AssetRegistryMetadata,
 } from './runtime/assetRegistry.ts';
-import { sanitizeAssetPath } from './runtime/core.ts';
+import { clamp, sanitizeAssetPath } from './runtime/core.ts';
 import {
   validateAndMigrateProjectDocument,
   type MungilProjectDocument,
@@ -118,7 +118,7 @@ export function computeArchiveExportPercent(
       return 10;
     case 'collecting_assets': {
       if (!Number.isFinite(totalItems) || totalItems <= 0) return 70;
-      const ratio = Math.max(0, Math.min(1, processedItems / totalItems));
+      const ratio = clamp(processedItems / totalItems, 0, 1);
       return Math.round(15 + ratio * 60);
     }
     case 'packaging_zip':
