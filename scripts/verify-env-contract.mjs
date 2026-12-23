@@ -87,6 +87,7 @@ const expectedNonSecrets = [
 
 const secretPresenceKeys = [
   'GEMINI_API_KEY',
+  'OPENAI_API_KEY',
   'MUNGIL_API_TOKEN',
   'MUNGIL_REDIS_REST_URL',
   'MUNGIL_REDIS_REST_TOKEN',

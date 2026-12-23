@@ -2422,6 +2422,7 @@ export async function createApp(options: {
     const supportedTextProviders: readonly TextAiProviderId[] = [
       'meta-model-api',
       'google-gemini',
+      'openai',
       'groq',
       'cerebras',
       'nvidia-nim',

@@ -67,6 +67,7 @@ export interface StructuredPromptOptions {
 export type TextAiProviderId =
   | 'meta-model-api'
   | 'google-gemini'
+  | 'openai'
   | 'groq'
   | 'cerebras'
   | 'nvidia-nim'
@@ -81,6 +82,7 @@ export type TextAiProviderId =
 export const SUPPORTED_TEXT_AI_PROVIDERS: readonly TextAiProviderId[] = [
   'meta-model-api',
   'google-gemini',
+  'openai',
   'groq',
   'cerebras',
   'nvidia-nim',
@@ -104,6 +106,7 @@ export interface TextAiProviderOverride {
 const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
   'meta-model-api': PROMPT_DIRECTOR_MODEL,
   'google-gemini': 'gemini-4-hydrogen',
+  openai: 'gpt-4.1-mini',
   groq: 'openai/gpt-oss-120b',
   cerebras: 'llama3.3-70b',
   'nvidia-nim': 'openai/gpt-oss-20b',
@@ -118,6 +121,7 @@ const DEFAULT_MODEL_IDS: Record<TextAiProviderId, string> = {
 
 const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> = {
   'google-gemini': ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-neon', 'gemini-helium'],
+  // OpenAI API is paid/account-billed; intentionally excluded from free-only routing.
   groq: ['openai/gpt-oss-120b'],
   cerebras: ['llama3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'],
   'nvidia-nim': ['openai/gpt-oss-20b'],
@@ -133,6 +137,8 @@ const FREE_ONLY_MODEL_IDS: Partial<Record<TextAiProviderId, readonly string[]>> 
 const SAFE_SERVER_MODEL_OVERRIDES: Record<TextAiProviderId, readonly string[]> = {
   'meta-model-api': ['muse-wonder-1.0'],
   'google-gemini': ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-neon', 'gemini-helium'],
+  openai: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o-mini'],
+  // OpenAI API is paid/account-billed; intentionally excluded from free-only routing.
   groq: ['openai/gpt-oss-120b'],
   cerebras: ['llama3.3-70b', 'qwen-3-32b', 'gpt-oss-120b'],
   'nvidia-nim': ['openai/gpt-oss-20b'],
@@ -388,7 +394,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
   if (override) {
     const scopedEnv: Record<string, string | undefined> = { ...env };
     for (const key of [
-      'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY',
+      'META_MODEL_API_KEY', 'META_API_KEY', 'MODEL_API_KEY', 'GEMINI_API_KEY', 'OPENAI_API_KEY',
       'GROQ_API_KEY', 'CEREBRAS_API_KEY', 'NVIDIA_API_KEY', 'MISTRAL_API_KEY',
       'COHERE_API_KEY', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
       'HF_TOKEN', 'HUGGINGFACE_API_KEY', 'GITHUB_MODELS_TOKEN', 'OPENROUTER_API_KEY',
@@ -397,6 +403,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     const keyMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_MODEL_API_KEY',
       'google-gemini': 'GEMINI_API_KEY',
+      openai: 'OPENAI_API_KEY',
       groq: 'GROQ_API_KEY',
       cerebras: 'CEREBRAS_API_KEY',
       'nvidia-nim': 'NVIDIA_API_KEY',
@@ -411,6 +418,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     const modelMap: Record<TextAiProviderId, string> = {
       'meta-model-api': 'META_TEXT_MODEL',
       'google-gemini': 'GEMINI_TEXT_MODEL',
+      openai: 'OPENAI_TEXT_MODEL',
       groq: 'GROQ_TEXT_MODEL',
       cerebras: 'CEREBRAS_TEXT_MODEL',
       'nvidia-nim': 'NVIDIA_TEXT_MODEL',
@@ -500,6 +508,12 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
       }),
       readText: geminiText,
     });
+  }
+
+  const openAiKey = effectiveEnv.OPENAI_API_KEY?.trim();
+  if (openAiKey) {
+    const model = effectiveEnv.OPENAI_TEXT_MODEL?.trim() || DEFAULT_MODEL_IDS.openai;
+    attempts.push(buildOpenAiAttempt('openai', model, 'https://api.openai.com/v1/chat/completions', openAiKey, serialized));
   }
 
   const groqKey = effectiveEnv.GROQ_API_KEY?.trim();
@@ -613,6 +627,7 @@ function buildAttempts(input: unknown, env: Record<string, string | undefined>, 
     'meta-model-api': 10,
     ollama: 16,
     'google-gemini': 20,
+    openai: 25,
     groq: 30,
     cerebras: 32,
     'nvidia-nim': 35,

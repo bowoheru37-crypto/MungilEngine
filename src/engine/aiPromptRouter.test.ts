@@ -480,3 +480,69 @@ test('router strips server OLLAMA_API_KEY on endpoint override and extracts uppe
   assert.equal(res?.provider, 'ollama');
   assert.equal(seenAuth, '');
 });
+
+test('OpenAI uses the official Chat Completions endpoint and server-side key', async () => {
+  let calledUrl = '';
+  let authorization = '';
+  let requestedModel = '';
+  const fetchMock: typeof fetch = async (input, init) => {
+    calledUrl = String(input);
+    authorization = new Headers(init?.headers).get('authorization') ?? '';
+    const body = JSON.parse(String(init?.body)) as { model?: string; response_format?: { type?: string } };
+    requestedModel = body.model ?? '';
+    assert.equal(body.response_format?.type, 'json_object');
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '{"openai":true}' } }],
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create an original puzzle game.' },
+    (text) => text.includes('"openai":true'),
+    { OPENAI_API_KEY: 'server-openai-test-key', MUNGIL_AI_FREE_ONLY: 'false' },
+    fetchMock,
+  );
+  assert.equal(calledUrl, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(authorization, 'Bearer server-openai-test-key');
+  assert.equal(requestedModel, 'gpt-4.1-mini');
+  assert.equal(result?.provider, 'openai');
+  assert.equal(JSON.stringify(result).includes('server-openai-test-key'), false);
+});
+
+test('OpenAI is not silently used when free-only routing is enabled', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return new Response('{}', { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Create a game.' },
+    () => true,
+    { OPENAI_API_KEY: 'server-openai-test-key' },
+    fetchMock,
+  );
+  assert.equal(result, null);
+  assert.equal(calls, 0);
+});
+
+test('request-scoped OpenAI selection uses only the selected server credential', async () => {
+  let calledUrl = '';
+  let authorization = '';
+  const fetchMock: typeof fetch = async (input, init) => {
+    calledUrl = String(input);
+    authorization = new Headers(init?.headers).get('authorization') ?? '';
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: '{"selectedOpenAI":true}' } }],
+    }), { status: 200 });
+  };
+  const result = await generateStructuredPrompt(
+    { prompt: 'Generate a platform game.' },
+    (text) => text.includes('"selectedOpenAI":true'),
+    { OPENAI_API_KEY: 'server-openai-key', GEMINI_API_KEY: 'server-gemini-key', MUNGIL_AI_FREE_ONLY: 'false' },
+    fetchMock,
+    { provider: 'openai' },
+  );
+  assert.equal(calledUrl, 'https://api.openai.com/v1/chat/completions');
+  assert.equal(authorization, 'Bearer server-openai-key');
+  assert.equal(result?.provider, 'openai');
+  assert.equal(JSON.stringify(result).includes('server-openai-key'), false);
+});

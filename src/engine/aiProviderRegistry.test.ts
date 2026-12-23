@@ -19,6 +19,7 @@ test('provider registry exposes configuration state without secret values', () =
   assert.deepEqual(getConfiguredProvidersForTask('image-generation', cloudflareTextOnly).map((item) => item.id), ['local-fast-raster']);
   assert.equal(JSON.stringify(registry).includes('example-secret'), false);
   assert.equal(JSON.stringify(registry).includes('groq-secret'), false);
+  assert.equal(JSON.stringify(registry).includes('openai-secret'), false);
 });
 
 test('task routing returns only configured providers that support the requested task', () => {
@@ -26,12 +27,13 @@ test('task routing returns only configured providers that support the requested 
     GEMINI_API_KEY: 'gemini-secret',
     GROQ_API_KEY: 'groq-secret',
     OPENROUTER_API_KEY: 'router-secret',
+    OPENAI_API_KEY: 'openai-secret',
   };
   assert.deepEqual(
     getConfiguredProvidersForTask('text', env).map((item) => item.id),
-    ['google-gemini', 'groq', 'openrouter'],
+    ['google-gemini', 'openai', 'groq', 'openrouter'],
   );
-  assert.deepEqual(getConfiguredProvidersForTask('coding', env), []);
+  assert.deepEqual(getConfiguredProvidersForTask('coding', env).map((item) => item.id), ['openai']);
   assert.deepEqual(getConfiguredProvidersForTask('speech-to-text', env), []);
   assert.deepEqual(getConfiguredProvidersForTask('image-generation', env).map((item) => item.id), ['local-fast-raster']);
 });
@@ -201,4 +203,13 @@ test('Pollinations is registered as a conditional server-side image adapter with
     getAiProviderRegistry({ MUNGIL_T2I_02_API_KEY: 'sk_valid_secret_123456', MUNGIL_T2I_02_MODEL: 'invalid model' }).find((item) => item.id === 'pollinations-ai')?.configured,
     false,
   );
+});
+
+test('OpenAI is registered as a server-side text and coding provider', () => {
+  const providers = getAiProviderRegistry({ OPENAI_API_KEY: 'server-openai-test-key' });
+  const openai = providers.find((provider) => provider.id === 'openai');
+  assert.ok(openai);
+  assert.deepEqual(openai.implementedTasks, ['text', 'coding']);
+  assert.equal(openai.configured, true);
+  assert.equal(JSON.stringify(openai).includes('server-openai-test-key'), false);
 });

@@ -43,7 +43,8 @@ Create these as **Environment secrets** in each environment, using the matching 
 | `MUNGIL_API_TOKEN` | Server-to-server gateway bearer token; required for protected API/MCP machine clients in production |
 | `GEMINI_API_KEY` | Gemini text and multimodal provider |
 | `GROQ_API_KEY` | Groq text provider |
-| `OPENAI_API_KEY` | OpenAI provider credential slot; enable only where its adapter is configured |
+| `OPENAI_API_KEY` | Server-only OpenAI text/coding provider credential; never expose to browser or mobile clients |
+| `OPENAI_TEXT_MODEL` | Optional OpenAI model ID; defaults to `gpt-4.1-mini` and server-side overrides are allow-listed |
 | `OPENROUTER_API_KEY` | OpenRouter provider |
 | `META_MODEL_API_KEY` | Preferred Meta model credential |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare Workers AI |
