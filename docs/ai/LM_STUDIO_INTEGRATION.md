@@ -12,6 +12,18 @@ MungilEngine currently has a **native Android Kotlin integration** for LM Studio
 
 This is deliberate SDK retirement, not proof of feature parity or a completed dependency-free Web REST replacement.
 
+## Ollama server/VPS provider contract
+
+The Web server-side prompt router already has an Ollama OpenAI-compatible text adapter. Its canonical environment contract is:
+
+- `OLLAMA_BASE_URL`: exact origin only. Local development may use `http://127.0.0.1:11434`; hosted Vercel requires public HTTPS with a publicly resolvable host.
+- `OLLAMA_API_KEY`: optional Bearer token for an authenticated reverse proxy; Ollama itself does not provide this authentication layer by default.
+- `OLLAMA_TEXT_MODEL`: explicit model ID, for example `qwen2.5:7b`; model must be installed and allowed by the active free-only/model policy.
+
+For a VPS, keep Ollama bound to a private interface and put it behind a TLS reverse proxy with authentication, request-size limits and network allowlisting. Do not expose port 11434 directly to the public internet. Vercel cannot reach a private RFC1918 VPS address unless a supported private connectivity path exists; use a reachable HTTPS origin instead. Never put the token in browser code or commit it to the repository.
+
+The Web router currently supports structured text prompt generation over the OpenAI-compatible chat-completions route. This does not imply model pull/unload management, embeddings, native Ollama vision, streaming UI, image generation or GPU telemetry are integrated in the Web app. Those remain separate acceptance items.
+
 ## Android Ollama local runtime
 
 The Android local runtime can also use an Ollama server through its OpenAI-compatible endpoints. `OllamaLocalAiBackend` implements the existing `LocalLlmBackend` contract and reuses `LmStudioProvider` for bounded `GET /v1/models` and `POST /v1/chat/completions`; it does not create a second HTTP client or coordinator.
