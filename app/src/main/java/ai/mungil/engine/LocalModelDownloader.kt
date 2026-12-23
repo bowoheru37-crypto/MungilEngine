@@ -125,8 +125,13 @@ class LocalModelDownloader(
                 val responseEtag = connection.getHeaderField("ETag")?.takeIf { it.isNotBlank() }
                 if (status == HttpURLConnection.HTTP_PARTIAL) {
                     val range = parseContentRange(connection.getHeaderField("Content-Range"))
-                    if (offset <= 0L || range.first != offset) {
+                    if (offset <= 0L || range.first != offset || range.second != range.third - 1L) {
                         throw IOException("Model server returned an invalid resume range.")
+                    }
+                    if (expectedTotal != null && expectedTotal != range.third) {
+                        partial.delete()
+                        metadata.delete()
+                        throw IOException("Model size changed during resume; retry the download.")
                     }
                     if (etag != null && responseEtag != etag) {
                         partial.delete()
@@ -148,6 +153,9 @@ class LocalModelDownloader(
                 if (partial.length() > total) {
                     partial.delete()
                     throw IOException("Existing partial model is larger than the server object.")
+                }
+                if (total > (Long.MAX_VALUE - minimumFreeBytes) / 2L) {
+                    throw IOException("Required model storage exceeds the supported size range.")
                 }
                 val requiredFree = total * 2L + minimumFreeBytes
                 if (stagingDirectory.usableSpace < requiredFree) {
