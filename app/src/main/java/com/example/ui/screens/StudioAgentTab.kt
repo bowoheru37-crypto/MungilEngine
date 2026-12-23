@@ -399,7 +399,7 @@ fun StudioAgentTab(
                                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("lm_studio_catalog_btn")
                                 ) { Text(if (lmState.modelManagementBusy) "Working..." else "Refresh Catalog") }
                                 OutlinedButton(
-                                    onClick = { viewModel.downloadLmStudioModel(lmState.modelId, modelQuantization.ifBlank { null }, lmState.endpointUrl, lmState.allowPrivateNetwork, lmToken) },
+                                    onClick = { viewModel.downloadLmStudioModel(lmState.modelId, modelQuantization.takeIf { it.isNotBlank() }, lmState.endpointUrl, lmState.allowPrivateNetwork, lmToken) },
                                     enabled = !lmState.modelManagementBusy && lmState.modelId.isNotBlank(),
                                     modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("lm_studio_download_btn")
                                 ) { Text("Download Model") }
