@@ -16,7 +16,7 @@ import {
   type RenderPixelSpriteOptions,
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
-import { base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb } from './runtime/core.ts';
+import { base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb, utf8ToBase64 } from './runtime/core.ts';
 import { inspectAssetBytes } from './storage.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
@@ -109,10 +109,7 @@ export function encodeRgbaToCrispDataUrl(
   }
   const shapeRendering = renderingMode === 'pixel-grid' ? 'crispEdges' : 'geometricPrecision';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="${shapeRendering}">${rects.join('')}</svg>`;
-  const base64 =
-    typeof Buffer !== 'undefined'
-      ? Buffer.from(svg, 'utf8').toString('base64')
-      : btoa(unescape(encodeURIComponent(svg)));
+  const base64 = utf8ToBase64(svg);
   return `data:image/svg+xml;base64,${base64}`;
 }
 
