@@ -62,6 +62,28 @@ class LocalModelDownloader(
     ): LocalModelRecord = withContext(Dispatchers.IO) {
         mutex.withLock {
             val source = validateSource(spec.sourceUrl)
+            require(spec.license.isNotBlank() && spec.license.length <= 128 && spec.license.none { it.isISOControl() }) {
+                "Model license is invalid."
+            }
+            require(spec.revision == null || spec.revision.length in 1..128 && spec.revision.none { it.isISOControl() }) {
+                "Model revision is invalid."
+            }
+            require(spec.quantization == null || spec.quantization.matches(Regex("[A-Za-z0-9_.+-]{1,32}"))) {
+                "Model quantization is invalid."
+            }
+            require(spec.publisherSha256 == null || spec.publisherSha256.matches(Regex("[a-fA-F0-9]{64}"))) {
+                "Publisher SHA-256 is invalid."
+            }
+            require(spec.runtimeCompatibility.isNotBlank() && spec.runtimeCompatibility.length <= 128) {
+                "Runtime compatibility metadata is invalid."
+            }
+
+            val existing = store.findModel(spec.modelId)
+            if (existing != null) {
+                if (store.verifyModel(spec.modelId)) return@withLock existing
+                throw IOException("A model with this identifier exists but failed integrity verification.")
+            }
+
             val key = sha256(spec.modelId.toByteArray(Charsets.UTF_8)).take(32)
             val partial = File(stagingDirectory, "$key.gguf.part")
             val metadata = File(stagingDirectory, "$key.properties")
@@ -75,7 +97,7 @@ class LocalModelDownloader(
 
             val context = currentCoroutineContext()
             var offset = partial.takeIf { it.isFile }?.length() ?: 0L
-            var etag = properties.getProperty("etag")?.takeIf { it.isNotBlank() }
+            val etag = properties.getProperty("etag")?.takeIf { it.isNotBlank() }
             var expectedTotal = properties.getProperty("total")?.toLongOrNull()
 
             // Recover a fully downloaded staging file after process death without
@@ -84,8 +106,8 @@ class LocalModelDownloader(
                 return@withLock importCompleted(spec, partial, metadata)
             }
 
-            // Resume only with a strong server validator. Without one, restart
-            // from byte zero rather than risk concatenating different revisions.
+            // Resume only with a server validator. Without one, restart from
+            // byte zero rather than risk concatenating different model revisions.
             if (offset > 0L && etag.isNullOrBlank()) {
                 partial.delete()
                 metadata.delete()
@@ -106,7 +128,7 @@ class LocalModelDownloader(
                     if (offset <= 0L || range.first != offset) {
                         throw IOException("Model server returned an invalid resume range.")
                     }
-                    if (etag != null && responseEtag != null && etag != responseEtag) {
+                    if (etag != null && responseEtag != etag) {
                         partial.delete()
                         metadata.delete()
                         throw IOException("Model revision changed during resume; retry the download.")
@@ -193,29 +215,34 @@ class LocalModelDownloader(
         repeat(MAX_REDIRECTS + 1) { hop ->
             validateAllowedHost(current)
             val connection = connectionFactory(URL(current.toString()))
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = READ_TIMEOUT_MS
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept", "application/octet-stream")
-            connection.setRequestProperty("Accept-Encoding", "identity")
-            connection.setRequestProperty("User-Agent", "MungilEngine-LocalModel/1")
-            if (offset > 0L) {
-                connection.setRequestProperty("Range", "bytes=$offset-")
-                if (!etag.isNullOrBlank()) connection.setRequestProperty("If-Range", etag)
-            }
+            try {
+                connection.instanceFollowRedirects = false
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = READ_TIMEOUT_MS
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("Accept", "application/octet-stream")
+                connection.setRequestProperty("Accept-Encoding", "identity")
+                connection.setRequestProperty("User-Agent", "MungilEngine-LocalModel/1")
+                if (offset > 0L) {
+                    connection.setRequestProperty("Range", "bytes=$offset-")
+                    if (!etag.isNullOrBlank()) connection.setRequestProperty("If-Range", etag)
+                }
 
-            val status = connection.responseCode
-            if (status in REDIRECT_CODES) {
-                val location = connection.getHeaderField("Location")
-                    ?: run { connection.disconnect(); throw IOException("Model redirect omitted its Location header.") }
-                val next = current.resolve(location)
+                val status = connection.responseCode
+                if (status in REDIRECT_CODES) {
+                    val location = connection.getHeaderField("Location")
+                        ?: throw IOException("Model redirect omitted its Location header.")
+                    val next = current.resolve(location)
+                    if (hop == MAX_REDIRECTS) throw IOException("Model download exceeded the redirect limit.")
+                    validateAllowedHost(next)
+                    connection.disconnect()
+                    current = next
+                } else {
+                    return connection
+                }
+            } catch (error: Exception) {
                 connection.disconnect()
-                if (hop == MAX_REDIRECTS) throw IOException("Model download exceeded the redirect limit.")
-                validateAllowedHost(next)
-                current = next
-            } else {
-                return connection
+                throw error
             }
         }
         throw IOException("Model download redirect limit exceeded.")
@@ -239,7 +266,7 @@ class LocalModelDownloader(
     private fun validateAllowedHost(uri: URI) {
         val host = uri.host?.lowercase()
         if (uri.scheme != "https" || host == null || host !in ALLOWED_HOSTS ||
-            uri.userInfo != null || uri.port !in setOf(-1, 443)) {
+            uri.userInfo != null || uri.port !in setOf(-1, 443) || uri.fragment != null) {
             throw IOException("Model download redirect host is not allowlisted.")
         }
     }
