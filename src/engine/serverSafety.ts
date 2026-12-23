@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { clampFinite, isPlainRecord } from './runtime/core.ts';
+import { clampFinite, isPlainRecord, isValidPrintableAsciiSecret } from './runtime/core.ts';
 import { isValidUpstashRestTokenFormat, isValidUpstashRestUrlFormat } from './upstashRest.ts';
 
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
@@ -761,9 +761,7 @@ function extractVaultKeyBuffersForComparison(raw: string): Buffer[] {
 }
 
 export function isValidServerGeminiApiKey(raw: string | undefined): boolean {
-  if (typeof raw !== 'string') return false;
-  const trimmed = raw.trim();
-  return trimmed.length >= 16 && trimmed.length <= 512 && /^[!-~]+$/.test(trimmed);
+  return isValidPrintableAsciiSecret(raw);
 }
 
 function fixedWidthSecretEquals(a: string, b: string): boolean {
