@@ -1,0 +1,210 @@
+package ai.mungil.engine
+
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.Properties
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlinx.coroutines.runBlocking
+
+class LocalModelDownloaderTest {
+    @Test
+    fun downloadsAndPublishesOnlyVerifiedGguf() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-test-")
+        try {
+            val bytes = validGguf()
+            val connection = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_OK,
+                bytes,
+                mapOf("Content-Length" to bytes.size.toString(), "ETag" to "\"revision-1\"")
+            )
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                File(root, "staging"),
+                minimumFreeBytes = 0,
+                connectionFactory = { connection }
+            )
+
+            val record = downloader.download(
+                LocalModelDownloadSpec(
+                    modelId = MODEL_ID,
+                    sourceUrl = SOURCE,
+                    license = "Apache-2.0",
+                    publisherSha256 = sha256(bytes)
+                )
+            )
+
+            assertEquals(bytes.size.toLong(), record.sizeBytes)
+            assertTrue(store.verifyModel(MODEL_ID))
+            assertEquals("bytes=0-", connection.requests["Range"])
+            assertFalse(File(root, "staging").listFiles().orEmpty().any { it.name.endsWith(".part") })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resumesPartialTransferUsingRangeAndEtag() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-resume-")
+        try {
+            val bytes = validGguf()
+            val staging = File(root, "staging").apply { mkdirs() }
+            val key = sha256(MODEL_ID.toByteArray(Charsets.UTF_8)).take(32)
+            val partial = File(staging, "$key.gguf.part")
+            partial.writeBytes(bytes.copyOfRange(0, 32))
+            FileOutputStream(File(staging, "$key.properties")).use { output ->
+                Properties().apply {
+                    setProperty("url", SOURCE)
+                    setProperty("etag", "\"revision-1\"")
+                    setProperty("total", bytes.size.toString())
+                }.store(output, null)
+            }
+
+            val connection = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_PARTIAL,
+                bytes.copyOfRange(32, bytes.size),
+                mapOf(
+                    "Content-Range" to "bytes 32-63/64",
+                    "Content-Length" to "32",
+                    "ETag" to "\"revision-1\""
+                )
+            )
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                staging,
+                minimumFreeBytes = 0,
+                connectionFactory = { connection }
+            )
+
+            val record = downloader.download(
+                LocalModelDownloadSpec(MODEL_ID, SOURCE, "Apache-2.0")
+            )
+
+            assertEquals(64L, record.sizeBytes)
+            assertEquals("bytes=32-", connection.requests["Range"])
+            assertTrue(store.verifyModel(MODEL_ID))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun rejectsRedirectToUntrustedOrPrivateHost() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-redirect-")
+        try {
+            val connection = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_MOVED_TEMP,
+                ByteArray(0),
+                mapOf("Location" to "http://127.0.0.1/model.gguf")
+            )
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                File(root, "staging"),
+                minimumFreeBytes = 0,
+                connectionFactory = { connection }
+            )
+
+            try {
+                downloader.download(LocalModelDownloadSpec(MODEL_ID, SOURCE, "Apache-2.0"))
+                throw AssertionError("Expected redirect rejection")
+            } catch (_: java.io.IOException) {
+                // Expected: no connection is opened to the redirect target.
+            }
+            assertTrue(store.listModels().isEmpty())
+            assertEquals(1, connection.disconnectCount)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun checksumMismatchNeverPublishesModel() = runBlocking {
+        val root = createTempDir(prefix = "mungil-download-checksum-")
+        try {
+            val bytes = validGguf()
+            val connection = FakeConnection(
+                URL(SOURCE),
+                HttpURLConnection.HTTP_OK,
+                bytes,
+                mapOf("Content-Length" to bytes.size.toString(), "ETag" to "\"revision-1\"")
+            )
+            val store = LocalModelStore(File(root, "models"), minimumFreeBytesAfterImport = 0)
+            val downloader = LocalModelDownloader(
+                store,
+                File(root, "staging"),
+                minimumFreeBytes = 0,
+                connectionFactory = { connection }
+            )
+
+            try {
+                downloader.download(
+                    LocalModelDownloadSpec(
+                        MODEL_ID, SOURCE, "Apache-2.0",
+                        publisherSha256 = "0".repeat(64)
+                    )
+                )
+                throw AssertionError("Expected checksum mismatch")
+            } catch (_: java.io.IOException) {
+                // Expected.
+            }
+            assertTrue(store.listModels().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private class FakeConnection(
+        url: URL,
+        private val status: Int,
+        private val body: ByteArray,
+        private val headers: Map<String, String>
+    ) : HttpURLConnection(url) {
+        val requests = mutableMapOf<String, String>()
+        var disconnectCount = 0
+
+        override fun connect() = Unit
+        override fun disconnect() { disconnectCount++ }
+        override fun usingProxy(): Boolean = false
+        override fun getResponseCode(): Int = status
+        override fun getHeaderField(name: String): String? =
+            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        override fun getInputStream() = ByteArrayInputStream(body)
+        override fun setRequestProperty(key: String, value: String) {
+            requests[key] = value
+        }
+    }
+
+    private fun validGguf(): ByteArray {
+        val bytes = ByteArray(64)
+        bytes[0] = 'G'.code.toByte()
+        bytes[1] = 'G'.code.toByte()
+        bytes[2] = 'U'.code.toByte()
+        bytes[3] = 'F'.code.toByte()
+        ByteBuffer.wrap(bytes, 4, 4).order(ByteOrder.LITTLE_ENDIAN).putInt(3)
+        ByteBuffer.wrap(bytes, 8, 8).order(ByteOrder.LITTLE_ENDIAN).putLong(1L)
+        ByteBuffer.wrap(bytes, 16, 8).order(ByteOrder.LITTLE_ENDIAN).putLong(1L)
+        return bytes
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    companion object {
+        private const val MODEL_ID = "ggml-org/Qwen3-0.6B-GGUF"
+        private const val SOURCE = "https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/model.gguf"
+    }
+}
