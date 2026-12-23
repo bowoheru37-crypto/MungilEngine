@@ -82,6 +82,7 @@ import {
   stripUnsafeKeysDeep,
   truncateCodePoints,
   uint8ToBase64,
+  utf8ToBase64,
   writeHexRgbNorm,
 } from '../engine/runtime/core';
 import { formatBytes } from '../engine/runtime/domUtils';
@@ -787,6 +788,7 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
 
   const bytes = new Uint8Array([77, 117, 110, 103, 105, 108]);
   assert.equal(uint8ToBase64(bytes), 'TXVuZ2ls');
+  assert.equal(Buffer.from(utf8ToBase64('Mungil ✓'), 'base64').toString('utf8'), 'Mungil ✓');
   assert.deepEqual(base64ToUint8('TXVuZ2ls'), bytes);
   assert.deepEqual(Array.from(base64ToUint8('AAECA/8=')), [0, 1, 2, 3, 255]);
   assert.deepEqual(base64ToUint8(''), new Uint8Array(0));
