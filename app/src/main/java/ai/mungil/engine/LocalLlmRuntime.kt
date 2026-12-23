@@ -162,6 +162,74 @@ class LocalLlmCoordinator(
     }
 }
 
+
+/**
+ * OpenAI-compatible Ollama endpoint configuration. Loopback HTTP is allowed
+ * for on-device development; private-LAN HTTP requires explicit opt-in.
+ */
+data class OllamaLocalLlmConfig(
+    val baseUrl: String = "http://127.0.0.1:11434",
+    val modelId: String,
+    val apiToken: String? = null,
+    val allowInsecurePrivateNetwork: Boolean = false,
+    val maxOutputTokens: Int = 384,
+    val connectTimeoutMs: Int = 4_000,
+    val readTimeoutMs: Int = 45_000
+) {
+    init {
+        require(modelId.isNotBlank() && modelId.length <= 256 && modelId.none { it.isISOControl() }) {
+            "Ollama model id is invalid."
+        }
+        require(maxOutputTokens in 16..512) { "Ollama output token limit is outside the mobile-safe range." }
+        require(connectTimeoutMs in 500..30_000 && readTimeoutMs in 1_000..120_000) {
+            "Ollama timeout is outside the allowed range."
+        }
+        require(apiToken == null || (apiToken.length <= 4_096 && apiToken.none { it.code == 10 || it.code == 13 })) {
+            "Ollama API token is invalid."
+        }
+        LmStudioConfig.validateBaseUrl(baseUrl, allowInsecurePrivateNetwork || isLoopback(baseUrl))
+    }
+
+    fun permitsPrivateHttp(): Boolean = allowInsecurePrivateNetwork || isLoopback(baseUrl)
+
+    companion object {
+        private fun isLoopback(value: String): Boolean = try {
+            val host = URI(value.trim()).host?.lowercase()?.removePrefix("[")?.removeSuffix("]")
+            host != null && host in setOf("127.0.0.1", "localhost", "::1")
+        } catch (_: Exception) { false }
+    }
+}
+
+/** Ollama's OpenAI-compatible API reuses the existing bounded HTTP adapter. */
+class OllamaLocalAiBackend(config: OllamaLocalLlmConfig) : LocalLlmBackend {
+    override val id: String = "ollama-openai-compatible"
+    private val modelId = config.modelId
+    private val maxOutputTokens = config.maxOutputTokens
+    private val provider = LmStudioProvider(
+        LmStudioConfig(
+            baseUrl = config.baseUrl,
+            model = config.modelId,
+            apiToken = config.apiToken,
+            allowInsecurePrivateNetwork = config.permitsPrivateHttp(),
+            connectTimeoutMs = config.connectTimeoutMs,
+            readTimeoutMs = config.readTimeoutMs,
+            maxResponseBytes = 65_536
+        )
+    )
+
+    override suspend fun probe(): Boolean = modelId in provider.listModels()
+
+    override suspend fun generate(request: LocalLlmRequest): String =
+        provider.complete(
+            messages = listOf(
+                LmStudioMessage("system", request.systemInstruction),
+                LmStudioMessage("user", request.prompt)
+            ),
+            maxTokens = minOf(request.maxOutputTokens, maxOutputTokens),
+            temperature = request.temperature
+        )
+}
+
 /** Concrete backend for a llama.cpp server bound to 127.0.0.1 on the same device. */
 class LlamaCppLoopbackBackend(config: LocalLlmConfig) : LocalLlmBackend {
     override val id: String = "llama.cpp-loopback"

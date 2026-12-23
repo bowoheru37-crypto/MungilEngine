@@ -1,6 +1,9 @@
 package ai.mungil.engine
 
 import kotlinx.coroutines.runBlocking
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.nio.charset.StandardCharsets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,4 +68,62 @@ class LocalLlmRuntimeTest {
             return "local answer"
         }
     }
+
+    @Test
+    fun ollamaConfigRequiresTlsOrExplicitPrivateNetworkOptIn() {
+        OllamaLocalLlmConfig(modelId = "qwen3:4b")
+        assertThrowsIllegalArgument {
+            OllamaLocalLlmConfig(baseUrl = "http://192.168.1.20:11434", modelId = "qwen3:4b")
+        }
+        OllamaLocalLlmConfig(
+            baseUrl = "http://192.168.1.20:11434",
+            modelId = "qwen3:4b",
+            allowInsecurePrivateNetwork = true
+        )
+        assertThrowsIllegalArgument {
+            OllamaLocalLlmConfig(baseUrl = "http://example.com:11434", modelId = "qwen3:4b", allowInsecurePrivateNetwork = true)
+        }
+    }
+
+    @Test
+    fun ollamaBackendUsesExistingLocalCoordinatorAndOpenAiCompatibleContracts() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+        fun respond(exchange: com.sun.net.httpserver.HttpExchange, payload: String) {
+            val bytes = payload.toByteArray(StandardCharsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.createContext("/v1/models") { ex ->
+            requests.add("models:${ex.requestHeaders.getFirst("Authorization")}")
+            respond(ex, """{"data":[{"id":"qwen3:4b","object":"model"}]}""")
+        }
+        server.createContext("/v1/chat/completions") { ex ->
+            val body = ex.requestBody.readBytes().toString(StandardCharsets.UTF_8)
+            requests.add("chat:$body")
+            respond(ex, """{"choices":[{"message":{"content":"Ollama local response"}}]}""")
+        }
+        server.start()
+        try {
+            val config = OllamaLocalLlmConfig(
+                baseUrl = "http://127.0.0.1:${server.address.port}",
+                modelId = "qwen3:4b",
+                apiToken = "local-test-token"
+            )
+            val backend = OllamaLocalAiBackend(config)
+            val coordinator = LocalLlmCoordinator(backend, config.modelId)
+            val benchmark = coordinator.warmUpAndBenchmark()
+            assertTrue(benchmark.passed)
+            assertEquals(LocalLlmState.READY, coordinator.state)
+            val result = coordinator.generate(LocalLlmRequest("Explain deterministic movement"))
+            assertEquals("Ollama local response", result.text)
+            assertEquals(1, requests.count { it.startsWith("models:") })
+            assertTrue(requests.filter { it.startsWith("models:") }.all { it.endsWith("Bearer local-test-token") })
+            assertTrue(requests.any { it.startsWith("chat:") && it.contains("\"model\":\"qwen3:4b\"") })
+        } finally {
+            server.stop(0)
+        }
+    }
+
 }

@@ -315,16 +315,16 @@ fun StudioAgentTab(
 
                     Card(shape = RoundedCornerShape(16.dp)) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Optional LM Studio & Hybrid Planner", style = MaterialTheme.typography.titleMedium)
+                            Text("Optional Local AI (LM Studio / Ollama) & Hybrid Planner", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Tier 0 LocalAiCore stays authoritative. Enable LM Studio over HTTPS or private LAN for optional design review.",
+                                "Tier 0 LocalAiCore stays authoritative. Connect LM Studio (port 1234) or Ollama (port 11434) over HTTPS or explicit private LAN for optional structured design review.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedTextField(
                                 value = lmState.endpointUrl,
                                 onValueChange = { viewModel.updateLmStudioDraft(endpointUrl = it) },
-                                label = { Text("LM Studio Endpoint Origin") },
+                                label = { Text("Local AI Endpoint Origin") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth().testTag("lm_studio_endpoint_input")
                             )
@@ -364,7 +364,7 @@ fun StudioAgentTab(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Attach Optional LM Studio Review", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                Text("Attach Optional Local AI Review", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                                 Switch(
                                     checked = enableEnhancement,
                                     onCheckedChange = { enableEnhancement = it }
@@ -440,7 +440,7 @@ fun StudioAgentTab(
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                         plan.enhancement?.let { enh ->
-                                            Text("LM Studio Review: ${enh.summary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                            Text("Local AI Review: ${enh.summary}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                                             enh.suggestions.forEach { tip ->
                                                 Text("• $tip", style = MaterialTheme.typography.labelSmall)
                                             }
