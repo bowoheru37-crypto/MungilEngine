@@ -114,3 +114,24 @@ Do not start phases 5–6 before Android storage/runtime and game-generation acc
 - Qwen2.5 1.5B official GGUF model card: https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF
 - Qwen2.5-Coder 1.5B official GGUF model card: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF
 - Qwen3 0.6B GGUF candidate: https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF
+
+## Binding implementation boundary (updated 23 December 2026)
+
+The existing Android owners remain `LocalLlmBackend`, `LocalLlmCoordinator`, and `LocalModelStore`. Mungil Language owns deterministic task policy and bounded capability decisions only after a versioned host-call contract is implemented. JNI is a thin Kotlin/native adapter; llama.cpp owns tensor inference. The current Typed IR v1/C99 backend lacks external host imports, strings/byte arrays, opaque handles, and FFI. Do not bypass those gaps with raw pointers, arbitrary symbols, or native compilation of untrusted `.mg`.
+
+The existing `mungil.v1` WASM host ABI is synchronous and simulation-scoped (`emit`, `spawn3d`, `roty`). Do not add blocking model inference to that ABI or its simulation command queue. Keep inference asynchronous through the existing coordinator, outside the deterministic VM/game tick. Validate model output against canonical `GameSpec` and existing asset/runtime contracts before use.
+
+The existing Kotlin backend currently has only `probe()` and `generate(request)`; explicit load/unload and native cancellation semantics are missing. Before JNI, add a request-scoped cancellation path that reaches native decode and waits for worker termination before unloading; serialize model lifecycle operations; use bounded workers, opaque handles, bounded length-delimited buffers, stable status codes, and safe OOM recovery. The first native release is CPU-only.
+
+The resumable downloader is now merged in PR #673. It stages partial transfers privately and only publishes through existing `LocalModelStore` validation/atomic import. This completes the downloader code/CI slice, not physical-device storage acceptance or offline inference.
+
+## Revised phases and release gates
+
+1. Model storage/import and resumable HTTPS downloader: implemented on main; physical API-21 storage-exhaustion validation remains open.
+2. Mungil Language typed host-call contract: specify and conformance-test compatible versioned imports across existing Typed IR/C99/MBIN2/WASM owners without changing world ABI v1.
+3. Android native runtime: pin llama.cpp only after API-21 CPU-only NDK proof; implement the thin JNI backend, model lifecycle, cancellation, bounded memory/context/output, and cleanup.
+4. Studio model UI and lifecycle integration using the existing app owners.
+5. End-to-end offline prompt → validated GameSpec → existing asset/blueprint pipeline → preview/playtest, with network audit.
+6. Browser/PWA and desktop only after Android runtime and game-generation acceptance pass.
+
+Production remains HOLD until physical API-21 device acceptance, airplane-mode inference, and validated offline GameSpec/playtest gates pass.
