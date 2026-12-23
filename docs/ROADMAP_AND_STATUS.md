@@ -2073,4 +2073,4 @@ Remaining acceptance work: visual review across all 12 UI art styles and scene g
 - These latest changes have not been included in the previous jscpd snapshot and have not received local post-change test execution. Keep PR #677 Draft until exact-head CI and a fresh semantic scan pass.
 
 
-- Upstash quota, Provider Vault and Firebase revocation stores now build their REST POST request through `createUpstashRestRequest()`; response size limits, custom fetch support and per-domain error handling remain independent.
+- Upstash quota, Provider Vault, production-run journal and MCP OAuth stores now build their REST POST request through `createUpstashRestRequest()`; the builder also accepts a pre-serialized body so MCP OAuth retains its preflight payload-size check without a second serialization. Response size limits, custom fetch support and per-domain error handling remain independent.
