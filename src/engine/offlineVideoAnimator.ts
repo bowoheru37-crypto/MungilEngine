@@ -11,8 +11,7 @@ import type {
   MungilVideoContentKind,
   MungilVideoResolution,
 } from './mungilVideo.ts';
-import { clampByte, fnv1a32Text, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
-import { clampFinite } from './runtime/core.ts';
+import { clampByte, clampFinite, fnv1a32Text, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
 
 export const OFFLINE_VIDEO_MODEL_ID = 'offline-animator' as const;
 export const OFFLINE_VIDEO_FPS = 24;
