@@ -1,5 +1,5 @@
 import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfPreflight.ts';
-import { getFileExtension, sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
+import { getFileExtension, sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite, uint8ToBase64 } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
 import { classifyWorkshopIntake, deduplicateWorkshopIntake, getWorkshopPortablePathKey, normalizeWorkshopFileName } from './assetIntake.ts';
@@ -216,19 +216,6 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
   };
 }
 
-function uint8ArrayToBase64(bytes: Uint8Array): string {
-  if (typeof Buffer !== 'undefined') {
-    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
-  }
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, Math.min(bytes.length, i + chunkSize));
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
-}
-
 function stripOptionalQuotes(raw: string): string {
   const trimmed = raw.trim();
   if (
@@ -426,7 +413,7 @@ export function resolveGltfWithCompanions(
         }
         // glTF byteLength describes the referenced prefix; do not silently include
         // trailing sidecar bytes or rewrite the document's declared buffer length.
-        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes.subarray(0, declaredByteLength))}`;
+        buf.uri = `data:application/gltf-buffer;base64,${uint8ToBase64(hit.bytes.subarray(0, declaredByteLength))}`;
         resolvedCompanions.push(hit.path);
       }
     }
@@ -468,7 +455,7 @@ export function resolveGltfWithCompanions(
             error: `GLTF_IMAGE_MIME_MISMATCH: ${hit.path}`,
           };
         }
-        img.uri = `data:${mime};base64,${uint8ArrayToBase64(hit.bytes)}`;
+        img.uri = `data:${mime};base64,${uint8ToBase64(hit.bytes)}`;
         img.mimeType = mime;
         resolvedCompanions.push(hit.path);
       }
