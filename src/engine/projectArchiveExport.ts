@@ -411,6 +411,17 @@ export async function collectAssetRegistryEntriesForExport(options?: {
   const skippedAssets: ProjectArchiveSkippedAsset[] = [];
   const seenLower = new Set<string>();
   let totalBytes = 0;
+  const reportAssetProgress = (index: number, processedBytes: number, message: string, currentPath: string): void => {
+    options?.onProgress?.({
+      phase: 'collecting_assets',
+      percent: computeArchiveExportPercent('collecting_assets', index, sorted.length),
+      processedItems: index,
+      totalItems: sorted.length,
+      processedBytes,
+      message,
+      currentPath,
+    });
+  };
 
   options?.onProgress?.({
     phase: 'collecting_assets',
@@ -432,71 +443,31 @@ export async function collectAssetRegistryEntriesForExport(options?: {
       zipPath = normalizeArchiveAssetPath(meta.path);
     } catch {
       skippedAssets.push({ path: meta.path, reason: 'INVALID_ASSET_PATH', size: meta.size });
-      options?.onProgress?.({
-        phase: 'collecting_assets',
-        percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-        processedItems: i + 1,
-        totalItems: sorted.length,
-        processedBytes: totalBytes,
-        message: `Collecting assets (${i + 1}/${sorted.length})…`,
-        currentPath: meta.path,
-      });
+      reportAssetProgress(i + 1, totalBytes, `Collecting assets (${i + 1}/${sorted.length})…`, meta.path);
       continue;
     }
 
     if (seenLower.has(zipPath.toLowerCase())) {
       skippedAssets.push({ path: meta.path, reason: 'DUPLICATE_ASSET_PATH', size: meta.size });
-      options?.onProgress?.({
-        phase: 'collecting_assets',
-        percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-        processedItems: i + 1,
-        totalItems: sorted.length,
-        processedBytes: totalBytes,
-        message: `Collecting assets (${i + 1}/${sorted.length})…`,
-        currentPath: meta.path,
-      });
+      reportAssetProgress(i + 1, totalBytes, `Collecting assets (${i + 1}/${sorted.length})…`, meta.path);
       continue;
     }
 
     if (assets.length >= maxAssets) {
       skippedAssets.push({ path: meta.path, reason: 'MAX_ARCHIVE_ASSETS_REACHED', size: meta.size });
-      options?.onProgress?.({
-        phase: 'collecting_assets',
-        percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-        processedItems: i + 1,
-        totalItems: sorted.length,
-        processedBytes: totalBytes,
-        message: `Collecting assets (${i + 1}/${sorted.length})…`,
-        currentPath: meta.path,
-      });
+      reportAssetProgress(i + 1, totalBytes, `Collecting assets (${i + 1}/${sorted.length})…`, meta.path);
       continue;
     }
 
     if (!Number.isSafeInteger(meta.size) || meta.size <= 0) {
       skippedAssets.push({ path: meta.path, reason: 'EMPTY_ASSET_METADATA', size: meta.size });
-      options?.onProgress?.({
-        phase: 'collecting_assets',
-        percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-        processedItems: i + 1,
-        totalItems: sorted.length,
-        processedBytes: totalBytes,
-        message: `Collecting assets (${i + 1}/${sorted.length})…`,
-        currentPath: meta.path,
-      });
+      reportAssetProgress(i + 1, totalBytes, `Collecting assets (${i + 1}/${sorted.length})…`, meta.path);
       continue;
     }
 
     if (meta.size > ZIP_IMPORT_LIMITS.maxSingleEntryBytes || totalBytes + meta.size > maxTotalBytes) {
       skippedAssets.push({ path: meta.path, reason: 'EXCEEDS_ARCHIVE_BYTE_BUDGET', size: meta.size });
-      options?.onProgress?.({
-        phase: 'collecting_assets',
-        percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-        processedItems: i + 1,
-        totalItems: sorted.length,
-        processedBytes: totalBytes,
-        message: `Collecting assets (${i + 1}/${sorted.length})…`,
-        currentPath: meta.path,
-      });
+      reportAssetProgress(i + 1, totalBytes, `Collecting assets (${i + 1}/${sorted.length})…`, meta.path);
       continue;
     }
 
@@ -504,28 +475,12 @@ export async function collectAssetRegistryEntriesForExport(options?: {
     throwIfArchiveExportAborted(options?.signal);
     if (!(bytes instanceof Uint8Array) || bytes.byteLength <= 0) {
       skippedAssets.push({ path: meta.path, reason: 'MISSING_ASSET_BYTES', size: meta.size });
-      options?.onProgress?.({
-        phase: 'collecting_assets',
-        percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-        processedItems: i + 1,
-        totalItems: sorted.length,
-        processedBytes: totalBytes,
-        message: `Collecting assets (${i + 1}/${sorted.length})…`,
-        currentPath: meta.path,
-      });
+      reportAssetProgress(i + 1, totalBytes, `Collecting assets (${i + 1}/${sorted.length})…`, meta.path);
       continue;
     }
     if (bytes.byteLength > ZIP_IMPORT_LIMITS.maxSingleEntryBytes || totalBytes + bytes.byteLength > maxTotalBytes) {
       skippedAssets.push({ path: meta.path, reason: 'EXCEEDS_ARCHIVE_BYTE_BUDGET', size: bytes.byteLength });
-      options?.onProgress?.({
-        phase: 'collecting_assets',
-        percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-        processedItems: i + 1,
-        totalItems: sorted.length,
-        processedBytes: totalBytes,
-        message: `Collecting assets (${i + 1}/${sorted.length})…`,
-        currentPath: meta.path,
-      });
+      reportAssetProgress(i + 1, totalBytes, `Collecting assets (${i + 1}/${sorted.length})…`, meta.path);
       continue;
     }
 
@@ -537,15 +492,7 @@ export async function collectAssetRegistryEntriesForExport(options?: {
       mime: meta.mime,
       category: meta.category,
     });
-    options?.onProgress?.({
-      phase: 'collecting_assets',
-      percent: computeArchiveExportPercent('collecting_assets', i + 1, sorted.length),
-      processedItems: i + 1,
-      totalItems: sorted.length,
-      processedBytes: totalBytes,
-      message: `Collected ${meta.path} (${i + 1}/${sorted.length})`,
-      currentPath: meta.path,
-    });
+    reportAssetProgress(i + 1, totalBytes, `Collected ${meta.path} (${i + 1}/${sorted.length})`, meta.path);
   }
 
   return {
