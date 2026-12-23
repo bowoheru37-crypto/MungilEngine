@@ -135,3 +135,20 @@ The resumable downloader is now merged in PR #673. It stages partial transfers p
 6. Browser/PWA and desktop only after Android runtime and game-generation acceptance pass.
 
 Production remains HOLD until physical API-21 device acceptance, airplane-mode inference, and validated offline GameSpec/playtest gates pass.
+
+## Upstream API-floor verification gate (23 December 2026)
+
+The upstream llama.cpp Android guidance currently available for this integration is **not evidence of API-21 compatibility**:
+
+- The upstream Android build guide documents an NDK cross-build example with `ANDROID_PLATFORM=android-28`.
+- The upstream `examples/llama.android` Gradle sample currently declares `minSdk = 33`.
+- The upstream Android sample therefore cannot be copied as-is into MungilEngine, whose application contract remains `minSdk = 21`.
+
+References checked:
+- https://github.com/ggml-org/llama.cpp/blob/master/docs/android.md
+- https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
+- https://github.com/ggml-org/llama.cpp/blob/master/examples/llama.android/lib/build.gradle.kts
+
+**Required decision before pinning/vendor integration:** build a minimal CPU-only NDK target with the intended pinned llama.cpp revision and `ANDROID_PLATFORM=21`, then verify its transitive native dependencies and exported symbols against the NDK/API-21 runtime. Do not infer support from a successful compile against a newer API level. If the chosen upstream revision cannot pass API 21, isolate the incompatibility and evaluate a reviewed compatible revision or a documented fallback; do not silently raise the app minSdk.
+
+The first integration target should remain a single JNI library with CPU-only inference, no OpenMP, no OpenSSL dependency, no global architecture-specific compiler flags, and runtime-safe CPU feature dispatch. Optional acceleration must be separate and capability-gated. This is a compatibility gate, not an implementation claim: no JNI runtime is considered delivered until exact-revision native build, Android packaging, instrumentation, and API-21 device evidence pass.
