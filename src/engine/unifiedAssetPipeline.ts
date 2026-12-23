@@ -13,6 +13,7 @@
  * Preserves single-source ownership: extends existing subsystems without duplicating caches or state.
  */
 
+import { clampFinite } from './runtime/core.ts';
 import {
   assetManager as defaultAssetManager,
   type MungilAssetManager,
@@ -324,9 +325,7 @@ export function resolveCompiledBundleFrame(
       : pkg.movementAnimations[0]?.state ?? state;
   const clip = bundle.clipMap.get(fallbackState) ?? null;
 
-  const t = Number.isFinite(normalizedTime)
-    ? Math.max(0, Math.min(1, normalizedTime))
-    : 0;
+  const t = clampFinite(normalizedTime, 0, 1, 0);
 
   let keyframe: MungilAnimationKeyframe = {
     frameIndex: 0,
