@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  createUpstashRestRequest,
   isValidUpstashRestTokenFormat,
   isValidUpstashRestUrlFormat,
   resolveUpstashRestConnection,
@@ -65,4 +66,17 @@ test('shared Upstash REST connection rejects weak or header-injecting bearer tok
       /token is invalid/,
     );
   }
+});
+
+test('shared Upstash REST request builder fixes the same POST, redirect and timeout policy', () => {
+  const request = createUpstashRestRequest(['SET', 'key', 'value'], '0123456789abcdef', 1_000);
+  assert.equal(request.method, 'POST');
+  assert.deepEqual(request.headers, {
+    Authorization: 'Bearer 0123456789abcdef',
+    'Content-Type': 'application/json',
+  });
+  assert.equal(request.body, JSON.stringify(['SET', 'key', 'value']));
+  assert.equal(request.redirect, 'error');
+  assert.equal(request.cache, 'no-store');
+  assert.ok(request.signal instanceof AbortSignal);
 });
