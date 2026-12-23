@@ -433,46 +433,24 @@ export async function persistCompiledBundleToAssetRegistry(
   const path = `${safePrefix}/${bundle.pkg.role}_${safeId}.${ext}`;
   const raw = bundle.pkg.sourceBytes;
 
+  const assetRecord = {
+    path,
+    category: 'Image' as const,
+    mime: bundle.contract.mime,
+    size: raw.byteLength,
+    bytes: raw,
+  };
+  let savedToRegistry = false;
   if (options.saveFn) {
-    const res = await options.saveFn([
-      {
-        path,
-        category: 'Image',
-        mime: bundle.contract.mime,
-        size: raw.byteLength,
-        bytes: raw,
-      },
-    ]);
-    return {
-      savedToRegistry: res.saved > 0,
-      path,
-      byteLength: raw.byteLength,
-      checksum: bundle.pkg.packageChecksum,
-    };
+    savedToRegistry = (await options.saveFn([assetRecord])).saved > 0;
+  } else {
+    const { isAssetRegistryAvailable, saveRegisteredAssets } = await import('./runtime/assetRegistry.ts');
+    if (isAssetRegistryAvailable()) {
+      savedToRegistry = (await saveRegisteredAssets([assetRecord])).saved > 0;
+    }
   }
-
-  const { isAssetRegistryAvailable, saveRegisteredAssets } = await import('./runtime/assetRegistry.ts');
-  if (!isAssetRegistryAvailable()) {
-    return {
-      savedToRegistry: false,
-      path,
-      byteLength: raw.byteLength,
-      checksum: bundle.pkg.packageChecksum,
-    };
-  }
-
-  const res = await saveRegisteredAssets([
-    {
-      path,
-      category: 'Image',
-      mime: bundle.contract.mime,
-      size: raw.byteLength,
-      bytes: raw,
-    },
-  ]);
-
   return {
-    savedToRegistry: res.saved > 0,
+    savedToRegistry,
     path,
     byteLength: raw.byteLength,
     checksum: bundle.pkg.packageChecksum,
