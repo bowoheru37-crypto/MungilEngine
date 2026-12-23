@@ -38,7 +38,7 @@ The focused semantic consolidation is tracked in [PR #677](https://github.com/bo
 
 - SoA ECS and prepared MBIN2 VM now have canonical implementations; `runtime/zeroGc.ts` remains a compatibility re-export.
 - Google media redirect validation has one owner; the legacy module remains a compatibility re-export.
-- Base64 decoding, byte formatting, file-extension extraction, Upstash REST connection validation, binary integer readers and bounded ASCII extraction now use existing shared utility owners.
+- Base64 decoding now has one Node/browser-compatible `runtime/core.ts` owner (with a compatibility re-export from `runtime/domUtils.ts`); byte formatting, file-extension extraction, Upstash REST connection validation, binary integer readers and bounded ASCII extraction also use shared utility owners.
 - Android/Web platform adapters and domain-specific validation remain separate where their contracts or execution environments differ.
 
 A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57ae2aa71bb652bbebba4` contained 915 entries and was not truncated. Exact blob-hash comparison found three duplicate-content groups:
