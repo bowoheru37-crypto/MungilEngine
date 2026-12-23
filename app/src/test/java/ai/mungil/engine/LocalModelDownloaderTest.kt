@@ -46,7 +46,7 @@ class LocalModelDownloaderTest {
 
             assertEquals(bytes.size.toLong(), record.sizeBytes)
             assertTrue(store.verifyModel(MODEL_ID))
-            assertEquals("bytes=0-", connection.requests["Range"])
+            assertEquals(null, connection.requests["Range"])
             assertFalse(File(root, "staging").listFiles().orEmpty().any { it.name.endsWith(".part") })
         } finally {
             root.deleteRecursively()
