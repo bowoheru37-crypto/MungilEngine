@@ -26,7 +26,7 @@ The Web router currently supports structured text prompt generation over the Ope
 
 ## Android Ollama local runtime
 
-The Android local runtime can also use an Ollama server through its OpenAI-compatible endpoints. `OllamaLocalAiBackend` implements the existing `LocalLlmBackend` contract and reuses `LmStudioProvider` for bounded `GET /v1/models` and `POST /v1/chat/completions`; it does not create a second HTTP client or coordinator.
+The Android local runtime and existing Hybrid Planner UI can also connect to an Ollama server through its OpenAI-compatible endpoints. `OllamaLocalAiBackend` implements the existing `LocalLlmBackend` contract and reuses `LmStudioProvider` for bounded `GET /v1/models` and `POST /v1/chat/completions`; the existing Hybrid Planner uses the same provider adapter for schema-constrained review. Neither path creates a second provider router or HTTP client.
 
 - Default on-device endpoint: `http://127.0.0.1:11434`.
 - Loopback HTTP is permitted for local development.
@@ -37,7 +37,7 @@ The Android local runtime can also use an Ollama server through its OpenAI-compa
 - No automatic cloud fallback is performed when local inference is unavailable.
 - Output tokens, response bytes and connection/read timeouts remain bounded by the existing mobile runtime contracts.
 
-The backend currently supports text chat only. It does not claim Ollama native model pull/list lifecycle, streaming, tool calling, vision, embeddings or standalone tokenization through this Android adapter. Model lifecycle management is a separate provider capability; see the LM Studio native REST section above.
+The new `OllamaLocalAiBackend` coordinator adapter is text-chat only. The existing Hybrid Planner can use the generic OpenAI-compatible structured-output adapter where the selected Ollama model/version accepts `response_format` JSON Schema. This does not claim native Ollama model pull/list lifecycle, streaming UI, tool execution, image payloads, embeddings or standalone tokenization through this Android integration. Model lifecycle management is a separate provider capability; see the LM Studio native REST section above.
 
 ## Android usage and security boundaries
 
@@ -114,3 +114,6 @@ Do not reintroduce the old SDK, Zod 3 path, or an unverified forced Zod 4 overri
 A separate focused continuation adds `OllamaLocalAiBackend` to the existing `LocalLlmCoordinator` path. The backend reuses the canonical OpenAI-compatible Kotlin HTTP adapter, verifies model presence through `/v1/models`, then performs bounded chat completion through `/v1/chat/completions`. Loopback HTTP is supported by default; private-LAN HTTP is an explicit opt-in; public plaintext HTTP is rejected.
 
 Loopback contract tests verify discovery, Bearer-token forwarding, model selection, chat output and the coordinator warm-up gate. They are mocked integration tests, not a live Ollama server/model acceptance run.
+
+
+The Android Studio Agent settings card is now labeled for both LM Studio and Ollama. It accepts the Ollama local origin `http://127.0.0.1:11434` or an explicitly permitted private-LAN/TLS endpoint; the model discovery chips select the actual model ID returned by the server. Internal state identifiers and compatibility adapter names remain unchanged to preserve existing application contracts.
