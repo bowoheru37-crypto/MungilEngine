@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class LocalModelDownloadSpec(
@@ -60,7 +59,8 @@ class LocalModelDownloader(
         spec: LocalModelDownloadSpec,
         onProgress: (LocalModelDownloadProgress) -> Unit = {}
     ): LocalModelRecord = withContext(Dispatchers.IO) {
-        mutex.withLock {
+        mutex.lock()
+        try {
             val source = validateSource(spec.sourceUrl)
             require(spec.license.isNotBlank() && spec.license.length <= 128 && spec.license.none { it.isISOControl() }) {
                 "Model license is invalid."
@@ -80,7 +80,7 @@ class LocalModelDownloader(
 
             val existing = store.findModel(spec.modelId)
             if (existing != null) {
-                if (store.verifyModel(spec.modelId)) return@withLock existing
+                if (store.verifyModel(spec.modelId)) return@withContext existing
                 throw IOException("A model with this identifier exists but failed integrity verification.")
             }
 
@@ -103,7 +103,7 @@ class LocalModelDownloader(
             // Recover a fully downloaded staging file after process death without
             // issuing another network request.
             if (offset > 0L && expectedTotal != null && offset == expectedTotal) {
-                return@withLock importCompleted(spec, partial, metadata)
+                return@withContext importCompleted(spec, partial, metadata)
             }
 
             // Resume only with a server validator. Without one, restart from
@@ -191,6 +191,8 @@ class LocalModelDownloader(
             } finally {
                 connection.disconnect()
             }
+        } finally {
+            mutex.unlock()
         }
     }
 
