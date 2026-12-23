@@ -1,4 +1,5 @@
 /** Shared connection contract for every Upstash Redis REST-backed store. */
+import { isValidPrintableAsciiSecret } from './runtime/core.ts';
 export interface UpstashRestConnectionOptions {
   url: string;
   token: string;
@@ -26,11 +27,9 @@ export function isValidUpstashRestUrlFormat(raw: string): boolean {
   }
 }
 
-/** Shared bearer-token contract: 16-512 printable non-whitespace ASCII characters. */
+/** Shared bearer-token contract used by every Upstash REST store and environment audit. */
 export function isValidUpstashRestTokenFormat(raw: string): boolean {
-  if (typeof raw !== 'string') return false;
-  const token = raw.trim();
-  return token.length >= 16 && token.length <= 512 && /^[!-~]+$/.test(token);
+  return isValidPrintableAsciiSecret(raw);
 }
 
 /** Normalize and validate the common HTTPS endpoint and bearer-token contract once. */
