@@ -116,7 +116,7 @@ jobs:
           npx tsx scripts/mungillang-size-report.ts > "$RUNNER_TEMP/mungillang-size-report.json"
           node --input-type=module -e "import fs from 'node:fs'; const report = JSON.parse(fs.readFileSync(process.argv[1], 'utf8')); if (report.schemaVersion !== 'mungillang-size-report-v2' || report.measurements.length !== 3 || report.allCorpusPipelinesSucceeded !== true || report.allWasmModulesValidated !== true) throw new Error('Mungil size report corpus/WASM validation failed'); for (const item of report.measurements) { if (!item.targetAvailability || item.targetAvailability.wasmBinary !== true || typeof item.compilerPipelineSucceeded !== 'boolean' || item.wasm?.validated !== true || !Array.isArray(item.wasm.imports) || !Array.isArray(item.wasm.exports) || !Number.isSafeInteger(item.artifacts.wasmBinaryBytes) || item.artifacts.wasmBinaryBytes <= 0 || item.targetAvailability.nativeExecutable !== (item.artifacts.nativeExecutableBytes !== null) || (report.environment.nativeCompiler ? (!Number.isSafeInteger(item.artifacts.nativeExecutableBytes) || item.artifacts.nativeExecutableBytes <= 0) : item.artifacts.nativeExecutableBytes !== null)) throw new Error('Mungil size report schema/measurement validation failed'); }" "$RUNNER_TEMP/mungillang-size-report.json"
       - name: Upload Mungil Language size report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mungillang-size-report-node-${{ matrix.node-version }}
           path: ${{ runner.temp }}/mungillang-size-report.json
@@ -126,7 +126,7 @@ jobs:
         run: npm test
       - name: Set up Java for Firebase emulators
         if: matrix.node-version == '24'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
