@@ -43,6 +43,12 @@ Capability bits: emit=1, spawn3d=2, roty=4, mem=8. The required mask is returned
 - The verifier runs before code generation. Invalid IR produces no partial C source.
 - Function count and generated source size are bounded.
 
+## Host-call / native AI boundary
+
+Typed IR v1 and the C99 backend currently have no external host-import mechanism, string/byte-array types, or opaque-handle types. Therefore `.mg` source cannot directly invoke llama.cpp, transport arbitrary prompts, or replace Android JNI today. Do not simulate this with integer-to-pointer casts, generated raw symbol names, or unrestricted C `extern` declarations.
+
+A future versioned extension must define typed host imports in the module manifest/IR, verifier rules, capability allowlists, fixed-width status codes, caller-owned bounded buffers, opaque integer handles, cancellation semantics, and deterministic test fixtures. The Android app will still need a minimal JNI ABI shim for Kotlin/native interop; Mungil Language should own deterministic task policy and call only the explicitly permitted host ABI. Native model inference remains in llama.cpp. The host-call extension must be implemented consistently across C99, MBIN2, and WASM or explicitly declare a backend capability gap; it must not silently change semantics between targets.
+
 ## Known exclusions
 
 This is not yet a complete language backend. Typed IR v1 currently has only scalar types. Vector/matrix values, aggregates, arrays, strings, floating-point types, units/dimensions, general IO, audio, graphics, CAD, EDA, AI, OS/mobile APIs and native assembly are not compiled by this backend. Those require versioned IR/type/ABI additions and cross-backend conformance, not ad-hoc C casts or host pointers.
