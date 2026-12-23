@@ -52,6 +52,7 @@ The focused semantic consolidation is tracked in [PR #677](https://github.com/bo
 - Bounded crowd-neighbor insertion now uses one in-place sorted insertion path for both initial fill and replacement, retaining the fixed scratch arrays and tie-breaking.
 - Local provider-vault save and clear operations share one auth-generation-aware status/error handler; the server-backed clear flow remains separate.
 - Cloud Run validation and failover smoke scripts share local port allocation and readiness polling through `scripts/helpers/local-http-server.mjs`, with their different early-exit messages preserved.
+- Upstash quota, Provider Vault and Firebase revocation stores now share the same POST request construction helper while retaining independent response bounds, transport injection and domain-specific error mapping.
 
 A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57ae2aa71bb652bbebba4` contained 915 entries and was not truncated. Exact blob-hash comparison found three duplicate-content groups:
 
