@@ -45,6 +45,7 @@ import {
   snapScalarToGrid,
   type StageAlignmentAnchor,
 } from '../game/inspectorGrid';
+import { clamp } from '../engine/runtime/core.ts';
 import { assetManager } from '../engine/assetManager';
 import {
   OPEN_CC0_REFERENCE_HUBS,
@@ -347,7 +348,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     const max = axis === 'x' ? WORLD_SNAP_BOUNDS.maxX : WORLD_SNAP_BOUNDS.maxY;
     const nextVal = gridSnapEnabled
       ? snapScalarToGrid(parsed, gridSize, min, max)
-      : Math.max(min, Math.min(max, Math.round(parsed)));
+      : clamp(Math.round(parsed), min, max);
     onUpdateEntity({
       ...selectedEntity,
       [axis]: nextVal,
@@ -409,10 +410,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
     const rawY = ((ev.clientY - rect.top) / rect.height) * WORLD_SNAP_BOUNDS.maxY;
     const nextX = gridSnapEnabled
       ? snapScalarToGrid(rawX, gridSize, WORLD_SNAP_BOUNDS.minX, WORLD_SNAP_BOUNDS.maxX)
-      : Math.max(WORLD_SNAP_BOUNDS.minX, Math.min(WORLD_SNAP_BOUNDS.maxX, Math.round(rawX)));
+      : clamp(Math.round(rawX), WORLD_SNAP_BOUNDS.minX, WORLD_SNAP_BOUNDS.maxX);
     const nextY = gridSnapEnabled
       ? snapScalarToGrid(rawY, gridSize, WORLD_SNAP_BOUNDS.minY, WORLD_SNAP_BOUNDS.maxY)
-      : Math.max(WORLD_SNAP_BOUNDS.minY, Math.min(WORLD_SNAP_BOUNDS.maxY, Math.round(rawY)));
+      : clamp(Math.round(rawY), WORLD_SNAP_BOUNDS.minY, WORLD_SNAP_BOUNDS.maxY);
     onUpdateEntity({ ...selectedEntity, x: nextX, y: nextY });
     setStatusMsg(
       `${gridSnapEnabled ? 'Snapped' : 'Placed'} ${selectedEntity.name} at (${nextX}, ${nextY})`
@@ -1422,7 +1423,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                         <circle
                           cx="60"
                           cy="60"
-                          r={Math.min(44, Math.max(12, selectedEntity.physics.radius))}
+                          r={clamp(selectedEntity.physics.radius, 12, 44)}
                           fill="rgba(34,211,238,0.14)"
                           stroke={selectedEntity.physics.isTrigger ? '#f59e0b' : '#22d3ee'}
                           strokeWidth="2.5"
@@ -1661,7 +1662,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                         max={100}
                         value={effSettings.audioVolume}
                         onChange={(e) =>
-                          applySetting({ audioVolume: Math.max(0, Math.min(100, Number(e.target.value) || 0)) })
+                          applySetting({ audioVolume: clamp(Number(e.target.value) || 0, 0, 100) })
                         }
                         className="w-full h-9 accent-amber-500"
                       />
