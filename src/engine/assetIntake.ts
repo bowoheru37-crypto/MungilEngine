@@ -47,7 +47,7 @@ function isBoundedPng(bytes: Uint8Array): boolean {
       bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47 ||
       bytes[4] !== 0x0d || bytes[5] !== 0x0a || bytes[6] !== 0x1a || bytes[7] !== 0x0a) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(8, false) !== 13 || !readAscii(bytes, 12, 4) === 'IHDR') return false;
+  if (view.getUint32(8, false) !== 13 || readAscii(bytes, 12, 4) !== 'IHDR') return false;
   const width = view.getUint32(16, false);
   const height = view.getUint32(20, false);
   const bitDepth = bytes[24]!;
@@ -131,7 +131,7 @@ function isBoundedPng(bytes: Uint8Array): boolean {
 }
 
 function isMp4(bytes: Uint8Array): boolean {
-  if (bytes.length < 12 || !readAscii(bytes, 4, 4) === 'ftyp') return false;
+  if (bytes.length < 12 || readAscii(bytes, 4, 4) !== 'ftyp') return false;
   const boxSize = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
   return boxSize >= 12 && boxSize <= bytes.byteLength;
 }
@@ -151,7 +151,7 @@ function hasValidBmpBitfieldMasks(view: DataView, bitsPerPixel: number): boolean
 }
 
 function isBoundedBmp(bytes: Uint8Array): boolean {
-  if (bytes.length < 54 || !readAscii(bytes, 0, 2) === 'BM') return false;
+  if (bytes.length < 54 || readAscii(bytes, 0, 2) !== 'BM') return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const declaredFileSize = view.getUint32(2, true);
   const pixelOffset = view.getUint32(10, true);
@@ -209,7 +209,7 @@ function isBoundedBmp(bytes: Uint8Array): boolean {
 }
 
 function isMidi(bytes: Uint8Array): boolean {
-  if (bytes.length < 14 || !readAscii(bytes, 0, 4) === 'MThd') return false;
+  if (bytes.length < 14 || readAscii(bytes, 0, 4) !== 'MThd') return false;
   const headerLen = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(4, false);
   return headerLen === 6;
 }
