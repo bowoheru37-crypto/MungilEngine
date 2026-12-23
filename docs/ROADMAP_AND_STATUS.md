@@ -2023,3 +2023,12 @@ Remaining acceptance work: visual review across all 12 UI art styles and scene g
 - PR #650 exact head: `3f85146844aeec19cc55e293b506d609ac821f4a`. Earlier exact-head Android run [51179887769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51179887769) failed manifest merge because Firebase App Check Debug 20.1.1 declares minSdk 24; the product minimum remains API 21. Do not use `tools:overrideLibrary` or raise minSdk.
 - Both PRs remain open and unmerged. Their blockers and required compatible alternatives were recorded in PR comments and issue #353. Do not infer merge safety from GitHub's `mergeable=true` field; exact-head required checks failed.
 - Mainline documentation checkpoint before this note: `main` file blob was updated separately from runtime code. No app/toolchain change is claimed by this documentation-only reconciliation. Production remains HOLD.
+
+
+## Dependabot disposition — 23 December 2026 (focused rerun)
+
+- PR #650 is CLOSED WITHOUT MERGE. Exact-head Android CI showed Firebase App Check Debug 20.1.1 declares minSdk 24, which violates the API 21 product floor. A close-without-merge comment records the reason; no manifest override or minSdk increase was made.
+- PR #649 was narrowed after the full Dependabot batch failed Android acceptance. The branch now changes only kotlinx-coroutines-android 1.10.2 -> 1.11.0; AGP, Fragment, Navigation Compose and kotlinx-serialization remain at canonical main versions. PR title/body were corrected to match the actual diff.
+- New focused PR #649 head: ec7c6dec792690f91eea183351d010be59fa98dd, based on main fd7b6bc80673b83c9b03be3ff51c5fd1b3442170. Dependency Review passed; Android scope classifier passed; Android build/instrumentation and Web/CodeQL jobs were still queued or running at this documentation checkpoint. Do not merge until all exact-head required jobs, including API 21, finish successfully.
+- Open PR inventory at this checkpoint: #649 only. #650 is closed unmerged. The previous five-update dependency batch is not accepted; the narrowed coroutine-only change is pending validation.
+- Issue #353 remains open for the coordinated Android toolchain and dependency compatibility work. Product minSdk remains 21 and compileSdk remains 36.
