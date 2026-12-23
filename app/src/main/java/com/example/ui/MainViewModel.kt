@@ -29,7 +29,10 @@ data class LmStudioUiState(
     val generating: Boolean = false,
     val reachable: Boolean = false,
     val discoveredModels: List<String> = emptyList(),
-    val statusMessage: String = "Offline Tier 0 ready. Optionally probe LM Studio server to attach model review.",
+    val catalogModels: List<LmStudioModel> = emptyList(),
+    val modelManagementBusy: Boolean = false,
+    val downloadStatus: LmStudioDownloadStatus? = null,
+    val statusMessage: String = "Offline Tier 0 ready. Optionally connect a local AI provider for model review.",
     val lastHybridResult: HybridGamePlanResult? = null
 )
 
@@ -94,6 +97,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     private var lmStudioJob: Job? = null
+    private var modelManagementJob: Job? = null
 
     var activeWorld: GameWorld = GameSimulation.createLevelWorld(1)
         private set
@@ -716,12 +720,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         modelId: String? = null,
         allowPrivateNetwork: Boolean? = null
     ) {
+        if (endpointUrl != null && endpointUrl.trim() != _state.value.lmStudio.endpointUrl) {
+            modelManagementJob?.cancel()
+        }
         _state.update { current ->
+            val nextEndpoint = endpointUrl?.trim()?.take(512) ?: current.lmStudio.endpointUrl
+            val endpointChanged = nextEndpoint != current.lmStudio.endpointUrl
             current.copy(
                 lmStudio = current.lmStudio.copy(
-                    endpointUrl = endpointUrl?.take(512) ?: current.lmStudio.endpointUrl,
+                    endpointUrl = nextEndpoint,
                     modelId = modelId?.take(256) ?: current.lmStudio.modelId,
-                    allowPrivateNetwork = allowPrivateNetwork ?: current.lmStudio.allowPrivateNetwork
+                    allowPrivateNetwork = allowPrivateNetwork ?: current.lmStudio.allowPrivateNetwork,
+                    reachable = if (endpointChanged) false else current.lmStudio.reachable,
+                    discoveredModels = if (endpointChanged) emptyList() else current.lmStudio.discoveredModels,
+                    catalogModels = if (endpointChanged) emptyList() else current.lmStudio.catalogModels,
+                    downloadStatus = if (endpointChanged) null else current.lmStudio.downloadStatus,
+                    modelManagementBusy = if (endpointChanged) false else current.lmStudio.modelManagementBusy
                 )
             )
         }
@@ -792,6 +806,139 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    private fun createLmStudioProvider(endpointUrl: String, modelId: String, allowPrivateNetwork: Boolean, ephemeralToken: String?): LmStudioProvider =
+        LmStudioProvider(
+            LmStudioConfig(
+                baseUrl = endpointUrl.trim(),
+                model = modelId.trim().ifBlank { "qwen2.5-7b-instruct" },
+                apiToken = ephemeralToken?.trim()?.takeIf { it.isNotEmpty() },
+                allowInsecurePrivateNetwork = allowPrivateNetwork
+            )
+        )
+
+    /** Refreshes native LM Studio catalog metadata; Ollama uses the compatible model probe instead. */
+    fun refreshLmStudioCatalog(endpointUrl: String, modelId: String, allowPrivateNetwork: Boolean, ephemeralToken: String? = null) {
+        modelManagementJob?.cancel()
+        _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = true, statusMessage = "Refreshing LM Studio model catalog...")) }
+        modelManagementJob = viewModelScope.launch {
+            try {
+                val models = withContext(Dispatchers.IO) {
+                    createLmStudioProvider(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken).listAvailableModels()
+                }
+                _state.update { current ->
+                    val selected = current.lmStudio.modelId.takeIf { id -> models.any { it.key == id } } ?: models.firstOrNull()?.key ?: current.lmStudio.modelId
+                    current.copy(lmStudio = current.lmStudio.copy(
+                        modelManagementBusy = false, reachable = true, catalogModels = models,
+                        discoveredModels = models.map { it.key }, modelId = selected,
+                        statusMessage = "LM Studio catalog refreshed: ${models.size} installed model(s)."
+                    ))
+                }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false)) }
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, statusMessage = "Model catalog error: ${error.message?.take(120) ?: "request failed"}")) }
+            }
+        }
+    }
+
+    fun loadLmStudioModel(modelId: String, endpointUrl: String, allowPrivateNetwork: Boolean, ephemeralToken: String? = null) {
+        modelManagementJob?.cancel()
+        _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = true, statusMessage = "Loading model ${modelId.take(80)}...")) }
+        modelManagementJob = viewModelScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) {
+                    createLmStudioProvider(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken).loadModel(modelId)
+                }
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, modelId = modelId, statusMessage = "Model loaded: ${loaded.instanceId.take(80)}")) }
+                modelManagementJob = null
+                refreshLmStudioCatalog(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken)
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false)) }
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, statusMessage = "Model load failed: ${error.message?.take(120) ?: "request failed"}")) }
+            }
+        }
+    }
+
+    fun unloadLmStudioModel(instanceId: String, endpointUrl: String, modelId: String, allowPrivateNetwork: Boolean, ephemeralToken: String? = null) {
+        modelManagementJob?.cancel()
+        _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = true, statusMessage = "Unloading model instance...")) }
+        modelManagementJob = viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { createLmStudioProvider(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken).unloadModel(instanceId) }
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, statusMessage = "Model instance unloaded.")) }
+                modelManagementJob = null
+                refreshLmStudioCatalog(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken)
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false)) }
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, statusMessage = "Model unload failed: ${error.message?.take(120) ?: "request failed"}")) }
+            }
+        }
+    }
+
+    fun downloadLmStudioModel(modelId: String, quantization: String?, endpointUrl: String, allowPrivateNetwork: Boolean, ephemeralToken: String? = null) {
+        modelManagementJob?.cancel()
+        _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = true, downloadStatus = null, statusMessage = "Starting model download...")) }
+        modelManagementJob = viewModelScope.launch {
+            try {
+                val status = withContext(Dispatchers.IO) { createLmStudioProvider(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken).downloadModel(modelId, quantization) }
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, downloadStatus = status, statusMessage = "Model download: ${status.status}.")) }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false)) }
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, statusMessage = "Model download failed: ${error.message?.take(120) ?: "request failed"}")) }
+            }
+        }
+    }
+
+    fun refreshLmStudioDownloadStatus(endpointUrl: String, modelId: String, allowPrivateNetwork: Boolean, ephemeralToken: String? = null) {
+        val jobId = _state.value.lmStudio.downloadStatus?.jobId ?: return
+        modelManagementJob?.cancel()
+        _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = true)) }
+        modelManagementJob = viewModelScope.launch {
+            try {
+                val status = withContext(Dispatchers.IO) { createLmStudioProvider(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken).getDownloadStatus(jobId) }
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, downloadStatus = status, statusMessage = "Model download: ${status.status}.")) }
+                if (status.status == "completed" || status.status == "already_downloaded") {
+                    modelManagementJob = null
+                    refreshLmStudioCatalog(endpointUrl, modelId, allowPrivateNetwork, ephemeralToken)
+                }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false)) }
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, statusMessage = "Download status failed: ${error.message?.take(120) ?: "request failed"}")) }
+            }
+        }
+    }
+
+    fun applyHybridPlanToGame() {
+        val result = _state.value.lmStudio.lastHybridResult ?: return
+        val spec = result.spec
+        val blueprintPrompt = buildString {
+            append(spec.title.ifBlank { "Mungil Local AI Game" })
+            append("; genre: ").append(spec.genre)
+            append("; perspective: ").append(spec.perspective)
+            append("; visual style: ").append(spec.visualStyle)
+            append("; audio style: ").append(spec.audioStyle)
+            if (spec.mechanics.isNotEmpty()) append("; mechanics: ").append(spec.mechanics.take(8).joinToString(", "))
+            if (spec.controls.isNotEmpty()) append("; controls: ").append(spec.controls.take(6).joinToString(", "))
+            if (spec.proposals.isNotEmpty()) append("; design proposals: ").append(spec.proposals.take(6).joinToString(", "))
+        }.take(2_048)
+        val blueprint = MeshAndBlueprintGenerators.generateCompleteGameBlueprint(
+            seed = _state.value.sandboxSeed,
+            prompt = blueprintPrompt,
+            activeModuleId = _state.value.activeMungilModuleId
+        ).copy(title = spec.title.take(80).ifBlank { "Mungil Local AI Game" })
+        launchBlueprint(blueprint)
+        showBanner("Playable blueprint launched from the validated Tier 0 plan.")
     }
 
     fun runHybridLmStudioPlan(
@@ -928,6 +1075,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         lmStudioJob?.cancel()
+        modelManagementJob?.cancel()
         SoundEngine.stopTracker()
         SoundEngine.shutdownTts()
         super.onCleared()
