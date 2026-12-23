@@ -376,149 +376,344 @@ async function defaultOfflineTaskExecutor(
   if (task.kind === 'scene' && task.target === 'scene_environment') {
     if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
     try {
+      const { composeProceduralScene, compileSceneArtifact, compileSceneGlb } = await import('./sceneCompositor.ts');
       const brief = extractHumanoidGenerationBrief(task.prompt) || task.prompt;
       const targetWidth = 640;
       const targetHeight = 360;
-      const onlineCandidates: SceneProviderTaskResult[] = [];
-      let onlineErrors: string[] = [];
-
-      if (context.sceneProvider) {
-        try {
-          const startedAt = Date.now();
-          const raw = await context.sceneProvider({
-            task,
-            brief,
-            seed: seed >>> 0,
-            width: targetWidth,
-            height: targetHeight,
-            signal: context.signal,
-          });
-          if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
-          const list = Array.isArray(raw) ? raw : [raw];
-          for (const item of list.slice(0, 6)) {
-            onlineCandidates.push({
-              ...item,
-              latencyMs: item.latencyMs ?? Math.max(0, Date.now() - startedAt),
-            });
-          }
-        } catch (providerErr) {
-          if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
-          onlineErrors.push(providerErr instanceof Error ? providerErr.message.slice(0, 120) : 'ONLINE_SCENE_PROVIDER_FAILED');
-        }
-      }
-
-      const validOnline = onlineCandidates.filter(
-        (c) =>
-          c.ok &&
-          c.bytes instanceof Uint8Array &&
-          c.bytes.byteLength >= 1 &&
-          c.bytes.byteLength <= ENGINE_GENERATION_LIMITS.maxArtifactBytes &&
-          /^[0-9a-f]{64}$/i.test(c.sha256 ?? '')
-      );
-
-      // Fast path: online provider succeeded and side-by-side comparison wasn't requested.
-      if (validOnline.length > 0 && !context.sceneProviderCompare && validOnline.length === 1) {
-        const chosen = validOnline[0]!;
-        const ref = sanitizeJournalToken(
-          'asset:scene:' + task.id + ':' + chosen.sha256!.slice(0, 16),
-          'asset:scene:' + task.id,
-          160
-        );
-        return {
-          ok: true,
-          artifactRefs: [ref],
-          rawArtifactBytes: [{ artifactRef: ref, format: chosen.format, bytes: chosen.bytes! }],
-          summary: 'Generated online scene via ' + chosen.provider + ' (' + chosen.model + ', ' +
-            (chosen.width ?? targetWidth) + 'x' + (chosen.height ?? targetHeight) + ', ' +
-            (chosen.decodeStatus ?? 'structure-only') + ', ' + chosen.bytes!.byteLength + 'B, SHA-256 verified).',
-        };
-      }
-
-      const { composeProceduralScene, compileSceneArtifact } = await import('./sceneCompositor.ts');
-      const compStart = Date.now();
       const scene = composeProceduralScene({ prompt: brief, seed: seed >>> 0, width: targetWidth, height: targetHeight });
       if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
-      const artifact = await compileSceneArtifact(scene);
-      const compLatencyMs = Math.max(0, Date.now() - compStart);
-      if (artifact.byteLength < 1 || artifact.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
-        return { ok: false, errorCode: 'SCENE_ARTIFACT_BYTE_BUDGET_EXCEEDED', retryable: false };
+      const glb = await compileSceneGlb(scene);
+      if (glb.byteLength < 1 || glb.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+        return { ok: false, errorCode: 'SCENE_GLB_BYTE_BUDGET_EXCEEDED', retryable: false };
       }
 
-      if (onlineCandidates.length > 0 || onlineErrors.length > 0) {
-        const { compareSceneProviderResults } = await import('./imageGenerationProviders.ts');
-        const comparison = compareSceneProviderResults([
-          ...onlineCandidates.map((c) => ({
-            provider: c.provider,
-            model: c.model,
-            sourceKind: 'online-provider' as const,
-            ok: c.ok && c.bytes instanceof Uint8Array && c.bytes.byteLength > 0,
-            width: c.width,
-            height: c.height,
-            requestedWidth: targetWidth,
-            requestedHeight: targetHeight,
-            byteLength: c.bytes?.byteLength,
-            latencyMs: c.latencyMs,
-            sha256: c.sha256,
-            decodeStatus: c.decodeStatus,
-            verificationStatus: (c.ok && c.bytes && c.sha256 ? 'artifact-validated' : 'failed') as 'artifact-validated' | 'failed',
-            errorCode: c.errorCode,
-          })),
-          {
-            provider: 'mungil-scene-compositor',
-            model: 'deterministic-v1',
-            sourceKind: 'deterministic-compositor',
-            ok: true,
-            width: artifact.width,
-            height: artifact.height,
-            requestedWidth: targetWidth,
-            requestedHeight: targetHeight,
-            byteLength: artifact.byteLength,
-            latencyMs: compLatencyMs,
-            sha256: artifact.sha256,
-            decodeStatus: 'decoded',
-            verificationStatus: 'artifact-validated',
-          },
-        ]);
+      const onlineGeneration = process.env.MUNGIL_SCENE_ONLINE_GENERATION?.trim().toLowerCase() === 'true';
+      const comparisonConfig = process.env.MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON?.trim() || '';
+      if (comparisonConfig && !onlineGeneration) {
+        return { ok: false, errorCode: 'SCENE_COMPARISON_REQUIRES_ONLINE_GENERATION', retryable: false };
+      }
 
-        const winner = comparison.winner;
-        if (winner && winner.sourceKind === 'online-provider') {
-          const matched = validOnline.find((c) => c.sha256?.toLowerCase() === winner.sha256);
-          if (matched && matched.bytes) {
-            const ref = sanitizeJournalToken(
-              'asset:scene:' + task.id + ':' + matched.sha256!.slice(0, 16),
-              'asset:scene:' + task.id,
-              160
-            );
-            return {
-              ok: true,
-              artifactRefs: [ref],
-              rawArtifactBytes: [{ artifactRef: ref, format: matched.format, bytes: matched.bytes }],
-              summary: 'Compared ' + comparison.totalCandidates + ' scene candidates; selected ' +
-                matched.provider + '/' + matched.model + ' (online, score ' + winner.objectiveScore +
-                ', ' + comparison.onlineSucceeded + ' online valid).',
-            };
+      const imageArtifacts: Array<{ artifactRef: string; format: EngineArtifactFormat; bytes: Uint8Array }> = [];
+      let imageSummary = '';
+
+      if (onlineGeneration) {
+        const { generateImageWithProvider, compareImageGenerationResults } = await import('./imageGenerationProviders.ts');
+        type SceneProviderCandidate = {
+          provider: import('./imageGenerationProviders.ts').ImageProviderId;
+          model?: string;
+        };
+        const candidates: SceneProviderCandidate[] = [];
+        if (comparisonConfig) {
+          if (comparisonConfig.length > 4_096) {
+            return { ok: false, errorCode: 'SCENE_COMPARISON_CONFIGURATION_TOO_LARGE', retryable: false };
+          }
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(comparisonConfig);
+          } catch {
+            return { ok: false, errorCode: 'SCENE_COMPARISON_CONFIGURATION_INVALID', retryable: false };
+          }
+          if (!Array.isArray(parsed) || parsed.length < 2 || parsed.length > 4) {
+            return { ok: false, errorCode: 'SCENE_COMPARISON_CANDIDATE_COUNT_INVALID', retryable: false };
+          }
+          const allowedProviders = [
+            'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai',
+            'stability-ai', 'huggingface', 'pollinations-ai',
+          ] as const;
+          const freeOnly = process.env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
+          const seenCandidates = new Set<string>();
+          for (const candidateValue of parsed) {
+            if (!candidateValue || typeof candidateValue !== 'object' || Array.isArray(candidateValue)) {
+              return { ok: false, errorCode: 'SCENE_COMPARISON_CANDIDATE_INVALID', retryable: false };
+            }
+            const candidate = candidateValue as Record<string, unknown>;
+            const provider = typeof candidate.provider === 'string' ? candidate.provider.trim() : '';
+            if (!allowedProviders.includes(provider as typeof allowedProviders[number])) {
+              return { ok: false, errorCode: 'SCENE_COMPARISON_PROVIDER_UNSUPPORTED', retryable: false };
+            }
+            const rawModel = candidate.model;
+            let model: string | undefined;
+            if (rawModel !== undefined) {
+              if (typeof rawModel !== 'string' || !rawModel.trim() || rawModel.trim().length > 160 ||
+                  /[\u0000-\u001f]/.test(rawModel)) {
+                return { ok: false, errorCode: 'SCENE_COMPARISON_MODEL_INVALID', retryable: false };
+              }
+              model = rawModel.trim();
+            }
+            if (freeOnly && (provider === 'stability-ai' || provider === 'pollinations-ai')) {
+              return { ok: false, errorCode: 'SCENE_COMPARISON_PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY', retryable: false };
+            }
+            const uniqueKey = provider + '\u0000' + (model || '');
+            if (seenCandidates.has(uniqueKey)) {
+              return { ok: false, errorCode: 'SCENE_COMPARISON_DUPLICATE_CANDIDATE', retryable: false };
+            }
+            seenCandidates.add(uniqueKey);
+            candidates.push({ provider: provider as SceneProviderCandidate['provider'], ...(model ? { model } : {}) });
+          }
+        } else {
+          candidates.push({
+            provider: (process.env.IMAGE_GENERATION_PROVIDER || 'auto') as SceneProviderCandidate['provider'],
+          });
+        }
+
+        const generationPrompt = brief + '\nComplete playable environment scene. Wide establishing composition, coherent foreground, midground, distant background, terrain and architecture. Never return a single enlarged character sprite.';
+        const generationOptions = candidates.map(candidate => ({
+          provider: candidate.provider,
+          ...(candidate.model ? { model: candidate.model } : {}),
+          promptProfile: 'image' as const,
+          prompt: generationPrompt,
+          negativePrompt: 'single sprite, character portrait, icon, isolated object, cropped environment, text, watermark',
+          seed: seed >>> 0,
+          variationSalt: context.attempt,
+          width: 1024,
+          height: 576,
+          aspectRatio: '16:9',
+          signal: context.signal,
+        }));
+        let generatedResults: Awaited<ReturnType<typeof generateImageWithProvider>>[];
+        try {
+          generatedResults = await Promise.all(
+            generationOptions.map(options => generateImageWithProvider(options, process.env)),
+          );
+        } catch (providerError) {
+          const reason = providerError instanceof Error ? providerError.message : 'ONLINE_SCENE_PROVIDER_FAILED';
+          return {
+            ok: false,
+            errorCode: sanitizeJournalToken(reason, 'ONLINE_SCENE_PROVIDER_FAILED', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength),
+            retryable: false,
+          };
+        }
+        if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+
+        const verifiedOutputs: Array<{
+          provider: string;
+          model: string;
+          bytes: Uint8Array;
+          format: EngineArtifactFormat;
+          sha256: string;
+        }> = [];
+        for (let index = 0; index < generatedResults.length; index++) {
+          const generated = generatedResults[index]!;
+          const candidate = candidates[index]!;
+          if (candidate.provider !== 'auto' && generated.provider !== candidate.provider) {
+            return { ok: false, errorCode: 'SCENE_PROVIDER_IDENTITY_MISMATCH', retryable: false };
+          }
+          if (candidate.model && generated.model !== candidate.model) {
+            return { ok: false, errorCode: 'SCENE_PROVIDER_MODEL_MISMATCH', retryable: false };
+          }
+          if (generated.verificationStatus !== 'artifact-validated' || !generated.sha256 ||
+              !/^[a-f0-9]{64}$/.test(generated.sha256) ||
+              generated.width !== 1024 || generated.height !== 576 ||
+              !Number.isSafeInteger(generated.byteLength) || generated.byteLength! < 1 ||
+              generated.byteLength! > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+            return { ok: false, errorCode: 'SCENE_PROVIDER_ARTIFACT_NOT_VERIFIED', retryable: false };
+          }
+          const comma = generated.dataUrl.indexOf(',');
+          if (comma < 0) return { ok: false, errorCode: 'SCENE_PROVIDER_DATA_URL_INVALID', retryable: false };
+          const bytes = decodeBase64Universal(generated.dataUrl.slice(comma + 1));
+          const format: EngineArtifactFormat = generated.mimeType === 'image/png'
+            ? 'png'
+            : generated.mimeType === 'image/webp'
+              ? 'webp'
+              : 'json';
+          const actualSha256 = await computeBytesSha256Hex(bytes);
+          if (format === 'json' || bytes.byteLength !== generated.byteLength || actualSha256 !== generated.sha256) {
+            return { ok: false, errorCode: 'SCENE_PROVIDER_BYTE_VERIFICATION_FAILED', retryable: false };
+          }
+          verifiedOutputs.push({
+            provider: generated.provider,
+            model: generated.model,
+            bytes,
+            format,
+            sha256: actualSha256,
+          });
+        }
+
+        const comparison = comparisonConfig
+          ? await compareImageGenerationResults(generatedResults)
+          : null;
+        for (let index = 0; index < verifiedOutputs.length; index++) {
+          const output = verifiedOutputs[index]!;
+          const artifactRef = sanitizeJournalToken(
+            'asset:scene:image:' + task.id + ':' + String(index + 1) + ':' + output.sha256.slice(0, 16),
+            'asset:scene:image:' + task.id,
+            160,
+          );
+          imageArtifacts.push({ artifactRef, format: output.format, bytes: output.bytes });
+        }
+        if (comparison) {
+          const pairs = comparison.pairs.map(pair =>
+            pair.leftProvider + '/' + pair.leftModel + ' vs ' + pair.rightProvider + '/' + pair.rightModel +
+            ' (pixelΔ=' + (pair.pixelDifference === null ? 'n/a' : pair.pixelDifference.toFixed(3)) +
+            ', histogramΔ=' + (pair.histogramDistance === null ? 'n/a' : pair.histogramDistance.toFixed(3)) + ')',
+          );
+          imageSummary = 'Scene comparison: ' + verifiedOutputs.length +
+            ' verified candidates; first configured candidate is the primary preview. Pairwise diversity diagnostics: ' +
+            pairs.join('; ') + '. Pixel/histogram values are not a quality ranking.';
+        } else {
+          const generated = generatedResults[0]!;
+          imageSummary = 'Online provider ' + generated.provider + '/' + generated.model +
+            ' returned verified ' + generated.mimeType + ' (' + generated.byteLength + ' bytes, SHA-256 ' + generated.sha256 + ').';
+        }
+      } else {
+        const onlineCandidates: SceneProviderTaskResult[] = [];
+        const onlineErrors: string[] = [];
+        if (context.sceneProvider) {
+          try {
+            const startedAt = Date.now();
+            const raw = await context.sceneProvider({
+              task,
+              brief,
+              seed: seed >>> 0,
+              width: targetWidth,
+              height: targetHeight,
+              signal: context.signal,
+            });
+            if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+            const list = Array.isArray(raw) ? raw : [raw];
+            for (const item of list.slice(0, 6)) {
+              onlineCandidates.push({
+                ...item,
+                latencyMs: item.latencyMs ?? Math.max(0, Date.now() - startedAt),
+              });
+            }
+          } catch (providerError) {
+            if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+            onlineErrors.push(providerError instanceof Error ? providerError.message.slice(0, 120) : 'ONLINE_SCENE_PROVIDER_FAILED');
           }
         }
 
-        const ref = sanitizeJournalToken('asset:scene:' + task.id + ':' + artifact.sha256.slice(0, 16), 'asset:scene:' + task.id, 160);
-        return {
-          ok: true,
-          artifactRefs: [ref],
-          rawArtifactBytes: [{ artifactRef: ref, format: artifact.format, bytes: artifact.bytes }],
-          summary: 'Scene fallback to deterministic compositor (' + scene.objects.length + ' props, ' +
-            scene.layers.length + ' layers) after comparing ' + comparison.totalCandidates +
-            ' candidate(s)' + (onlineErrors.length ? ' [online error: ' + onlineErrors[0] + ']' : '') + '.',
-        };
+        const validOnline: SceneProviderTaskResult[] = [];
+        for (const candidate of onlineCandidates) {
+          if (!candidate.ok ||
+              (candidate.format !== 'png' && candidate.format !== 'webp') ||
+              !(candidate.bytes instanceof Uint8Array) ||
+              candidate.bytes.byteLength < 1 ||
+              candidate.bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes ||
+              !/^[0-9a-f]{64}$/i.test(candidate.sha256 ?? '') ||
+              candidate.width !== targetWidth ||
+              candidate.height !== targetHeight) {
+            continue;
+          }
+          const actualSha256 = await computeBytesSha256Hex(candidate.bytes);
+          if (!actualSha256 || actualSha256.toLowerCase() !== candidate.sha256!.toLowerCase()) {
+            continue;
+          }
+          const inspection = inspectGenerationArtifactStructureSync(candidate.format, candidate.bytes, actualSha256);
+          if (!inspection.ok ||
+              inspection.metrics.width !== targetWidth ||
+              inspection.metrics.height !== targetHeight ||
+              inspection.byteLength !== candidate.bytes.byteLength) {
+            continue;
+          }
+          validOnline.push({ ...candidate, sha256: actualSha256 });
+        }
+        let useOffline = validOnline.length === 0;
+        let selected: SceneProviderTaskResult | undefined = validOnline[0];
+        if (validOnline.length > 0 && (context.sceneProviderCompare || validOnline.length > 1 || onlineErrors.length > 0)) {
+          const offlinePreview = await compileSceneArtifact(scene);
+          const { compareSceneProviderResults } = await import('./imageGenerationProviders.ts');
+          const comparison = compareSceneProviderResults([
+            ...onlineCandidates.map(candidate => {
+              const verified = validOnline.some(valid =>
+                valid.provider === candidate.provider &&
+                valid.model === candidate.model &&
+                valid.bytes === candidate.bytes &&
+                valid.sha256?.toLowerCase() === candidate.sha256?.toLowerCase()
+              );
+              return {
+                provider: candidate.provider,
+                model: candidate.model,
+                sourceKind: 'online-provider' as const,
+                ok: verified,
+                width: candidate.width,
+                height: candidate.height,
+                requestedWidth: targetWidth,
+                requestedHeight: targetHeight,
+                byteLength: candidate.bytes?.byteLength,
+                latencyMs: candidate.latencyMs,
+                sha256: verified ? candidate.sha256 : undefined,
+                decodeStatus: candidate.decodeStatus,
+                verificationStatus: (verified ? 'artifact-validated' : 'failed') as 'artifact-validated' | 'failed',
+                errorCode: candidate.errorCode ?? (verified ? undefined : 'SCENE_PROVIDER_BYTE_VERIFICATION_FAILED'),
+              };
+            }),
+            {
+              provider: 'mungil-scene-compositor',
+              model: 'deterministic-v1',
+              sourceKind: 'deterministic-compositor',
+              ok: true,
+              width: offlinePreview.width,
+              height: offlinePreview.height,
+              requestedWidth: targetWidth,
+              requestedHeight: targetHeight,
+              byteLength: offlinePreview.byteLength,
+              latencyMs: 0,
+              sha256: offlinePreview.sha256,
+              decodeStatus: 'decoded',
+              verificationStatus: 'artifact-validated',
+            },
+          ]);
+          const winner = comparison.winner;
+          selected = winner?.sourceKind === 'online-provider'
+            ? validOnline.find(candidate => candidate.sha256?.toLowerCase() === winner.sha256)
+            : undefined;
+          useOffline = !selected;
+          if (!useOffline && selected) {
+            imageArtifacts.push({
+              artifactRef: sanitizeJournalToken('asset:scene:image:' + task.id + ':' + selected.sha256!.slice(0, 16), 'asset:scene:image:' + task.id, 160),
+              format: selected.format,
+              bytes: selected.bytes!,
+            });
+          } else {
+            imageArtifacts.push({
+              artifactRef: sanitizeJournalToken('asset:scene:image:' + task.id + ':' + offlinePreview.sha256.slice(0, 16), 'asset:scene:image:' + task.id, 160),
+              format: offlinePreview.format,
+              bytes: offlinePreview.bytes,
+            });
+          }
+          imageSummary = 'Compared ' + comparison.totalCandidates + ' scene candidates; ' +
+            (selected ? 'selected online ' + selected.provider + '/' + selected.model + '.' : 'deterministic compositor fallback selected.') +
+            ' Visual aesthetics require human review.';
+        } else if (selected) {
+          imageArtifacts.push({
+            artifactRef: sanitizeJournalToken('asset:scene:image:' + task.id + ':' + selected.sha256!.slice(0, 16), 'asset:scene:image:' + task.id, 160),
+            format: selected.format,
+            bytes: selected.bytes!,
+          });
+          imageSummary = 'Online provider ' + selected.provider + '/' + selected.model + ' returned an artifact validated by the scene provider contract.';
+        } else {
+          const offline = await compileSceneArtifact(scene);
+          imageArtifacts.push({
+            artifactRef: sanitizeJournalToken('asset:scene:image:' + task.id + ':' + offline.sha256.slice(0, 16), 'asset:scene:image:' + task.id, 160),
+            format: offline.format,
+            bytes: offline.bytes,
+          });
+          imageSummary = 'Deterministic offline scene image ' + offline.format.toUpperCase() +
+            ' (' + offline.byteLength + ' bytes).' +
+            (onlineErrors.length ? ' Online provider failed: ' + onlineErrors[0] + '.' : '');
+        }
       }
 
-      const ref = sanitizeJournalToken('asset:scene:' + task.id + ':' + artifact.sha256.slice(0, 16), 'asset:scene:' + task.id, 160);
+      const totalSceneBytes = imageArtifacts.reduce((total, artifact) => total + artifact.bytes.byteLength, 0) + glb.byteLength;
+      if (!imageArtifacts.length ||
+          imageArtifacts.some(artifact => artifact.bytes.byteLength < 1 || artifact.bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) ||
+          glb.byteLength < 1 || glb.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes ||
+          totalSceneBytes > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+        return { ok: false, errorCode: 'SCENE_ARTIFACT_BYTE_BUDGET_EXCEEDED', retryable: false };
+      }
+      const glbRef = sanitizeJournalToken('asset:scene:glb:' + task.id + ':' + glb.sha256.slice(0, 16), 'asset:scene:glb:' + task.id, 160);
       return {
         ok: true,
-        artifactRefs: [ref],
-        rawArtifactBytes: [{ artifactRef: ref, format: artifact.format, bytes: artifact.bytes }],
+        artifactRefs: [...imageArtifacts.map(artifact => artifact.artifactRef), glbRef],
+        rawArtifactBytes: [
+          ...imageArtifacts,
+          { artifactRef: glbRef, format: 'glb', bytes: glb.bytes },
+        ],
         summary: 'Composed layered environment (' + scene.objects.length + ' semantic props, ' +
           scene.layers.length + ' depth layers, ' + scene.tilemap.width + 'x' + scene.tilemap.height +
-          ' runtime tiles); ' + artifact.format.toUpperCase() + ' structurally validated with SHA-256.',
+          ' runtime tiles). ' + imageSummary + ' GLB includes ' + glb.meshCount +
+          ' meshes and ' + glb.materialCount + ' PBR materials; GLB preflight and SHA-256 passed.',
       };
     } catch (error) {
       const errorCode = error instanceof Error

@@ -80,6 +80,7 @@ test('compiles one brief into existing GameSpec and generation contracts', () =>
   assert.ok(result.promptTasks.some((task) => task.kind === 'audio'));
   assert.ok(result.promptTasks.some((task) => task.kind === 'scene' && task.target === 'scene_environment'));
   assert.ok(result.assetGraph.nodes.some((node) => node.kind === 'scene' && node.label === 'Planet Landing'));
+  assert.equal(result.assetGraph.nodes.find((node) => node.kind === 'scene' && node.label === 'Planet Landing')?.targetSlot, '3d_environment');
   assert.ok(result.promptTasks.some((task) => task.kind === 'animation' && /anticipation/i.test(task.prompt)));
   assert.ok(result.promptTasks.some((task) => task.kind === 'vfx' && /particle count\/lifetime/i.test(task.prompt)));
   assert.ok(result.promptTasks.some((task) => task.kind === 'video' && /shot sequence/i.test(task.prompt)));

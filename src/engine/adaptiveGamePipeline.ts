@@ -141,7 +141,7 @@ function buildAssetRequests(prompt: string, dimension: GameDimension, mode: Game
   if (/boss|raid|final enemy|musuh terakhir/i.test(prompt)) {
     add('boss', dimension === '3D' ? 'model' : 'sprite', 'Boss with phase-specific silhouette, telegraphs, hit reactions and defeat state', dimension === '3D' ? '3d_npc' : '2d_enemy', dimension === '3D' ? ['glb','gltf','fbx'] : ['png','webp','aseprite','json'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'model_generation' : 'image_generation');
   }
-  add('environment', dimension === '3D' ? 'model' : 'tileset', 'Reusable environment kit, terrain, collision-aware modular pieces and landmarks', dimension === '3D' ? '3d_prop' : '2d_backdrop', dimension === '3D' ? ['glb','gltf','obj','fbx'] : ['png','webp','svg','tmx','tsx','ldtk'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'procedural' : 'built_in');
+  add('environment', dimension === '3D' ? 'model' : 'tileset', 'Reusable environment kit, terrain, collision-aware modular pieces and landmarks', dimension === '3D' ? '3d_environment' : '2d_backdrop', dimension === '3D' ? ['glb','gltf','obj','fbx'] : ['png','webp','svg','tmx','tsx','ldtk'], dimension === '3D' ? 'glb' : 'png', dimension === '3D' ? 'procedural' : 'built_in');
   if (dimension === '3D') {
     add('environment', 'texture', 'PBR environment texture set with albedo, normal, roughness and ambient-occlusion maps', '3d_texture', ['png','webp','jpg','jpeg','ktx2'], 'webp', 'procedural', ['map convention metadata','resolution variants','runtime decoder support']);
   } else {

@@ -895,3 +895,132 @@ export function compareSceneProviderResults(
     note: 'Objective artifact comparison only; visual aesthetics require human/device review.',
   };
 }
+
+export interface ImageProviderComparisonPair {
+  readonly leftProvider: ImageGenerationResult["provider"];
+  readonly leftModel: string;
+  readonly rightProvider: ImageGenerationResult["provider"];
+  readonly rightModel: string;
+  readonly sameDimensions: boolean;
+  /** Coarse normalized pixel difference, not a subjective quality score. */
+  readonly pixelDifference: number | null;
+  /** Coarse RGB histogram distance, useful for spotting near-identical outputs. */
+  readonly histogramDistance: number | null;
+}
+export interface ImageProviderComparisonReport {
+  readonly outputs: readonly {
+    provider: ImageGenerationResult["provider"];
+    model: string;
+    width: number;
+    height: number;
+    byteLength: number;
+    sha256: string;
+  }[];
+  readonly pairs: readonly ImageProviderComparisonPair[];
+}
+
+/** Compare verified provider outputs for diversity; this does not rank artistic quality. */
+export async function compareImageGenerationResults(
+  results: readonly ImageGenerationResult[],
+): Promise<ImageProviderComparisonReport> {
+  if (!Array.isArray(results) || results.length < 2 || results.length > 4) {
+    throw new RangeError("IMAGE_PROVIDER_COMPARISON_COUNT_OUT_OF_RANGE");
+  }
+  const decoded = await Promise.all(
+    results.map(async (result) => {
+      if (
+        result.verificationStatus !== "artifact-validated" ||
+        !result.sha256 ||
+        !/^[a-f0-9]{64}$/.test(result.sha256) ||
+        typeof result.dataUrl !== "string"
+      ) {
+        throw new Error("IMAGE_PROVIDER_COMPARISON_REQUIRES_VERIFIED_OUTPUTS");
+      }
+      const comma = result.dataUrl.indexOf(",");
+      if (comma < 0)
+        throw new Error("IMAGE_PROVIDER_COMPARISON_DATA_URL_INVALID");
+      const bytes = Buffer.from(result.dataUrl.slice(comma + 1), "base64");
+      if (
+        bytes.byteLength !== result.byteLength ||
+        createHash("sha256").update(bytes).digest("hex") !== result.sha256
+      ) {
+        throw new Error("IMAGE_PROVIDER_COMPARISON_BYTE_HASH_MISMATCH");
+      }
+      const image = await decodeImageBytesToRgba(bytes, {
+        maxDimension: 128,
+        fileName:
+          result.mimeType === "image/webp" ? "provider.webp" : "provider.png",
+      });
+      return { result, image };
+    }),
+  );
+  const pairs: ImageProviderComparisonPair[] = [];
+  for (let left = 0; left < decoded.length; left++) {
+    for (let right = left + 1; right < decoded.length; right++) {
+      const a = decoded[left]!,
+        b = decoded[right]!;
+      const sameDimensions =
+        a.image.width === b.image.width && a.image.height === b.image.height;
+      let pixelDifference: number | null = null;
+      let histogramDistance: number | null = null;
+      if (sameDimensions) {
+        const bins = 16;
+        const histA = new Float64Array(bins * 3);
+        const histB = new Float64Array(bins * 3);
+        let absolute = 0;
+        const samples = Math.min(a.image.width * a.image.height, 4096);
+        const stride = Math.max(
+          1,
+          Math.floor((a.image.width * a.image.height) / samples),
+        );
+        let sampled = 0;
+        for (
+          let pixel = 0;
+          pixel < a.image.width * a.image.height;
+          pixel += stride
+        ) {
+          const offset = pixel * 4;
+          for (let channel = 0; channel < 3; channel++) {
+            const av = a.image.rgba[offset + channel] ?? 0;
+            const bv = b.image.rgba[offset + channel] ?? 0;
+            absolute += Math.abs(av - bv) / 255;
+            histA[
+              channel * bins + Math.min(bins - 1, Math.floor((av * bins) / 256))
+            ]++;
+            histB[
+              channel * bins + Math.min(bins - 1, Math.floor((bv * bins) / 256))
+            ]++;
+          }
+          sampled++;
+        }
+        pixelDifference = sampled > 0 ? absolute / (sampled * 3) : 0;
+        let histogramDelta = 0;
+        for (let index = 0; index < histA.length; index++) {
+          histogramDelta +=
+            Math.abs(histA[index]! - histB[index]!) / Math.max(1, sampled);
+        }
+        histogramDistance = histogramDelta / (2 * 3);
+      }
+      pairs.push({
+        leftProvider: a.result.provider,
+        leftModel: a.result.model,
+        rightProvider: b.result.provider,
+        rightModel: b.result.model,
+        sameDimensions,
+        pixelDifference,
+        histogramDistance,
+      });
+    }
+  }
+  return {
+    outputs: decoded.map(({ result }) => ({
+      provider: result.provider,
+      model: result.model,
+      width: result.width,
+      height: result.height,
+      byteLength: result.byteLength ?? 0,
+      sha256: result.sha256!,
+    })),
+    pairs,
+  };
+}

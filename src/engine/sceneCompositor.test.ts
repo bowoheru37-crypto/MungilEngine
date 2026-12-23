@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   compileSceneArtifact,
+  compileSceneGlb,
   composeProceduralScene,
   createSceneMaterialMaps,
   exportSceneEnvironmentGlb,
@@ -146,3 +147,41 @@ test("exportSceneEnvironmentGlb exports preflight-validated binary GLB across 2d
   assert.equal(repeatA.triangleCount, repeatB.triangleCount);
 });
 
+test("scene GLB exports terrain, semantic props and validated PBR materials", async () => {
+  const scene = composeProceduralScene({
+    prompt:
+      "photoreal mountain fortress with pine forest, crystal cave and waterfall",
+    seed: 8821,
+    width: 160,
+    height: 96,
+  });
+  const artifact = await compileSceneGlb(scene);
+  assert.equal(artifact.format, "glb");
+  assert.ok(artifact.byteLength > 256);
+  assert.match(artifact.sha256, /^[a-f0-9]{64}$/);
+  assert.ok(artifact.meshCount >= scene.objects.length);
+  assert.ok(artifact.materialCount >= 1);
+  assert.equal(artifact.verificationStatus, "artifact-validated");
+  const glbView = new DataView(artifact.bytes.buffer, artifact.bytes.byteOffset, artifact.bytes.byteLength);
+  const jsonLength = glbView.getUint32(12, true);
+  assert.equal(glbView.getUint32(16, true), 0x4e4f534a);
+  const gltf = JSON.parse(new TextDecoder().decode(artifact.bytes.subarray(20, 20 + jsonLength))) as {
+    nodes?: Array<{ name?: string }>;
+    materials?: Array<{ name?: string }>;
+  };
+  const nodeNames = new Set((gltf.nodes ?? []).map((node) => node.name));
+  const materialNames = new Set((gltf.materials ?? []).map((material) => material.name));
+  // compileSceneGlb is a compatibility adapter over the canonical environment exporter.
+  assert.ok(nodeNames.has("MUNGIL_SceneEnvironment"));
+  assert.ok(nodeNames.has("terrain_ground"));
+  assert.ok(scene.objects.every((object) => nodeNames.has(`${object.kind}_${object.id}`)));
+  assert.ok(materialNames.has("terrain_material"));
+  assert.ok(materialNames.size >= 2);
+  assert.equal(
+    glbView.getUint32(
+      0,
+      true,
+    ),
+    0x46546c67,
+  );
+});
