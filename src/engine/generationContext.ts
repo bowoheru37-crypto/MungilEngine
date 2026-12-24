@@ -1,3 +1,4 @@
+import { ART_STYLE_TO_ENGINE } from './artStyles.ts';
 import { countCodePoints, isPlainRecord, truncateCodePoints } from './runtime/core.ts';
 import type {
   ArtStyle,
@@ -17,20 +18,14 @@ export const CAMERA_PERSPECTIVES = [
   'orthographic_2_5d',
 ] as const satisfies readonly CameraPerspective[];
 
-export const ART_STYLES = [
-  'pixel_art',
-  'retro_8bit',
-  'anime_cel',
-  'clay_pastel',
-  'cyberpunk_neon',
-  'dark_gothic',
-  'flat_vector',
-  'watercolor_hand',
-  'isometric_tactical',
-  'lowpoly_3d',
-  'semi_realistic_pbr',
-  'retro_raycast',
-] as const satisfies readonly ArtStyle[];
+/**
+ * Public generation styles are derived from the canonical renderer mapping.
+ * Keep the renderer IDs/palettes in artStyles.ts; this list is only the public
+ * GenerationContext vocabulary accepted by prompt and provider contracts.
+ */
+export const ART_STYLES: readonly ArtStyle[] = Object.freeze(
+  Object.keys(ART_STYLE_TO_ENGINE) as ArtStyle[],
+);
 
 export const SKILL_MOVEMENTS = [
   'idle_guard',
@@ -66,10 +61,9 @@ const STRING_LIMITS: Record<string, number> = {
 
 const ALLOWED_KEYS = new Set(Object.keys(STRING_LIMITS));
 
-
 function boundedString(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== 'string') return fallback;
-  const normalized = value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  const normalized = value.replace(/[\\u0000-\\u001f\\u007f]/g, '').trim();
   return normalized ? truncateCodePoints(normalized, maxLength) : fallback;
 }
 
@@ -100,7 +94,7 @@ export function validateGenerationContextInput(value: unknown): string | null {
     const limit = STRING_LIMITS[key];
     if (limit === undefined || !ALLOWED_KEYS.has(key)) return 'unknown property: ' + key;
     if (typeof candidate !== 'string') return key + ': expected string';
-    if (/[\u0000-\u001f\u007f]/.test(candidate)) return key + ': contains control characters';
+    if (/[\\u0000-\\u001f\\u007f]/.test(candidate)) return key + ': contains control characters';
     if (countCodePoints(candidate) > limit) return key + ': string too long';
     if (key === 'CameraPerspective' && !(CAMERA_PERSPECTIVES as readonly string[]).includes(candidate)) return key + ': unsupported value';
     if (key === 'ArtStyle' && !(ART_STYLES as readonly string[]).includes(candidate)) return key + ': unsupported value';
