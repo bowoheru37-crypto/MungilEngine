@@ -82,3 +82,29 @@ test('bundles OBJ + MTL materials, UVs, and map_Kd PNG textures into self-contai
   assert.equal((gltfJson.images as unknown[]).length, 1);
   assert.equal((gltfJson.textures as unknown[]).length, 1);
 });
+
+
+test('reuses the canonical finite clamp for malformed MTL material channels', () => {
+  const obj = [
+    'mtllib material.mtl',
+    'v 0 0 0',
+    'v 1 0 0',
+    'v 0 1 0',
+    'usemtl Guard',
+    'f 1 2 3',
+  ].join('\\n');
+  const mtl = [
+    'newmtl Guard',
+    'Kd NaN Infinity -1',
+    'd NaN',
+  ].join('\\n');
+  const glb = convertObjToGlb(new TextEncoder().encode(obj), 'model.obj', {
+    companions: new Map([['material.mtl', new TextEncoder().encode(mtl)]]),
+  });
+  const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
+  const jsonLength = view.getUint32(12, true);
+  const document = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + jsonLength))) as {
+    materials: Array<{ pbrMetallicRoughness: { baseColorFactor: number[] } }>;
+  };
+  assert.deepEqual(document.materials[0]!.pbrMetallicRoughness.baseColorFactor, [0.85, 0.85, 0, 1]);
+});
