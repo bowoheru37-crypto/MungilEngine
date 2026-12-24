@@ -461,7 +461,7 @@ const SCENE_MAX_DIMENSION = 768;
 const SCENE_MAX_PIXELS = 589_824;
 
 function sceneMix(a: number, b: number, amount: number): number {
-  const t = clamp(amount);
+  const t = clamp(amount, 0, 1);
   return a + (b - a) * t;
 }
 
@@ -503,11 +503,11 @@ function sceneFbm(x: number, y: number, seed: number, octaves = 4): number {
 
 function landscapeColorField(u: number, v: number, scene: ProceduralSceneSpec): [number, number, number] {
   const seed = scene.seed | 0;
-  const horizon = clamp(scene.horizon ?? 0.58);
+  const horizon = clamp(scene.horizon ?? 0.58, 0, 1);
   const warm = scene.mood === 'warm' ? 1 : scene.mood === 'cool' ? -1 : scene.mood === 'dramatic' ? 0.35 : 0;
   const skyTop: [number, number, number] = warm > 0 ? [57, 91, 143] : warm < 0 ? [35, 75, 124] : [48, 96, 151];
   const skyBottom: [number, number, number] = warm > 0 ? [250, 174, 120] : warm < 0 ? [112, 151, 190] : [191, 202, 211];
-  const skyT = clamp(v / Math.max(0.08, horizon));
+  const skyT = clamp(v / Math.max(0.08, horizon), 0, 1);
   let r = sceneMix(skyTop[0], skyBottom[0], skyT);
   let g = sceneMix(skyTop[1], skyBottom[1], skyT);
   let b = sceneMix(skyTop[2], skyBottom[2], skyT);
@@ -515,7 +515,7 @@ function landscapeColorField(u: number, v: number, scene: ProceduralSceneSpec): 
   const sunU = 0.73;
   const sunV = horizon * 0.48;
   const sunDistance = Math.hypot(u - sunU, (v - sunV) * 1.25);
-  const glow = Math.pow(clamp(1 - sunDistance * 2.5), 2);
+  const glow = Math.pow(clamp(1 - sunDistance * 2.5, 0, 1), 2);
   r = sceneMix(r, 255, glow * 0.58);
   g = sceneMix(g, warm < 0 ? 218 : 225, glow * 0.52);
   b = sceneMix(b, warm < 0 ? 230 : 178, glow * 0.4);
@@ -523,8 +523,8 @@ function landscapeColorField(u: number, v: number, scene: ProceduralSceneSpec): 
   const farRidge = horizon - 0.09 + (sceneFbm(u * 3.2, 0.7, seed + 11, 4) - 0.5) * 0.19;
   const nearRidge = horizon + 0.055 + (sceneFbm(u * 4.8, 2.3, seed + 29, 4) - 0.5) * 0.22;
   if (v >= farRidge) {
-    const shade = clamp((v - farRidge) * 2.2);
-    const snow = clamp((sceneFbm(u * 15, v * 12, seed + 37, 3) - 0.67) * 3);
+    const shade = clamp((v - farRidge) * 2.2, 0, 1);
+    const snow = clamp((sceneFbm(u * 15, v * 12, seed + 37, 3) - 0.67) * 3, 0, 1);
     r = sceneMix(93, 48, shade);
     g = sceneMix(111, 69, shade);
     b = sceneMix(132, 98, shade);
@@ -538,27 +538,27 @@ function landscapeColorField(u: number, v: number, scene: ProceduralSceneSpec): 
     r = sceneMix(27, 112, detail * 0.75 + variation * 0.25);
     g = sceneMix(62, 139, detail * 0.75 + variation * 0.25);
     b = sceneMix(43, 76, detail * 0.75 + variation * 0.25);
-    const light = clamp((u - 0.35) * 0.5 + (horizon - v) * 0.6);
+    const light = clamp((u - 0.35) * 0.5 + (horizon - v) * 0.6, 0, 1);
     r *= 0.78 + light * 0.32;
     g *= 0.78 + light * 0.32;
     b *= 0.78 + light * 0.32;
   }
   if (v < farRidge) {
     const cloud = sceneFbm(u * 5.4 + seed * 0.0001, v * 10.5, seed + 83, 4);
-    const cloudMask = clamp((cloud - 0.57) * 3.8);
+    const cloudMask = clamp((cloud - 0.57) * 3.8, 0, 1);
     r = sceneMix(r, 249, cloudMask * 0.62);
     g = sceneMix(g, 249, cloudMask * 0.62);
     b = sceneMix(b, 247, cloudMask * 0.62);
   }
   if (scene.subject === 'forest' && v > horizon) {
     const canopy = sceneFbm(u * 38, v * 28, seed + 97, 3);
-    const forestMask = clamp((canopy - 0.38) * 2.1);
+    const forestMask = clamp((canopy - 0.38) * 2.1, 0, 1);
     r = sceneMix(r, 20 + canopy * 40, forestMask * 0.8);
     g = sceneMix(g, 54 + canopy * 65, forestMask * 0.8);
     b = sceneMix(b, 34 + canopy * 22, forestMask * 0.8);
   } else if (scene.subject === 'beach' && v > horizon) {
     const wave = Math.sin(u * 36 + sceneFbm(u * 8, v * 9, seed + 109, 3) * 5);
-    const shore = clamp((wave - 0.25) * 0.7);
+    const shore = clamp((wave - 0.25) * 0.7, 0, 1);
     r = sceneMix(43, 211, shore);
     g = sceneMix(112, 190, shore);
     b = sceneMix(142, 139, shore);
@@ -568,7 +568,7 @@ function landscapeColorField(u: number, v: number, scene: ProceduralSceneSpec): 
     g = sceneMix(g, 91, flow * 0.3);
     b = sceneMix(b, 177, flow * 0.45);
   }
-  return [clamp(r / 255) * 255, clamp(g / 255) * 255, clamp(b / 255) * 255];
+  return [clamp(r / 255, 0, 1) * 255, clamp(g / 255, 0, 1) * 255, clamp(b / 255, 0, 1) * 255];
 }
 
 /**
@@ -608,11 +608,11 @@ export function renderProceduralScene(input: ProceduralSceneRenderOptions): Proc
   const sample = (u: number, v: number): [number, number, number] => {
     if (input.style === 'painterly') {
       const warp = sceneFbm(u * 9, v * 9, seed + 151, 3) - 0.5;
-      return landscapeColorField(clamp(u + warp * 0.018), clamp(v - warp * 0.014), input.scene);
+      return landscapeColorField(clamp(u + warp * 0.018, 0, 1), clamp(v - warp * 0.014, 0, 1), input.scene);
     }
     if (input.style === 'watercolor') {
       const warp = sceneFbm(u * 13, v * 13, seed + 173, 3) - 0.5;
-      const base = landscapeColorField(clamp(u + warp * 0.025), clamp(v + warp * 0.02), input.scene);
+      const base = landscapeColorField(clamp(u + warp * 0.025, 0, 1), clamp(v + warp * 0.02, 0, 1), input.scene);
       const wash = sceneFbm(u * 31, v * 31, seed + 191, 2);
       return [sceneMix(base[0], 248, 0.12 + wash * 0.08), sceneMix(base[1], 241, 0.12 + wash * 0.08), sceneMix(base[2], 230, 0.12 + wash * 0.08)];
     }
