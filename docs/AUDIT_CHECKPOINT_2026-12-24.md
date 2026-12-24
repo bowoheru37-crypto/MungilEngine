@@ -57,3 +57,15 @@ The branch has been synchronized to current main after the three code/dependency
 ## Release disposition
 
 **PRODUCTION: HOLD.** All three code PRs are merged. Do not claim release readiness until issue #110 and the remaining platform/product acceptance gates are closed with evidence.
+
+## Post-checkpoint verification — 24 December 2026
+
+This addendum supersedes the earlier live-status snapshot above where repository state has changed.
+
+- Canonical `main` is now `a99187a3772d8228f454ce17629c3a0c713e92be`.
+- PR #694, `refactor: reuse canonical clamp in humanoid generator`, was merged by squash as `a99187a3772d8228f454ce17629c3a0c713e92be`. The private `clamp01` helper is removed; `humanoidGenerator.ts` now reuses `runtime/core.ts` `clamp`, preserving `Math.max/Math.min` NaN behavior. Web Node 22/24/26, Cloud Run image/smoke and Android scope checks passed. Android build, instrumentation and API 21 jobs were skipped because the change did not touch Android paths. CodeQL reported neutral because two language configurations were not found; the individual JS/TS, C/C++ and Python scans and Dependency Review passed.
+- PR #696 is the only open PR at this addendum: documentation-only GenQ reference/license audit. Its checks were still queued/in progress when this addendum was prepared; do not merge it until required checks complete successfully.
+- Open issues were rechecked: 13 remain (#106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670). Production remains **HOLD**, especially pending #110 and the asset/platform acceptance gates.
+- The requested PR #330 integration branch `integration/unified-engine-ecosystem-2026-12` still exists. The first branches API page returned 100 entries, so the total branch inventory is not established here. No bulk branch deletion was performed: every non-main branch must be checked for unique commits/open work and backup value before removal.
+- GenQ `main` was inspected at tree `573b9361a3102909ca788c5ad855ec6ba31c3b56`. No root `LICENSE` or `COPYING` was present; no GenQ source code or dependencies were copied. The detailed capability-to-owner mapping and licensing boundary are recorded in `docs/ai/EXTERNAL_GENERATION_REPOSITORY_AUDIT.md` in PR #696.
+

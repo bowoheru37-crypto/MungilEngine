@@ -58,3 +58,32 @@ This is a **curated engineering shortlist**, not an objective ranking or an asse
 - [ ] Add golden inputs and real artifact outputs with SHA-256 and structural checks.
 - [ ] Test import/round-trip, camera/pose continuity, resource disposal and mobile budgets.
 - [ ] Keep unsupported or unverified outputs explicitly marked partial/unsupported; do not silently claim production readiness.
+
+## GenQ selective audit — 24 December 2026
+
+**Reference:** https://github.com/nakutaradanang-hash/GenQ  
+**Inspected ref:** `main`, tree `573b9361a3102909ca788c5ad855ec6ba31c3b56`  
+**Disposition:** architecture/feature reference only; no source-code transplantation approved.
+
+The inspected root tree contains no `LICENSE` or `COPYING` file. Public availability is not a reuse license. Therefore no GenQ source file is copied or adapted into MungilEngine unless the upstream owner later supplies a license that explicitly permits the intended reuse. This restriction is independent of whether a capability appears useful.
+
+| GenQ source area | Observed responsibility | Existing MungilEngine owner / decision |
+|---|---|---|
+| `src/engines/localAiBrain.ts`, `localAiRuntime.ts` | Keyword/knowledge-base local assistant and worker runtime | `promptDirector.ts`, `aiPromptRouter.ts`, `aiProviderRegistry.ts`, `qolbuCore.ts`, `offlineGenreGameGenerator.ts`. Do not add a parallel local brain or provider router; compare intent/evaluation fixtures only. |
+| `src/engines/localGenerators.ts`, `gameRules.ts` | Local project/game scaffolding and rules | Existing `generators.ts`, `offlineGenreGameGenerator.ts`, `aiGameGenerator.ts`, `gameProductionCompiler.ts` and GameSpec contracts already own this domain. No duplicate generator. |
+| `src/engines/scene3DEngine.ts` | Three.js scene construction and rendering | Existing `sceneCompositor.ts`, `glbRuntime.ts`, `runtime/math3d.ts`, `humanoidGenerator.ts` and canonical Scene/Entity contracts. No second scene engine. |
+| `src/engines/videoEngine.ts` | Timeline/storyboard-oriented video planning and export helpers | Existing `mungilVideo.ts`, `offlineVideoAnimator.ts`, `sceneCompositor.ts` and media decoders. Compare subtitle/EDL edge-case fixtures only; do not add another timeline runtime. |
+| `src/engines/wavEncoder.ts` | Mono/stereo/5.1 PCM WAV writing and spatial mixing | Existing `audio.ts`, `offlineMusicSynth.ts`, `mungilMusic.ts` and Android audio adapters. The reference's WAV header writer overlaps the canonical mono PCM encoder; any future channel-layout extension must be implemented under the existing audio owner with validated RIFF/WAVE extensible fixtures, not copied wholesale. |
+| `src/utils/offlineDb.ts`, `modelPackStore.ts` | IndexedDB project/model persistence | Existing `storage.ts`, `runtime/assetRegistry.ts`, project archive and offline queue contracts. Do not create a second database/store. |
+| `src/utils/webZip.ts`, `download.ts` | Web-project ZIP import/export | Existing `zipArchive.ts`, `projectImporters.ts`, `projectArchiveExport.ts` and asset staging. No parallel ZIP pipeline. |
+| `src/utils/fbxExporter.ts` | Basic ASCII FBX mesh export | No full-fidelity FBX export is currently accepted by the canonical asset contract. The reference exporter is a narrow mesh-only implementation, not evidence of complete FBX material/rig/animation support; no adoption without a license, format conformance tests and explicit fidelity reporting. |
+| `src/components/*Studio.tsx`, `src/App.tsx` | Standalone multi-studio application UI | Existing Mungil Workbench and unified Studio panels. Do not transplant the separate app shell, routes, component tree or dependency manifest. |
+
+### Findings and follow-up gates
+
+- The reference's `package.json` identifies a separate React/Vite/Express/Firebase application with its own dependency versions and Bun lockfile. Do not merge its dependency tree or lockfile into MungilEngine.
+- Several concepts overlap existing MungilEngine owners. In particular, local project persistence, scene construction, offline generation, media encoding and ZIP handling are not missing modules merely because GenQ has separate files for them.
+- No GenQ dependency was installed and no GenQ code was copied. The absence of an upstream license blocks code reuse; feature concepts may still inform independently designed, original implementations under MungilEngine's existing contracts.
+- The mesh-only FBX exporter and 5.1 WAV writer are possible future gap candidates, not adopted features. Before implementation, verify the actual canonical format contract, performance budget, API 21 behavior and regression fixtures.
+- GenQ's own application build, runtime behavior, security posture, provider access, model rights and output quality were not independently validated by this source-tree inspection. Do not infer production readiness from source presence.
+
