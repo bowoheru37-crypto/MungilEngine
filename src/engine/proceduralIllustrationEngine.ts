@@ -14,7 +14,7 @@
  * Runs identically in browser and Node/headless tests.
  */
 
-import { clamp, clampByte, fnv1a32Text, parseHexRgb } from './runtime/core.ts';
+import { clamp, clampByte, fnv1a32Text, parseHexRgb, splitMix32 } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export type IllustrationStyleId =
@@ -257,12 +257,7 @@ const COMPOSITIONS = [
   'Deep Aerial Perspective',
 ] as const;
 
-function splitMix32(x: number): number {
-  let z = ((x >>> 0) + 0x9e3779b9) >>> 0;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
+
 
 function hash2d(x: number, y: number, seed: number): number {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041)) | 0;
