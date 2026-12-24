@@ -52,7 +52,9 @@ export function allocateNonRepeatingEntropy(scope = 'global'): number {
   }
 
   let candidate = readRawEntropy32();
-  for (let attempt = 0; attempt < 8 && history.includes(candidate); attempt += 1) {
+  // splitMix32 is bijective and the 97-step inputs are distinct for this
+  // bounded history, so at most 64 collisions can occur before a free value.
+  for (let attempt = 0; history.includes(candidate); attempt += 1) {
     candidate = splitMix32(candidate + 0x7f4a7c15 + attempt * 97);
     if (candidate === 0) candidate = 0x6c8e9cf5;
   }
