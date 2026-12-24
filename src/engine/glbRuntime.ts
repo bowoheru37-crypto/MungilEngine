@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { preflightGltf, type GltfPreflightReport } from './gltfPreflight';
+import { clamp } from './runtime/core';
 import { parseSvgDimsAndCheckSafe } from './storage';
 
 export interface StandardizedGlbModel {
@@ -250,7 +251,7 @@ export function createContactShadowTexture(opacity = 0.5): THREE.CanvasTexture {
   c.height = 64;
   const ctx = c.getContext('2d');
   if (ctx) {
-    const clampedOpacity = Math.max(0, Math.min(1, opacity));
+    const clampedOpacity = clamp(opacity, 0, 1);
     const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
     grad.addColorStop(0, `rgba(0, 0, 0, ${clampedOpacity})`);
     grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
