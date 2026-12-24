@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ART_STYLE_TO_ENGINE } from './artStyles.js';
 import {
+  ART_STYLES,
   sanitizeGenerationContext,
   validateGenerationContextInput,
 } from './generationContext.js';
+
+test('GenerationContext art-style vocabulary is derived from the canonical renderer map', () => {
+  assert.deepEqual(ART_STYLES, Object.keys(ART_STYLE_TO_ENGINE));
+  assert.equal(Object.isFrozen(ART_STYLES), true);
+});
 
 test('canonical GenerationContext sanitizer applies typed defaults and bounded strings', () => {
   assert.deepEqual(sanitizeGenerationContext({}), {
@@ -58,7 +65,7 @@ test('strict GenerationContext validator rejects unknown, mistyped, oversized an
   assert.match(validateGenerationContextInput({ unknownField: 'x' }) ?? '', /unknown property/);
   assert.match(validateGenerationContextInput({ HairStyle: 'x'.repeat(121) }) ?? '', /too long/);
   assert.match(validateGenerationContextInput([]) ?? '', /object/);
-  assert.match(validateGenerationContextInput({ DressStyle: 'cloak\u0000evil' }) ?? '', /control characters/);
+  assert.match(validateGenerationContextInput({ DressStyle: 'cloak\\u0000evil' }) ?? '', /control characters/);
   assert.equal(validateGenerationContextInput({ DressStyle: '🔥'.repeat(120) }), null);
   assert.match(validateGenerationContextInput({ DressStyle: '🔥'.repeat(121) }) ?? '', /too long/);
 });
