@@ -71,6 +71,7 @@ const VALID_STYLE_IDS = new Set<ArtStyleId>([
   'isometric',
   'raycast',
   'realistis',
+  'lowpoly',
 ]);
 
 const VALID_RENDER_MODES = new Set<RenderMode>(['2D', '2.5D', 'Isometric', 'Pseudo3D', '3D']);
