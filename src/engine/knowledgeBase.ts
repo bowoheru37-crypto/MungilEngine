@@ -278,17 +278,75 @@ export class AgentKnowledgeBase {
       return [];
     }
     const queryTokens = tokenizeKnowledgeText(query);
+    const queryTerms = [...new Set(queryTokens)];
     const queryVector = buildKnowledgeVector(queryTokens);
-    const ranked = [...this.entries.values()]
-      .map((entry) => {
-        const haystack = (entry.title + ' ' + entry.content + ' ' + entry.tags.join(' ')).toLowerCase();
+
+    // Reuse the canonical bounded knowledge store and cosine vectors, adding the
+    // BM25 term-frequency / inverse-document-frequency ranking adapted from GenQ.
+    // The index is built per search over the configured entry limit (256 by default);
+    // no second semantic database, worker, or persistent cache is introduced.
+    const documents = [...this.entries.values()].map((entry) => {
+      const titleAndContent = tokenizeKnowledgeText(entry.title + ' ' + entry.content);
+      const tagTokens = tokenizeKnowledgeText(entry.tags.join(' '));
+      const tokens = [...titleAndContent, ...tagTokens];
+      const frequencies = new Map<string, number>();
+      for (const token of tokens) frequencies.set(token, (frequencies.get(token) ?? 0) + 1);
+      return {
+        entry,
+        tagTokens: new Set(tagTokens),
+        frequencies,
+        length: tokens.length,
+        vector: buildKnowledgeVector(tokens),
+      };
+    });
+
+    const documentCount = documents.length;
+    const averageLength = documentCount > 0
+      ? Math.max(1, documents.reduce((total, document) => total + document.length, 0) / documentCount)
+      : 1;
+    const documentFrequency = new Map<string, number>();
+    for (const term of queryTerms) {
+      let count = 0;
+      for (const document of documents) {
+        if (document.frequencies.has(term)) count += 1;
+      }
+      documentFrequency.set(term, count);
+    }
+
+    const ranked = documents
+      .map((document) => {
+        const { entry, frequencies, tagTokens, vector, length } = document;
         const tagHits = tags.filter((tag) => entry.tags.includes(tag)).length;
-        const exactHits = queryTokens.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
-        const similarity = cosineKnowledgeSimilarity(
-          queryVector,
-          buildKnowledgeVector(tokenizeKnowledgeText(entry.title + ' ' + entry.content + ' ' + entry.tags.join(' '))),
-        );
-        return { entry, score: similarity * 8 + exactHits * 1.5 + tagHits * 5 + entry.confidence };
+        const exactHits = queryTerms.reduce((score, term) => score + (frequencies.has(term) ? 1 : 0), 0);
+        const similarity = cosineKnowledgeSimilarity(queryVector, vector);
+
+        let bm25 = 0;
+        for (const term of queryTerms) {
+          const frequency = frequencies.get(term) ?? 0;
+          if (frequency === 0 || documentCount === 0) continue;
+          const df = documentFrequency.get(term) ?? 0;
+          const inverseFrequency = Math.log(1 + (documentCount - df + 0.5) / (df + 0.5));
+          const k1 = 1.2;
+          const b = 0.75;
+          const denominator = frequency + k1 * (1 - b + b * length / averageLength);
+          bm25 += inverseFrequency * (frequency * (k1 + 1)) / denominator;
+
+          // Exact and partial tag hits are more informative than body-only hits.
+          if (tagTokens.has(term)) bm25 += inverseFrequency * 1.6;
+          else {
+            for (const tag of tagTokens) {
+              if (tag.length >= 2 && (tag.includes(term) || term.includes(tag))) {
+                bm25 += inverseFrequency * 0.8;
+                break;
+              }
+            }
+          }
+        }
+
+        return {
+          entry,
+          score: similarity * 8 + exactHits * 1.5 + tagHits * 5 + bm25 * 1.25 + entry.confidence,
+        };
       })
       .filter((item) => item.score > 0 && item.score - item.entry.confidence > 0)
       .sort((a, b) => b.score - a.score || b.entry.updatedAt - a.entry.updatedAt)
