@@ -1,4 +1,5 @@
 import { LoopOnce, LoopRepeat } from 'three';
+import { clamp } from './runtime/core.ts';
 /** Universal, renderer-independent movement/combat FSM plus a structural Three.js AnimationMixer adapter. */
 export type GameGenrePreset = 'action_rpg'|'open_world_survival'|'shooter_tps_fps'|'platformer_3d'|'fighting_arena'|'racing_vehicle'|'strategy_rts_sim'|'stealth_adventure';
 export type UniversalStateName =
