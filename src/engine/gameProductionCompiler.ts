@@ -395,7 +395,7 @@ function buildPromptTasks(
       : /ambience/i.test(name) ? 'ambience'
         : /sfx/i.test(name) ? 'sfx' : 'music';
     tasks.push({
-      id: taskId, kind, target: kind === 'voice' ? 'voice' : profile === 'sfx' ? 'audio_sfx' : 'audio_bgm',
+      id: taskId, kind, target: kind === 'voice' ? 'audio_voice' : profile === 'sfx' ? 'audio_sfx' : profile === 'ambience' ? 'audio_ambience' : 'audio_bgm',
       prompt: buildMungilProductionPrompt(profile, {
         title: name, purpose: 'Game production audio asset', brief: promptText,
         targetFormat: 'Engine-compatible compressed audio; confirm exact codec in the active asset contract.',

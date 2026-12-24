@@ -361,3 +361,23 @@ test('validates graph node source metadata and keeps duplicate scene node IDs di
   assert.deepEqual(validateExecutableAssetGraph(compiled.assetGraph), []);
 });
 
+
+test('adaptive voice-over tasks remain separate from the gameplay SFX slot', () => {
+  const compiled = compileGameProductionRequest({
+    prompt: '2D side-scrolling platformer with NPC dialogue, spoken narration and action sound effects.',
+    seed: 20261225,
+    platform: 'web',
+  });
+  const voiceTask = compiled.promptTasks.find((task) => task.kind === 'voice');
+  const sfxTask = compiled.promptTasks.find((task) => task.target === 'audio_sfx');
+
+  assert.ok(voiceTask, 'voice direction must compile into a separate voice task');
+  assert.equal(voiceTask.target, 'audio_voice');
+  assert.ok(sfxTask, 'gameplay sound effects must retain the dedicated SFX target');
+
+  const voiceNode = compiled.assetGraph.nodes.find((node) => node.id === voiceTask.outputNodeId);
+  assert.ok(voiceNode, 'voice task must retain its canonical asset graph node');
+  assert.equal(voiceNode.targetSlot, undefined, 'voice cue specifications must not bind to the SFX gameplay slot');
+  assert.deepEqual(validateExecutableAssetGraph(compiled.assetGraph), []);
+});
+
