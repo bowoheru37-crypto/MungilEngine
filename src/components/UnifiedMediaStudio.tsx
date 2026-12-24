@@ -1919,6 +1919,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setConceptSalt(nextSalt);
     const controller = new AbortController();
     conceptPipelineAbortRef.current = controller;
+    setConceptPipelineReport(null);
+    setLocalLearningStatus(null);
     setConceptPipelineBusy(true);
     setConceptFeedback('Building preview…');
     try {
