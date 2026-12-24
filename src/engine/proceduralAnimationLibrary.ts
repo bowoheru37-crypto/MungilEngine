@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp } from './runtime/core.ts';
+import { clamp, smoothstep } from './runtime/core.ts';
 
 export type ProceduralMotionFamily =
   | 'idle' | 'locomotion' | 'crouch' | 'jump' | 'attack' | 'hit'
@@ -74,12 +74,8 @@ export const UNIVERSAL_ANIMATION_PROFILES: readonly ProceduralAnimationProfile[]
 ] as const;
 
 const TAU = Math.PI * 2;
-const smooth = (a: number, b: number, value: number): number => {
-  const t = clamp((value - a) / Math.max(1e-6, b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 const pulse = (a: number, b: number, c: number, d: number, t: number): number =>
-  smooth(a, b, t) * (1 - smooth(c, d, t));
+  smoothstep(a, b, t) * (1 - smoothstep(c, d, t));
 
 function stableUnit(seed: number, label: string): number {
   let h = seed >>> 0;
@@ -201,7 +197,7 @@ function sampleProfileFrames(
         put(BONE_CHEST, 0.035 * Math.abs(gait), 0, -0.035 * gait);
         hipsY += 0.025 * Math.abs(Math.cos(TAU * t + phase));
         if (rootMotion && rootDelta) {
-          const eased = profile.loop ? t : smooth(0, 1, t);
+          const eased = profile.loop ? t : smoothstep(0, 1, t);
           rx = rootDelta[0] * eased;
           rz = rootDelta[2] * eased;
           hasRootDelta = true;
@@ -218,7 +214,7 @@ function sampleProfileFrames(
         break;
       case 'jump': {
         const lift = profile.name === 'Jump_Loop' ? 0.12 + 0.08 * Math.sin(TAU * t) : 0.28 * envelope;
-        const crouch = profile.name === 'Jump_Start' ? 0.28 * (1 - smooth(0.15, 1, t)) : 0;
+        const crouch = profile.name === 'Jump_Start' ? 0.28 * (1 - smoothstep(0.15, 1, t)) : 0;
         hipsY += lift - crouch;
         put(BONE_LEFT_UPPER_ARM, -0.9 * envelope, 0, 0.14);
         put(BONE_RIGHT_UPPER_ARM, -0.9 * envelope, 0, -0.14);
@@ -241,11 +237,11 @@ function sampleProfileFrames(
         put(BONE_RIGHT_UPPER_ARM, -0.22 * envelope, 0, -0.24 * envelope);
         break;
       case 'death':
-        put(BONE_HIPS, 1.2 * smooth(0.05, 1, t), 0, 0.22 * smooth(0.05, 1, t));
-        put(BONE_CHEST, 0.62 * smooth(0.05, 1, t), 0, 0.12 * smooth(0.05, 1, t));
-        put(BONE_LEFT_UPPER_ARM, 0.15, 0, 0.9 * smooth(0.1, 1, t));
-        put(BONE_RIGHT_UPPER_ARM, 0.15, 0, -0.9 * smooth(0.1, 1, t));
-        hipsY -= 0.22 * smooth(0.25, 1, t);
+        put(BONE_HIPS, 1.2 * smoothstep(0.05, 1, t), 0, 0.22 * smoothstep(0.05, 1, t));
+        put(BONE_CHEST, 0.62 * smoothstep(0.05, 1, t), 0, 0.12 * smoothstep(0.05, 1, t));
+        put(BONE_LEFT_UPPER_ARM, 0.15, 0, 0.9 * smoothstep(0.1, 1, t));
+        put(BONE_RIGHT_UPPER_ARM, 0.15, 0, -0.9 * smoothstep(0.1, 1, t));
+        hipsY -= 0.22 * smoothstep(0.25, 1, t);
         break;
       case 'gesture':
         put(BONE_RIGHT_UPPER_ARM, -1.0, 0, -0.2 + 0.22 * wave);
@@ -273,8 +269,8 @@ function sampleProfileFrames(
         put(BONE_LEFT_LOWER_LEG, 1.15, 0, 0);
         put(BONE_RIGHT_LOWER_LEG, 1.15, 0, 0);
         put(BONE_CHEST, -0.08, 0, 0);
-        if (profile.name === 'Sitting_Enter') hipsY -= 0.18 * smooth(0, 1, t);
-        if (profile.name === 'Sitting_Exit') hipsY -= 0.18 * (1 - smooth(0, 1, t));
+        if (profile.name === 'Sitting_Enter') hipsY -= 0.18 * smoothstep(0, 1, t);
+        if (profile.name === 'Sitting_Exit') hipsY -= 0.18 * (1 - smoothstep(0, 1, t));
         break;
       case 'kneel':
         put(BONE_LEFT_UPPER_LEG, -0.82, 0, 0);
@@ -294,7 +290,7 @@ function sampleProfileFrames(
         put(BONE_RIGHT_UPPER_LEG, -0.22 * wave, 0, -0.12);
         break;
       case 'roll':
-        put(BONE_HIPS, 0, 0, TAU * smooth(0, 1, t));
+        put(BONE_HIPS, 0, 0, TAU * smoothstep(0, 1, t));
         put(BONE_CHEST, 0.42 * envelope, 0, 0.2 * envelope);
         put(BONE_LEFT_UPPER_ARM, -0.5 * envelope, 0, 0.45);
         put(BONE_RIGHT_UPPER_ARM, -0.5 * envelope, 0, -0.45);
