@@ -132,7 +132,8 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           const normalized = id.replaceAll('\\', '/');
-          if (normalized.includes('/node_modules/three/')) return 'three-vendor';
+          // Let Rolldown share Three.js core automatically across lazy feature chunks.
+          // Avoid forcing core + addon dependency graphs into one oversized manual chunk.
           if (normalized.includes('/node_modules/@google/genai/')) return 'genai-vendor';
           if (normalized.includes('/node_modules/wabt/')) return 'wasm-tools';
           if (normalized.includes('/node_modules/firebase/') || normalized.includes('/node_modules/@firebase/')) {
