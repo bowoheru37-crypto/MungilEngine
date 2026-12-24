@@ -18,7 +18,7 @@ import {
 import { resolveGltfWithCompanions } from './assetStaging.ts';
 import { preflightGltf } from './gltfPreflight.ts';
 import { convertObjToGlb } from './objToGlb.ts';
-import { safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
+import { rgbToHex, safeJsonStorageRead, safeJsonStorageWrite, sanitizeAssetPath } from './runtime/core.ts';
 import {
   getRegisteredAssetBytes,
   isAssetRegistryAvailable,
@@ -407,10 +407,6 @@ export function computeOptimalSlotImageBounds(
   };
 }
 
-function rgbToHex(r: number, g: number, b: number): string {
-  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
-  return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
-}
 
 /**
  * Extracts a readable primary/secondary accent hex pair from an RGBA pixel buffer
@@ -466,11 +462,11 @@ export function extractAccentPaletteFromRgba(
     }
   }
   const secondaryHex = second
-    ? rgbToHex(second.rSum / second.count, second.gSum / second.count, second.bSum / second.count)
-    : rgbToHex(Math.min(255, primary.r + 48), Math.min(255, primary.g + 48), Math.min(255, primary.b + 48));
+    ? rgbToHex(Math.round(second.rSum / second.count), Math.round(second.gSum / second.count), Math.round(second.bSum / second.count))
+    : rgbToHex(Math.round(Math.min(255, primary.r + 48)), Math.round(Math.min(255, primary.g + 48)), Math.round(Math.min(255, primary.b + 48)));
 
   return {
-    primaryHex: rgbToHex(primary.r, primary.g, primary.b),
+    primaryHex: rgbToHex(Math.round(primary.r), Math.round(primary.g), Math.round(primary.b)),
     secondaryHex,
   };
 }
