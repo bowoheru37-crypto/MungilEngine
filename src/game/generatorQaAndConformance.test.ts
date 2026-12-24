@@ -68,9 +68,10 @@ const ALL_STYLE_IDS: readonly ArtStyleId[] = [
   'isometric',
   'raycast',
   'realistis',
+  'lowpoly',
 ];
 
-test('style-adaptive Web Audio procedural music covers all 12 styles, distinct motifs, and finite bounds', () => {
+test('style-adaptive Web Audio procedural music covers all 13 styles, distinct motifs, and finite bounds', () => {
   const seenSignatures = new Set<string>();
   for (const styleId of ALL_STYLE_IDS) {
     const theme = STYLE_MUSIC_THEMES[styleId];
