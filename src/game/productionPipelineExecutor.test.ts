@@ -465,12 +465,26 @@ test('default offline production DAG verifies actual raster and WAV bytes before
           bytes: artifact.byteLength, sha256: artifact.sha256,
           metrics: inspected.ok ? inspected.metrics : {},
         });
-      } else if (task.kind === 'audio' || task.kind === 'voice') {
-        assert.equal(artifact.format, 'wav', 'offline audio/voice fallback must produce a real WAV container');
+      } else if (task.kind === 'audio') {
+        assert.equal(artifact.format, 'wav', 'offline music and SFX tasks must produce real WAV containers');
         assert.ok(inspected.ok && (inspected.metrics.sampleRateHz ?? 0) > 0);
         assert.ok(inspected.ok && (inspected.metrics.channels ?? 0) > 0);
         assert.ok(inspected.ok && (inspected.metrics.bitsPerSample ?? 0) > 0);
         assert.ok(inspected.ok && (inspected.metrics.durationSec ?? 0) > 0);
+        if (task.target === 'audio_sfx') {
+          assert.ok((inspected.ok ? inspected.metrics.durationSec ?? 0 : Infinity) <= 0.72,
+            'offline SFX must use the short event-sound renderer, not the music/jingle renderer');
+        }
+        verifiedMedia.push({
+          taskKind: task.kind, target: task.target, format: artifact.format,
+          bytes: artifact.byteLength, sha256: artifact.sha256,
+          metrics: inspected.ok ? inspected.metrics : {},
+        });
+      } else if (task.kind === 'voice') {
+        assert.equal(artifact.format, 'json', 'offline voice must be an explicit cue specification until TTS exists');
+        const descriptor = JSON.parse(new TextDecoder().decode(bytes)) as { offlineStatus?: string; requiredCapability?: string };
+        assert.equal(descriptor.offlineStatus, 'provider-required');
+        assert.equal(descriptor.requiredCapability, 'audio-voice');
         verifiedMedia.push({
           taskKind: task.kind, target: task.target, format: artifact.format,
           bytes: artifact.byteLength, sha256: artifact.sha256,
@@ -500,6 +514,89 @@ test('default offline production DAG verifies actual raster and WAV bytes before
     assert.equal(record.status, 'succeeded', `task ${record.target} did not complete`);
     assert.ok(record.verifiedArtifacts.length > 0, `task ${record.target} has no verified raw artifact`);
   }
+});
+
+test('offline audio executor separates SFX, ambience, BGM and voice cue specifications', async () => {
+  const prompt = '2D pixel-art adventure platformer with energy pickups, jumping and a repair station.';
+  const fallback = buildPromptDirectorPackageFallback(prompt, {
+    DimensionMode: '2D',
+    CameraPerspective: 'side_scrolling',
+    ArtStyle: 'pixel_art',
+  });
+  const director = {
+    ...fallback,
+    audio: {
+      ...fallback.audio,
+      musicPrompt: 'Looping exploratory synth BGM at 92 BPM.',
+      ambiencePrompt: 'Quiet cave ambience with distant water drops and soft wind.',
+      voiceDirection: 'Short reactive player callouts, Indonesian, clear articulation.',
+      soundEffects: [
+        { event: 'energy_pickup', prompt: 'Short bright energy pickup chime.', priority: 'critical' as const },
+        { event: 'jump', prompt: 'Soft mechanical jump cue.', priority: 'high' as const },
+        { event: 'repair', prompt: 'Warm repair confirmation tone.', priority: 'normal' as const },
+      ],
+    },
+  };
+  const compiled = compileGameProductionRequest({
+    prompt,
+    seed: 20261225,
+    platform: 'web',
+    promptDirector: director,
+  });
+  const task = (target: string, kind: 'audio' | 'voice') =>
+    compiled.promptTasks.find((item) => item.kind === kind && item.target === target);
+  const sfxTask = task('audio_sfx', 'audio');
+  const voiceTask = task('voice', 'voice');
+  const bgmTask = compiled.promptTasks.find((item) =>
+    item.kind === 'audio' && item.target === 'audio_bgm' && /Gameplay BGM/i.test(item.prompt),
+  );
+  const ambienceTask = compiled.promptTasks.find((item) =>
+    item.kind === 'audio' && /Environment ambience/i.test(item.prompt),
+  );
+  assert.ok(sfxTask, 'the compiler must create a dedicated SFX task');
+  assert.ok(voiceTask, 'the compiler must create a separate voice task');
+  assert.ok(bgmTask, 'the compiler must create a dedicated BGM task');
+  assert.ok(ambienceTask, 'the compiler must create a separate ambience task');
+
+  const executeOne = (selected: NonNullable<typeof sfxTask>, runId: string) =>
+    executeProductionPipeline({
+      ...compiled,
+      promptTasks: [{ ...selected, dependsOn: [] }],
+    }, { runId, maxAttempts: 1 });
+
+  const sfxReport = await executeOne(sfxTask!, 'run_audio_sfx_routing');
+  assert.equal(sfxReport.ok, true, JSON.stringify(sfxReport.records));
+  assert.equal(sfxReport.records[0]?.verifiedArtifacts[0]?.format, 'wav');
+  assert.match(sfxReport.records[0]?.summary ?? '', /coin SFX WAV/);
+  assert.ok((sfxReport.records[0]?.verifiedArtifacts[0]?.metrics.durationSec ?? Infinity) <= 0.72);
+
+  const bgmReport = await executeOne(bgmTask!, 'run_audio_bgm_routing');
+  assert.equal(bgmReport.ok, true, JSON.stringify(bgmReport.records));
+  assert.match(bgmReport.records[0]?.summary ?? '', /bgm WAV/);
+
+  const ambienceReport = await executeOne(ambienceTask!, 'run_audio_ambience_routing');
+  assert.equal(ambienceReport.ok, true, JSON.stringify(ambienceReport.records));
+  assert.match(ambienceReport.records[0]?.summary ?? '', /ambient WAV/);
+
+  let voiceDescriptor: Record<string, unknown> | undefined;
+  const voiceReport = await executeProductionPipeline({
+    ...compiled,
+    promptTasks: [{ ...voiceTask!, dependsOn: [] }],
+  }, {
+    runId: 'run_audio_voice_specification',
+    maxAttempts: 1,
+    persistArtifact: async ({ artifact, bytes, task: persistedTask }) => {
+      assert.equal(persistedTask.kind, 'voice');
+      assert.equal(artifact.format, 'json');
+      voiceDescriptor = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+      return 'test-memory:voice-specification:' + artifact.sha256.slice(0, 16);
+    },
+  });
+  assert.equal(voiceReport.ok, true, JSON.stringify(voiceReport.records));
+  assert.equal(voiceDescriptor?.offlineStatus, 'provider-required');
+  assert.equal(voiceDescriptor?.requiredCapability, 'audio-voice');
+  assert.equal(voiceDescriptor?.voiceDirection, voiceTask!.prompt);
+  assert.match(voiceReport.records[0]?.summary ?? '', /no spoken audio was synthesized/i);
 });
 
 test('routes scene_environment through online sceneProvider with comparison and explicit compositor fallback on failure', async () => {
