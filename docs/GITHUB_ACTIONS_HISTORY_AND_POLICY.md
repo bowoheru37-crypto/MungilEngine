@@ -11,7 +11,7 @@
 
 ## Repository inventory
 
-- Open PRs: **0** (verified through GitHub REST `GET /pulls?state=open`).
+- Audited main snapshot before this documentation refresh: **0 open PRs** (verified through GitHub REST `GET /pulls?state=open`). This docs-only update is tracked by [PR #737](https://github.com/bowoheru37-crypto/MungilEngine/pull/737).
 - Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
 - Latest main commit: offline music/SFX/ambience/voice task routing, 24 December 2026 21:46:47 UTC.
 - Production: **HOLD**. Issue #110 remains the security/release blocker.
