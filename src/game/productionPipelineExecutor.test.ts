@@ -636,6 +636,9 @@ test("image, sprite and texture production tasks use the opt-in provider path an
     assert.equal(fetchCount, 1, 'the selected raster task must execute one configured provider request');
     assert.equal(requestBody?.seed !== undefined, true);
     assert.match(String(requestBody?.prompt ?? ''), /CREATIVE VARIATION DIRECTION/);
+    const expectsSquareOutput = rasterTask.kind === 'sprite' || /texture/i.test(rasterTask.target);
+    assert.equal(requestBody?.width, 1024);
+    assert.equal(requestBody?.height, expectsSquareOutput ? 1024 : 576);
     const record = report.records.find(item => item.taskId === rasterTask.id);
     assert.equal(record?.status, 'succeeded');
     assert.match(record?.summary ?? '', /Generated provider-backed PNG via stable-diffusion-webui/);
