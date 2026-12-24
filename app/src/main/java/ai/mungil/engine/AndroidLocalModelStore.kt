@@ -1,5 +1,6 @@
 package ai.mungil.engine
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import java.io.File
@@ -43,6 +44,35 @@ class AndroidLocalModelStore(context: Context) {
     suspend fun listModels(): List<LocalModelRecord> = store.listModels()
     suspend fun findModel(modelId: String): LocalModelRecord? = store.findModel(modelId)
     suspend fun verifyModel(modelId: String): Boolean = store.verifyModel(modelId)
+    suspend fun verifiedModelFile(modelId: String): File? = store.verifiedModelFile(modelId)
+
+    /** Conservative headroom check for mmap weights plus KV cache and runtime allocations. */
+    fun hasSafeMemoryBudget(modelFile: File): Boolean {
+        if (!modelFile.isFile || modelFile.length() <= 0L) return false
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        if (memory.lowMemory) return false
+        val reserveBytes = maxOf(memory.threshold, 512L * 1024L * 1024L)
+        val availableForWeights = (memory.availMem - reserveBytes).coerceAtLeast(0L)
+        val safeModelBudget = (availableForWeights.toDouble() * 0.65).toLong()
+        return modelFile.length() <= safeModelBudget
+    }
+
+    fun createInProcessBackend(
+        modelId: String,
+        contextTokens: Int = 1_024,
+        threads: Int = 2
+    ): LlamaCppJniBackend = LlamaCppJniBackend(this, modelId, contextTokens, threads)
+
+    fun createInProcessCoordinator(
+        modelId: String,
+        contextTokens: Int = 1_024,
+        threads: Int = 2
+    ): LocalLlmCoordinator = LocalLlmCoordinator(
+        createInProcessBackend(modelId, contextTokens, threads),
+        modelId
+    )
     suspend fun deleteModel(modelId: String): Boolean = store.deleteModel(modelId)
 
     private val contextResolver = context.applicationContext.contentResolver
