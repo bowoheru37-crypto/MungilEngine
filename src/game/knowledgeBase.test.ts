@@ -79,7 +79,7 @@ test('local knowledge snapshots persist approved patterns and retain current cur
   const loaded = loadLocalAgentKnowledgeBase(storage);
   assert.equal(loaded.status, 'loaded');
   assert.ok(loaded.loadedEntries >= 1);
-  assert.ok(loaded.knowledgeBase.searchApprovedPatterns('approved sprite palette', ['generator', 'watercolor_hand', '2d']).length >= 1);
+  assert.ok(loaded.knowledgeBase.searchApprovedPatterns('approved sprite palette', ['generator', 'sprite', '2d']).length >= 1);
   assert.equal(loaded.knowledgeBase.searchApprovedPatterns('approved sprite palette', ['generator', 'pixel_art', '2d']).length, 0);
   assert.ok(loaded.knowledgeBase.search('Itel A70 draw calls', ['itel-a70']).length >= 1);
 });
