@@ -44,7 +44,6 @@ fun MultimediaAiGeneratorPanel(
     val genContext = remember(colorMood) { GenerationContext(colorMood = colorMood) }
     var status by remember { mutableStateOf<GenerationState>(GenerationState.Idle) }
     var output by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -125,7 +124,6 @@ fun MultimediaAiGeneratorPanel(
             onClick = {
                 scope.launch {
                     busy = true
-                    errorText = ""
                     output = ""
                     try {
                         val modes = when (kind) {
@@ -183,9 +181,8 @@ fun MultimediaAiGeneratorPanel(
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
-                    } catch (t: Exception) {
-                        errorText = "Generation could not be completed. Check your connection and settings."
-                        status = GenerationState.Failed(null, errorText, true)
+                    } catch (_: Exception) {
+                        status = GenerationState.Failed(null, "Generation failed", true)
                     } finally { busy = false }
                 }
             }
