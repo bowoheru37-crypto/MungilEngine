@@ -1828,9 +1828,6 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       ['generator', conceptStyle, conceptDim.toLowerCase()],
       3,
     );
-    if (storage && approvedPatterns.length > 0) {
-      saveLocalAgentKnowledgeSnapshot(localMemory.knowledgeBase, storage);
-    }
     const memoryContext = approvedPatterns
       .map((entry) => '- ' + entry.title + ': ' + entry.content.split('\n')[0].slice(0, 420))
       .join('\n');
