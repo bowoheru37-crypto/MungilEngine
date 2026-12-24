@@ -5,7 +5,7 @@
  * procedural renderer remains a separate explicit fallback, never masquerading
  * as a diffusion model. Variation salt changes the actual sampler seed.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { inspectGenerationArtifactStructureSync, inspectJpegDimensions } from './generationContracts.ts';
 import { decodeImageBytesToRgba } from './browserMediaDecoder.ts';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
@@ -300,7 +300,7 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
 function buildNormalized(input: ImageGenerationOptions) {
   if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8_192) throw new Error('IMAGE_PROMPT_INVALID');
   const baseSeed = normalizeSeed(input.seed);
-  const salt = normalizeSeed(input.variationSalt);
+  const salt = input.variationSalt === undefined ? (randomBytes(4).readUInt32BE(0) || 1) : normalizeSeed(input.variationSalt);
   const seed = deriveImageVariationSeed(baseSeed, salt);
   const width = clampInt(input.width, 256, 2048, 1024);
   const height = clampInt(input.height, 256, 2048, 1024);
@@ -310,6 +310,8 @@ function buildNormalized(input: ImageGenerationOptions) {
         brief: input.prompt,
         negativePrompt,
         targetFormat: width + 'x' + height + ' image output',
+        variationSeed: baseSeed,
+        variationIndex: salt,
         constraints: ['Preserve explicit subject, composition and identity details from the source brief.'],
       })
     : input.prompt.trim();
