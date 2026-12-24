@@ -11,11 +11,24 @@ const WABT_MODULE_RE = /(?:^|[\\/])node_modules[\\/]+wabt[\\/]/;
 function wabtBrowserFsStubPlugin() {
   return {
     name: 'mungil-wabt-browser-fs-stub',
+    // Run before CommonJS conversion and browser externalization of WABT's Node-only branch.
+    enforce: 'pre' as const,
     resolveId(source: string, importer?: string) {
-      if (source === 'fs' && importer && WABT_MODULE_RE.test(importer)) {
+      if ((source === 'fs' || source === 'node:fs') && importer && WABT_MODULE_RE.test(importer)) {
         return BROWSER_FS_STUB;
       }
       return null;
+    },
+    transform(code: string, id: string) {
+      if (!WABT_MODULE_RE.test(id)) return null;
+      // WABT is Emscripten output: it contains require("fs") inside its Node branch.
+      // Bind that branch to the existing fail-closed browser shim before CommonJS conversion.
+      const transformed = code.replace(/\brequire\((['"])fs\1\)/g, 'wabtBrowserFs');
+      if (transformed === code) return null;
+      return {
+        code: 'import * as wabtBrowserFs from ' + JSON.stringify(BROWSER_FS_STUB) + ';' + String.fromCharCode(10) + transformed,
+        map: null,
+      };
     },
   };
 }
@@ -49,6 +62,11 @@ const DEV_ALLOWED_HOSTS = resolveDevAllowedHosts();
 
 export default defineConfig({
   plugins: [wabtBrowserFsStubPlugin(), react(), tailwindcss()],
+  worker: {
+    // Vite worker builds use their own plugin pipeline; create a fresh instance
+    // so WABT's CommonJS Node-only fs branch is handled in the actual worker bundle.
+    plugins: () => [wabtBrowserFsStubPlugin()],
+  },
   resolve: {
     alias: [
       { find: /^react$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/index.js') },
