@@ -1,50 +1,45 @@
-# Live repository status — 24 December 2026 (current GitHub checkpoint)
+# Live repository status — 24 December 2026
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
-**Canonical main:** `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`  
-**Authority:** this section owns current PR/issue/CI/release state. Historical checkpoints below are retained for provenance and must not override it. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+**Canonical main:** `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`  
+**Authority:** this section owns live PR/issue/CI/release state. Historical checkpoints below are retained for provenance. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
 
 ## Current GitHub inventory
 
-- **Open PRs: 3** — [#677](https://github.com/bowoheru37-crypto/MungilEngine/pull/677) (Draft; 132 commits ahead, 3 behind, 21 overlapping paths unresolved), [#679](https://github.com/bowoheru37-crypto/MungilEngine/pull/679) (Draft; branch advanced onto current main; exact-head Web/Cloud Run blocked by stale lockfile), and [#680](https://github.com/bowoheru37-crypto/MungilEngine/pull/680) (Draft; documentation branch advanced onto current main).
+- **Open PRs: 2** — #677 consolidation (137 ahead / 0 behind; 67 changed files; exact-head validation active after source fixes) and #680 documentation synchronization (refreshed on current main).
+- **Merged today:** #681 lockfile/dependency security; #679 ComfyUI cancellation.
 - **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- No source PR is declared merged by this checkpoint. Do not merge or close PRs merely to reduce inventory.
 
-## Latest mainline CI — commit `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`
+## Mainline checks — `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`
 
-| Workflow | Run | Result |
+| Workflow | Run | Result at checkpoint |
 |---|---:|---|
-| Web & TypeScript CI | [51534441868](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441868) | **FAIL** — frozen Bun install on Node 22/24/26 |
-| Cloud Run image build/smoke | [51534441895](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441895) | **FAIL** — Docker build stops at frozen Bun install |
-| Android CI | [51534441916](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441916) | Workflow success; Android build, instrumentation and API 21 jobs skipped by path classifier |
-| GitHub Pages | [51534439979](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439979) | **PASS** |
-| Gradle dependency submission | [51534439724](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439724) | **PASS** |
+| Cloud Run image + HTTP smoke | [51542170241](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170241) | **PASS** |
+| Android CI | [51542170409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170409) | Workflow **PASS**, Android build/test subjobs are path-scoped |
+| Web/TypeScript | [51542170302](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170302) | In progress at checkpoint |
 
-### Confirmed manifest/lockfile blocker
+## PR #677 — runtime/shared-helper consolidation
 
-The root dependency list in `bun.lock` still lists `@lmstudio/sdk`, while current `package.json` no longer does. The manifest also carries the `glob: 14.0.9` override. Bun 1.4.5 rejects the committed lockfile under frozen installation. Web tests/type-check/build and Cloud Run container smoke therefore do not execute. Regenerate `bun.lock` against the current manifest with pinned Bun 1.4.5 and review dependency resolution. Preserve `--frozen-lockfile`; do not re-add LM Studio or remove the override to conceal the mismatch.
+Branch `refactor/zero-gc-single-owner`, latest head will be recorded with its exact run state in the PR. It is synchronized with main (137 ahead / 0 behind before the latest ASCII correction, 67 changed paths). It consolidates shared byte/Base64 readers and REST connection contract, removes redundant wrappers/imports, and makes the zero-GC old entry point a compatibility facade to canonical SoA/VM implementations. Previous CI found and fixed duplicate UI imports and a stale FLAC ASCII call. Exact-head checks after the latest fix are required before merge.
 
-## PR disposition
+## PR #680 — documentation status
 
-- **#677 — HOLD / DRAFT.** Head `07235c0722d1449b94910e6a940e9fbf78f24fb2`; 132 commits ahead and 3 behind main, merge state dirty. Twenty-one overlapping paths cover package manifest, inspector/media UI, asset intake/staging, generation contracts, image/audio/video generation, prompt templates, provider vault, runtime core, server safety, storage, Upstash stores and blueprint adapter. Resolve semantically; do not choose either branch side wholesale. Prior focused tests and clone scan are stale for the current head; fresh semantic/AST scan, regression suite and exact-head CI remain required.
-- **#679 — HOLD / DRAFT.** Head `5bd1a7c00b82916bec6a8c6728be9ec0f50fb424` contains current main plus three ComfyUI cancellation files. Web [51537505039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537505039) and Cloud Run [51537504975](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537504975) fail at frozen Bun install. Android scope passes; Android build/instrumentation/API 21 are skipped because no Android files changed. CodeQL and Dependency Review pass.
-- **#680 — HOLD / DRAFT.** Head `970737e196f70d00b53d0f42fa17bb189c7aaddd`; compare reports 8 commits ahead and 0 behind main. Web run [51537993825](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993825) was queued at this checkpoint; Android workflow [51537993842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993842) completed, with path-based scope behavior. Keep live status in this document; dated audits and Wiki pages must link here.
+Branch `docs/audit-sync-2026-12-24` includes #679/#681 mainline state. README, audit checkpoint, GitHub Actions history, live roadmap, and Wiki navigation are kept as one status record. Pre-refresh Web/Android checks passed; refreshed head must pass its own exact-head checks before merge.
 
-## Open issue register
+## Issue and release gates
 
-#110 remains the production security/release blocker. #670 still lacks completed on-device llama.cpp inference and physical-device acceptance. #113/#114/#121/#265 retain engine-contract, typed-language, MCP and portability work. #328 asset I/O, #382 generator quality, #353 Android toolchain, #183 local-provider parity, #445 AI Studio provenance, and #106/#134 governance/import work remain open. Follow live issue acceptance criteria.
+#110 remains the security/release gate for backend identity, tenant authorization, abuse controls, CSRF/edge behavior and deployment evidence. #670 retains device-level local AI acceptance. #106/#134, #113/#114/#121, #183, #265, #328, #353, #382 and #445 remain open under their issue acceptance criteria.
 
-## Documentation and Wiki policy
+## Documentation ownership
 
-- README, this document and GitHub Actions history point to this checkpoint.
-- `docs/wiki` remains a navigation layer; it links to canonical status instead of maintaining a second live PR/issue/CI inventory.
-- A separately hosted GitHub Wiki repository has not been independently verified.
-- The master product roadmap owns durable priorities; this document owns live execution status.
+- This file owns live status.
+- [GitHub Actions history](GITHUB_ACTIONS_HISTORY_AND_POLICY.md) records workflow evidence.
+- `docs/wiki` is a navigation/explanation layer and links here.
+- `MASTER_PRODUCT_ROADMAP.md` owns durable product priorities.
 
 ## Release disposition
 
-**PRODUCTION: HOLD.** Web CI and Cloud Run image build are blocked by the verified manifest/lockfile mismatch. Issue #110 and remaining runtime/platform acceptance gates remain open. PR #677 is conflicted; #679 and #680 await exact-head validation after lockfile repair.
-
+**PRODUCTION: HOLD.** Do not ship while #677 exact-head CI and issue #110 security acceptance remain open.
 
 ---
 
