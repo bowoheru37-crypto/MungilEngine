@@ -9,10 +9,10 @@ import {
   synthesizeSceneThumbnailRgba,
 } from './artStyleFilter.ts';
 
-test('ALL_ART_STYLE_IDS covers every style in ART_STYLES (12 total)', () => {
+test('ALL_ART_STYLE_IDS covers every style in ART_STYLES (13 total)', () => {
   const keys = Object.keys(ART_STYLES).sort();
   const list = [...ALL_ART_STYLE_IDS].sort();
-  assert.equal(ALL_ART_STYLE_IDS.length, 12);
+  assert.equal(ALL_ART_STYLE_IDS.length, 13);
   assert.deepEqual(list, keys);
 });
 
