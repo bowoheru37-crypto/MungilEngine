@@ -218,6 +218,44 @@ test('ComfyUI workflow mapping injects actual KSampler and latent parameters and
   assert.ok(calls.some(url => url.includes('/view?')));
 });
 
+test('ComfyUI cancellation sends a prompt-scoped interrupt and preserves the abort error', async () => {
+  const controller = new AbortController();
+  const calls: Array<{ url: string; body?: string }> = [];
+  const fetchMock: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const body = typeof init?.body === 'string' ? init.body : undefined;
+    calls.push({ url, body });
+    if (url.endsWith('/prompt')) {
+      controller.abort();
+      return new Response(JSON.stringify({ prompt_id: '12345678-abcd' }), { status: 200 });
+    }
+    if (url.endsWith('/interrupt')) {
+      assert.deepEqual(JSON.parse(body || '{}'), { prompt_id: '12345678-abcd' });
+      return new Response(null, { status: 200 });
+    }
+    throw new Error('Unexpected ComfyUI URL during cancellation: ' + url);
+  };
+
+  await assert.rejects(
+    generateImageWithProvider({
+      provider: 'comfyui',
+      prompt: 'Cancel this local render',
+      signal: controller.signal,
+    }, {
+      COMFYUI_BASE_URL: 'http://127.0.0.1:8188',
+      COMFYUI_WORKFLOW_JSON: JSON.stringify({
+        '1': { class_type: 'CLIPTextEncode', inputs: { text: '' } },
+        '3': { class_type: 'KSampler', inputs: { seed: 1, steps: 20, cfg: 7, sampler_name: 'euler', scheduler: 'normal', denoise: 1 } },
+        '4': { class_type: 'EmptyLatentImage', inputs: { width: 512, height: 512, batch_size: 1 } },
+      }),
+      COMFYUI_NODE_MAP_JSON: JSON.stringify({ positivePrompt: '1', sampler: '3', latent: '4' }),
+    }, fetchMock),
+    /IMAGE_GENERATION_ABORTED/,
+  );
+  assert.ok(calls.some(call => call.url.endsWith('/interrupt')));
+  assert.equal(calls.some(call => call.url.includes('/history/')), false);
+});
+
 test('serverless auto mode selects a configured Stability provider when Cloudflare is absent', async () => {
   const previous = process.env.VERCEL;
   process.env.VERCEL = '1';

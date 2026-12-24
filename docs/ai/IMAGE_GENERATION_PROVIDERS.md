@@ -111,6 +111,21 @@ The base seed remains user-controlled. Each generation receives a cryptographica
 
 No diffusion API can mathematically guarantee that every output is visually unique. This implementation changes actual latent/sampler randomness and relevant conditioning inputs; it does not rely on checksum changes. Similar-looking images can still occur, and visual deduplication/retry scoring is a separate future enhancement.
 
+## ComfyUI execution lifecycle
+
+The self-hosted ComfyUI adapter uses the documented HTTP API contract:
+
+1. Submit the exported API-format workflow to `POST /prompt`.
+2. Poll `GET /history/{prompt_id}` with bounded response bytes and a bounded overall deadline.
+3. Retrieve the selected generated image through `GET /view`.
+4. Reuse Mungil's existing artifact byte, MIME, dimension, decode and SHA-256 validation before returning the image.
+
+Cancellation is prompt-scoped: if the caller aborts after ComfyUI has accepted the prompt, Mungil sends best-effort `POST /interrupt` with that `prompt_id`, then preserves the canonical `IMAGE_GENERATION_ABORTED` result. Interrupt failure does not convert cancellation into success. The endpoint may only interrupt a currently running matching prompt; a queued prompt is not guaranteed to be removed by this operation.
+
+The current adapter remains an image-output adapter. It does not yet expose ComfyUI WebSocket progress events, queue management, history browsing, model discovery, workflow-template discovery, image/mask uploads, or video/audio/3D execution. These must be implemented as capability-gated extensions of the existing provider/job/asset owners, with separate artifact validators; do not advertise them as available merely because ComfyUI itself supports them.
+
+Reference API contract: [Comms routes](https://github.com/Comfy-Org/docs/blob/main/development/comfyui-server/comms_routes.mdx) and [ComfyUI server implementation](https://github.com/Comfy-Org/ComfyUI/blob/master/server.py). ComfyUI's GPL-3.0 application remains a separately installed process; this adapter communicates over HTTP and does not embed its Python runtime.
+
 ## Output and caching
 
 Provider-generated images are returned as a data URL and cached as binary MPAK7 `texture` assets. Original encoded PNG/JPEG/WebP bytes are preserved; the engine does not mislabel compressed image bytes as RGBA pixels. Response metadata includes provider, model, effective seed, variation salt, applied parameters, ignored parameters, and the MPAK7 key. The current asset manager is a process-local 300 MiB LRU cache, not durable object storage; server restarts and serverless cold starts can discard cached entries. The generated data URL is still returned, and cache exhaustion is reported as a warning rather than discarding the image.
