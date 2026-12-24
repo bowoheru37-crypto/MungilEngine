@@ -6,6 +6,7 @@ import {
   formatApprovedGeneratorMemory,
   loadLocalAgentKnowledgeBase,
   saveLocalAgentKnowledgeSnapshot,
+  recordVerifiedSkillOutcome,
 } from '../engine/knowledgeBase.ts';
 
 function createMemoryStorage() {
@@ -175,4 +176,62 @@ test('knowledge retrieval uses BM25 term weighting and document-length normaliza
   const ranked = kb.search('local GGUF inference offline', [], 2);
   assert.equal(ranked[0]?.id, 'concise-local-gguf');
   assert.equal(kb.search('local runtime', ['runtime'], 2)[0]?.id, 'verbose-local-runtime');
+});
+
+test('skill reliability learns only verified successes or observed failures and skips replayed work', () => {
+  const kb = new AgentKnowledgeBase();
+  const noEvidence = recordVerifiedSkillOutcome(kb, {
+    skillId: 'image_provider',
+    status: 'succeeded',
+    now: 100,
+  });
+  assert.deepEqual(noEvidence, {
+    ok: false,
+    error: 'VERIFIED_SKILL_SUCCESS_REQUIRES_SHA256',
+  });
+  assert.equal(kb.size, 0);
+
+  const noFailureCode = recordVerifiedSkillOutcome(kb, {
+    skillId: 'image_provider',
+    status: 'failed',
+    now: 100,
+  });
+  assert.deepEqual(noFailureCode, {
+    ok: false,
+    error: 'VERIFIED_SKILL_FAILURE_REQUIRES_ERROR_CODE',
+  });
+
+  const replayed = recordVerifiedSkillOutcome(kb, {
+    skillId: 'image_provider',
+    status: 'succeeded',
+    artifactSha256: 'a'.repeat(64),
+    replayed: true,
+    now: 100,
+  });
+  assert.deepEqual(replayed, { ok: true, recorded: false });
+  assert.equal(kb.size, 0);
+
+  const success = recordVerifiedSkillOutcome(kb, {
+    skillId: 'image_provider',
+    status: 'succeeded',
+    artifactSha256: 'b'.repeat(64),
+    now: 200,
+  });
+  assert.equal(success.ok, true);
+  if (!success.ok || !success.recorded) return;
+  assert.match(success.value.content, /score=0\.6000; observations=1; last=success/);
+
+  const failure = recordVerifiedSkillOutcome(kb, {
+    skillId: 'image_provider',
+    status: 'failed',
+    errorCode: 'IMAGE_ARTIFACT_DECODE_FAILED',
+    now: 300,
+  });
+  assert.equal(failure.ok, true);
+  if (!failure.ok || !failure.recorded) return;
+  assert.match(failure.value.content, /score=0\.4800; observations=2; last=failure/);
+
+  const restored = new AgentKnowledgeBase();
+  assert.equal(restored.importSnapshot(kb.exportSnapshot()).ok, true);
+  assert.match(restored.listEntries()[0]?.content ?? '', /observations=2/);
 });

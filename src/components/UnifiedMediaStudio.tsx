@@ -52,7 +52,7 @@ import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/off
 import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
 import { generateOfflineGenreGamePackage } from '../engine/offlineGenreGameGenerator';
 import { compileGameProductionRequest } from '../engine/gameProductionCompiler';
-import { formatApprovedGeneratorMemory, loadLocalAgentKnowledgeBase, saveLocalAgentKnowledgeSnapshot, type KnowledgeSnapshotStorage } from '../engine/knowledgeBase';
+import { formatApprovedGeneratorMemory, loadLocalAgentKnowledgeBase, recordVerifiedSkillOutcome, saveLocalAgentKnowledgeSnapshot, type KnowledgeSnapshotStorage } from '../engine/knowledgeBase';
 import {
   executeProductionPipeline,
   type ProductionPipelineRunReport,
@@ -1930,6 +1930,70 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         maxAttempts: 2,
       });
       setConceptPipelineReport(report);
+
+      // Learn only aggregate skill reliability from journal-replayed task outcomes.
+      // Verified successes require artifact SHA-256; failures require a journal error code.
+      // Reused resume artifacts are skipped so replay does not inflate observations.
+      if (report.replayVerified && report.snapshot) {
+        const storage = getLocalKnowledgeStorage();
+        if (storage) {
+          const loaded = loadLocalAgentKnowledgeBase(storage);
+          if (loaded.status !== 'invalid') {
+            const observations = new Map<string, {
+              status: 'succeeded' | 'failed';
+              artifactSha256?: string;
+              errorCode?: string;
+            }>();
+            for (const record of report.records) {
+              if (record.reusedFromPrevious ||
+                  (record.status !== 'succeeded' && record.status !== 'failed')) continue;
+              const skillMaterial = (record.kind + '_' + record.target).normalize('NFKC');
+              const readableSkill = skillMaterial.toLowerCase()
+                .replace(/[^a-z0-9_-]+/g, '_')
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 22) || 'task';
+              const skillId = (readableSkill + '_' +
+                fnv1a32Text(skillMaterial).toString(16).padStart(8, '0')).slice(0, 32);
+
+              if (record.status === 'succeeded') {
+                const evidence = record.verifiedArtifacts.find((artifact) =>
+                  /^[a-f0-9]{64}$/i.test(artifact.sha256),
+                )?.sha256;
+                if (!evidence) continue;
+                const previous = observations.get(skillId);
+                if (!previous || previous.status !== 'failed') {
+                  observations.set(skillId, { status: 'succeeded', artifactSha256: evidence });
+                }
+              } else if (record.lastErrorCode && /^[A-Za-z0-9_-]{1,64}$/.test(record.lastErrorCode)) {
+                // A failure takes precedence when multiple same-skill tasks ran in one plan.
+                observations.set(skillId, { status: 'failed', errorCode: record.lastErrorCode });
+              }
+            }
+
+            let recordedOutcomes = 0;
+            for (const [skillId, observation] of observations) {
+              const result = recordVerifiedSkillOutcome(loaded.knowledgeBase, {
+                skillId,
+                ...observation,
+              });
+              if (result.ok && result.recorded) recordedOutcomes += 1;
+            }
+            if (recordedOutcomes > 0) {
+              const saved = saveLocalAgentKnowledgeSnapshot(loaded.knowledgeBase, storage);
+              if (saved.ok) {
+                setLocalKnowledgeRevision((revision) => revision + 1);
+                setLocalLearningStatus(
+                  'Recorded ' + String(recordedOutcomes) +
+                  ' verified skill outcomes locally. Prompt-pattern learning still requires explicit approval.',
+                );
+              } else {
+                setLocalLearningStatus('Verified skill outcomes were measured but could not be persisted locally.');
+              }
+            }
+          }
+        }
+      }
+
       setConceptFeedback(
         report.ok
           ? `Ready (${report.completedCount}/${report.records.length})`

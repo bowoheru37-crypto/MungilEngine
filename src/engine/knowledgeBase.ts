@@ -487,6 +487,61 @@ export class AgentKnowledgeBase {
   }
 }
 
+export type VerifiedSkillOutcomeInput = Readonly<{
+  skillId: string;
+  status: 'succeeded' | 'failed';
+  /** Required for success: SHA-256 of at least one independently verified artifact. */
+  artifactSha256?: string;
+  /** Required for failure: bounded error code observed in the replay-verified run journal. */
+  errorCode?: string;
+  /** Reused replay artifacts do not count as a new learning observation. */
+  replayed?: boolean;
+  now?: number;
+}>;
+
+export type VerifiedSkillOutcomeResult =
+  | Readonly<{ ok: true; recorded: false }>
+  | Readonly<{ ok: true; recorded: true; value: KnowledgeEntry }>
+  | Readonly<{ ok: false; error: string }>;
+
+/**
+ * Records only outcomes backed by the canonical production journal:
+ * successful outcomes require a verified artifact SHA-256; failed outcomes
+ * require an observed error code. Replayed tasks are ignored to prevent
+ * repeated resumes from inflating skill reliability.
+ */
+export function recordVerifiedSkillOutcome(
+  knowledgeBase: AgentKnowledgeBase,
+  input: VerifiedSkillOutcomeInput,
+): VerifiedSkillOutcomeResult {
+  if (!(knowledgeBase instanceof AgentKnowledgeBase) || !input ||
+      !/^[A-Za-z0-9_-]{1,32}$/.test(input.skillId) ||
+      (input.status !== 'succeeded' && input.status !== 'failed') ||
+      (input.replayed !== undefined && typeof input.replayed !== 'boolean') ||
+      (input.now !== undefined && !Number.isFinite(input.now))) {
+    return { ok: false, error: 'INVALID_VERIFIED_SKILL_OUTCOME' };
+  }
+  if (input.replayed) return { ok: true, recorded: false };
+
+  if (input.status === 'succeeded') {
+    if (typeof input.artifactSha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(input.artifactSha256)) {
+      return { ok: false, error: 'VERIFIED_SKILL_SUCCESS_REQUIRES_SHA256' };
+    }
+  } else if (typeof input.errorCode !== 'string' ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(input.errorCode)) {
+    return { ok: false, error: 'VERIFIED_SKILL_FAILURE_REQUIRES_ERROR_CODE' };
+  }
+
+  const saved = knowledgeBase.recordSkillOutcome(
+    input.skillId,
+    input.status === 'succeeded',
+    input.now ?? Date.now(),
+  );
+  return saved.ok
+    ? { ok: true, recorded: true, value: saved.value }
+    : { ok: false, error: saved.error };
+}
+
 export const CONSOLIDATED_ARCHIVE_KNOWLEDGE: ReadonlyArray<{
   id: string;
   kind: KnowledgeKind;
