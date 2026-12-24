@@ -44,30 +44,9 @@ fun MultimediaAiGeneratorPanel(
     val genContext = remember(colorMood) { GenerationContext(colorMood = colorMood) }
     var status by remember { mutableStateOf<GenerationState>(GenerationState.Idle) }
     var output by remember { mutableStateOf("") }
-    var outputDiagnostics by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
-    val resolvedPreview = remember(prompt, kind, aspect, genContext) {
-        if (prompt.isBlank()) {
-            ""
-        } else {
-            val resolved = GenerationContextResolver.resolve(prompt, 101, genContext)
-            GenerationContextResolver.buildDescriptivePrompt(
-                basePrompt = prompt,
-                context = resolved.context,
-                mediaKind = kind,
-                aspectRatio = aspect,
-                isHuman = resolved.isHumanCharacter,
-                objectKind = resolved.objectKind,
-                archetype = resolved.archetype,
-                primaryHex = resolved.primaryHex,
-                hairHex = resolved.hairHex,
-                accentHex = resolved.accentHex
-            )
-        }
-    }
 
     val containerModifier = if (scrollable) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)
@@ -77,7 +56,6 @@ fun MultimediaAiGeneratorPanel(
 
     Column(containerModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("AI Multimedia Generator", style = MaterialTheme.typography.titleLarge)
-        Text("Connect a compatible gateway. The bearer token is kept in memory only; it is required when the server enforces MUNGIL_API_TOKEN.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MediaKind.entries.forEach { k -> FilterChip(selected = kind == k, onClick = {
                 kind = k
@@ -88,14 +66,6 @@ fun MultimediaAiGeneratorPanel(
         OutlinedTextField(token, { token = it }, label = { Text("Bearer token (optional)") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(model, { model = it }, label = { Text("Model ID (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(prompt, { prompt = it }, label = { Text("Generation prompt") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        Text("Generation context: automatic defaults", style = MaterialTheme.typography.bodySmall)
-        if (resolvedPreview.isNotBlank()) {
-            Text(
-                text = "Enriched prompt: $resolvedPreview",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
         OutlinedTextField(negative, { negative = it }, label = { Text("Negative prompt (optional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("1:1", "16:9", "9:16", "3:2", "2:3", "4:5", "5:4", "21:9").forEach { v -> FilterChip(selected = aspect == v, onClick = { aspect = v; val ratio = v.split(":"); val rw = ratio[0].toFloat(); val rh = ratio[1].toFloat(); if (rw >= rh) { imageWidth = 1024; imageHeight = (1024f * rh / rw).toInt().coerceAtLeast(256) } else { imageWidth = (1024f * rw / rh).toInt().coerceAtLeast(256); imageHeight = 1024 } }, label = { Text(v) }) }
@@ -157,7 +127,6 @@ fun MultimediaAiGeneratorPanel(
                     busy = true
                     errorText = ""
                     output = ""
-                    outputDiagnostics = ""
                     try {
                         val modes = when (kind) {
                             MediaKind.IMAGE -> setOf(GenerationMode.TEXT_TO_MEDIA)
@@ -194,7 +163,7 @@ fun MultimediaAiGeneratorPanel(
                         val job = when (val s = status) {
                             is GenerationState.Queued -> s.jobId
                             is GenerationState.Running -> s.jobId
-                            is GenerationState.Completed -> { output = s.outputUri; outputDiagnostics = s.diagnostics.orEmpty(); null }
+                            is GenerationState.Completed -> { output = s.outputUri; null }
                             is GenerationState.Failed -> error(s.message)
                             else -> null
                         }
@@ -205,7 +174,7 @@ fun MultimediaAiGeneratorPanel(
                                     delay(3000)
                                     status = p.poll(job)
                                     when (val s = status) {
-                                        is GenerationState.Completed -> { output = s.outputUri; outputDiagnostics = s.diagnostics.orEmpty(); finished = true }
+                                        is GenerationState.Completed -> { output = s.outputUri; finished = true }
                                         is GenerationState.Failed -> error(s.message)
                                         else -> Unit
                                     }
@@ -215,7 +184,7 @@ fun MultimediaAiGeneratorPanel(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (t: Exception) {
-                        errorText = t.message ?: "Generation request failed."
+                        errorText = "Generation could not be completed. Check your connection and settings."
                         status = GenerationState.Failed(null, errorText, true)
                     } finally { busy = false }
                 }
@@ -223,14 +192,12 @@ fun MultimediaAiGeneratorPanel(
         ) { Text(if (busy) "Generating / checking status…" else "Generate with AI") }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         when (val s = status) {
-            is GenerationState.Queued -> Text("Queued · ${s.jobId}")
-            is GenerationState.Running -> Text("Running · ${s.progress?.let { "$it%" } ?: "provider processing"}")
-            is GenerationState.Completed -> Text("Completed · ${s.mimeType}")
-            is GenerationState.Failed -> Text("Failed · ${s.message}", color = MaterialTheme.colorScheme.error)
-            else -> Text("Ready · no generation submitted")
+            is GenerationState.Queued -> Text("Your request is in the queue.")
+            is GenerationState.Running -> Text("Creating your media… ${s.progress?.let { "$it%" } ?: ""}")
+            is GenerationState.Completed -> Text("Your media is ready.")
+            is GenerationState.Failed -> Text("Generation could not be completed. Check your connection and settings.", color = MaterialTheme.colorScheme.error)
+            else -> Text("Ready to create.")
         }
-        if (errorText.isNotBlank()) Text(errorText, color = MaterialTheme.colorScheme.error)
-        if (outputDiagnostics.isNotBlank()) Text(outputDiagnostics, style = MaterialTheme.typography.bodySmall)
         if (output.isNotBlank()) {
             if (kind == MediaKind.IMAGE && output.startsWith("data:image/")) {
                 val mime = output.substringAfter("data:").substringBefore(';')
@@ -240,12 +207,10 @@ fun MultimediaAiGeneratorPanel(
                     val extension = when (mime) { "image/jpeg" -> "jpg"; "image/webp" -> "webp"; "image/svg+xml" -> "svg"; else -> "png" }
                     onExportFile("mungil_generated_image.$extension", mime, bytes)
                 }) { Text("Export generated image") }
-                Text("Image generated and cached by the Mungil image gateway.", style = MaterialTheme.typography.bodySmall)
             } else {
                 Text("Output URL: $output")
                 OutlinedButton(onClick = { onExportFile("mungil_output_link.txt", "text/plain", output.toByteArray()) }) { Text("Export output link") }
             }
         }
-        Text("Image requests: POST /api/images/generate. Other media jobs: POST /v1/generations; poll /v1/generations/{id}.", style = MaterialTheme.typography.bodySmall)
     }
 }
