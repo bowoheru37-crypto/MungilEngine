@@ -87,3 +87,35 @@ The inspected root tree contains no `LICENSE` or `COPYING` file. Public availabi
 - The mesh-only FBX exporter and 5.1 WAV writer are possible future gap candidates, not adopted features. Before implementation, verify the actual canonical format contract, performance budget, API 21 behavior and regression fixtures.
 - GenQ's own application build, runtime behavior, security posture, provider access, model rights and output quality were not independently validated by this source-tree inspection. Do not infer production readiness from source presence.
 
+ 
+## Uploaded GenQ archive review — 25 December 2026
+
+**Artifact:** user-provided `GenQ-main-next.zip`  
+**SHA-256:** `10f6e63afa84e8235a31fd5543b8be0e9a31302ce242bcde1cbb93f929acef84`  
+**Inspected contents:** 61 files (43 source files); no `LICENSE` or `COPYING` file is present anywhere in the archive.  
+**Disposition:** selective design review only. Do not transplant source, package manifests, lockfiles, model metadata or assets without an explicit compatible license and separate model/asset rights review.
+
+The uploaded archive is a follow-up revision of the GenQ/Karsa Studio source described above. Its own implementation report states that full type-check, automated tests and production build were not completed because dependencies were unavailable. Its local inference client sends work to a Web Worker, but that worker calls `createLocalProject()` from `localGenerators.ts`; the inspected path is procedural/spec generation, not neural model inference. `localAiRuntime.ts` contains device tiers, model metadata and resource-governor logic, but the archive does not contain model weights or a verified model inference backend. Treat model names, backend labels and RAM figures as configuration claims until real artifacts and device runs prove them.
+
+| Uploaded GenQ area / finding | Canonical MungilEngine owner | Integration decision |
+|---|---|---|
+| `localAiMemory.ts`: localStorage generation counters, prompt variants, style weights, user-taught notes, feedback and payload repair | `knowledgeBase.ts`, `creativeVariation.ts`, `entropy.ts`, `projectAnalyzer.ts`, existing schema/asset validators | Do not add a second memory store or repair pipeline. Reuse bounded, provenance-aware knowledge and explicit user-approved learning; generated output must not teach itself without validated evidence or user approval. |
+| `localAiBrain.ts` and `semanticSearch.ts`: keyword intent routing and sparse/dense cosine ranking | `promptDirector.ts`, `aiPromptRouter.ts`, `aiProviderRegistry.ts`, `knowledgeBase.ts`, existing task-specific prompt contracts | Treat as prompt/evaluation fixtures only. Do not add another assistant, router, tokenizer or knowledge registry. |
+| `localAiRuntime.ts`, `localInferenceClient.ts`, `localInferenceWorker.ts`: device classification, descriptive model catalog and worker dispatch | Existing local generation owners and Android `LocalLlmBackend` / `LocalLlmCoordinator` contract | The worker is an off-main-thread procedural generator, not an LLM runtime. Do not copy the model catalog as evidence of installed models. Continue the actual native inference work through the existing local-model contracts and PR/issue acceptance gates. |
+| `gameRules.ts`: namespaced modality seed streams and valid zero seed | `entropy.ts`, `runtime/core.ts`, `generators.ts`, `creativeVariation.ts`, `productionPipelineExecutor.ts` | Preserve the single entropy/variation owners. The review found that `resolveCreativeSeed(0)` was converted to seed `1`; this branch fixes the zero-seed contract and adds regression coverage for zero, uint32 boundaries and invalid locks. |
+| `localGenerators.ts`: web/SVG/3D/audio/game procedural specs | Existing `generators.ts`, `offlineGenreGameGenerator.ts`, `studioImagePipeline.ts`, `offlineMusicSynth.ts`, `gameProductionCompiler.ts` | No second multimodal generator. Port only independently designed domain fixtures where an existing acceptance gap is demonstrated. |
+| `wavEncoder.ts`: WAV writing and multichannel mixing | Existing `audio.ts`, `offlineMusicSynth.ts`, `mungilMusic.ts` and platform audio adapters | Potential channel-layout gap only. Do not copy; first define supported PCM/channel-mask contract and add RIFF/WAVE extensible fixtures under the existing audio owner. |
+| `fbxExporter.ts`: basic ASCII mesh export | Existing asset export/import contracts and GLB pipeline | Not full FBX fidelity. No adoption without format-specific conformance, material/rig/animation scope and license approval. |
+| `offlineDb.ts`, `modelPackStore.ts`, `webZip.ts`, studio components and app shell | Existing storage, asset registry, project archive, unified Studio and Workbench | Do not import another persistence layer, archive pipeline, route shell, Firebase setup or dependency tree. |
+
+### Verified follow-up change
+
+- `src/engine/entropy.ts` now preserves every explicit uint32 seed exactly, including zero. Invalid, fractional, negative, non-finite and out-of-range locked seeds use the existing bounded non-repeating entropy allocator.
+- `src/game/genreAndLocalAi.test.ts` now covers zero, the uint32 upper boundary, invalid seed fallback and distinct fallback values.
+- Existing MungilEngine coverage already tests 20 consecutive same-prompt creative variations, deterministic replay, explicit constraints, and bounded non-repeating entropy. This archive therefore strengthens a targeted seed edge case; it does not justify a second memory or generation engine.
+
+### Remaining evidence gates
+
+- The new regression test must pass in exact-head Web/TypeScript CI; it has not been executed locally in this connector session.
+- The GenQ archive's own test/type-check/build claims remain incomplete as stated in its reports.
+- Real neural image/audio/video/3D inference, model licensing, artifact provenance, multi-instance persistence, physical low-memory Android profiling and production deployment remain separate gates. No neural inference or production readiness is claimed from this archive.
