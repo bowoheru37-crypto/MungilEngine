@@ -6,7 +6,7 @@
 
 import { escapeRegExp, fnv1a32Text } from './runtime/core.ts';
 import { buildCreativeVariationPlan, formatCreativeVariationBrief } from './creativeVariation.ts';
-import type { ArtStyleId } from './types.ts';
+import { ART_STYLE_TO_ENGINE } from './artStyles.ts';
 
 export type AiGameDimension = '2D' | '2.5D' | '3D';
 
@@ -127,21 +127,6 @@ export function buildAiGameSystemInstruction(input: Pick<BuildAiGamePromptInput,
   ].join('\n');
 }
 
-const GAME_STYLE_TO_ENGINE_ID: Readonly<Record<string, ArtStyleId>> = Object.freeze({
-  pixel_art: 'pixel',
-  retro_8bit: 'retro',
-  anime_cel: 'anime',
-  clay_pastel: 'clay',
-  cyberpunk_neon: 'cyberpunk',
-  dark_gothic: 'dark',
-  flat_vector: 'flat',
-  watercolor_hand: 'watercolor',
-  isometric_tactical: 'isometric',
-  lowpoly_3d: 'lowpoly',
-  semi_realistic_pbr: 'realistis',
-  retro_raycast: 'raycast',
-});
-
 const GAME_CORE_TWIST_AXES = [
   'risk-reward momentum window where bold timing amplifies reward without changing the prompt genre',
   'spatial polarity or lane/zone interaction where positioning alters how obstacles or props respond',
@@ -249,7 +234,7 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
   if (variation) {
     const seedNum = fnv1a32Text(`aigame:${variation}`, 0x811c9dc5) >>> 0;
     const variationIdx = fnv1a32Text(`aigame-var:${variation}:${cleanPrompt.slice(0, 240)}`, 0x9e3779b9) >>> 0;
-    const lockedStyleId = GAME_STYLE_TO_ENGINE_ID[input.artStyle];
+    const lockedStyleId = ART_STYLE_TO_ENGINE[input.artStyle as keyof typeof ART_STYLE_TO_ENGINE];
     const plan = buildCreativeVariationPlan({
       prompt: cleanPrompt,
       seed: seedNum,
