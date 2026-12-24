@@ -19,7 +19,7 @@ import {
   CONSOLIDATED_ARCHIVE_KNOWLEDGE,
   createSeededAgentKnowledgeBase,
 } from '../engine/knowledgeBase.ts';
-import { allocateNonRepeatingEntropy } from '../engine/entropy.ts';
+import { allocateNonRepeatingEntropy, resolveCreativeSeed } from '../engine/entropy.ts';
 import {
   OFFLINE_GENRE_MODEL_ID,
   generateOfflineGenreGamePackage,
@@ -454,4 +454,17 @@ test('explicit genreOverride strictly selects the target offline genre and artSt
   assert.ok(validateGeneratedGameHtml(forcedPuzzle.html).ok);
 
   assert.equal(getStyleSpec('unknown_future_style').id, 'anime');
+});
+
+test('resolveCreativeSeed preserves explicit uint32 seeds including zero and rejects invalid locks', () => {
+  assert.equal(resolveCreativeSeed(0), 0);
+  assert.equal(resolveCreativeSeed(1), 1);
+  assert.equal(resolveCreativeSeed(0xffff_ffff), 0xffff_ffff);
+
+  const invalidLocks = [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, 0x1_0000_0000];
+  const fallbackSeeds = invalidLocks.map((seed) => resolveCreativeSeed(seed, 'invalid-lock-test'));
+  for (const seed of fallbackSeeds) {
+    assert.ok(Number.isInteger(seed) && seed > 0 && seed <= 0xffff_ffff);
+  }
+  assert.equal(new Set(fallbackSeeds).size, fallbackSeeds.length);
 });
