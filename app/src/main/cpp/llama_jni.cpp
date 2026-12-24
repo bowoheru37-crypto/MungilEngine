@@ -395,6 +395,9 @@ Java_ai_mungil_engine_LlamaCppNative_nativeClose(JNIEnv *, jobject, jlong handle
     }
     session->closing.store(true, std::memory_order_relaxed);
     session->cancelled.store(true, std::memory_order_relaxed);
+    // Wait for an in-flight load/decode call to observe cancellation and leave
+    // the operation lock before allowing the owning backend to finish unloading.
+    std::lock_guard<std::mutex> operation(session->operation_mutex);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
