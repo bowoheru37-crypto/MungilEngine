@@ -119,3 +119,32 @@ The uploaded archive is a follow-up revision of the GenQ/Karsa Studio source des
 - The new regression test must pass in exact-head Web/TypeScript CI; it has not been executed locally in this connector session.
 - The GenQ archive's own test/type-check/build claims remain incomplete as stated in its reports.
 - Real neural image/audio/video/3D inference, model licensing, artifact provenance, multi-instance persistence, physical low-memory Android profiling and production deployment remain separate gates. No neural inference or production readiness is claimed from this archive.
+
+## Owner authorization and direct GenQ source integration — 25 December 2026
+
+The project owner explicitly confirmed that GenQ is their own Google AI Studio project, developed from MungilEngine, and authorized direct copying and integration of its source code into this canonical repository. This owner authorization supersedes the earlier conservative "no license file / no transplant" disposition for the user-owned GenQ source supplied in the archive. It does not grant rights to third-party dependencies, model weights, external assets or code embedded from other projects; those remain subject to their respective licenses and provenance.
+
+The integration policy is therefore **copy, adapt and merge GenQ-owned implementation where it adds a verified capability; consolidate overlaps into the existing Mungil owner; do not retain parallel GenQ app shells, stores, routers, renderers or generator registries**.
+
+### Directly integrated from GenQ
+
+- The spatial PCM capability from src/engines/wavEncoder.ts is adapted into the canonical src/engine/offlineMusicSynth.ts:
+  - interleaved stereo PCM16 WAV output;
+  - WAVE_FORMAT_EXTENSIBLE 5.1 PCM with speaker mask 0x3F and channel order FL/FR/FC/LFE/BL/BR;
+  - deterministic stereo, binaural-delay and 5.1 upmixing with bounded output size;
+  - GenQ's eight deterministic arcade SFX presets (coin, laser, jump, explosion, powerup, hit, select, fanfare) using Mungil's existing mulberry32 and mono WAV encoder rather than introducing another PRNG or WAV pipeline.
+- Focused tests are added to src/engine/offlineMusicSynth.test.ts for PCM headers, 5.1 channel mask, bounded output, deterministic replay, seed-sensitive SFX, and malformed channel input.
+
+### GenQ modules retained as source references, not parallel runtime modules
+
+- localAiMemory.ts / localAiBrain.ts / semanticSearch.ts map into the stronger bounded, provenance-aware knowledgeBase.ts, prompt director and router. Their localStorage-only state, keyword brain and cosine helper are not copied as duplicate stores or retrievers.
+- localAiRuntime.ts / localInferenceClient.ts / localInferenceWorker.ts map into the existing resource governor and LocalLlmBackend / LocalLlmCoordinator; the GenQ worker path is procedural generation, not verified neural inference.
+- gameRules.ts functions overlap existing deterministic entropy, fixed-step simulation, SoA ECS, input buffering, collision and pooled VFX owners; retain only domain test cases or algorithms that prove a gap.
+- scene3DEngine.ts and loomisDrawingEngine.ts overlap Mungil's procedural surface, scene compositor, humanoid generator, constructive drawing and eight-direction camera systems. Port only discrete exporter/geometry behavior after exact format and output conformance tests.
+- fbxExporter.ts remains a limited ASCII mesh exporter and is not treated as a complete FBX pipeline.
+- GenQ's application shell, Firebase setup, Drizzle/IndexedDB stores, archive utilities, dependencies and lockfile are not imported as second copies.
+
+### Validation boundary
+
+The new audio code must pass exact-head Web/TypeScript CI and targeted WAV fixtures before merge. Header tests establish container structure, not perceptual spatial fidelity or playback support on every device. 5.1 playback depends on the target output route; binaural mixing is a lightweight ITD/room-tap approximation, not an HRTF renderer. Real mobile memory/CPU profiling and device playback tests remain required.
+
