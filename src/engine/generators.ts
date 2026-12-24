@@ -1,4 +1,4 @@
-import { getStyleSpec } from './artStyles.ts';
+import { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
 import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
 import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './proceduralKernel.ts';
@@ -120,41 +120,11 @@ export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   StylisticSalt: 0,
 };
 
-const ART_STYLE_TO_ID: Record<ArtStyle, ArtStyleId> = {
-  pixel_art: 'pixel',
-  retro_8bit: 'retro',
-  anime_cel: 'anime',
-  clay_pastel: 'clay',
-  cyberpunk_neon: 'cyberpunk',
-  dark_gothic: 'dark',
-  flat_vector: 'flat',
-  watercolor_hand: 'watercolor',
-  isometric_tactical: 'isometric',
-  lowpoly_3d: 'realistis',
-  semi_realistic_pbr: 'realistis',
-  retro_raycast: 'raycast',
-};
-
 const CONTINUOUS_DEFAULT_STYLE: Readonly<Record<ArtStyleId, ArtStyleId>> = {
   pixel: 'vector', retro: 'watercolor', raycast: 'isometric',
   anime: 'anime', clay: 'clay', cyberpunk: 'cyberpunk', dark: 'dark',
   flat: 'flat', vector: 'vector', watercolor: 'watercolor',
   isometric: 'isometric', realistis: 'realistis',
-};
-
-const ART_ID_TO_CONTEXT_STYLE: Record<ArtStyleId, ArtStyle> = {
-  pixel: 'pixel_art',
-  retro: 'retro_8bit',
-  anime: 'anime_cel',
-  clay: 'clay_pastel',
-  cyberpunk: 'cyberpunk_neon',
-  dark: 'dark_gothic',
-  flat: 'flat_vector',
-  vector: 'flat_vector',
-  watercolor: 'watercolor_hand',
-  isometric: 'isometric_tactical',
-  raycast: 'retro_raycast',
-  realistis: 'semi_realistic_pbr',
 };
 
 const PERSPECTIVE_TO_CAMERA_LABEL: Record<CameraPerspective, string> = {
@@ -178,7 +148,7 @@ const SKILL_TO_POSE: Record<SkillMovement, CharacterAnimState> = {
 };
 
 export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
-  return ART_STYLE_TO_ID[style] ?? 'pixel';
+  return ART_STYLE_TO_ENGINE[style] ?? 'pixel';
 }
 
 function mixU32(x: number): number {
@@ -329,7 +299,7 @@ export function constructMultiPassContext(input: {
     // may vary stylistically, but cannot silently route a continuous request through
     // the legacy low-resolution pixel-grid rasterizer.
     const selectedStyle = CONTINUOUS_DEFAULT_STYLE[creativeDirection.styleId];
-    styledContext.ArtStyle = ART_ID_TO_CONTEXT_STYLE[selectedStyle];
+    styledContext.ArtStyle = ENGINE_TO_ART_STYLE[selectedStyle];
   }
 
   const proceduralKernel = input.includeProceduralKernel
