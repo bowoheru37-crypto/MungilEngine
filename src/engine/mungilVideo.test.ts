@@ -6,6 +6,11 @@ import {
   normalizeMungilVideoRequest,
   toGeminiOmniVideoInput,
   MUNGIL_VIDEO_MODEL_ID,
+  buildMungilSrtSubtitles,
+  buildMungilWebVttSubtitles,
+  parseMungilVideoSubtitles,
+  MUNGIL_VIDEO_MAX_SUBTITLE_CUES,
+  type MungilVideoSubtitleCue,
   type MungilVideoGeneratedAsset,
 } from './mungilVideo.ts';
 import { compileMungilVideoProject } from './mungilVideoCompiler.ts';
@@ -437,3 +442,99 @@ test('video runtime isolates throwing listeners and rejects malformed assets, du
   assert.match(lateAbort.error ?? '', /cancelled/i);
 });
 
+test('SRT and WebVTT subtitle interchange parses stable bounded cue data', () => {
+  const srt = [
+    '1',
+    '00:00:01,250 --> 00:00:03,500',
+    'First line',
+    'Second line',
+    '',
+    '2',
+    '00:00:04,000 --> 00:00:05,000',
+    'Next scene',
+    '',
+  ].join('\n');
+  const parsedSrt = parseMungilVideoSubtitles(srt);
+  assert.equal(parsedSrt.ok, true);
+  if (!parsedSrt.ok) return;
+  assert.deepEqual(parsedSrt.cues.map((cue) => [cue.startMs, cue.endMs, cue.text]), [
+    [1_250, 3_500, 'First line\nSecond line'],
+    [4_000, 5_000, 'Next scene'],
+  ]);
+  assert.equal(parsedSrt.cues[0]?.id, 'subtitle_001');
+
+  const vtt = [
+    'WEBVTT',
+    '',
+    'intro',
+    '00:00:00.000 --> 00:00:01.500 align:start position:10%',
+    'Opening title',
+    '',
+    '00:00:01.500 --> 00:00:03.250',
+    'Second cue',
+    '',
+  ].join('\n');
+  const parsedVtt = parseMungilVideoSubtitles(vtt);
+  assert.equal(parsedVtt.ok, true);
+  if (!parsedVtt.ok) return;
+  assert.deepEqual(parsedVtt.cues.map((cue) => [cue.startMs, cue.endMs, cue.text]), [
+    [0, 1_500, 'Opening title'],
+    [1_500, 3_250, 'Second cue'],
+  ]);
+});
+
+test('SRT and WebVTT exporters share deterministic sorted cue order', () => {
+  const cues: MungilVideoSubtitleCue[] = [
+    { id: 'second', startMs: 2_000, endMs: 3_250, text: 'Second' },
+    { id: 'first', startMs: 0, endMs: 1_500, text: 'First' },
+  ];
+  assert.equal(buildMungilSrtSubtitles(cues),
+    '1\n00:00:00,000 --> 00:00:01,500\nFirst\n\n2\n00:00:02,000 --> 00:00:03,250\nSecond\n');
+  assert.equal(buildMungilWebVttSubtitles(cues),
+    'WEBVTT\n\n00:00:00.000 --> 00:00:01.500\nFirst\n\n00:00:02.000 --> 00:00:03.250\nSecond\n');
+
+  const roundTrip = parseMungilVideoSubtitles(buildMungilWebVttSubtitles(cues));
+  assert.equal(roundTrip.ok, true);
+  if (roundTrip.ok) {
+    assert.deepEqual(roundTrip.cues.map((cue) => [cue.startMs, cue.endMs, cue.text]), [
+      [0, 1_500, 'First'],
+      [2_000, 3_250, 'Second'],
+    ]);
+  }
+});
+
+test('subtitle import bounds files and cue counts and ignores malformed individual blocks', () => {
+  const partial = parseMungilVideoSubtitles([
+    'WEBVTT',
+    '',
+    'bad',
+    '00:00:04.000 --> 00:00:03.000',
+    'Invalid reversed cue',
+    '',
+    '00:00:01.000 --> 00:00:02.000',
+    'Valid cue',
+    '',
+  ].join('\n'));
+  assert.equal(partial.ok, true);
+  if (partial.ok) assert.equal(partial.cues.length, 1);
+
+  assert.deepEqual(parseMungilVideoSubtitles(''), {
+    ok: false, code: 'VIDEO_SUBTITLE_EMPTY', error: 'Subtitle content is empty.',
+  });
+  const tooLarge = parseMungilVideoSubtitles('x'.repeat(256_001));
+  assert.equal(tooLarge.ok, false);
+  if (!tooLarge.ok) assert.equal(tooLarge.code, 'VIDEO_SUBTITLE_FILE_TOO_LARGE');
+
+  const tooMany = Array.from({ length: MUNGIL_VIDEO_MAX_SUBTITLE_CUES + 1 }, (_, index) => [
+    String(index + 1),
+    '00:00:' + String(index % 59).padStart(2, '0') + ',000 --> 00:00:' +
+      String(index % 59).padStart(2, '0') + ',500',
+    'Cue ' + String(index + 1),
+  ].join('\n')).join('\n\n');
+  const cueLimit = parseMungilVideoSubtitles(tooMany);
+  assert.equal(cueLimit.ok, false);
+  if (!cueLimit.ok) assert.equal(cueLimit.code, 'VIDEO_SUBTITLE_CUE_LIMIT_EXCEEDED');
+  assert.throws(() => buildMungilSrtSubtitles([
+    { id: 'bad', startMs: 5_000, endMs: 4_000, text: 'reversed' },
+  ]), /VIDEO_SUBTITLE_CUE_INVALID/);
+});
