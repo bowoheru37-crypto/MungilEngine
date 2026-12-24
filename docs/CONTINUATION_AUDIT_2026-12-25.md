@@ -57,3 +57,13 @@ Preserve one canonical compiler, Typed IR, MBIN2 VM/runtime, AssetRegistry, prov
 3. Obtain post-merge CI and deployment evidence for the current main SHA; do not reuse PR-head evidence.
 4. Continue deduplication only when source/history proves equivalent behavior and compatibility requirements are preserved.
 5. Keep local AI acceptance open until real GGUF inference, offline/no-network, cancellation/OOM, and physical API 21+ device tests pass.
+
+
+## Live follow-up — 25 December 2026 (post-merge push recheck)
+
+- Rechecked canonical main `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` with GitHub Actions event=`push`.
+- Web/TypeScript run [51689155918](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155918) completed successfully: Node 22/24/26, CodeQL JavaScript/TypeScript, C/C++, Python and Actions, plus Dependency Review all passed.
+- Android workflow [51689155997](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155997) completed successfully at workflow level. Its `android-scope` job passed; native Android build, instrumentation and API 21 compatibility jobs were skipped by path filters. This is not fresh device acceptance.
+- This corrects the earlier statement that no post-merge push workflow had been returned. It does not establish Vercel production deployment or authenticated application readiness.
+- Issue #110 was re-read: still OPEN. The simulated multi-instance OAuth tests are present, but real non-production Upstash/two-process execution, deployed secret injection, tenant-negative tests, CSRF/edge controls, provider billing caps and authenticated production health remain unverified.
+- Release disposition remains **PRODUCTION: HOLD**. No secrets, production configuration, or infrastructure were changed.
