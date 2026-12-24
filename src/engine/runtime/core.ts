@@ -727,6 +727,11 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+/** Linear interpolation shared by procedural and runtime code paths. */
+export function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
 /** Cubic smoothstep with the runtime's historical 1e-6 minimum edge span. */
 export function smoothstep(edge0: number, edge1: number, value: number): number {
   const t = clamp((value - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);

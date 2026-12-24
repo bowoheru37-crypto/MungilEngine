@@ -14,7 +14,7 @@
  * Runs identically in browser and Node/headless tests.
  */
 
-import { clamp, clampByte, fnv1a32Text, parseHexRgb, splitMix32 } from './runtime/core.ts';
+import { clamp, clampByte, fnv1a32Text, lerp, parseHexRgb, splitMix32 } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export type IllustrationStyleId =
@@ -291,10 +291,6 @@ function fbm(x: number, y: number, seed: number, octaves = 4): number {
     fy *= 2.02;
   }
   return norm > 0 ? sum / norm : 0;
-}
-
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
 }
 
 function lerpRgb(a: RGB, b: RGB, t: number): [number, number, number] {
