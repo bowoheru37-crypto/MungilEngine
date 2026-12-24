@@ -543,7 +543,7 @@ test('subtitle import bounds files and cue counts and ignores malformed individu
 
 test('EDL export emits sequential non-drop-frame timecodes and safe single-line clip comments', () => {
   const edl = buildMungilVideoEdlText('GenQ demo', [
-    { id: 'opening shot', durationMs: 1_500, caption: 'Opening\\nline' },
+    { id: 'opening shot', durationMs: 1_500, caption: 'Opening\nline' },
     { id: 'scene-02', durationMs: 2_500, caption: 'Second scene' },
   ], 30);
   assert.match(edl, /^TITLE: GENQ DEMO$/m);
@@ -556,7 +556,7 @@ test('EDL export emits sequential non-drop-frame timecodes and safe single-line 
 
 test('EDL export validates frame rate, duration, shot count, and output text bounds', () => {
   assert.equal(MUNGIL_VIDEO_EDL_LIMITS.maxShots, 128);
-  assert.throws(() => buildMungilVideoEdlText('bad\\ntitle', [
+  assert.throws(() => buildMungilVideoEdlText('bad\ntitle', [
     { id: 'one', durationMs: 1_000 },
   ]), /VIDEO_EDL_TITLE_INVALID/);
   assert.throws(() => buildMungilVideoEdlText('demo', [
@@ -566,7 +566,7 @@ test('EDL export validates frame rate, duration, shot count, and output text bou
     { id: 'one', durationMs: 100 },
   ]), /VIDEO_EDL_SHOT_DURATION_INVALID/);
   assert.throws(() => buildMungilVideoEdlText('demo', [
-    { id: 'one', durationMs: 1_000, caption: 'bad\\u0001caption' },
+    { id: 'one', durationMs: 1_000, caption: 'bad' + String.fromCharCode(1) + 'caption' },
   ]), /VIDEO_EDL_CAPTION_INVALID/);
   assert.throws(() => buildMungilVideoEdlText('demo',
     Array.from({ length: MUNGIL_VIDEO_EDL_LIMITS.maxShots + 1 }, (_, index) => ({
