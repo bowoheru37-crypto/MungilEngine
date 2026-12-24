@@ -799,6 +799,10 @@ async function defaultOfflineTaskExecutor(
   }
 
   if (task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx') {
+    // Use the run/task-derived seed as the variation axis as well as the base seed.
+    // This keeps retries/resume reproducible while preventing the pipeline from
+    // pinning every image task to the former zero-salt / zero-variant behavior.
+    const variationSalt = (seed >>> 0) === 0 ? 1 : seed >>> 0;
     const onlineImageGeneration = runtimeEnv.MUNGIL_IMAGE_ONLINE_GENERATION?.trim().toLowerCase() === 'true';
     if (onlineImageGeneration) {
       try {
@@ -812,7 +816,7 @@ async function defaultOfflineTaskExecutor(
         const creativePlan = buildCreativeVariationPlan({
           prompt: task.prompt,
           seed: seed >>> 0,
-          variationIndex: 0,
+          variationIndex: variationSalt,
         });
         const variationAppendix = '\n\nCREATIVE VARIATION DIRECTION: ' + formatCreativeVariationBrief(creativePlan, { compact: true, includeConstraints: false });
         const providerPrompt = task.prompt.length + variationAppendix.length <= 8_192
@@ -823,7 +827,7 @@ async function defaultOfflineTaskExecutor(
           prompt: providerPrompt,
           negativePrompt: task.negativePrompt,
           seed: seed >>> 0,
-          variationSalt: 0,
+          variationSalt,
           width: 1024,
           height: squareOutput ? 1024 : 576,
           aspectRatio: squareOutput ? '1:1' : '16:9',
@@ -857,7 +861,7 @@ async function defaultOfflineTaskExecutor(
           rawArtifactBytes: [{ artifactRef: ref, format, bytes }],
           summary: 'Generated provider-backed ' + format.toUpperCase() + ' via ' +
             generated.provider + '/' + generated.model + ' (' + bytes.byteLength + 'B, SHA-256 ' +
-            actualSha256 + ', seed ' + generated.seed + ').',
+            actualSha256 + ', seed ' + generated.seed + ', variation salt ' + generated.variationSalt + ').',
         };
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'ONLINE_IMAGE_PROVIDER_FAILED';
@@ -872,7 +876,7 @@ async function defaultOfflineTaskExecutor(
     const forged = createForgedImageFromPrompt({
       prompt: task.prompt,
       seed,
-      salt: 0,
+      salt: variationSalt,
       size: 64,
     });
     const b64Part = forged.dataUrl.split(',')[1] ?? '';
@@ -883,7 +887,7 @@ async function defaultOfflineTaskExecutor(
       ok: true,
       artifactRefs: [ref],
       rawArtifactBytes: [{ artifactRef: ref, format, bytes }],
-      summary: `Synthesized deterministic ${format.toUpperCase()} (${bytes.byteLength}B) for ${task.target}`,
+      summary: `Synthesized deterministic ${format.toUpperCase()} (${bytes.byteLength}B, variation salt ${variationSalt}) for ${task.target}`,
     };
   }
 
