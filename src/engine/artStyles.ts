@@ -1,4 +1,4 @@
-import type { ArtStyleId } from './types.ts';
+import type { ArtStyle, ArtStyleId } from './types.ts';
 
 export interface ArtStyleSpec {
   id: ArtStyleId;
@@ -112,8 +112,54 @@ export const ART_STYLES: Record<ArtStyleId, ArtStyleSpec> = {
     lightColor: '#fde68a',
     palette: ['#0c0f16', '#1a202c', '#2d3748', '#4a5568', '#c05621', '#dd6b20', '#2b6cb0', '#2f855a', '#e2e8f0', '#f7fafc'],
   },
+  lowpoly: {
+    id: 'lowpoly',
+    label: 'Low-Poly Faceted 3D',
+    lightType: 'Directional Facet Lighting + Baked AO',
+    lightColor: '#a7f3d0',
+    palette: ['#14232b', '#24434b', '#35665f', '#56866d', '#8ba66b', '#c4b36a', '#d98c52', '#8c657d', '#d4d9c8', '#f4f1df'],
+  },
 };
 
 export function getStyleSpec(styleId: ArtStyleId | string): ArtStyleSpec {
   return ART_STYLES[(styleId as ArtStyleId)] ?? ART_STYLES.pixel;
+}
+
+/**
+ * Canonical bidirectional mapping between public GenerationContext styles and
+ * renderer style identifiers. Keep all style conversion in this module.
+ */
+export const ART_STYLE_TO_ENGINE: Readonly<Record<ArtStyle, ArtStyleId>> = Object.freeze({
+  pixel_art: 'pixel',
+  retro_8bit: 'retro',
+  anime_cel: 'anime',
+  clay_pastel: 'clay',
+  cyberpunk_neon: 'cyberpunk',
+  dark_gothic: 'dark',
+  flat_vector: 'flat',
+  watercolor_hand: 'watercolor',
+  isometric_tactical: 'isometric',
+  lowpoly_3d: 'lowpoly',
+  semi_realistic_pbr: 'realistis',
+  retro_raycast: 'raycast',
+});
+
+export const ENGINE_TO_ART_STYLE: Readonly<Record<ArtStyleId, ArtStyle>> = Object.freeze({
+  pixel: 'pixel_art',
+  retro: 'retro_8bit',
+  anime: 'anime_cel',
+  clay: 'clay_pastel',
+  cyberpunk: 'cyberpunk_neon',
+  dark: 'dark_gothic',
+  flat: 'flat_vector',
+  vector: 'flat_vector',
+  watercolor: 'watercolor_hand',
+  isometric: 'isometric_tactical',
+  raycast: 'retro_raycast',
+  realistis: 'semi_realistic_pbr',
+  lowpoly: 'lowpoly_3d',
+});
+
+export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
+  return ART_STYLE_TO_ENGINE[style] ?? 'pixel';
 }

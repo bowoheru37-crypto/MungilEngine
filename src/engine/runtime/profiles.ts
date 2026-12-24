@@ -31,7 +31,7 @@ export interface ArtDirectionProfile {
 export const ART_DIRECTION_PROFILES: Record<ArtStyleId, ArtDirectionProfile> = Object.fromEntries(
   (Object.keys(ART_STYLES) as ArtStyleId[]).map((styleId) => {
     const spec = ART_STYLES[styleId];
-    const is3dStyle = styleId === 'realistis' || styleId === 'isometric' || styleId === 'raycast';
+    const is3dStyle = styleId === 'realistis' || styleId === 'lowpoly' || styleId === 'isometric' || styleId === 'raycast';
     return [
       styleId,
       {
@@ -46,7 +46,7 @@ export const ART_DIRECTION_PROFILES: Record<ArtStyleId, ArtDirectionProfile> = O
             ? 'Isometric'
             : styleId === 'raycast'
               ? 'Pseudo3D'
-              : styleId === 'realistis'
+              : styleId === 'realistis' || styleId === 'lowpoly'
                 ? '3D'
                 : '2.5D',
         outlinePx: styleId === 'pixel' || styleId === 'retro' || styleId === 'anime' ? 1 : 0,

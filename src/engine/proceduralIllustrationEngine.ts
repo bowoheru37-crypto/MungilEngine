@@ -244,6 +244,7 @@ const ENGINE_TO_ILLUST: Readonly<Record<ArtStyleId, IllustrationStyleId>> = Obje
   isometric: 'isometric_arch',
   raycast: 'holo_wireframe',
   realistis: 'pbr_atmospheric',
+  lowpoly: 'lowpoly_facet',
 });
 
 const COMPOSITIONS = [

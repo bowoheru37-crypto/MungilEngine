@@ -352,6 +352,7 @@ function inferShadingMode(
 ): PixelShadingMode {
   if (styleId === 'flat' || styleId === 'vector') return 'flat';
   if (styleId === 'realistis' || styleId === 'clay' || styleId === 'dark') return '5-value';
+  if (styleId === 'lowpoly') return 'cel';
   if (lightingBias === 'golden_rim_chiaroscuro' || lightingBias === 'cool_moonlit_backlight') return 'rim';
   if (brushTechnique === 'faceted_lowpoly_bake') return 'cel';
   if (styleId === 'anime' || styleId === 'cyberpunk') return 'cel';
@@ -380,7 +381,7 @@ function inferConstructionStyle(
     return 'architectural';
   }
   if (styleId === 'anime' || styleId === 'watercolor') return 'reilly';
-  if (styleId === 'realistis' || styleId === 'dark' || styleId === 'clay') return 'asaro';
+  if (styleId === 'realistis' || styleId === 'lowpoly' || styleId === 'dark' || styleId === 'clay') return 'asaro';
   return plan?.loomisMetrics?.recommendedConstructionMode ?? 'bridgman';
 }
 
@@ -406,7 +407,7 @@ function inferEnableAA(styleId: ArtStyleId, lowFpsMode?: boolean): boolean {
 
 function inferEnableAO(styleId: ArtStyleId, shadingMode: PixelShadingMode, lowFpsMode?: boolean): boolean {
   if (lowFpsMode || styleId === 'flat' || styleId === 'vector') return false;
-  return shadingMode === '5-value' || styleId === 'realistis' || styleId === 'clay' || styleId === 'dark' || styleId === 'isometric';
+  return shadingMode === '5-value' || styleId === 'realistis' || styleId === 'lowpoly' || styleId === 'clay' || styleId === 'dark' || styleId === 'isometric';
 }
 
 function inferEnableSSS(
@@ -426,7 +427,7 @@ function inferEnableCastShadow(
   lowFpsMode?: boolean
 ): boolean {
   if (lowFpsMode || !isGrounded || styleId === 'flat' || styleId === 'vector') return false;
-  return shadingMode === '5-value' || styleId === 'realistis' || styleId === 'isometric';
+  return shadingMode === '5-value' || styleId === 'realistis' || styleId === 'lowpoly' || styleId === 'isometric';
 }
 
 // ---------- Rasterizer ----------

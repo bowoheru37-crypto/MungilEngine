@@ -76,6 +76,7 @@ const VALID_ART_STYLES = new Set<string>([
   'isometric',
   'raycast',
   'realistis',
+  'lowpoly',
 ]);
 
 const VALID_SLOT_IDS = new Set<string>(['primary', 'slot_1', 'slot_2', 'slot_3']);

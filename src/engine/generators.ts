@@ -1,4 +1,5 @@
-import { getStyleSpec } from './artStyles.ts';
+import { ENGINE_TO_ART_STYLE, getStyleSpec, mapArtStyleToEngineId } from './artStyles.ts';
+export { mapArtStyleToEngineId } from './artStyles.ts';
 import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
 import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './proceduralKernel.ts';
@@ -6,6 +7,7 @@ import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
 import { allocateNonRepeatingEntropy } from './entropy.ts';
+import { splitMix32 } from './runtime/core.ts';
 import { selectFusedEngineStack } from './engineFusion.ts';
 import { parsePromptToGameSpecV2, type GameSpecGenerationOptions } from './gameSpecV2.ts';
 import {
@@ -120,41 +122,11 @@ export const DEFAULT_GENERATION_CONTEXT: GenerationContext = {
   StylisticSalt: 0,
 };
 
-const ART_STYLE_TO_ID: Record<ArtStyle, ArtStyleId> = {
-  pixel_art: 'pixel',
-  retro_8bit: 'retro',
-  anime_cel: 'anime',
-  clay_pastel: 'clay',
-  cyberpunk_neon: 'cyberpunk',
-  dark_gothic: 'dark',
-  flat_vector: 'flat',
-  watercolor_hand: 'watercolor',
-  isometric_tactical: 'isometric',
-  lowpoly_3d: 'realistis',
-  semi_realistic_pbr: 'realistis',
-  retro_raycast: 'raycast',
-};
-
 const CONTINUOUS_DEFAULT_STYLE: Readonly<Record<ArtStyleId, ArtStyleId>> = {
   pixel: 'vector', retro: 'watercolor', raycast: 'isometric',
   anime: 'anime', clay: 'clay', cyberpunk: 'cyberpunk', dark: 'dark',
   flat: 'flat', vector: 'vector', watercolor: 'watercolor',
-  isometric: 'isometric', realistis: 'realistis',
-};
-
-const ART_ID_TO_CONTEXT_STYLE: Record<ArtStyleId, ArtStyle> = {
-  pixel: 'pixel_art',
-  retro: 'retro_8bit',
-  anime: 'anime_cel',
-  clay: 'clay_pastel',
-  cyberpunk: 'cyberpunk_neon',
-  dark: 'dark_gothic',
-  flat: 'flat_vector',
-  vector: 'flat_vector',
-  watercolor: 'watercolor_hand',
-  isometric: 'isometric_tactical',
-  raycast: 'retro_raycast',
-  realistis: 'semi_realistic_pbr',
+  isometric: 'isometric', realistis: 'realistis', lowpoly: 'lowpoly',
 };
 
 const PERSPECTIVE_TO_CAMERA_LABEL: Record<CameraPerspective, string> = {
@@ -176,17 +148,6 @@ const SKILL_TO_POSE: Record<SkillMovement, CharacterAnimState> = {
   heavy_slam: 'attack',
   ranged_volley: 'walk',
 };
-
-export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
-  return ART_STYLE_TO_ID[style] ?? 'pixel';
-}
-
-function mixU32(x: number): number {
-  let z = (x >>> 0) + 0x9e3779b9;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
 
 /**
  * Injects randomized seed+salt-based stylistic parameters (camera angle, lighting bias,
@@ -214,10 +175,10 @@ export function injectSeededStylisticContext(
   }
 
   const promptHash = parseInt(computeChecksum(opts.basePrompt || baseContext.DressStyle || 'mungil'), 16) >>> 0;
-  const rootMix = mixU32((seed >>> 0) ^ promptHash ^ Math.imul(salt, 0x9e3779b1));
-  const hCam = mixU32(rootMix ^ 0x114477aa);
-  const hLight = mixU32(rootMix ^ 0x336699cc);
-  const hBrush = mixU32(rootMix ^ 0x5588bbee);
+  const rootMix = splitMix32((seed >>> 0) ^ promptHash ^ Math.imul(salt, 0x9e3779b1));
+  const hCam = splitMix32(rootMix ^ 0x114477aa);
+  const hLight = splitMix32(rootMix ^ 0x336699cc);
+  const hBrush = splitMix32(rootMix ^ 0x5588bbee);
 
   const angleSpec = CAMERA_ANGLE_OPTIONS[(hCam + salt) % CAMERA_ANGLE_OPTIONS.length]!;
   const lightSpec = LIGHTING_BIAS_OPTIONS[(hLight + salt * 3) % LIGHTING_BIAS_OPTIONS.length]!;
@@ -329,7 +290,7 @@ export function constructMultiPassContext(input: {
     // may vary stylistically, but cannot silently route a continuous request through
     // the legacy low-resolution pixel-grid rasterizer.
     const selectedStyle = CONTINUOUS_DEFAULT_STYLE[creativeDirection.styleId];
-    styledContext.ArtStyle = ART_ID_TO_CONTEXT_STYLE[selectedStyle];
+    styledContext.ArtStyle = ENGINE_TO_ART_STYLE[selectedStyle];
   }
 
   const proceduralKernel = input.includeProceduralKernel

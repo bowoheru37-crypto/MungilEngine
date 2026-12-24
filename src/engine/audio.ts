@@ -371,6 +371,22 @@ export const STYLE_MUSIC_THEMES: Readonly<Record<ArtStyleId, ProceduralMusicThem
     noteDurationSec: 0.27,
     stereoSpread: 0.2,
   },
+  lowpoly: {
+    styleId: 'lowpoly',
+    label: 'Faceted Polygonal Expedition',
+    tempoMs: 385,
+    leadWave: 'triangle',
+    bassWave: 'triangle',
+    arpWave: 'sine',
+    scaleHz: [246.94, 293.66, 369.99, 440.0, 493.88, 440.0, 369.99, 293.66],
+    bassMultiplier: 0.5,
+    arpRatio: 1.5,
+    leadGain: 0.115,
+    bassGain: 0.155,
+    arpGain: 0.06,
+    noteDurationSec: 0.26,
+    stereoSpread: 0.24,
+  },
 };
 
 export function normalizeMusicStyleId(styleId: ArtStyleId | string | undefined): ArtStyleId {

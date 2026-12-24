@@ -51,10 +51,12 @@ export function allocateNonRepeatingEntropy(scope = 'global'): number {
     scopeHistory.set(key, history);
   }
 
-  let candidate = readRawEntropy32();
-  for (let attempt = 0; attempt < 8 && history.includes(candidate); attempt += 1) {
-    candidate = splitMix32(candidate + 0x7f4a7c15 + attempt * 97);
-    if (candidate === 0) candidate = 0x6c8e9cf5;
+  const entropyBase = readRawEntropy32();
+  let candidate = entropyBase;
+  // Probe distinct SplitMix32 inputs until a non-zero value outside the
+  // bounded history is found. The permutation prevents repeated probe values.
+  for (let attempt = 0; candidate === 0 || history.includes(candidate); attempt += 1) {
+    candidate = splitMix32(entropyBase + 0x7f4a7c15 + Math.imul(attempt, 97));
   }
 
   history.push(candidate);

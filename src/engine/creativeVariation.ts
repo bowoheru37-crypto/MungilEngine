@@ -121,7 +121,7 @@ export interface CreativeVariationPlan {
   direction: string;
 }
 
-const STYLE_IDS: readonly ArtStyleId[] = ['pixel', 'retro', 'anime', 'clay', 'cyberpunk', 'dark', 'flat', 'vector', 'watercolor', 'isometric', 'raycast', 'realistis'];
+const STYLE_IDS: readonly ArtStyleId[] = ['pixel', 'retro', 'anime', 'clay', 'cyberpunk', 'dark', 'flat', 'vector', 'watercolor', 'isometric', 'raycast', 'realistis', 'lowpoly'];
 const CAMERAS: readonly ArtCameraPreset[] = ['portrait', 'full-body', 'three-quarter', 'isometric', 'orthographic', 'wide-cinematic', 'macro-detail'];
 const PALETTES: readonly ArtPaletteDirection[] = ['warm-analogous', 'cool-analogous', 'complementary', 'earth-muted', 'high-key-pastel', 'low-key-dramatic', 'limited-accent', 'naturalistic'];
 const COLOR_TEMPERATURES: readonly ArtColorTemperature[] = ['warm-biased', 'cool-biased', 'dual-split', 'neutral-balanced', 'jewel-rich', 'pastel-airy', 'ochre-vintage'];

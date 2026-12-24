@@ -12,7 +12,8 @@ export type ArtStyleId =
   | 'watercolor'
   | 'isometric'
   | 'raycast'
-  | 'realistis';
+  | 'realistis'
+  | 'lowpoly';
 
 export type CharacterAnimState = 'idle' | 'walk' | 'attack' | 'dash' | 'jump' | 'hurt' | 'heal' | 'ko';
 

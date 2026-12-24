@@ -16,6 +16,7 @@ export const ALL_ART_STYLE_IDS: readonly ArtStyleId[] = [
   'isometric',
   'raycast',
   'realistis',
+  'lowpoly',
 ] as const;
 
 export interface ArtStyleFilterPreview {
@@ -318,7 +319,7 @@ export function applyProceduralArtStyleFilter(
 }
 
 /**
- * Generates real-time preview thumbnails for all 12 ART_STYLES from an RGBA buffer or scene canvas.
+ * Generates real-time preview thumbnails for all 13 ART_STYLES from an RGBA buffer or scene canvas.
  */
 export function buildAllArtStyleFilterPreviews(input: {
   width: number;

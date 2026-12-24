@@ -1,4 +1,5 @@
-import { getStyleSpec } from './artStyles.ts';
+import { ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
+export { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE } from './artStyles.ts';
 import {
   buildCreativeVariationPlan,
   formatCreativeVariationBrief,
@@ -23,36 +24,6 @@ export { ALL_ILLUSTRATION_STYLES, ILLUSTRATION_STYLE_LABELS, type IllustrationSt
 export type ImageAssetKind = 'scene' | 'sprite' | 'illustration';
 export type StudioAspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
 
-export const ENGINE_TO_ART_STYLE: Readonly<Record<ArtStyleId, ArtStyle>> = Object.freeze({
-  pixel: 'pixel_art',
-  retro: 'retro_8bit',
-  anime: 'anime_cel',
-  clay: 'clay_pastel',
-  cyberpunk: 'cyberpunk_neon',
-  dark: 'dark_gothic',
-  flat: 'flat_vector',
-  watercolor: 'watercolor_hand',
-  isometric: 'isometric_tactical',
-  vector: 'flat_vector',
-  realistis: 'semi_realistic_pbr',
-  raycast: 'retro_raycast',
-});
-
-export const ART_STYLE_TO_ENGINE: Readonly<Record<ArtStyle, ArtStyleId>> = Object.freeze({
-  pixel_art: 'pixel',
-  retro_8bit: 'retro',
-  anime_cel: 'anime',
-  clay_pastel: 'clay',
-  cyberpunk_neon: 'cyberpunk',
-  dark_gothic: 'dark',
-  flat_vector: 'flat',
-  watercolor_hand: 'watercolor',
-  isometric_tactical: 'isometric',
-  lowpoly_3d: 'vector',
-  semi_realistic_pbr: 'realistis',
-  retro_raycast: 'raycast',
-});
-
 const PIXEL_STYLE_IDS = new Set<ArtStyleId>(['pixel', 'retro', 'raycast']);
 
 export function isPixelArtStyleId(styleId: ArtStyleId): boolean {
@@ -71,6 +42,7 @@ const STYLE_PROMPT_DIRECTIVES: Readonly<Record<ArtStyleId, string>> = Object.fre
   isometric: 'crisp isometric tactical illustration, clean architectural perspective, readable depth planes, NO pixel grid',
   vector: 'clean geometric vector illustration, smooth Bezier contours, crisp flat shaded color blocks, NO pixel grid',
   realistis: 'semi-realistic PBR 3D game render, physically believable materials, subtle subsurface lighting, fine natural detail, NO pixel grid',
+  lowpoly: 'distinct low-poly 3D game art, intentionally reduced polygon count, large readable planar facets, triangulated silhouettes, flat-shaded geometric surfaces, baked ambient occlusion, NO smooth photorealistic surfaces, NO pixel grid',
   raycast: 'classic retro raycaster textured dungeon art, crisp indexed palette, vintage PC game aesthetic',
 });
 
