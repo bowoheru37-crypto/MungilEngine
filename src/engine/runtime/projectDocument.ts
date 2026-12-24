@@ -3,6 +3,7 @@
  */
 
 import { computeChecksum } from '../bytecode';
+import { ART_STYLES } from '../artStyles';
 import { createPhysicsConfig } from '../engineCore';
 import type {
   ArtStyleId,
@@ -58,21 +59,7 @@ export interface CreateProjectDocumentInput {
   updatedAt?: string;
 }
 
-const VALID_STYLE_IDS = new Set<ArtStyleId>([
-  'pixel',
-  'retro',
-  'anime',
-  'clay',
-  'cyberpunk',
-  'dark',
-  'flat',
-  'vector',
-  'watercolor',
-  'isometric',
-  'raycast',
-  'realistis',
-  'lowpoly',
-]);
+const VALID_STYLE_IDS = new Set<ArtStyleId>(Object.keys(ART_STYLES) as ArtStyleId[]);
 
 const VALID_RENDER_MODES = new Set<RenderMode>(['2D', '2.5D', 'Isometric', 'Pseudo3D', '3D']);
 const VALID_PHYSICS_MODES = new Set<PhysicsMode>(['Arcade', 'Platformer', 'TopDown', 'Isometric', 'RigidBodyLite']);
