@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { clamp } from './runtime/core';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -91,9 +92,8 @@ const QUALITY_SEGMENTS: Record<HumanoidQualityTier, { radial: number; vertical: 
   cinematic: { radial: 28, vertical: 22 },
 };
 
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const smoothstep = (a: number, b: number, v: number) => {
-  const t = clamp01((v - a) / Math.max(1e-6, b - a));
+  const t = clamp((v - a) / Math.max(1e-6, b - a), 0, 1);
   return t * t * (3 - 2 * t);
 };
 
@@ -128,7 +128,7 @@ export function sampleHumanoidGestureCenterline(
   if (torsoEnvelope <= 0) return 0;
   const torsoBlend = smoothstep(0.86, 1.42, inputY);
   const postureOffset = pelvisOffset + (ribcageOffset - pelvisOffset) * torsoBlend;
-  const phase = clamp01((inputY - 0.68) / 1.4);
+  const phase = clamp((inputY - 0.68) / 1.4, 0, 1);
   const direction = (seed & 1) === 0 ? 1 : -1;
   const gestureOffset = metrics.lineOfActionKind === 'C'
     ? direction * 0.022 * Math.sin(Math.PI * phase)
@@ -1227,7 +1227,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
       const n = new THREE.Vector3().fromBufferAttribute(normal, i);
       positions.push(p.x, p.y, p.z);
       normals.push(n.x, n.y, n.z);
-      colors.push(clamp01(color?.getX(i) ?? 1), clamp01(color?.getY(i) ?? 1), clamp01(color?.getZ(i) ?? 1));
+      colors.push(clamp(color?.getX(i) ?? 1, 0, 1), clamp(color?.getY(i) ?? 1, 0, 1), clamp(color?.getZ(i) ?? 1, 0, 1));
       uvs.push(uv?.getX(i) ?? 0, uv?.getY(i) ?? 0);
       const weights = normalizedInfluences(weightForVertex(p), boneIndex);
       skinIndices.push(...weights.indices);
@@ -1338,9 +1338,9 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
 
   const addBall = (x: number, y: number, z: number, strength: number, color: THREE.Color) => {
     const gestureX = x + sampleHumanoidGestureCenterline(loomis, seed, y);
-    const fx = clamp01((gestureX / 1.35 + 1) * 0.5);
-    const fy = clamp01((y + 0.1) / 2.3);
-    const fz = clamp01((z / 1.25 + 1) * 0.5);
+    const fx = clamp((gestureX / 1.35 + 1) * 0.5, 0, 1);
+    const fy = clamp((y + 0.1) / 2.3, 0, 1);
+    const fz = clamp((z / 1.25 + 1) * 0.5, 0, 1);
     field.addBall(fx, fy, fz, strength, 12, color);
   };
   const cranialScale = Math.max(0.78, Math.min(1.22, 7.5 / loomis.headUnits));
@@ -2572,7 +2572,7 @@ function distanceSquaredToSegment(point: THREE.Vector3, start: THREE.Vector3, en
   const apx = point.x - start.x;
   const apy = point.y - start.y;
   const apz = point.z - start.z;
-  const t = clamp01((apx * abx + apy * aby + apz * abz) / lengthSq);
+  const t = clamp((apx * abx + apy * aby + apz * abz) / lengthSq, 0, 1);
   const dx = point.x - (start.x + abx * t);
   const dy = point.y - (start.y + aby * t);
   const dz = point.z - (start.z + abz * t);
