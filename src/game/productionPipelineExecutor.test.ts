@@ -34,6 +34,22 @@ test('creative task seeds vary across fresh runs, replay within a run, and remai
   assert.ok(Number.isInteger(first) && first >= 0 && first <= 0xffff_ffff);
 });
 
+test('fresh interactive pipeline executions receive distinct run identities by default', async () => {
+  const compiled = compileGameProductionRequest({
+    prompt: 'A small underwater puzzle game with a glass submarine and coral maze',
+    seed: 19,
+    platform: 'web',
+  });
+  const stopAfterStart = async () => executeProductionPipeline(compiled, {
+    maxAttempts: 1,
+    taskExecutor: async () => ({ ok: false, errorCode: 'FIXTURE_STOP', retryable: false }),
+  });
+  const [first, second] = await Promise.all([stopAfterStart(), stopAfterStart()]);
+  assert.notEqual(first.runId, second.runId);
+  assert.match(first.runId, /^run_[a-f0-9]{32}$/);
+  assert.match(second.runId, /^run_[a-f0-9]{32}$/);
+});
+
 test('executes compiled game production DAG deterministically with verified ProductionRunJournal replay', async () => {
   const compiled = compileGameProductionRequest({
     prompt: 'Lantern guardian defending a misty archipelago temple with sword dash and rune puzzles',
