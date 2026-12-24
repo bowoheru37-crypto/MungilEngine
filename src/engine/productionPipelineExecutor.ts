@@ -43,7 +43,7 @@ import {
 /**
  * Derive a stable per-task creative seed from the logical generation run.
  * A fresh default run gets a fresh run ID; explicit run IDs remain replayable.
- * Resume suffixes are excluded so unfinished tasks keep the original run's seed.
+ * The executor passes the original logical run ID when resuming a suffixed journal run.
  */
 export function deriveProductionTaskSeed(task: ProductionPromptTask, runId: string, baseSeed = 2026): number {
   if (!Number.isSafeInteger(baseSeed) || baseSeed < 0 || baseSeed > 0xffff_ffff) {
