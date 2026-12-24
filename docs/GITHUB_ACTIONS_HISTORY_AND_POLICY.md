@@ -1,6 +1,14 @@
 # Current audit checkpoint — 25 December 2026
 
-**Canonical main:** `5fdebcd0fc45e30124a73d5f82c7f6884eadb5f6` (PR #738 squash merge).
+**Canonical main:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` (PR #740 squash merge).
+
+## Latest PR-head and post-merge reconciliation — 25 December 2026
+
+- PR #739 merged at `bfafb080fa0962cc81120e9b4d094f7405fd0318`. Exact-head Web run [51678468985](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468985), Android workflow [51678468962](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468962), and Cloud Run workflow [51678468993](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468993) completed successfully.
+- PR #740 merged at `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. Exact-head Web run [51678830179](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830179) and Android workflow [51678830246](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830246) completed successfully.
+- Android build/instrumentation/API 21 child jobs were path-skipped for these static/docs-only changes. Workflow success must not be represented as device acceptance.
+- No post-merge push workflow runs were returned for `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` at this checkpoint; Vercel status is pending. PR-head runs are not merge-SHA evidence.
+- GitHub REST confirms 0 open PRs and 13 open issues. Production remains HOLD under #110.
 
 | Workflow | Run | Result |
 |---|---:|---|
