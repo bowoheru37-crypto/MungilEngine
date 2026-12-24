@@ -7,6 +7,7 @@ import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
 import { allocateNonRepeatingEntropy } from './entropy.ts';
+import { splitMix32 } from './runtime/core.ts';
 import { selectFusedEngineStack } from './engineFusion.ts';
 import { parsePromptToGameSpecV2, type GameSpecGenerationOptions } from './gameSpecV2.ts';
 import {
