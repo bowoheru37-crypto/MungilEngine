@@ -2,7 +2,7 @@
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Audited main SHA:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb`  
+**Audited main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
 **Documentation PR:** [#737 — merged](https://github.com/bowoheru37-crypto/MungilEngine/pull/737)  
 **Merge commit:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb`
 
@@ -36,3 +36,24 @@ Preserve one canonical compiler, Typed IR, MBIN2 VM/runtime, AssetRegistry, prov
 ## Release disposition
 
 **PRODUCTION: HOLD.** Mainline source and PR-head CI have advanced, but skipped Android native/API 21 checks, unfinished live security acceptance, real device/local AI acceptance and incomplete AI Studio provenance prevent a production-ready claim.
+
+
+---
+
+## Post-merge continuation — 25 December 2026 (after PR #739/#740)
+
+- Latest canonical `main`: `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`, squash merge of PR #740.
+- PR #739 merged as `bfafb080fa0962cc81120e9b4d094f7405fd0318`; PR #740 merged as `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. GitHub REST `GET /pulls?state=open` confirms **0 open PRs**.
+- Open issues remain **13**: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- PR #739 exact-head Web/Android/Cloud Run workflows passed. PR #740 exact-head Web/Android workflows passed. Android child build/instrumentation/API 21 jobs were skipped for the static/docs-only scope.
+- The latest merge SHA has no post-merge push workflow run returned at this checkpoint; Vercel status is pending. Production remains HOLD.
+- GenQ integration is partially implemented. The 70-entry owner-provided archive was selectively assimilated into existing canonical knowledge retrieval and approved local-learning behavior; the later 61-file archive was design-reviewed only. No parallel generator, scene engine, audio engine, inference runtime or storage system should be added. See `docs/ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md`.
+- Issue #445 received a live-state update and a GenQ provenance correction. Full file-by-file provenance/security review remains incomplete.
+
+### Next evidence-gated work
+
+1. Complete the mainline file-by-file audit for high-risk `server.ts`, Android/JNI, Provider Vault, portable-core interfaces and static AI Studio assets.
+2. Reconcile all 13 open issues to current source and exact acceptance evidence; preserve #110 and #328 until their real integration gates pass.
+3. Obtain post-merge CI and deployment evidence for the current main SHA; do not reuse PR-head evidence.
+4. Continue deduplication only when source/history proves equivalent behavior and compatibility requirements are preserved.
+5. Keep local AI acceptance open until real GGUF inference, offline/no-network, cancellation/OOM, and physical API 21+ device tests pass.
