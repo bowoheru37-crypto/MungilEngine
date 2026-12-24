@@ -1,4 +1,4 @@
-import { mulberry32 } from '../engine/runtime/core.ts';
+import { fnv1a32Text, mulberry32 } from '../engine/runtime/core.ts';
 import type {
   BiomeId,
   IslandWorldData,
@@ -61,12 +61,7 @@ export function normalizeSeed(seedInput: number | string): number {
   if (Number.isFinite(parsed) && parsed > 0) {
     return Math.floor(parsed) % 999999 || 4207;
   }
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return (h % 999999) + 1;
+  return (fnv1a32Text(text) % 999999) + 1;
 }
 
 export function createSeededRng(seed: number): () => number {
