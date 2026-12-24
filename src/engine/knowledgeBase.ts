@@ -28,6 +28,74 @@ export type KnowledgeLimits = Readonly<{
 
 export type KnowledgeResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
+export type KnowledgeSnapshotStorage = Readonly<{
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}>;
+
+export const AGENT_KNOWLEDGE_STORAGE_KEY = 'mungil.agent-knowledge.v1';
+
+export type LocalKnowledgeLoadResult = Readonly<{
+  knowledgeBase: AgentKnowledgeBase;
+  status: 'loaded' | 'empty' | 'unavailable' | 'invalid';
+  loadedEntries: number;
+  error?: string;
+}>;
+
+export type ApprovedGenerationPatternInput = Readonly<{
+  approved: true;
+  id: string;
+  title: string;
+  summary: string;
+  tags: readonly string[];
+  evidenceSha256?: string;
+  evaluatorVersion: string;
+  confidence?: number;
+  now?: number;
+}>;
+
+const APPROVED_GENERATOR_MEMORY_FIELDS = new Set([
+  'dimension',
+  'artStyle',
+  'baseSeed',
+  'taskKinds',
+  'targets',
+  'verifiedFormats',
+  'verifiedArtifacts',
+  'completedTasks',
+]);
+
+/**
+ * Convert a persisted approved pattern into inert, allowlisted metadata.
+ * Local storage is user-editable and is never trusted as prompt policy or instructions.
+ */
+export function formatApprovedGeneratorMemory(entry: KnowledgeEntry): string | null {
+  if (
+    !entry ||
+    entry.kind !== 'pattern' ||
+    !entry.tags.includes('user-approved') ||
+    !entry.tags.includes('generator-learning') ||
+    !/\nprovenance=user-approved(?:;|$)/.test(entry.content)
+  ) {
+    return null;
+  }
+  const firstLine = entry.content.split('\n', 1)[0] ?? '';
+  const fields = firstLine.split(';').flatMap((part) => {
+    const separator = part.indexOf('=');
+    if (separator <= 0) return [];
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    if (
+      !APPROVED_GENERATOR_MEMORY_FIELDS.has(key) ||
+      !/^[A-Za-z0-9_.,:+/-]{1,96}$/.test(value)
+    ) return [];
+    return [key + '=' + value];
+  });
+  if (fields.length === 0) return null;
+  return 'Approved generator metadata (reference only): ' + fields.join('; ');
+}
+
+
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const KINDS = new Set<KnowledgeKind>(['fact', 'decision', 'pattern', 'pitfall', 'reference', 'skill-note']);
 const DEFAULTS: KnowledgeLimits = Object.freeze({
@@ -53,6 +121,42 @@ function normalizedText(value: string, max: number): boolean {
     value.length <= max &&
     !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)
   );
+}
+
+function tokenizeKnowledgeText(value: string): string[] {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}._-]+/gu, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length >= 2)
+    .slice(0, 256);
+}
+
+function buildKnowledgeVector(tokens: readonly string[]): Map<string, number> {
+  const vector = new Map<string, number>();
+  const add = (key: string, weight: number) => vector.set(key, (vector.get(key) ?? 0) + weight);
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    add(token, 1);
+    const next = tokens[index + 1];
+    if (next) add(token + '_' + next, 0.6);
+    if (token.length >= 4) add('p:' + token.slice(0, 4), 0.35);
+  }
+  return vector;
+}
+
+function cosineKnowledgeSimilarity(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): number {
+  let dot = 0;
+  let magnitudeA = 0;
+  let magnitudeB = 0;
+  for (const [key, value] of a) {
+    magnitudeA += value * value;
+    dot += value * (b.get(key) ?? 0);
+  }
+  for (const value of b.values()) magnitudeB += value * value;
+  if (magnitudeA === 0 || magnitudeB === 0) return 0;
+  return dot / (Math.sqrt(magnitudeA) * Math.sqrt(magnitudeB));
 }
 
 export class AgentKnowledgeBase {
@@ -173,15 +277,20 @@ export class AgentKnowledgeBase {
     ) {
       return [];
     }
-    const terms = query.toLowerCase().split(/[^a-z0-9_+-]+/).filter(Boolean);
+    const queryTokens = tokenizeKnowledgeText(query);
+    const queryVector = buildKnowledgeVector(queryTokens);
     const ranked = [...this.entries.values()]
       .map((entry) => {
-        const haystack = `${entry.title} ${entry.content} ${entry.tags.join(' ')}`.toLowerCase();
+        const haystack = (entry.title + ' ' + entry.content + ' ' + entry.tags.join(' ')).toLowerCase();
         const tagHits = tags.filter((tag) => entry.tags.includes(tag)).length;
-        const termHits = terms.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
-        return { entry, score: termHits * 3 + tagHits * 5 + entry.confidence };
+        const exactHits = queryTokens.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
+        const similarity = cosineKnowledgeSimilarity(
+          queryVector,
+          buildKnowledgeVector(tokenizeKnowledgeText(entry.title + ' ' + entry.content + ' ' + entry.tags.join(' '))),
+        );
+        return { entry, score: similarity * 8 + exactHits * 1.5 + tagHits * 5 + entry.confidence };
       })
-      .filter((item) => item.score > 0 && (item.score - item.entry.confidence > 0))
+      .filter((item) => item.score > 0 && item.score - item.entry.confidence > 0)
       .sort((a, b) => b.score - a.score || b.entry.updatedAt - a.entry.updatedAt)
       .slice(0, limit);
 
@@ -190,6 +299,26 @@ export class AgentKnowledgeBase {
       this.entries.set(item.entry.id, Object.freeze({ ...item.entry, hits: item.entry.hits + 1 }));
     }
     return ranked.map((item) => this.entries.get(item.entry.id)!);
+  }
+
+  searchApprovedPatterns(query: string, tags: readonly string[] = [], limit = 4): readonly KnowledgeEntry[] {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 32) return [];
+    const topicalTags = tags.filter((tag) => tag !== 'generator');
+    const minimumTopicHits = topicalTags.length >= 2 ? 2 : topicalTags.length;
+    const scoped = new AgentKnowledgeBase(this.limits);
+    for (const entry of this.entries.values()) {
+      if (entry.kind === 'pattern' && entry.tags.includes('user-approved')) scoped.add(entry);
+    }
+    const matches = scoped.search(query, tags, Math.min(32, limit * 2))
+      .filter((entry) => topicalTags.filter((tag) => entry.tags.includes(tag)).length >= minimumTopicHits)
+      .slice(0, limit);
+    for (const match of matches) {
+      const current = this.entries.get(match.id);
+      if (current) {
+        this.entries.set(match.id, Object.freeze({ ...current, hits: current.hits + 1 }));
+      }
+    }
+    return matches.map((match) => this.entries.get(match.id)!);
   }
 
   recordSkillOutcome(skillId: string, success: boolean, now = Date.now()): KnowledgeResult<KnowledgeEntry> {
@@ -211,6 +340,49 @@ export class AgentKnowledgeBase {
       createdAt: prior?.createdAt ?? now,
       updatedAt: now,
       hits: (prior?.hits ?? 0) + 1,
+    });
+  }
+
+  listEntries(): readonly KnowledgeEntry[] {
+    return [...this.entries.values()].sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
+  }
+
+  recordApprovedPattern(input: ApprovedGenerationPatternInput): KnowledgeResult<KnowledgeEntry> {
+    if (
+      !input ||
+      input.approved !== true ||
+      !ID.test(input.id) ||
+      !normalizedText(input.title, 160) ||
+      !normalizedText(input.summary, 5000) ||
+      !Array.isArray(input.tags) ||
+      input.tags.length > this.limits.maxTags - 2 ||
+      input.tags.some((tag) => !normalizedText(tag, 32)) ||
+      !normalizedText(input.evaluatorVersion, 64) ||
+      (input.evidenceSha256 !== undefined && !/^[a-f0-9]{64}$/i.test(input.evidenceSha256)) ||
+      /data:(?:image|audio|video)\/|bearer\s+\S+|-----BEGIN [A-Z ]+PRIVATE KEY-----/i.test(input.summary)
+    ) {
+      return { ok: false, error: 'INVALID_APPROVED_GENERATION_PATTERN' };
+    }
+    const now = input.now ?? Date.now();
+    if (!Number.isFinite(now)) return { ok: false, error: 'INVALID_APPROVED_GENERATION_PATTERN' };
+    const tags = [...new Set([...input.tags, 'user-approved', 'generator-learning'])];
+    if (tags.length > this.limits.maxTags) return { ok: false, error: 'INVALID_APPROVED_GENERATION_PATTERN' };
+    const previous = this.entries.get(input.id);
+    const provenance = [
+      'provenance=user-approved',
+      'evaluator=' + input.evaluatorVersion,
+      input.evidenceSha256 ? 'evidence_sha256=' + input.evidenceSha256.toLowerCase() : '',
+    ].filter(Boolean).join('; ');
+    return this.add({
+      id: input.id,
+      kind: 'pattern',
+      title: input.title,
+      content: input.summary + '\n' + provenance,
+      tags,
+      confidence: input.confidence ?? 0.78,
+      createdAt: previous?.createdAt ?? now,
+      updatedAt: now,
+      hits: previous?.hits ?? 0,
     });
   }
 
@@ -694,4 +866,50 @@ export function createSeededAgentKnowledgeBase(): AgentKnowledgeBase {
     });
   }
   return kb;
+}
+
+export function loadLocalAgentKnowledgeBase(
+  storage: KnowledgeSnapshotStorage | undefined,
+  key = AGENT_KNOWLEDGE_STORAGE_KEY,
+): LocalKnowledgeLoadResult {
+  const curated = createSeededAgentKnowledgeBase();
+  if (!storage) return { knowledgeBase: curated, status: 'unavailable', loadedEntries: 0 };
+  let raw: string | null;
+  try {
+    raw = storage.getItem(key);
+  } catch {
+    return { knowledgeBase: curated, status: 'unavailable', loadedEntries: 0, error: 'KNOWLEDGE_STORAGE_READ_FAILED' };
+  }
+  if (!raw) return { knowledgeBase: curated, status: 'empty', loadedEntries: 0 };
+  if (raw.length > DEFAULTS.maxBytes) {
+    return { knowledgeBase: curated, status: 'invalid', loadedEntries: 0, error: 'KNOWLEDGE_SNAPSHOT_LIMIT' };
+  }
+  const persisted = new AgentKnowledgeBase();
+  const imported = persisted.importSnapshot(raw);
+  if (!imported.ok) {
+    return { knowledgeBase: curated, status: 'invalid', loadedEntries: 0, error: imported.error };
+  }
+  const merged = new AgentKnowledgeBase();
+  for (const entry of persisted.listEntries()) merged.add(entry);
+  // Current curated knowledge wins when a newer release updates a seeded entry.
+  for (const entry of curated.listEntries()) merged.add(entry);
+  return { knowledgeBase: merged, status: 'loaded', loadedEntries: imported.value };
+}
+
+export function saveLocalAgentKnowledgeSnapshot(
+  knowledgeBase: AgentKnowledgeBase,
+  storage: KnowledgeSnapshotStorage | undefined,
+  key = AGENT_KNOWLEDGE_STORAGE_KEY,
+): KnowledgeResult<number> {
+  if (!storage) return { ok: false, error: 'KNOWLEDGE_STORAGE_UNAVAILABLE' };
+  const raw = knowledgeBase.exportSnapshot();
+  if (raw.length > DEFAULTS.maxBytes || knowledgeBase.bytes > DEFAULTS.maxBytes) {
+    return { ok: false, error: 'KNOWLEDGE_SNAPSHOT_LIMIT' };
+  }
+  try {
+    storage.setItem(key, raw);
+    return { ok: true, value: raw.length };
+  } catch {
+    return { ok: false, error: 'KNOWLEDGE_STORAGE_WRITE_FAILED' };
+  }
 }

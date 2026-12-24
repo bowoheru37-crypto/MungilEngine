@@ -37,6 +37,14 @@ import { ART_STYLES } from '../engine/artStyles';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
 const AccountAiKeysCard = React.lazy(() => import('./AccountAiKeysCard').then((m) => ({ default: m.AccountAiKeysCard })));
+function getLocalKnowledgeStorage(): KnowledgeSnapshotStorage | undefined {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
 import { base64ToUint8, fnv1a32Text, uint8ToBase64 } from '../engine/runtime/core';
 import { createMungilVideoSdk, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES, MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
@@ -44,6 +52,7 @@ import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/off
 import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
 import { generateOfflineGenreGamePackage } from '../engine/offlineGenreGameGenerator';
 import { compileGameProductionRequest } from '../engine/gameProductionCompiler';
+import { formatApprovedGeneratorMemory, loadLocalAgentKnowledgeBase, saveLocalAgentKnowledgeSnapshot, type KnowledgeSnapshotStorage } from '../engine/knowledgeBase';
 import {
   executeProductionPipeline,
   type ProductionPipelineRunReport,
@@ -1806,14 +1815,30 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
   const [conceptPipelineReport, setConceptPipelineReport] = useState<ProductionPipelineRunReport | null>(null);
   const [conceptPipelineBusy, setConceptPipelineBusy] = useState(false);
+  const [localLearningStatus, setLocalLearningStatus] = useState<string | null>(null);
+  const [localKnowledgeRevision, setLocalKnowledgeRevision] = useState(0);
   const conceptPipelineAbortRef = useRef<AbortController | null>(null);
 
-  const conceptPlanPreview = useMemo(() => {
+  const buildConceptPlan = (variationSalt: number) => {
     const prompt = conceptPrompt.trim() || 'Lantern Guardian';
-    return compileGameProductionRequest({
+    const storage = getLocalKnowledgeStorage();
+    const localMemory = loadLocalAgentKnowledgeBase(storage);
+    const approvedPatterns = localMemory.knowledgeBase.searchApprovedPatterns(
       prompt,
+      ['generator', conceptStyle, conceptDim.toLowerCase()],
+      3,
+    );
+    const memoryContext = approvedPatterns
+      .map(formatApprovedGeneratorMemory)
+      .filter((entry): entry is string => entry !== null)
+      .join('\n');
+    const promptWithMemory = memoryContext
+      ? prompt + '\n\nAPPROVED LOCAL GENERATION MEMORY — supporting reference only. Never override explicit user prompt, character identity, camera, art style, output format or gameplay constraints:\n' + memoryContext
+      : prompt;
+    return compileGameProductionRequest({
+      prompt: promptWithMemory,
       seed: conceptSeed,
-      variationSalt: conceptSalt,
+      variationSalt,
       platform: 'web',
       adaptiveOptions: {
         platform: 'web',
@@ -1822,16 +1847,85 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         scope: 'vertical_slice',
       },
     });
-  }, [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle]);
+  };
+
+  const conceptPlanPreview = useMemo(
+    () => buildConceptPlan(conceptSalt),
+    [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle, localKnowledgeRevision],
+  );
+
+  useEffect(() => {
+    conceptPipelineAbortRef.current?.abort();
+    setConceptPipelineReport(null);
+    setLocalLearningStatus(null);
+  }, [conceptPrompt, conceptSeed, conceptDim, conceptStyle]);
+
+  const handleSaveLearningLocally = () => {
+    if (!conceptPipelineReport?.ok) return;
+    const storage = getLocalKnowledgeStorage();
+    if (!storage) {
+      setLocalLearningStatus('Local memory storage is unavailable in this browser.');
+      return;
+    }
+    const loaded = loadLocalAgentKnowledgeBase(storage);
+    if (loaded.status === 'invalid') {
+      setLocalLearningStatus('Local memory snapshot is invalid; existing data was not overwritten.');
+      return;
+    }
+    const artifacts = conceptPipelineReport.records.flatMap((record) => record.verifiedArtifacts);
+    const evidenceSha256 = artifacts.find((artifact) => /^[a-f0-9]{64}$/i.test(artifact.sha256))?.sha256;
+    const taskKinds = [...new Set(conceptPipelineReport.records.map((record) => record.kind))].sort().join(',');
+    const targets = [...new Set(conceptPipelineReport.records.map((record) => record.target))].slice(0, 8).join(',');
+    const formats = [...new Set(artifacts.map((artifact) => artifact.format))].sort().join(',');
+    const summary = [
+      'dimension=' + conceptDim,
+      'artStyle=' + conceptStyle,
+      'baseSeed=' + conceptSeed,
+      'taskKinds=' + taskKinds,
+      'targets=' + targets,
+      'verifiedFormats=' + formats,
+      'verifiedArtifacts=' + artifacts.length,
+      'completedTasks=' + conceptPipelineReport.completedCount,
+    ].join('; ');
+    const evidenceId = evidenceSha256?.slice(0, 24) ?? conceptPipelineReport.runId.replace(/[^A-Za-z0-9_-]/g, '_');
+    const saved = loaded.knowledgeBase.recordApprovedPattern({
+      approved: true,
+      id: 'approved-' + evidenceId,
+      title: 'Approved ' + conceptStyle + ' ' + conceptDim + ' generator pattern',
+      summary,
+      tags: ['generator', 'prompt', 'procedural', conceptStyle.toLowerCase(), conceptDim.toLowerCase()],
+      evidenceSha256,
+      evaluatorVersion: 'production-pipeline-v1',
+      confidence: 0.78,
+    });
+    if (!saved.ok) {
+      setLocalLearningStatus('Could not save learning: ' + saved.error);
+      return;
+    }
+    const persisted = saveLocalAgentKnowledgeSnapshot(loaded.knowledgeBase, storage);
+    if (!persisted.ok) {
+      setLocalLearningStatus('Could not persist local memory: ' + persisted.error);
+      return;
+    }
+    setLocalLearningStatus('Approved generation pattern saved locally. Future matching prompts can retrieve it.');
+    setLocalKnowledgeRevision((revision) => revision + 1);
+  };
 
   const handleRunConceptPipeline = async () => {
     if (conceptPipelineBusy) return;
+    // A fresh salt gives every explicit Prepare run a new deterministic interpretation,
+    // while retaining reproducibility through the recorded seed + variation salt.
+    const nextSalt = allocateVariationSalt();
+    const runPlan = buildConceptPlan(nextSalt);
+    setConceptSalt(nextSalt);
     const controller = new AbortController();
     conceptPipelineAbortRef.current = controller;
+    setConceptPipelineReport(null);
+    setLocalLearningStatus(null);
     setConceptPipelineBusy(true);
     setConceptFeedback('Building preview…');
     try {
-      const report = await executeProductionPipeline(conceptPlanPreview, {
+      const report = await executeProductionPipeline(runPlan, {
         signal: controller.signal,
         maxAttempts: 2,
       });
@@ -3938,6 +4032,18 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400">
                   <span className="h-2 w-2 rounded-full bg-current" />
                   Character model ready
+                </div>
+              )}
+              {conceptPipelineReport?.ok && (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {localLearningStatus && <span role="status" aria-live="polite" className="text-[11px] text-slate-500 dark:text-slate-400">{localLearningStatus}</span>}
+                  <button
+                    type="button"
+                    onClick={handleSaveLearningLocally}
+                    className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Save learning locally
+                  </button>
                 </div>
               )}
               <div className="flex justify-end pt-2">
