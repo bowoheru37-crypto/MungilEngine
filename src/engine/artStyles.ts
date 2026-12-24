@@ -117,3 +117,42 @@ export const ART_STYLES: Record<ArtStyleId, ArtStyleSpec> = {
 export function getStyleSpec(styleId: ArtStyleId | string): ArtStyleSpec {
   return ART_STYLES[(styleId as ArtStyleId)] ?? ART_STYLES.pixel;
 }
+
+
+/**
+ * Canonical bidirectional mapping between public GenerationContext styles and
+ * renderer style identifiers. Keep all style conversion in this module.
+ */
+export const ART_STYLE_TO_ENGINE: Readonly<Record<ArtStyle, ArtStyleId>> = Object.freeze({
+  pixel_art: 'pixel',
+  retro_8bit: 'retro',
+  anime_cel: 'anime',
+  clay_pastel: 'clay',
+  cyberpunk_neon: 'cyberpunk',
+  dark_gothic: 'dark',
+  flat_vector: 'flat',
+  watercolor_hand: 'watercolor',
+  isometric_tactical: 'isometric',
+  lowpoly_3d: 'realistis',
+  semi_realistic_pbr: 'realistis',
+  retro_raycast: 'raycast',
+});
+
+export const ENGINE_TO_ART_STYLE: Readonly<Record<ArtStyleId, ArtStyle>> = Object.freeze({
+  pixel: 'pixel_art',
+  retro: 'retro_8bit',
+  anime: 'anime_cel',
+  clay: 'clay_pastel',
+  cyberpunk: 'cyberpunk_neon',
+  dark: 'dark_gothic',
+  flat: 'flat_vector',
+  vector: 'flat_vector',
+  watercolor: 'watercolor_hand',
+  isometric: 'isometric_tactical',
+  raycast: 'retro_raycast',
+  realistis: 'semi_realistic_pbr',
+});
+
+export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
+  return ART_STYLE_TO_ENGINE[style] ?? 'pixel';
+}
