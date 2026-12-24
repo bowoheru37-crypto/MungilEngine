@@ -103,8 +103,13 @@ export function computeCrowdSteering3D(
       if (other.id === agent.id) continue;
 
       const dist = Math.hypot(agent.x - other.x, agent.z - other.z);
-      if (pickedCount < maxNeighbors) {
-        let insertAt = pickedCount;
+      const hasCapacity = pickedCount < maxNeighbors;
+      const lastIdx = maxNeighbors - 1;
+      if (
+        hasCapacity ||
+        compareCandidateOrder(dist, other.id, _topDistScratch[lastIdx]!, _topNeighborsScratch[lastIdx]!.id) < 0
+      ) {
+        let insertAt = hasCapacity ? pickedCount : lastIdx;
         while (
           insertAt > 0 &&
           compareCandidateOrder(dist, other.id, _topDistScratch[insertAt - 1]!, _topNeighborsScratch[insertAt - 1]!.id) < 0
@@ -115,22 +120,7 @@ export function computeCrowdSteering3D(
         }
         _topDistScratch[insertAt] = dist;
         _topNeighborsScratch[insertAt] = other;
-        pickedCount += 1;
-      } else {
-        const lastIdx = maxNeighbors - 1;
-        if (compareCandidateOrder(dist, other.id, _topDistScratch[lastIdx]!, _topNeighborsScratch[lastIdx]!.id) < 0) {
-          let insertAt = lastIdx;
-          while (
-            insertAt > 0 &&
-            compareCandidateOrder(dist, other.id, _topDistScratch[insertAt - 1]!, _topNeighborsScratch[insertAt - 1]!.id) < 0
-          ) {
-            _topDistScratch[insertAt] = _topDistScratch[insertAt - 1]!;
-            _topNeighborsScratch[insertAt] = _topNeighborsScratch[insertAt - 1]!;
-            insertAt -= 1;
-          }
-          _topDistScratch[insertAt] = dist;
-          _topNeighborsScratch[insertAt] = other;
-        }
+        if (hasCapacity) pickedCount += 1;
       }
     }
 

@@ -38,6 +38,8 @@ test('base64 encode/decode round-trips arbitrary binary bytes and rejects malfor
   const decoded = decodeBytesBase64(b64);
   assert.ok(decoded);
   assert.deepEqual(Array.from(decoded), Array.from(sample));
+  assert.deepEqual(Array.from(decodeBytesBase64(` ${b64.slice(0, 4)}\n${b64.slice(4)} `) ?? []), Array.from(sample));
+  assert.equal(decodeBytesBase64(''), null);
   assert.equal(decodeBytesBase64('***not-base64***'), null);
   assert.equal(decodeBytesBase64('abc'), null);
 });

@@ -450,6 +450,16 @@ test('parses consented single-face MediaPipe JSON without retaining source objec
   assert.equal(faceLandmarkerEnvelope.imageWidth, 1280);
   assert.equal(faceLandmarkerEnvelope.imageHeight, 720);
 
+  const inheritedEnvelope = Object.assign(Object.create({ inherited: true }), {
+    landmarks: sourceLandmarks,
+    imageWidth: 1000,
+    imageHeight: 1000,
+  });
+  assert.throws(
+    () => parseMediaPipeFaceReferenceInput(inheritedEnvelope),
+    /CRANIOFACIAL_MEDIAPIPE_LANDMARK_COUNT_INVALID/,
+  );
+
   assert.throws(() => parseMediaPipeFaceReferenceInput({
     faceLandmarks: [sourceLandmarks, sourceLandmarks],
     imageWidth: 1000,

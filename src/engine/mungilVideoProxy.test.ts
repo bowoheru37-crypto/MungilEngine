@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolveTrustedMungilVideoRedirect as resolveLegacyTrustedMungilVideoRedirect } from './mungilVideoRedirect.ts';
 import {
   resolveTrustedMungilVideoRedirect,
   signMungilVideoFileId,
@@ -35,6 +36,7 @@ test('video job references use an independent time-limited HMAC namespace', () =
 });
 
 test('video proxy redirect accepts only HTTPS Google API/media hosts', () => {
+  assert.equal(resolveLegacyTrustedMungilVideoRedirect, resolveTrustedMungilVideoRedirect);
   const base = 'https://generativelanguage.googleapis.com/v1beta/files/file-123:download?alt=media';
   assert.equal(
     resolveTrustedMungilVideoRedirect('https://storage.googleapis.com/bucket/video.mp4', base)?.hostname,

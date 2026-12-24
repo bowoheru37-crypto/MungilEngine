@@ -1,8 +1,10 @@
 import { preflightGltf, type GltfIssue, type GltfPreflightReport } from './gltfPreflight.ts';
-import { sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite } from './runtime/core.ts';
+import { getFileExtension, readAscii, sanitizeAssetPath, safeJsonStorageRead, safeJsonStorageWrite, uint8ToBase64 } from './runtime/core.ts';
 import type { AssetRegistryCategory, AssetRegistryMetadata } from './runtime/assetRegistry.ts';
 import { createZipArchive, parseZipArchive, ZIP_IMPORT_LIMITS, type ZipImportLimits } from './zipArchive.ts';
 import { classifyWorkshopIntake, deduplicateWorkshopIntake, getWorkshopPortablePathKey, normalizeWorkshopFileName } from './assetIntake.ts';
+
+export { getFileExtension as getWorkshopExtension } from './runtime/core.ts';
 
 export type WorkshopAssetSupportStatus = 'supported' | 'blocked' | 'unsupported';
 export type ConflictPolicy = 'overwrite' | 'keep_both' | 'skip';
@@ -110,26 +112,12 @@ const STRICT_INTAKE_CATEGORIES: Readonly<Record<string, AssetRegistryCategory>> 
 });
 
 
-export function getWorkshopExtension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-}
-
-function textAt(bytes: Uint8Array, offset: number, value: string): boolean {
-  if (offset < 0 || offset + value.length > bytes.length) return false;
-  for (let i = 0; i < value.length; i++) {
-    if (bytes[offset + i] !== value.charCodeAt(i)) return false;
-  }
-  return true;
-}
-
 function hasValidBinarySignature(ext: string, bytes: Uint8Array): boolean {
   if (ext === 'png') {
     return (
       bytes.length >= 8 &&
       bytes[0] === 0x89 &&
-      textAt(bytes, 1, 'PNG') &&
+      readAscii(bytes, 1, 3) === 'PNG' &&
       bytes[4] === 0x0d &&
       bytes[5] === 0x0a &&
       bytes[6] === 0x1a &&
@@ -140,38 +128,38 @@ function hasValidBinarySignature(ext: string, bytes: Uint8Array): boolean {
     return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   }
   if (ext === 'webp') {
-    return bytes.length >= 12 && textAt(bytes, 0, 'RIFF') && textAt(bytes, 8, 'WEBP');
+    return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WEBP';
   }
   if (ext === 'avif') {
     return (
       bytes.length >= 12 &&
-      textAt(bytes, 4, 'ftyp') &&
-      (textAt(bytes, 8, 'avif') || textAt(bytes, 8, 'avis') || textAt(bytes, 8, 'mif1'))
+      readAscii(bytes, 4, 4) === 'ftyp' &&
+      (readAscii(bytes, 8, 4) === 'avif' || readAscii(bytes, 8, 4) === 'avis' || readAscii(bytes, 8, 4) === 'mif1')
     );
   }
   if (ext === 'wav') {
-    return bytes.length >= 12 && textAt(bytes, 0, 'RIFF') && textAt(bytes, 8, 'WAVE');
+    return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WAVE';
   }
   if (ext === 'ogg' || ext === 'oga') {
-    return bytes.length >= 4 && textAt(bytes, 0, 'OggS');
+    return bytes.length >= 4 && readAscii(bytes, 0, 4) === 'OggS';
   }
   if (ext === 'mp3') {
     return (
       bytes.length >= 3 &&
-      (textAt(bytes, 0, 'ID3') || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0))
+      (readAscii(bytes, 0, 3) === 'ID3' || (bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0))
     );
   }
   if (ext === 'm4a') {
-    return bytes.length >= 12 && textAt(bytes, 4, 'ftyp');
+    return bytes.length >= 12 && readAscii(bytes, 4, 4) === 'ftyp';
   }
   if (ext === 'glb') {
-    return bytes.length >= 12 && textAt(bytes, 0, 'glTF');
+    return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'glTF';
   }
   return true;
 }
 
 export function classifyWorkshopAsset(path: string, bytes: Uint8Array): WorkshopClassification {
-  const ext = getWorkshopExtension(path);
+  const ext = getFileExtension(path);
   if (BLOCKED_WORKSHOP_EXTENSIONS.has(ext)) {
     return {
       status: 'blocked',
@@ -218,19 +206,6 @@ export function classifyWorkshopAsset(path: string, bytes: Uint8Array): Workshop
       ? `Format ".${ext}" has no supported Workshop parser or previewer.`
       : 'Files without a recognized extension are not supported.',
   };
-}
-
-function uint8ArrayToBase64(bytes: Uint8Array): string {
-  if (typeof Buffer !== 'undefined') {
-    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
-  }
-  let binary = '';
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, Math.min(bytes.length, i + chunkSize));
-    binary += String.fromCharCode(...chunk);
-  }
-  return btoa(binary);
 }
 
 function stripOptionalQuotes(raw: string): string {
@@ -430,7 +405,7 @@ export function resolveGltfWithCompanions(
         }
         // glTF byteLength describes the referenced prefix; do not silently include
         // trailing sidecar bytes or rewrite the document's declared buffer length.
-        buf.uri = `data:application/gltf-buffer;base64,${uint8ArrayToBase64(hit.bytes.subarray(0, declaredByteLength))}`;
+        buf.uri = `data:application/gltf-buffer;base64,${uint8ToBase64(hit.bytes.subarray(0, declaredByteLength))}`;
         resolvedCompanions.push(hit.path);
       }
     }
@@ -472,7 +447,7 @@ export function resolveGltfWithCompanions(
             error: `GLTF_IMAGE_MIME_MISMATCH: ${hit.path}`,
           };
         }
-        img.uri = `data:${mime};base64,${uint8ArrayToBase64(hit.bytes)}`;
+        img.uri = `data:${mime};base64,${uint8ToBase64(hit.bytes)}`;
         img.mimeType = mime;
         resolvedCompanions.push(hit.path);
       }
@@ -654,7 +629,7 @@ export async function stageWorkshopAssetBatch(
       if (!safePath || !sanitized.valid) {
         unsupportedFiles.push({
           path: input.path,
-          ext: getWorkshopExtension(input.path),
+          ext: getFileExtension(input.path),
           reason: 'Unsafe or invalid relative asset path.',
         });
         continue;
@@ -673,7 +648,7 @@ export async function stageWorkshopAssetBatch(
     if (!sanitized.valid) {
       unsupportedFiles.push({
         path: item.path,
-        ext: getWorkshopExtension(item.path),
+        ext: getFileExtension(item.path),
         reason: 'Unsafe or invalid relative asset path.',
       });
       expanded.splice(index, 1);
@@ -684,7 +659,7 @@ export async function stageWorkshopAssetBatch(
     if (normalizedSegments.some((segment) => segment === null)) {
       unsupportedFiles.push({
         path: item.path,
-        ext: getWorkshopExtension(item.path),
+        ext: getFileExtension(item.path),
         reason: 'Path contains a non-portable filename segment or reserved device name.',
       });
       expanded.splice(index, 1);
@@ -697,7 +672,7 @@ export async function stageWorkshopAssetBatch(
   for (const path of deduplicated.conflictingPaths) {
     unsupportedFiles.push({
       path,
-      ext: getWorkshopExtension(path),
+      ext: getFileExtension(path),
       reason: 'NFC/case-insensitive path collision; all colliding entries were rejected.',
     });
   }

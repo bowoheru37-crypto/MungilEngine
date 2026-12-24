@@ -207,7 +207,12 @@ function biquadMagnitudeSq(c: BiquadCoeffs, omega: number): number {
   return Math.max(1e-8, (numRe * numRe + numIm * numIm) / denSq);
 }
 
-function lowShelfCoeffs(freqHz: number, gainDb: number, sampleRate: number): BiquadCoeffs {
+function shelfCoeffs(
+  freqHz: number,
+  gainDb: number,
+  sampleRate: number,
+  shelfSign: 1 | -1,
+): BiquadCoeffs {
   const A = Math.pow(10, gainDb / 40);
   const w0 = (2 * Math.PI * Math.min(sampleRate * 0.45, freqHz)) / sampleRate;
   const cosW = Math.cos(w0);
@@ -215,30 +220,21 @@ function lowShelfCoeffs(freqHz: number, gainDb: number, sampleRate: number): Biq
   const alpha = (sinW / 2) * Math.SQRT2;
   const beta = 2 * Math.sqrt(A) * alpha;
   return {
-    b0: A * ((A + 1) - (A - 1) * cosW + beta),
-    b1: 2 * A * ((A - 1) - (A + 1) * cosW),
-    b2: A * ((A + 1) - (A - 1) * cosW - beta),
-    a0: (A + 1) + (A - 1) * cosW + beta,
-    a1: -2 * ((A - 1) + (A + 1) * cosW),
-    a2: (A + 1) + (A - 1) * cosW - beta,
+    b0: A * ((A + 1) - shelfSign * (A - 1) * cosW + beta),
+    b1: 2 * A * (shelfSign * (A - 1) - (A + 1) * cosW),
+    b2: A * ((A + 1) - shelfSign * (A - 1) * cosW - beta),
+    a0: (A + 1) + shelfSign * (A - 1) * cosW + beta,
+    a1: -2 * (shelfSign * (A - 1) + (A + 1) * cosW),
+    a2: (A + 1) + shelfSign * (A - 1) * cosW - beta,
   };
 }
 
+function lowShelfCoeffs(freqHz: number, gainDb: number, sampleRate: number): BiquadCoeffs {
+  return shelfCoeffs(freqHz, gainDb, sampleRate, 1);
+}
+
 function highShelfCoeffs(freqHz: number, gainDb: number, sampleRate: number): BiquadCoeffs {
-  const A = Math.pow(10, gainDb / 40);
-  const w0 = (2 * Math.PI * Math.min(sampleRate * 0.45, freqHz)) / sampleRate;
-  const cosW = Math.cos(w0);
-  const sinW = Math.sin(w0);
-  const alpha = (sinW / 2) * Math.SQRT2;
-  const beta = 2 * Math.sqrt(A) * alpha;
-  return {
-    b0: A * ((A + 1) + (A - 1) * cosW + beta),
-    b1: -2 * A * ((A - 1) + (A + 1) * cosW),
-    b2: A * ((A + 1) + (A - 1) * cosW - beta),
-    a0: (A + 1) - (A - 1) * cosW + beta,
-    a1: 2 * ((A - 1) - (A + 1) * cosW),
-    a2: (A + 1) - (A - 1) * cosW - beta,
-  };
+  return shelfCoeffs(freqHz, gainDb, sampleRate, -1);
 }
 
 function peakingCoeffs(freqHz: number, gainDb: number, q: number, sampleRate: number): BiquadCoeffs {

@@ -4,6 +4,7 @@
  * and automatic held-input clearing on focus loss for Android WebViews & browsers.
  */
 
+import { clampFinite } from '../runtime/core.ts';
 import {
   DEFAULT_CONTROLLER_MAP,
   normalizeAxis,
@@ -61,9 +62,7 @@ export class InputActionHub {
   }
 
   setBufferWindow(windowMs: number): void {
-    this.defaultBufferWindowMs = Number.isFinite(windowMs)
-      ? Math.max(0, Math.min(500, windowMs))
-      : 130;
+    this.defaultBufferWindowMs = clampFinite(windowMs, 0, 500, 130);
   }
 
   pressCode(device: InputDevice, code: string, nowMs = Date.now()): void {

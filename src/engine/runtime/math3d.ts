@@ -433,6 +433,24 @@ interface InternalScene3DNode {
   active: boolean;
 }
 
+function writeScene3DNodeTransform(
+  node: InternalScene3DNode,
+  translation: Vec3,
+  rotation: Quat,
+  scale: Vec3
+): void {
+  node.tx = translation.x;
+  node.ty = translation.y;
+  node.tz = translation.z;
+  node.rx = rotation.x;
+  node.ry = rotation.y;
+  node.rz = rotation.z;
+  node.rw = rotation.w;
+  node.sx = scale.x;
+  node.sy = scale.y;
+  node.sz = scale.z;
+}
+
 /**
  * Fixed-capacity, cycle-safe generational 3D scene graph matching portable-core/src/scene3d.c.
  * World matrices are computed into scratch storage and committed atomically.
@@ -493,16 +511,7 @@ export class Scene3DHierarchy {
     for (let i = 0; i < this.maxNodes; i += 1) {
       const node = this.nodes[i]!;
       if (node.active) continue;
-      node.tx = translation.x;
-      node.ty = translation.y;
-      node.tz = translation.z;
-      node.rx = rotation.x;
-      node.ry = rotation.y;
-      node.rz = rotation.z;
-      node.rw = rotation.w;
-      node.sx = scale.x;
-      node.sy = scale.y;
-      node.sz = scale.z;
+      writeScene3DNodeTransform(node, translation, rotation, scale);
       node.world.set(this.localScratch);
       node.parentSlot = -1;
       node.parentGen = 0;
@@ -562,16 +571,7 @@ export class Scene3DHierarchy {
     const node = this.resolve(handle);
     if (!node) return 'ERR_NOT_FOUND';
     if (!writeMat4FromTransform(translation, rotation, scale, this.localScratch)) return 'ERR_RANGE';
-    node.tx = translation.x;
-    node.ty = translation.y;
-    node.tz = translation.z;
-    node.rx = rotation.x;
-    node.ry = rotation.y;
-    node.rz = rotation.z;
-    node.rw = rotation.w;
-    node.sx = scale.x;
-    node.sy = scale.y;
-    node.sz = scale.z;
+    writeScene3DNodeTransform(node, translation, rotation, scale);
     return 'OK';
   }
 
