@@ -1,3 +1,8 @@
+val generateLlamaLicenseAsset by tasks.registering(Copy::class) {
+    from(rootProject.file("licenses/llama.cpp-MIT.txt"))
+    into(layout.buildDirectory.dir("generated/llama-license-assets/licenses"))
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -11,6 +16,7 @@ android {
         getByName("test").resources.srcDir("../portable-core/tests")
         getByName("test").resources.srcDir("../contracts/canonical/v1/fixtures")
         getByName("test").resources.srcDir("../contracts/canonical/v1.1/fixtures")
+        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/llama-license-assets"))
     }
 
     namespace = "com.example"
@@ -78,6 +84,10 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(generateLlamaLicenseAsset)
 }
 
 dependencies {
