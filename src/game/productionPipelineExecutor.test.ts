@@ -546,13 +546,11 @@ test('offline audio executor separates SFX, ambience, BGM and voice cue specific
   const task = (target: string, kind: 'audio' | 'voice') =>
     compiled.promptTasks.find((item) => item.kind === kind && item.target === target);
   const sfxTask = task('audio_sfx', 'audio');
-  const voiceTask = task('voice', 'voice');
+  const voiceTask = task('audio_voice', 'voice');
   const bgmTask = compiled.promptTasks.find((item) =>
     item.kind === 'audio' && item.target === 'audio_bgm' && /Gameplay BGM/i.test(item.prompt),
   );
-  const ambienceTask = compiled.promptTasks.find((item) =>
-    item.kind === 'audio' && /Environment ambience/i.test(item.prompt),
-  );
+  const ambienceTask = task('audio_ambience', 'audio');
   assert.ok(sfxTask, 'the compiler must create a dedicated SFX task');
   assert.ok(voiceTask, 'the compiler must create a separate voice task');
   assert.ok(bgmTask, 'the compiler must create a dedicated BGM task');
