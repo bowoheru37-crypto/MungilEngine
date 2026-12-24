@@ -19,3 +19,6 @@ local.properties
 
 # Local Vercel project linkage and generated deployment output.
 .vercel/
+
+# Vite production output is reproducibly generated from public/ during build.
+/dist/
