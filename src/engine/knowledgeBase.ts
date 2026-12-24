@@ -75,11 +75,11 @@ export function formatApprovedGeneratorMemory(entry: KnowledgeEntry): string | n
     entry.kind !== 'pattern' ||
     !entry.tags.includes('user-approved') ||
     !entry.tags.includes('generator-learning') ||
-    !/\\nprovenance=user-approved(?:;|$)/.test(entry.content)
+    !/\nprovenance=user-approved(?:;|$)/.test(entry.content)
   ) {
     return null;
   }
-  const firstLine = entry.content.split('\\n', 1)[0] ?? '';
+  const firstLine = entry.content.split('\n', 1)[0] ?? '';
   const fields = firstLine.split(';').flatMap((part) => {
     const separator = part.indexOf('=');
     if (separator <= 0) return [];
