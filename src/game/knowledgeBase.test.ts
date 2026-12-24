@@ -33,7 +33,7 @@ test('approved generation memory requires explicit approval and bounded provenan
     id: 'approved-0123456789abcdef',
     title: 'Approved watercolor side-scroller pattern',
     summary: 'taskKinds=image,sprite; formats=png; verifiedArtifacts=2; platform=web',
-    tags: ['generator', 'watercolor_hand', '2d'],
+    tags: ['generator', 'sprite', '2d'],
     evidenceSha256: 'a'.repeat(64),
     evaluatorVersion: 'production-pipeline-v1',
     now: 200,
