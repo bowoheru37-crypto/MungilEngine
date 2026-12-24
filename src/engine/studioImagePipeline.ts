@@ -7,7 +7,7 @@ import {
 import { createForgedImageFromPrompt, encodeRgbaToCrispDataUrl, type ForgedImageAsset } from './imageForge.ts';
 import { DEFAULT_GENERATION_CONTEXT } from './generators.ts';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceProfile } from './proceduralSurfaceMaterials.ts';
-import { clampByte, parseHexRgb } from './runtime/core.ts';
+import { clamp, clampByte, parseHexRgb } from './runtime/core.ts';
 import { composeProceduralScene, type SceneCompositionOptions } from './sceneCompositor.ts';
 import {
   ALL_ILLUSTRATION_STYLES,
@@ -452,7 +452,7 @@ export function generateProceduralTextureAsset(input: {
       for (let x = 0; x < mapSize; x++) {
         const idx = (y * mapSize + x) * 4;
         const lum = ((baseData[idx]! * 0.299 + baseData[idx + 1]! * 0.587 + baseData[idx + 2]! * 0.114) / 255 - 0.88) / 0.12;
-        const t = Math.max(0, Math.min(1, lum));
+        const t = clamp(lum, 0, 1);
         const ao = 0.58 + 0.42 * (aoData[idx]! / 255);
         const nx = (normalData[idx]! / 255) * 2 - 1;
         const ny = (normalData[idx + 1]! / 255) * 2 - 1;
