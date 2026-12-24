@@ -7,15 +7,15 @@
 
 ## Implementation update — 25 December 2026
 
-Phase 1 model storage/import and resumable downloads are merged in PRs #672 and #673. A Phase 2 Android native-runtime candidate is being implemented on `feat/android-llama-cpp-jni-runtime-2026-12-25`: llama.cpp is pinned to `8d72c26b8e9099e8e009ca94dad708e149171c0a`, built as a CPU-only JNI library for `arm64-v8a` and `x86_64`, with the application minimum still API 21. The candidate adds verified model-file access, a single-resident-model guard, available-memory headroom checks, bounded context/thread/output, chat-template formatting, seeded sampling, native cancellation and explicit unload.
+Phase 1 model storage/import and resumable downloads are merged in PRs #672 and #673. Phase 2's single Android JNI runtime is merged in PR #717. It pins llama.cpp to `8d72c26b8e9099e8e009ca94dad708e149171c0a`, builds a CPU-only JNI library for `arm64-v8a` and `x86_64`, and preserves application `minSdk=21`. The merged backend uses verified model-file access, a one-resident-model guard, available-memory headroom checks, bounded context/thread/output, model chat-template formatting, seeded sampling, native cancellation and explicit unload.
 
-This is not yet an accepted runtime. Native CMake/NDK compilation, x86_64 instrumentation, API-21 install/launch, real-GGUF inference, airplane-mode behavior and physical low-memory profiling must pass before merge. No model weights are bundled. Issue #670 remains open.
+PR #717 exact-head Android run [51664375411](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51664375411) passed native CMake/NDK build, JVM tests, debug/release APK assembly, API 36 GLES3 instrumentation, and API 21 debug/release install/launch. Its instrumentation smoke test verifies JNI library loading/version and native session lifecycle; it does not load a real GGUF model or generate tokens. Real-GGUF inference, airplane-mode generation, cancellation during active decode, OOM recovery and physical low-memory profiling remain unaccepted. No model weights are bundled. Issue #670 remains open.
 
 ## Decision
 
 Adopt a model-file-first, offline-first architecture. A user installs the MungilEngine runner, downloads or imports one compatible model artifact while online, and can then use local inference without an account, API key, cloud provider, or network connection. The model file is not bundled into the APK, repository, or web deployment.
 
-This is an implementation target, not a claim that the current app already embeds a GGUF inference runtime. The current `LocalLlmRuntime.kt` contains a loopback adapter for an independently running llama.cpp server; it does not yet load a GGUF file inside the Android process. LM Studio and Ollama remain optional remote/local-server adapters, not substitutes for the on-device runtime.
+The Android app now contains `LlamaCppJniBackend.kt` for in-process GGUF inference through the existing `LocalLlmBackend` / `LocalLlmCoordinator`; the separate `LocalLlmRuntime.kt` remains a bounded loopback adapter for an independently running llama.cpp server. The native code path is merged, but real model load/generation and physical-device acceptance are not yet proven. LM Studio and Ollama remain optional server adapters, not substitutes for the on-device runtime.
 
 ## Reuse and upstream adoption
 
@@ -37,7 +37,7 @@ No wholesale fork or source copy is authorized by this decision. Pin exact upstr
 ### Android (API 21 baseline)
 
 1. Keep the existing Compose Studio Agent / Local AI UI and `LocalLlmCoordinator`.
-2. Add one `LlamaCppJniBackend` implementing `LocalLlmBackend`; it loads a model from app-private storage and performs inference in a worker/IO dispatcher, never on the UI or game/render thread.
+2. Use the merged `LlamaCppJniBackend` implementing `LocalLlmBackend`; it loads a verified model from app-private storage and performs inference in an IO worker, never on the UI or game/render thread.
 3. Build a portable CPU-only NDK baseline compatible with minSdk 21. Keep optional optimized builds behind runtime feature detection. Current upstream llama.cpp Android examples show newer optimized Android platform settings; do not copy those settings blindly into the API-21 baseline.
 4. Store models under app-private persistent storage (for example, `noBackupFilesDir/models` or a dedicated private files directory). Do not put weights in the APK, assets bundle, public storage, or backup payload.
 5. Support user-initiated HTTPS download and Android Storage Access Framework import. Use resumable downloads, a temporary `.part` file, atomic finalization, size limits, cancellation, free-space checks, and SHA-256 verification. Do not load a partial file.
@@ -128,7 +128,7 @@ The existing Android owners remain `LocalLlmBackend`, `LocalLlmCoordinator`, and
 
 The existing `mungil.v1` WASM host ABI is synchronous and simulation-scoped (`emit`, `spawn3d`, `roty`). Do not add blocking model inference to that ABI or its simulation command queue. Keep inference asynchronous through the existing coordinator, outside the deterministic VM/game tick. Validate model output against canonical `GameSpec` and existing asset/runtime contracts before use.
 
-The existing Kotlin backend currently has only `probe()` and `generate(request)`; explicit load/unload and native cancellation semantics are missing. Before JNI, add a request-scoped cancellation path that reaches native decode and waits for worker termination before unloading; serialize model lifecycle operations; use bounded workers, opaque handles, bounded length-delimited buffers, stable status codes, and safe OOM recovery. The first native release is CPU-only.
+The merged Kotlin/JNI backend now provides explicit model load/unload, serialized lifecycle operations, opaque native session handles, bounded UTF-8 buffers/context/output, IO-worker execution and cancellation that reaches the native abort callback. Keep those contracts covered by tests; remaining validation is cancellation during a real model decode, worker termination before unload, allocation-failure/OOM recovery, and repeated load/unload under memory pressure. The shipped baseline remains CPU-only.
 
 The resumable downloader is now merged in PR #673. It stages partial transfers privately and only publishes through existing `LocalModelStore` validation/atomic import. This completes the downloader code/CI slice, not physical-device storage acceptance or offline inference.
 
@@ -136,14 +136,14 @@ The resumable downloader is now merged in PR #673. It stages partial transfers p
 
 1. Model storage/import and resumable HTTPS downloader: implemented on main; physical API-21 storage-exhaustion validation remains open.
 2. Mungil Language typed host-call contract: specify and conformance-test compatible versioned imports across existing Typed IR/C99/MBIN2/WASM owners without changing world ABI v1.
-3. Android native runtime: validate the pinned CPU-only JNI candidate against API-21 build/install and instrumentation; retain the single model lifecycle, cancellation, bounded memory/context/output, and cleanup contract. The candidate branch is not accepted until exact-head checks pass.
+3. Android native runtime: retain the merged CPU-only JNI backend and its API-21/build/instrumentation evidence; next validate real GGUF inference, cancellation, unload/reload, memory-pressure/OOM handling and physical low-end-device performance.
 4. Studio model UI and lifecycle integration using the existing app owners.
 5. End-to-end offline prompt → validated GameSpec → existing asset/blueprint pipeline → preview/playtest, with network audit.
 6. Browser/PWA and desktop only after Android runtime and game-generation acceptance pass.
 
 Production remains HOLD until physical API-21 device acceptance, airplane-mode inference, and validated offline GameSpec/playtest gates pass.
 
-## Pinned native-runtime candidate and API-floor verification gate (25 December 2026)
+## Merged native runtime and remaining acceptance gates (25 December 2026)
 
 The upstream llama.cpp Android guidance currently available for this integration is **not evidence of API-21 compatibility**:
 
@@ -156,6 +156,6 @@ References checked:
 - https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
 - https://github.com/ggml-org/llama.cpp/blob/master/examples/llama.android/lib/build.gradle.kts
 
-**Current candidate:** llama.cpp is pinned at `8d72c26b8e9099e8e009ca94dad708e149171c0a` and wired through one CPU-only JNI library. The Gradle native build targets API 21 and CI installs the pinned NDK/CMake versions. This is only a candidate: exact-head native build, Android packaging, instrumentation and API-21 install/launch must pass. Do not infer support from a successful compile against a newer API level. If the chosen revision cannot pass API 21, isolate the incompatibility and evaluate a reviewed compatible revision or a documented fallback; do not silently raise the app minSdk.
+**Merged implementation:** PR #717 pins llama.cpp at `8d72c26b8e9099e8e009ca94dad708e149171c0a` and wires it through one CPU-only JNI library. The exact-head CI run passed native build, Android packaging, API 36 instrumentation and API-21 install/launch. Keep `minSdk=21`; do not infer real-model performance from the smoke test. Remaining gates are real GGUF load/generation, decode cancellation, repeated unload/reload, memory pressure/OOM fallback, airplane-mode operation and physical low-end device profiling.
 
-The first integration target should remain a single JNI library with CPU-only inference, no OpenMP, no OpenSSL dependency, no global architecture-specific compiler flags, and runtime-safe CPU feature dispatch. Optional acceleration must be separate and capability-gated. This is a compatibility gate, not an implementation claim: no JNI runtime is considered delivered until exact-revision native build, Android packaging, instrumentation, and API-21 device evidence pass.
+Keep one JNI library with CPU-only inference, no OpenMP, no OpenSSL dependency, no global architecture-specific compiler flags, and runtime-safe CPU feature dispatch. Optional acceleration must be separate and capability-gated. The merged implementation has passed exact-revision native build, Android packaging, API 36 instrumentation and API-21 install/launch CI; this does not prove real-model inference, sustained performance, or physical-device stability.
