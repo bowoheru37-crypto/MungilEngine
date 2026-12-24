@@ -12,7 +12,7 @@
  *  - immutable journal replay verification (`replayProductionRunJournal`) and crash recovery.
  */
 
-import { randomUUID } from 'node:crypto';
+import { allocateNonRepeatingEntropy } from './entropy.ts';
 import { computeChecksum } from './bytecode.ts';
 import { base64ToUint8, clampInt } from './runtime/core.ts';
 import {
@@ -54,6 +54,19 @@ export function deriveProductionTaskSeed(task: ProductionPromptTask, runId: stri
     [baseSeed >>> 0, runId, task.id, task.target, computeChecksum(task.prompt)].join('|'),
   );
   return Number.parseInt(digest, 16) >>> 0;
+}
+
+function createDefaultProductionRunId(): string {
+  const nativeId = globalThis.crypto?.randomUUID?.();
+  if (typeof nativeId === 'string' && /^[a-f0-9-]{36}$/i.test(nativeId)) {
+    return 'run_' + nativeId.replace(/-/g, '');
+  }
+  // Keep the existing 32-hex run-ID contract in browsers without randomUUID.
+  // Each word comes from the shared non-repeating entropy allocator.
+  const words = Array.from({ length: 4 }, () =>
+    allocateNonRepeatingEntropy('production-run').toString(16).padStart(8, '0'),
+  );
+  return 'run_' + words.join('');
 }
 
 export interface VerifiedPipelineArtifact {
@@ -1179,7 +1192,7 @@ export async function executeProductionPipeline(
   );
   const defaultRunId = options.previousReport
     ? `${options.previousReport.runId}_resume`
-    : `run_${randomUUID().replace(/-/g, '')}`;
+    : createDefaultProductionRunId();
   const runId = sanitizeJournalToken(
     options.runId ?? defaultRunId,
     'run_default',
