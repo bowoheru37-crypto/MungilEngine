@@ -1,3 +1,4 @@
+import { clampFinite } from './runtime/core.ts';
 import { parseObjMesh } from './gltfPreflight.ts';
 
 const MAX_OBJ_VERTICES = 200_000;
@@ -154,10 +155,6 @@ function detectImageMime(path: string, bytes: Uint8Array): 'image/png' | 'image/
   return null;
 }
 
-function clamp01(value: number, fallback: number): number {
-  return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
-}
-
 function parseMtlFile(mtlBytes: Uint8Array, outMap: Map<string, ParsedMtlMaterial>): void {
   if (mtlBytes.byteLength === 0 || mtlBytes.byteLength > MAX_COMPANION_TEXT_BYTES) return;
   let text: string;
@@ -187,19 +184,19 @@ function parseMtlFile(mtlBytes: Uint8Array, outMap: Map<string, ParsedMtlMateria
     if (!current || !rest) continue;
     if (cmd === 'kd') {
       const [r, g, b] = rest.split(/\s+/).map(Number);
-      current.baseColorFactor[0] = clamp01(r ?? 0.85, 0.85);
-      current.baseColorFactor[1] = clamp01(g ?? 0.85, 0.85);
-      current.baseColorFactor[2] = clamp01(b ?? 0.85, 0.85);
+      current.baseColorFactor[0] = clampFinite(r ?? 0.85, 0, 1, 0.85);
+      current.baseColorFactor[1] = clampFinite(g ?? 0.85, 0, 1, 0.85);
+      current.baseColorFactor[2] = clampFinite(b ?? 0.85, 0, 1, 0.85);
     } else if (cmd === 'd') {
-      const alpha = clamp01(Number(rest.split(/\s+/)[0]), 1);
+      const alpha = clampFinite(Number(rest.split(/\s+/)[0]), 0, 1, 1);
       current.baseColorFactor[3] = alpha;
       if (alpha < 0.999) {
         current.alphaMode = 'BLEND';
         current.doubleSided = true;
       }
     } else if (cmd === 'tr') {
-      const transparency = clamp01(Number(rest.split(/\s+/)[0]), 0);
-      const alpha = clamp01(1 - transparency, 1);
+      const transparency = clampFinite(Number(rest.split(/\s+/)[0]), 0, 1, 0);
+      const alpha = clampFinite(1 - transparency, 0, 1, 1);
       current.baseColorFactor[3] = alpha;
       if (alpha < 0.999) {
         current.alphaMode = 'BLEND';
@@ -208,7 +205,7 @@ function parseMtlFile(mtlBytes: Uint8Array, outMap: Map<string, ParsedMtlMateria
     } else if (cmd === 'ns') {
       const ns = Number(rest.split(/\s+/)[0]);
       if (Number.isFinite(ns) && ns >= 0) {
-        current.roughnessFactor = clamp01(1 - Math.sqrt(Math.min(1000, ns)) / 32, 0.65);
+        current.roughnessFactor = clampFinite(1 - Math.sqrt(Math.min(1000, ns)) / 32, 0, 1, 0.65);
       }
     } else if (cmd === 'map_kd') {
       // Handle optional flags like -bm 1.0 tex.png -> take last token or remainder if simple filename
