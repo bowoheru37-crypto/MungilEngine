@@ -916,4 +916,6 @@ test('shared creative cycle permutation is deterministic and covers every index 
   }
   assert.equal(selectCyclePermutationIndex(0, 0, 1, 2, 3, 4), -1);
   assert.equal(selectCyclePermutationIndex(7, -1, 1, 2, 3, 4), selectCyclePermutationIndex(7, 0xffffffff, 1, 2, 3, 4));
+  assert.equal(selectCyclePermutationIndex(7, Number.NaN, 1, 2, 3, 4), selectCyclePermutationIndex(7, 0, 1, 2, 3, 4));
+  assert.equal(selectCyclePermutationIndex(7, Number.POSITIVE_INFINITY, 1, 2, 3, 4), selectCyclePermutationIndex(7, 0, 1, 2, 3, 4));
 });
