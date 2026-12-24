@@ -17,8 +17,6 @@ const MAX_SCOPES = 32;
 const scopeHistory = new Map<string, number[]>();
 let monotonicSeq = 0;
 
-
-
 function readRawEntropy32(): number {
   monotonicSeq = (monotonicSeq + 1) >>> 0;
   let hw = 0;
