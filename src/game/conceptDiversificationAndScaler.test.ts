@@ -272,7 +272,7 @@ test('multi-pass generator integrates deterministic art direction without overri
     pixel: 'pixel_art', retro: 'retro_8bit', anime: 'anime_cel', clay: 'clay_pastel',
     cyberpunk: 'cyberpunk_neon', dark: 'dark_gothic', flat: 'flat_vector', vector: 'flat_vector',
     watercolor: 'watercolor_hand', isometric: 'isometric_tactical', raycast: 'retro_raycast',
-    realistis: 'semi_realistic_pbr',
+    realistis: 'semi_realistic_pbr', lowpoly: 'lowpoly_3d',
   } as const)[first.creativeDirection.styleId]);
 
   const renderedA = proceduralSpriteEngine.generate(prompt, 551, undefined, { variationSalt: 21 });
