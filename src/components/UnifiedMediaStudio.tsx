@@ -52,7 +52,7 @@ import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/off
 import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
 import { generateOfflineGenreGamePackage } from '../engine/offlineGenreGameGenerator';
 import { compileGameProductionRequest } from '../engine/gameProductionCompiler';
-import { loadLocalAgentKnowledgeBase, saveLocalAgentKnowledgeSnapshot, type KnowledgeSnapshotStorage } from '../engine/knowledgeBase';
+import { formatApprovedGeneratorMemory, loadLocalAgentKnowledgeBase, saveLocalAgentKnowledgeSnapshot, type KnowledgeSnapshotStorage } from '../engine/knowledgeBase';
 import {
   executeProductionPipeline,
   type ProductionPipelineRunReport,
@@ -1829,7 +1829,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       3,
     );
     const memoryContext = approvedPatterns
-      .map((entry) => '- ' + entry.title + ': ' + entry.content.split('\n')[0].slice(0, 420))
+      .map(formatApprovedGeneratorMemory)
+      .filter((entry): entry is string => entry !== null)
       .join('\n');
     const promptWithMemory = memoryContext
       ? prompt + '\n\nAPPROVED LOCAL GENERATION MEMORY — supporting reference only. Never override explicit user prompt, character identity, camera, art style, output format or gameplay constraints:\n' + memoryContext
