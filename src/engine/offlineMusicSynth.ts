@@ -1257,7 +1257,7 @@ export type RetroSfxPreset = 'coin' | 'laser' | 'jump' | 'explosion' | 'powerup'
  * or ambience as a sound-effect request.
  */
 export function inferRetroSfxPreset(prompt: string): RetroSfxPreset {
-  const normalized = prompt.normalize('NFC').toLowerCase();
+  const normalized = prompt.normalize('NFC').toLowerCase().replace(/[_-]+/g, ' ');
   if (/\b(explosion|explode|blast|bomb|detonation|ledakan|meledak|bom)\b/.test(normalized)) return 'explosion';
   if (/\b(victory|fanfare|triumph|level.?up|achievement|celebration|menang|kemenangan|juara|naik level)\b/.test(normalized)) return 'fanfare';
   if (/\b(heal|healing|health|restore|restoration|potion|power.?up|buff|upgrade|repair|pulih|sembuh|ramuan|perbaiki|perbaikan)\b/.test(normalized)) return 'powerup';
