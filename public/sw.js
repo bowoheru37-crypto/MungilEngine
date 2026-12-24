@@ -1,7 +1,6 @@
-const CACHE_NAME = 'mungil-engine-shell-v8';
+const CACHE_NAME = 'mungil-engine-shell-v9';
 const SHELL_ASSETS = [
   '/manifest.webmanifest',
-  '/apple-touch-icon.png',
   '/icons/mungil-192.png',
   '/icons/mungil-512.png',
 ];
