@@ -49,7 +49,6 @@ const TOOL = {
   },
 } as const;
 
-const readBoundedResponse = readBoundedResponseText;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return isStrictOwnDataRecord(value, true);
@@ -170,7 +169,7 @@ export async function handleMetaMcpMessage(
         : 'Meta Model API request failed. Check the key, model access and provider status.';
       return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: messageText, status: upstream.status === 429 ? 'rate_limited' : 'upstream_error' }) }], isError: true } });
     }
-    const payloadText = await readBoundedResponse(upstream, MAX_OUTPUT_BYTES);
+    const payloadText = await readBoundedResponseText(upstream, MAX_OUTPUT_BYTES);
     if (payloadText === null) return respond({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: JSON.stringify({ error: 'Meta response exceeds the 256 KiB limit.' }) }], isError: true } });
     let payload: unknown;
     try { payload = JSON.parse(payloadText) as unknown; } catch {

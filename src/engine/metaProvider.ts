@@ -1,5 +1,5 @@
 import { extractMetaResponseText } from './promptDirector.ts';
-import { readBoundedResponseText as readBoundedText } from './runtime/core.ts';
+import { readBoundedResponseText } from './runtime/core.ts';
 
 /**
  * Optional Meta Muse (muse-wonder-1.0) provider adapter.
@@ -78,7 +78,7 @@ export async function callMetaMuse(
 
     if (!resp.ok) return null;
 
-    const responseText = await readBoundedText(resp, 256 * 1024);
+    const responseText = await readBoundedResponseText(resp, 256 * 1024);
     if (responseText === null) return null;
     let data: unknown;
     try { data = JSON.parse(responseText) as unknown; } catch { return null; }
