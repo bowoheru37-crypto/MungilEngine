@@ -1,4 +1,5 @@
-import { getStyleSpec } from './artStyles.ts';
+import { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
+export { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE } from './artStyles.ts';
 import {
   buildCreativeVariationPlan,
   formatCreativeVariationBrief,
@@ -22,36 +23,6 @@ import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
 export { ALL_ILLUSTRATION_STYLES, ILLUSTRATION_STYLE_LABELS, type IllustrationStyleId, type IllustrationSubject };
 export type ImageAssetKind = 'scene' | 'sprite' | 'illustration';
 export type StudioAspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
-
-export const ENGINE_TO_ART_STYLE: Readonly<Record<ArtStyleId, ArtStyle>> = Object.freeze({
-  pixel: 'pixel_art',
-  retro: 'retro_8bit',
-  anime: 'anime_cel',
-  clay: 'clay_pastel',
-  cyberpunk: 'cyberpunk_neon',
-  dark: 'dark_gothic',
-  flat: 'flat_vector',
-  watercolor: 'watercolor_hand',
-  isometric: 'isometric_tactical',
-  vector: 'flat_vector',
-  realistis: 'semi_realistic_pbr',
-  raycast: 'retro_raycast',
-});
-
-export const ART_STYLE_TO_ENGINE: Readonly<Record<ArtStyle, ArtStyleId>> = Object.freeze({
-  pixel_art: 'pixel',
-  retro_8bit: 'retro',
-  anime_cel: 'anime',
-  clay_pastel: 'clay',
-  cyberpunk_neon: 'cyberpunk',
-  dark_gothic: 'dark',
-  flat_vector: 'flat',
-  watercolor_hand: 'watercolor',
-  isometric_tactical: 'isometric',
-  lowpoly_3d: 'vector',
-  semi_realistic_pbr: 'realistis',
-  retro_raycast: 'raycast',
-});
 
 const PIXEL_STYLE_IDS = new Set<ArtStyleId>(['pixel', 'retro', 'raycast']);
 
