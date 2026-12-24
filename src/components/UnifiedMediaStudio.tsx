@@ -1851,6 +1851,12 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     });
   }, [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle, localKnowledgeRevision]);
 
+  useEffect(() => {
+    conceptPipelineAbortRef.current?.abort();
+    setConceptPipelineReport(null);
+    setLocalLearningStatus(null);
+  }, [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle]);
+
   const handleSaveLearningLocally = () => {
     if (!conceptPipelineReport?.ok) return;
     const storage = getLocalKnowledgeStorage();
