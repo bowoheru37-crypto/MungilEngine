@@ -6,7 +6,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -116,7 +115,6 @@ class LlamaCppJniBackend(
     override suspend fun close() {
         cancel()
         loadMutex.withLock { closeNativeHandle() }
-        ioScope.cancel()
     }
 
     private suspend fun loadNativeModel(nativeHandle: Long, path: ByteArray): Boolean =
