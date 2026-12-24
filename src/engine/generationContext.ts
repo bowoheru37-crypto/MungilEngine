@@ -66,7 +66,6 @@ const STRING_LIMITS: Record<string, number> = {
 
 const ALLOWED_KEYS = new Set(Object.keys(STRING_LIMITS));
 
-const isRecord = isPlainRecord;
 
 function boundedString(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== 'string') return fallback;
@@ -81,7 +80,7 @@ function enumValue<T extends string>(value: unknown, allowed: readonly T[], fall
 
 /** Normalize untrusted JSON into the canonical engine GenerationContext. */
 export function sanitizeGenerationContext(value: unknown): GenerationContext {
-  const source = isRecord(value) ? value : {};
+  const source = isPlainRecord(value) ? value : {};
   return {
     CameraPerspective: enumValue(source.CameraPerspective, CAMERA_PERSPECTIVES, 'side_scrolling'),
     ArtStyle: enumValue(source.ArtStyle, ART_STYLES, 'pixel_art'),
@@ -96,7 +95,7 @@ export function sanitizeGenerationContext(value: unknown): GenerationContext {
 
 /** Strict validation for external tool contracts; omitted fields retain engine defaults. */
 export function validateGenerationContextInput(value: unknown): string | null {
-  if (!isRecord(value)) return 'must be an object';
+  if (!isPlainRecord(value)) return 'must be an object';
   for (const [key, candidate] of Object.entries(value)) {
     const limit = STRING_LIMITS[key];
     if (limit === undefined || !ALLOWED_KEYS.has(key)) return 'unknown property: ' + key;
