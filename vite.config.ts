@@ -132,14 +132,8 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           const normalized = id.replaceAll('\\', '/');
-          // Keep one Three.js core identity, but load optional examples only
-          // when the consuming feature is opened. Addons import this same core.
-          if (normalized.includes('/node_modules/three/examples/jsm/controls/')) return 'three-controls';
-          if (normalized.includes('/node_modules/three/examples/jsm/loaders/')) return 'three-loaders';
-          if (normalized.includes('/node_modules/three/examples/jsm/exporters/')) return 'three-exporters';
-          if (normalized.includes('/node_modules/three/examples/jsm/postprocessing/')) return 'three-postprocessing';
-          if (normalized.includes('/node_modules/three/examples/jsm/')) return 'three-extras';
-          if (normalized.includes('/node_modules/three/')) return 'three-vendor';
+          // Let Rolldown share Three.js core automatically across lazy feature chunks.
+          // Avoid forcing core + addon dependency graphs into one oversized manual chunk.
           if (normalized.includes('/node_modules/@google/genai/')) return 'genai-vendor';
           if (normalized.includes('/node_modules/wabt/')) return 'wasm-tools';
           if (normalized.includes('/node_modules/firebase/') || normalized.includes('/node_modules/@firebase/')) {
