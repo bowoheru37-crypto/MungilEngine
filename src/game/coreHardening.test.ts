@@ -59,6 +59,7 @@ import {
 import { WebGL2PbrMeshRenderer } from '../engine/webgl2Backend';
 import {
   clamp,
+  smoothstep,
   clampByte,
   clampFinite,
   clampInt,
@@ -873,4 +874,15 @@ test('shared printable ASCII secret validator enforces canonical length and char
   assert.equal(isValidPrintableAsciiSecret('0123456789abcdef with space'), false);
   assert.equal(isValidPrintableAsciiSecret('0123456789abcdef\nInjected: true'), false);
   assert.equal(isValidPrintableAsciiSecret(undefined), false);
+});
+
+
+test('canonical runtime smoothstep preserves clamping, cubic easing, and minimum edge-span behavior', () => {
+  assert.equal(smoothstep(0, 1, -1), 0);
+  assert.equal(smoothstep(0, 1, 0), 0);
+  assert.equal(smoothstep(0, 1, 0.5), 0.5);
+  assert.equal(smoothstep(0, 1, 1), 1);
+  assert.equal(smoothstep(0, 1, 2), 1);
+  assert.equal(smoothstep(2, 2, 2), 0);
+  assert.ok(Number.isNaN(smoothstep(0, 1, Number.NaN)));
 });
