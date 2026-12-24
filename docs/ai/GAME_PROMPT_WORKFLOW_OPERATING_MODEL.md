@@ -163,3 +163,24 @@ The existing productionPipelineExecutor now has a focused offline DAG regression
 Keep this evidence separate from generatorQa's golden corpus: that suite intentionally reports synthetic-contract-descriptors-only and mediaArtifactBytesVerified: false. Neither offline fallback test nor descriptor QA proves external provider byte retrieval, provider selection/failover, commercial asset licensing, full semantic decoding, browser rendering, or playable scene binding. Those gates require adapter-specific tests and real imported output.
 
 The canonical production DAG currently has verified end-to-end GLB output for the humanoid path, plus raw offline raster and WAV fallback paths. Animation/video and generic model tasks remain descriptor-only in the offline executor unless a concrete canonical adapter supplies actual bytes; they must not be described as completed media outputs.
+
+
+## GenQ internal-source assimilation — 25 December 2026
+
+The owner-provided `GenQ-main.zip` source archive (70 entries; archive comment/revision `67ce51abe7958827ab47ca881dece2febefe2be1`) was reviewed as an internal companion project. The integration policy is to transfer useful behavior into the canonical Mungil owners, not to transplant GenQ's parallel engines or retain duplicate implementations.
+
+| GenQ source | Mungil canonical destination | Decision |
+|---|---|---|
+| `engines/semanticSearch.ts` and `localAiBrain.retrieveKnowledge` | `engine/knowledgeBase.ts` | Assimilate bounded Unicode token, phrase-bigram, prefix and cosine ranking inside the existing knowledge store; do not add a second search service. |
+| `engines/localAiMemory.ts` prompt semantics and human hints | `conceptIntelligence.ts`, `creativeVariation.ts`, existing character/constructive drawing owners | Reuse as test/reference coverage only where behavior is missing; avoid another prompt parser or character configuration contract. |
+| `engines/localAiMemory.ts` preference/feedback weights | Existing creative variation, approved local knowledge and generator QA owners | Transfer only evidence-backed, bounded preference signals; never silently override explicit prompt constraints. |
+| `engines/localAiRuntime.ts` device tiers and model registry | Existing runtime capability, worker, model/provider and mobile-budget owners | Do not import model IDs or claim inference availability without real weight manifests, backend probes, memory measurements and tested adapters. |
+| `engines/localGenerators.ts`, `loomisDrawingEngine.ts`, `scene3DEngine.ts`, `gameRules.ts`, `wavEncoder.ts` | Existing web/SVG/character/scene/game/audio generation owners | Feature-level gap review only; no duplicate modality generator, scene runtime, rules engine or audio engine. |
+| `utils/localInferenceClient.ts` and `workers/localInferenceWorker.ts` | Existing worker orchestration and cancellation contracts | Do not copy the timeout-to-main-thread fallback as-is; it can duplicate expensive generation after a slow worker response. Preserve one request owner and explicit cancellation/timeout state. |
+
+Implemented in this continuation:
+- The canonical knowledge store now ranks retrieval using Unicode-aware tokens, phrase bigrams, bounded prefix features and cosine similarity, combined with tag and exact-term relevance. The algorithm is embedded in `knowledgeBase.ts`; no second semantic-search module was added.
+- Approved local generator memory is converted to an allowlisted metadata summary before it is included in a generation brief. Free-form stored titles/content are not passed through as prompt instructions. Browser storage remains user-editable and is not a security boundary.
+- Regression tests cover approved-memory prompt-injection filtering and multilingual/prefix-aware retrieval; the test file is included in the repository's test command.
+
+Still not claimed complete: local LLM inference on every device tier, model download/quantization manifests, image diffusion, artist-grade image generation, 3D semantic import, audio/video decode, self-modifying code, autonomous source repair, or provider-equivalent quality. These require real model/runtime assets, adapter execution, device measurements, and exact-head acceptance evidence. GenQ dependencies and any bundled model/data assets retain their own license and provenance review.
