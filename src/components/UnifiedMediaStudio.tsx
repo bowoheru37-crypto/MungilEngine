@@ -1886,7 +1886,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       'verifiedArtifacts=' + artifacts.length,
       'completedTasks=' + conceptPipelineReport.completedCount,
     ].join('; ');
-    const evidenceId = evidenceSha256?.slice(0, 24) ?? fnv1a32Text(conceptPipelineReport.runId).toString(16);
+    const evidenceId = evidenceSha256?.slice(0, 24) ?? conceptPipelineReport.runId.replace(/[^A-Za-z0-9_-]/g, '_');
     const saved = loaded.knowledgeBase.recordApprovedPattern({
       approved: true,
       id: 'approved-' + evidenceId,
