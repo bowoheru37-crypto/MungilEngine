@@ -114,6 +114,16 @@ test('humanoid model, sprite and animation prompts carry a bounded eight-directi
     assert.match(prompt, /468\/478 normalized 3D landmarks/i, profile);
     assert.match(prompt, /do not identify a person, compare identities/i, profile);
     assert.match(prompt, /not evidence that the mesh or image has passed visual QA/i, profile);
+    if (profile === 'sprite') {
+      assert.match(prompt, /4-column by 2-row atlas with eight exactly equal-size cells/i);
+      assert.match(prompt, /row 1, left to right: yaw 0\/45\/90\/135/i);
+      assert.match(prompt, /row 2, left to right: yaw 180\/225\/270\/315/i);
+      assert.match(prompt, /same selected pose\/action frame/i);
+      assert.match(prompt, /do not mirror, duplicate, change the pose, change focal length, or change camera elevation between cells/i);
+      assert.match(prompt, /no labels, borders, gutters/i);
+    } else {
+      assert.doesNotMatch(prompt, /DIRECTIONAL SHEET LAYOUT/);
+    }
   }
   const prop = buildMungilProductionPrompt('model3d', { brief: 'A low-poly brass observatory automaton.' });
   assert.doesNotMatch(prop, /HUMANOID TURNAROUND CONTRACT/);
@@ -127,7 +137,9 @@ test('explicit humanoid image turnaround prompts receive the eight-direction ate
   assert.match(turnaround, /HUMANOID TURNAROUND CONTRACT/);
   assert.match(turnaround, /Loomis sphere/i);
   assert.ok(turnaround.includes('eight subject-facing directions at 0/45/90/135/180/225/270/315'));
-  assert.match(turnaround, /orthographic for sprites, 50mm perspective/i);
+  assert.match(turnaround, /locked-scale orthographic projection for sprite atlases, or one fixed 50mm perspective setup/i);
+  assert.match(turnaround, /4-column by 2-row atlas with eight exactly equal-size cells/i);
+  assert.match(turnaround, /row 2, left to right: yaw 180\/225\/270\/315/i);
   assert.match(turnaround, /do not identify a person, compare identities/i);
 
   const portrait = buildMungilProductionPrompt('image', {
