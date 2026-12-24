@@ -162,30 +162,29 @@ type ProviderAttempt = {
   headers?: Record<string, string>;
 };
 
-const isRecord = isPlainRecord;
 
 function openAiText(payload: unknown): string {
-  if (!isRecord(payload) || !Array.isArray(payload.choices)) return '';
+  if (!isPlainRecord(payload) || !Array.isArray(payload.choices)) return '';
   const first = payload.choices[0];
-  if (!isRecord(first) || !isRecord(first.message)) return '';
+  if (!isPlainRecord(first) || !isPlainRecord(first.message)) return '';
   const content = first.message.content;
   if (typeof content === 'string') return content.trim();
   if (Array.isArray(content)) {
-    return content.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+    return content.flatMap((part) => isPlainRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
   }
   return '';
 }
 
 function geminiText(payload: unknown): string {
-  if (!isRecord(payload) || !Array.isArray(payload.candidates)) return '';
+  if (!isPlainRecord(payload) || !Array.isArray(payload.candidates)) return '';
   const candidate = payload.candidates[0];
-  if (!isRecord(candidate) || !isRecord(candidate.content) || !Array.isArray(candidate.content.parts)) return '';
-  return candidate.content.parts.flatMap((part) => isRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+  if (!isPlainRecord(candidate) || !isPlainRecord(candidate.content) || !Array.isArray(candidate.content.parts)) return '';
+  return candidate.content.parts.flatMap((part) => isPlainRecord(part) && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
 }
 
 function cohereText(payload: unknown): string {
-  if (!isRecord(payload) || !isRecord(payload.message) || !Array.isArray(payload.message.content)) return '';
-  return payload.message.content.flatMap((part) => isRecord(part) && part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
+  if (!isPlainRecord(payload) || !isPlainRecord(payload.message) || !Array.isArray(payload.message.content)) return '';
+  return payload.message.content.flatMap((part) => isPlainRecord(part) && part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('\n').trim();
 }
 
 function normalizeModelOutputText(raw: string): string {
