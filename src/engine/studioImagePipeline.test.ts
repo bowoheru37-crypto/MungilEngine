@@ -18,7 +18,7 @@ test('isPixelArtStyleId flags only pixel/retro/raycast as pixel-grid styles', ()
   assert.equal(isPixelArtStyleId('retro'), true);
   assert.equal(isPixelArtStyleId('raycast'), true);
 
-  for (const style of ['anime', 'clay', 'cyberpunk', 'dark', 'flat', 'watercolor', 'isometric', 'vector', 'realistis'] as const) {
+  for (const style of ['anime', 'clay', 'cyberpunk', 'dark', 'flat', 'watercolor', 'isometric', 'vector', 'realistis', 'lowpoly'] as const) {
     assert.equal(isPixelArtStyleId(style), false, `${style} must not be forced into pixel-grid`);
     assert.match(getArtStylePromptDirective(style), /NO pixel grid/i);
   }
@@ -92,6 +92,16 @@ test('generateProceduralSceneAsset renders distinct multi-layer non-pixel scenes
     aspectRatio: '16:9',
   });
   assert.equal(pixelScene.renderingMode, 'pixel-grid');
+
+  const lowpolyScene = generateProceduralSceneAsset({
+    prompt: 'Faceted low-poly island fortress',
+    styleId: 'lowpoly',
+    seed: 2026,
+    salt: 4,
+    aspectRatio: '16:9',
+  });
+  assert.equal(lowpolyScene.renderingMode, 'continuous');
+  assert.equal(lowpolyScene.artStyle, 'lowpoly_3d');
 });
 
 test('generateProceduralSpriteAsset produces smooth 256px continuous sprites with transparent cutout alpha', () => {
