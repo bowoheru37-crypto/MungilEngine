@@ -5,11 +5,18 @@ plugins {
     alias(libs.plugins.google.services)
 }
 
+val generateLlamaLicenseAsset by tasks.registering(Copy::class) {
+    from(rootProject.file("licenses/llama.cpp-MIT.txt"))
+    into(layout.buildDirectory.dir("generated/llama-license-assets/licenses"))
+}
+
 android {
+    ndkVersion = "29.0.14206865"
     sourceSets {
         getByName("test").resources.srcDir("../portable-core/tests")
         getByName("test").resources.srcDir("../contracts/canonical/v1/fixtures")
         getByName("test").resources.srcDir("../contracts/canonical/v1.1/fixtures")
+        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/llama-license-assets").get().asFile)
     }
 
     namespace = "com.example"
@@ -23,6 +30,15 @@ android {
         versionName = "7.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17")
+                arguments += listOf("-DANDROID_STL=c++_shared")
+            }
+        }
     }
 
     buildTypes {
@@ -57,10 +73,21 @@ android {
         }
     }
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(generateLlamaLicenseAsset)
 }
 
 dependencies {

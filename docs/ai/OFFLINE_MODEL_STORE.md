@@ -1,62 +1,44 @@
-# Offline GGUF model store and downloader
+# Offline GGUF model store and Android inference runtime
 
-**Status:** Phase 1 storage/import foundation is merged; resumable HTTPS downloader is proposed in the current PR. This is not a complete offline inference feature.
+**Status:** Phase 1 model storage/import and resumable HTTPS download are merged by PRs #672 and #673. Phase 2 native-runtime implementation is on branch `feat/android-llama-cpp-jni-runtime-2026-12-25`; it is not merged or accepted until exact-head Android CI and API-21 validation pass. Issue #670 remains open.
 
-LocalModelStore persists GGUF files under an app-private directory and maintains a versioned JSON manifest. AndroidLocalModelStore is the Storage Access Framework bridge and uses Context.noBackupFilesDir/models so model weights are not included in Android backup payloads. LocalModelDownloader stages network transfers separately and publishes a model only through LocalModelStore after the complete file has arrived.
+## Canonical ownership
 
-## Implemented on main
+- `LocalModelStore`: private model files, manifest, GGUF header validation, streamed SHA-256, atomic publication, integrity checks and deletion.
+- `AndroidLocalModelStore`: Storage Access Framework import, HTTPS download facade, conservative available-memory gate and the canonical in-process backend/coordinator factory.
+- `LocalModelDownloader`: bounded HTTPS redirects, strong-ETag resume, private staging, cancellation and publication through `LocalModelStore`.
+- `LocalLlmBackend` / `LocalLlmCoordinator`: one inference contract, explicit warm-up benchmark, no automatic cloud fallback, cancellation and unload lifecycle.
+- `LlamaCppJniBackend`: the proposed in-process GGUF backend; no second provider registry or runtime is introduced.
 
-- App-private storage with bounded model count and per-file size policy.
-- SAF/content-URI import through a stream; the store closes the stream after import.
-- Temporary .part file, streamed SHA-256 calculation, fsync, GGUF magic/version validation, and same-directory final rename.
-- Optional publisher SHA-256 verification; a locally computed hash detects later corruption but does not authenticate an untrusted first download.
-- Manifest metadata: model ID, source marker or HTTPS source, revision, file, format, quantization, byte size, license, publisher hash, computed hash, runtime compatibility, import time.
-- Model list, lookup, integrity verification, and deletion.
-- Unsafe identifiers, manifest filenames, non-HTTPS remote sources, malformed GGUF headers, size overrun, duplicate IDs, and checksum mismatch are rejected.
+## Phase 1 — implemented on main
 
-## Proposed in the resumable-downloader PR
+- App-private `noBackupFilesDir/models` storage and versioned manifest.
+- SAF/content-URI import, temporary `.part` staging, fsync, GGUF magic/version validation, SHA-256 and atomic same-directory publication.
+- Optional publisher checksum verification; a locally computed checksum detects later corruption but does not authenticate an untrusted first download.
+- Resumable HTTPS download with explicit Hugging Face host allowlist, manual redirect validation, Range + strong ETag resume, bounded content length, free-space reserve, progress/cancellation and completed-stage recovery.
+- Partial files never enter the selectable model manifest.
 
-- HTTPS-only downloads from the explicit Hugging Face host allowlist, with manual redirect handling, a five-hop limit, and no credential forwarding.
-- Range plus If-Range/ETag resume; transfers without a stable ETag restart rather than risk joining different model revisions.
-- Private .part staging and bounded metadata sidecar; partial files never enter the selectable model manifest.
-- Declared content-length, maximum model size, and free-space checks sized for both staging and the atomic copy into the model store.
-- Coroutine cancellation checks, progress callbacks, fsync, recovery of a fully downloaded staging file, and final GGUF/checksum validation through the existing store.
-- Unit coverage for normal download, ETag resume after cancellation and simulated socket interruption, completed-stage recovery without network access, untrusted redirect rejection, publisher checksum mismatch, and storage-reserve rejection.
+## Phase 2 — current implementation candidate
 
-The proposed downloader intentionally rejects unknown-length responses and non-allowlisted redirect hosts. If a model host changes its CDN topology, update the explicit allowlist only after security review. Network failures preserve resumable partial data; a file becomes selectable only after LocalModelStore.importGguf validates and publishes it.
+- Pins `ggml-org/llama.cpp` to commit `8d72c26b8e9099e8e009ca94dad708e149171c0a`; the JNI library is built from source with CMake/NDK, not downloaded as an opaque binary.
+- CPU-only baseline; no OpenMP, CUDA, Vulkan, OpenCL, GPU offload or architecture-wide `-march=native` assumption.
+- Android ABI targets: `arm64-v8a` and `x86_64`; application `minSdk` remains 21.
+- Native entry points use length-delimited UTF-8 byte arrays, opaque session IDs, bounded prompt/output/context/thread limits, model chat templates, seeded sampling and CPU abort callbacks.
+- Only one in-process model session may be resident at a time. Model paths are obtained only after manifest path, file size, GGUF header and full SHA-256 verification.
+- Model loading is gated by available RAM with reserved headroom for the KV cache and runtime. Model load, inference, cancellation and unload run away from the UI/game/render thread.
+- JNI names are retained for minified release builds. An Android instrumentation smoke test verifies native library load/version/session cleanup without requiring model weights.
+- The upstream MIT notice has one canonical source at `licenses/llama.cpp-MIT.txt` and is copied into the APK assets during Gradle `preBuild`; instrumentation verifies the packaged notice.
 
-## Not yet implemented
+**Important:** this branch is a build/runtime candidate, not evidence of successful native compilation, model inference, API-21 physical-device compatibility, or production performance. The upstream Android sample's higher API floor does not prove API 21 support; this project must pass its own API-21 build/install test before merge.
 
-- Embedded llama.cpp JNI runtime or model load/unload.
-- Model catalog UI, model selection, benchmark display, and inference wiring.
-- Physical Android storage-exhaustion validation remains required before Phase 1 can be considered complete.
-- Airplane-mode/no-network audit, API-21 device profiling, and end-to-end playable GameSpec tests.
+## Remaining acceptance gates
 
-The merged storage PR and proposed downloader are only Phase 1 foundations for issue #670. Do not mark issue #670 complete or production-ready from these changes alone.
+1. Exact-head Android CI: debug/release native build, JVM tests, x86_64 instrumentation, API-21 install/launch and Web/CodeQL/security checks.
+2. Test with real, licensed GGUF files from a verified publisher; the synthetic GGUF fixture is only a storage-format test.
+3. Validate load/unload, repeated inference, cancellation during load and decode, malformed model, memory pressure, OOM recovery, process restart and storage corruption.
+4. Airplane-mode test after model import/download: no hidden cloud fallback or network request during local inference.
+5. Physical API-21 device benchmark: load latency, peak PSS/RSS, token/s, thermals, battery and frame pacing while the game renderer is active.
+6. Model catalog/selection UI, warm-up benchmark presentation, user-visible memory failure reasons and full Studio Agent integration.
+7. End-to-end prompt → validated GameSpec → existing asset/blueprint pipeline → preview/playtest, with repeat-prompt diversity and output-quality checks.
 
-# Offline GGUF model store and downloader
-
-**Status:** Model storage/import and resumable HTTPS downloader are merged on `main` by PR #673. This is not a complete offline inference feature.
-
-LocalModelStore persists GGUF files under app-private storage and maintains a versioned JSON manifest. AndroidLocalModelStore is the Storage Access Framework bridge and uses `Context.noBackupFilesDir/models` so model weights are excluded from Android backup payloads. LocalModelDownloader stages network transfers separately and publishes only through LocalModelStore after the complete file arrives.
-
-## Implemented on main
-
-- App-private storage with bounded model count and per-file size policy.
-- SAF/content-URI import through a stream.
-- Temporary `.part` staging, streamed SHA-256, fsync, GGUF magic/version validation, and same-directory final rename.
-- Optional publisher SHA-256 verification; a locally computed hash detects later corruption but does not authenticate an untrusted first download.
-- Manifest metadata: model ID, source, revision, filename, format, quantization, size, license, publisher/computed hashes, runtime compatibility, import time.
-- Model list, lookup, integrity verification, and deletion.
-- Resumable HTTPS downloader with explicit Hugging Face host allowlist, bounded manual redirects, Range + strong ETag resume, bounded content length, free-space reserve for staging and import, cancellation/progress, fsync, and completed-stage recovery.
-- Partial files never enter the selectable model manifest; final publication uses existing GGUF/checksum validation and atomic import.
-- CI coverage for verified full download, ETag resume, cancellation and socket-interruption recovery, staging recovery, untrusted redirect rejection, checksum mismatch, storage-reserve rejection, Android API-21 compatibility, Android build/instrumentation, and web matrix.
-
-## Not yet implemented / acceptance gaps
-
-- Embedded llama.cpp JNI runtime and explicit model load/unload/cancel lifecycle.
-- Model catalog UI, model selection, benchmark display, and inference wiring.
-- Physical Android storage-exhaustion validation remains required.
-- Airplane-mode/no-network audit, API-21 device profiling, and end-to-end playable GameSpec tests.
-
-PR #673 completes the downloader implementation/CI slice only. Issue #670 remains open; do not mark offline inference or production readiness complete from this change.
+Do not mark issue #670 complete or production-ready until these gates pass. Model weights are not bundled in the APK or repository; each model's source, quantization and license must be shown and accepted before import.

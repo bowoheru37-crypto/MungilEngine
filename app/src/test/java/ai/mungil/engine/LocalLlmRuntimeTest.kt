@@ -70,6 +70,30 @@ class LocalLlmRuntimeTest {
     }
 
     @Test
+    fun coordinatorCancelAndCloseDelegateBackendLifecycle() = runBlocking {
+        val backend = LifecycleBackend()
+        val coordinator = LocalLlmCoordinator(backend, "managed-model")
+        assertTrue(coordinator.warmUpAndBenchmark().passed)
+        coordinator.cancel()
+        assertEquals(1, backend.cancelCalls)
+        coordinator.close()
+        assertEquals(2, backend.cancelCalls)
+        assertEquals(1, backend.closeCalls)
+        assertEquals(LocalLlmState.DISABLED, coordinator.state)
+    }
+
+    private class LifecycleBackend : LocalLlmBackend {
+        override val id = "lifecycle-test"
+        var cancelCalls = 0
+        var closeCalls = 0
+        override suspend fun probe() = true
+        override suspend fun generate(request: LocalLlmRequest) = "ready"
+        override fun cancel() { cancelCalls++ }
+        override suspend fun close() { closeCalls++ }
+    }
+
+
+    @Test
     fun ollamaConfigRequiresTlsOrExplicitPrivateNetworkOptIn() {
         OllamaLocalLlmConfig(modelId = "qwen3:4b")
         assertThrowsIllegalArgument {

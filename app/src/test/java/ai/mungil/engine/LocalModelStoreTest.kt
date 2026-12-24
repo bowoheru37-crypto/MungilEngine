@@ -34,6 +34,7 @@ class LocalModelStoreTest {
             assertEquals(record.sha256, record.publisherSha256)
             assertEquals(record, store.listModels().single())
             assertTrue(store.verifyModel(record.id))
+            assertEquals(File(root, record.fileName).canonicalFile, store.verifiedModelFile(record.id)?.canonicalFile)
             assertTrue(store.deleteModel(record.id))
             assertFalse(store.verifyModel(record.id))
             assertNull(store.findModel(record.id))
@@ -163,6 +164,7 @@ class LocalModelStoreTest {
             val corrupted = bytes.copyOf().also { it[30] = (it[30].toInt() xor 0x01).toByte() }
             File(root, record.fileName).writeBytes(corrupted)
             assertFalse(store.verifyModel(record.id))
+            assertNull(store.verifiedModelFile(record.id))
         } finally {
             root.deleteRecursively()
         }
@@ -234,6 +236,29 @@ class LocalModelStoreTest {
             throw AssertionError("Expected IOException")
         } catch (_: java.io.IOException) {
             // Expected.
+        }
+    }
+
+    @Test
+    fun rejectsModelSymlinkThatEscapesPrivateStorage() = runBlocking {
+        val root = createTempDir(prefix = "mungil-model-store-")
+        val outside = File(root.parentFile, root.name + "-outside.gguf")
+        try {
+            val store = LocalModelStore(root, minimumFreeBytesAfterImport = 0)
+            val record = store.importGguf(
+                ByteArrayInputStream(validGguf()),
+                "org/model",
+                "https://huggingface.co/org/model",
+                license = "Apache-2.0"
+            )
+            val modelFile = File(root, record.fileName)
+            assertTrue(modelFile.delete())
+            outside.writeBytes(validGguf())
+            java.nio.file.Files.createSymbolicLink(modelFile.toPath(), outside.toPath())
+            assertThrowsIOException { runBlocking { store.verifiedModelFile(record.id) } }
+        } finally {
+            root.deleteRecursively()
+            outside.delete()
         }
     }
 }

@@ -79,6 +79,12 @@ interface LocalLlmBackend {
     val id: String
     suspend fun probe(): Boolean
     suspend fun generate(request: LocalLlmRequest): String
+
+    /** Cancel the active native/provider request without silently switching providers. */
+    fun cancel() {}
+
+    /** Release model/context resources when the selected backend is unloaded. */
+    suspend fun close() {}
 }
 
 /**
@@ -96,9 +102,17 @@ class LocalLlmCoordinator(
     suspend fun warmUpAndBenchmark(): LocalLlmBenchmark {
         stateRef.set(LocalLlmState.PROBING)
         try {
-            if (!backend.probe()) {
+            val loadStartedAt = System.nanoTime()
+            val available = withTimeoutOrNull(MAX_MODEL_LOAD_MS) { backend.probe() } ?: false
+            val loadElapsedMs = ((System.nanoTime() - loadStartedAt) / 1_000_000L).coerceAtLeast(0L)
+            if (!available) {
                 stateRef.set(LocalLlmState.DISABLED)
-                return LocalLlmBenchmark(modelId, 0, 0, 0.0, false, "Local runtime/model is unavailable.")
+                val note = if (loadElapsedMs >= MAX_MODEL_LOAD_MS - 1_000L) {
+                    "Local model loading exceeded the 120-second deadline."
+                } else {
+                    "Local runtime/model is unavailable or exceeds the available-memory budget."
+                }
+                return LocalLlmBenchmark(modelId, loadElapsedMs, 0, 0.0, false, note)
             }
             stateRef.set(LocalLlmState.NEEDS_BENCHMARK)
             val start = System.nanoTime()
@@ -156,7 +170,21 @@ class LocalLlmCoordinator(
         }
     }
 
+    fun cancel() {
+        backend.cancel()
+    }
+
+    suspend fun close() {
+        backend.cancel()
+        try {
+            backend.close()
+        } finally {
+            stateRef.set(LocalLlmState.DISABLED)
+        }
+    }
+
     companion object {
+        const val MAX_MODEL_LOAD_MS = 120_000L
         const val MAX_WARMUP_MS = 45_000L
         const val MAX_OUTPUT_CHARS = 16_384
     }
