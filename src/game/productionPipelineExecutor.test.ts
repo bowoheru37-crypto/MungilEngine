@@ -671,10 +671,10 @@ test("explicit online raster generation fails closed instead of silently substit
     const prompt = 'A hand-painted crystal compass game prop';
     const director = buildPromptDirectorPackageFallback(prompt, {
       DimensionMode: '2D',
-      CameraPerspective: 'isometric',
+      CameraPerspective: 'side_scrolling',
       ArtStyle: 'hand_painted',
-      SkillMovement: 'none',
-      BehavioralStyle: 'mysterious',
+      SkillMovement: 'jump',
+      BehavioralStyle: 'heroic_guardian',
       DressStyle: 'not applicable',
       HairStyle: 'not applicable',
       ColorMood: 'indigo and warm brass',
