@@ -126,9 +126,9 @@ test('exports transformed world-space scene geometry to bounded OBJ and binary S
   const obj = exportObjectToObjAscii(root, 'Hero Scene');
   assert.match(obj, /^# Hero_Scene — MungilEngine OBJ Export/m);
   assert.match(obj, /^o Hero_Body$/m);
-  assert.match(obj, /^v 2\\.000000 3\\.000000 4\\.000000$/m);
-  assert.match(obj, /^vn 0\\.000000 0\\.000000 1\\.000000$/m);
-  assert.match(obj, /^f 1\\/\\/1 2\\/\\/1 3\\/\\/1$/m);
+  assert.ok(obj.includes('v 2.000000 3.000000 4.000000'));
+  assert.ok(obj.includes('vn 0.000000 0.000000 1.000000'));
+  assert.ok(obj.includes('f 1//1 2//1 3//1'));
 
   const stl = exportObjectToStlBinary(root);
   assert.equal(stl.byteLength, 84 + 50);
@@ -139,7 +139,6 @@ test('exports transformed world-space scene geometry to bounded OBJ and binary S
   assert.equal(view.getFloat32(100, true), 3);
   assert.equal(view.getFloat32(104, true), 4);
   geometry.dispose();
-  mesh.material.dispose();
 });
 
 test('OBJ and STL export reject non-finite geometry and degenerate triangles', () => {
