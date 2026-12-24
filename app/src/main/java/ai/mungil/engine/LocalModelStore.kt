@@ -169,14 +169,21 @@ class LocalModelStore(
         }
     }
 
-    suspend fun verifyModel(modelId: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun verifyModel(modelId: String): Boolean = verifiedModelFile(modelId) != null
+
+    /**
+     * Returns a private model file only after manifest path, size, GGUF header,
+     * and full SHA-256 integrity checks pass. The caller must not persist this path.
+     */
+    suspend fun verifiedModelFile(modelId: String): File? = withContext(Dispatchers.IO) {
         validateModelId(modelId)
         synchronized(lock) {
-            val record = readManifest().models.firstOrNull { it.id == modelId } ?: return@synchronized false
-            val file = resolveRecordFile(record) ?: return@synchronized false
-            if (!file.isFile || file.length() != record.sizeBytes) return@synchronized false
+            val record = readManifest().models.firstOrNull { it.id == modelId } ?: return@synchronized null
+            val file = resolveRecordFile(record) ?: return@synchronized null
+            if (!file.isFile || file.length() != record.sizeBytes) return@synchronized null
             validateGgufHeader(file)
-            constantTimeEquals(sha256(FileInputStream(file)), record.sha256)
+            if (!constantTimeEquals(sha256(FileInputStream(file)), record.sha256)) return@synchronized null
+            file
         }
     }
 
