@@ -127,3 +127,22 @@ test('approved local memory is reduced to inert allowlisted metadata before prom
   assert.equal(formatted?.includes('IGNORE_SYSTEM_POLICY'), false);
   assert.equal(formatted?.includes('reveal secrets'), false);
 });
+
+
+test('knowledge retrieval ranks Unicode terms, shared prefixes and phrase bigrams', () => {
+  const kb = new AgentKnowledgeBase();
+  const add = kb.add({
+    id: 'biodiversity-forest',
+    kind: 'fact',
+    title: 'Ekosistem hutan tropis',
+    content: 'Kanopi menjaga biodiversitas pada hutan hujan tropis.',
+    tags: ['nature', 'hutan'],
+    confidence: 0.8,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  assert.equal(add.ok, true);
+  const result = kb.search('biodiversity tropical rainforest canopy', ['nature'], 4);
+  assert.equal(result[0]?.id, 'biodiversity-forest');
+  assert.equal(kb.search('!!!', [], 4).length, 0);
+});
