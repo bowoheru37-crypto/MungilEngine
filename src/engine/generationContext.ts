@@ -63,7 +63,7 @@ const ALLOWED_KEYS = new Set(Object.keys(STRING_LIMITS));
 
 function boundedString(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== 'string') return fallback;
-  const normalized = value.replace(/[\\u0000-\\u001f\\u007f]/g, '').trim();
+  const normalized = value.replace(/[\u0000-\u001f\u007f]/g, '').trim();
   return normalized ? truncateCodePoints(normalized, maxLength) : fallback;
 }
 
@@ -94,7 +94,7 @@ export function validateGenerationContextInput(value: unknown): string | null {
     const limit = STRING_LIMITS[key];
     if (limit === undefined || !ALLOWED_KEYS.has(key)) return 'unknown property: ' + key;
     if (typeof candidate !== 'string') return key + ': expected string';
-    if (/[\\u0000-\\u001f\\u007f]/.test(candidate)) return key + ': contains control characters';
+    if (/[\u0000-\u001f\u007f]/.test(candidate)) return key + ': contains control characters';
     if (countCodePoints(candidate) > limit) return key + ': string too long';
     if (key === 'CameraPerspective' && !(CAMERA_PERSPECTIVES as readonly string[]).includes(candidate)) return key + ': unsupported value';
     if (key === 'ArtStyle' && !(ART_STYLES as readonly string[]).includes(candidate)) return key + ': unsupported value';
