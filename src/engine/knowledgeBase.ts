@@ -219,11 +219,16 @@ export class AgentKnowledgeBase {
   }
 
   searchApprovedPatterns(query: string, tags: readonly string[] = [], limit = 4): readonly KnowledgeEntry[] {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 32) return [];
+    const topicalTags = tags.filter((tag) => tag !== 'generator');
+    const minimumTopicHits = topicalTags.length >= 2 ? 2 : topicalTags.length;
     const scoped = new AgentKnowledgeBase(this.limits);
     for (const entry of this.entries.values()) {
       if (entry.kind === 'pattern' && entry.tags.includes('user-approved')) scoped.add(entry);
     }
-    const matches = scoped.search(query, tags, limit);
+    const matches = scoped.search(query, tags, Math.min(32, limit * 2))
+      .filter((entry) => topicalTags.filter((tag) => entry.tags.includes(tag)).length >= minimumTopicHits)
+      .slice(0, limit);
     for (const match of matches) {
       const current = this.entries.get(match.id);
       if (current) {
