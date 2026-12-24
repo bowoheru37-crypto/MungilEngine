@@ -31,6 +31,7 @@ test('creative task seeds vary across fresh runs, replay within a run, and remai
   assert.notEqual(first, secondRun, 'a fresh run must not reuse the previous creative seed');
   assert.equal(first, resumed, 'resume must preserve the original creative seed');
   assert.equal(first, resumedAgain, 'multiple resumes must preserve the original creative seed');
+  assert.notEqual(first, deriveProductionTaskSeed({ ...task, prompt: task.prompt + ' with a silver observatory' }, 'run_alpha'), 'task prompt changes must invalidate the creative seed');
   assert.ok(Number.isInteger(first) && first >= 0 && first <= 0xffff_ffff);
 });
 
