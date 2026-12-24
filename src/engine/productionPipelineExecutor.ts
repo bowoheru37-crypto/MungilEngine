@@ -28,6 +28,7 @@ import {
   type GenerationArtifactModalityMetrics,
   type GenerationMaturityLevel,
 } from './generationContracts.ts';
+import { ENGINE_TO_ART_STYLE } from './artStyles.ts';
 import { buildCreativeVariationPlan, formatCreativeVariationBrief } from './creativeVariation.ts';
 import { createForgedImageFromPrompt } from './imageForge.ts';
 import { compileMungilSource } from './mungilLang.ts';
@@ -401,9 +402,22 @@ async function defaultOfflineTaskExecutor(
     try {
       const { composeProceduralScene, compileSceneArtifact, compileSceneGlb } = await import('./sceneCompositor.ts');
       const brief = extractHumanoidGenerationBrief(task.prompt) || task.prompt;
+      const sceneCreativePlan = buildCreativeVariationPlan({
+        prompt: brief,
+        seed: seed >>> 0,
+        variationIndex: seed >>> 0,
+      });
+      const sceneVariationDirection = formatCreativeVariationBrief(sceneCreativePlan, { compact: true });
+      const creativeBrief = brief + '\n\nCREATIVE VARIATION DIRECTION: ' + sceneVariationDirection;
       const targetWidth = 640;
       const targetHeight = 360;
-      const scene = composeProceduralScene({ prompt: brief, seed: seed >>> 0, width: targetWidth, height: targetHeight });
+      const scene = composeProceduralScene({
+        prompt: creativeBrief,
+        seed: seed >>> 0,
+        width: targetWidth,
+        height: targetHeight,
+        artStyle: ENGINE_TO_ART_STYLE[sceneCreativePlan.styleId],
+      });
       if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
       const glb = await compileSceneGlb(scene);
       if (glb.byteLength < 1 || glb.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
@@ -479,7 +493,7 @@ async function defaultOfflineTaskExecutor(
           });
         }
 
-        const generationPrompt = brief + '\nComplete playable environment scene. Wide establishing composition, coherent foreground, midground, distant background, terrain and architecture. Never return a single enlarged character sprite.';
+        const generationPrompt = creativeBrief + '\nComplete playable environment scene. Wide establishing composition, coherent foreground, midground, distant background, terrain and architecture. Never return a single enlarged character sprite.';
         const generationOptions = candidates.map(candidate => ({
           provider: candidate.provider,
           ...(candidate.model ? { model: candidate.model } : {}),
@@ -487,7 +501,7 @@ async function defaultOfflineTaskExecutor(
           prompt: generationPrompt,
           negativePrompt: 'single sprite, character portrait, icon, isolated object, cropped environment, text, watermark',
           seed: seed >>> 0,
-          variationSalt: context.attempt,
+          variationSalt: seed >>> 0,
           width: 1024,
           height: 576,
           aspectRatio: '16:9',
@@ -586,7 +600,7 @@ async function defaultOfflineTaskExecutor(
             const startedAt = Date.now();
             const raw = await context.sceneProvider({
               task,
-              brief,
+              brief: creativeBrief,
               seed: seed >>> 0,
               width: targetWidth,
               height: targetHeight,
@@ -735,7 +749,8 @@ async function defaultOfflineTaskExecutor(
         ],
         summary: 'Composed layered environment (' + scene.objects.length + ' semantic props, ' +
           scene.layers.length + ' depth layers, ' + scene.tilemap.width + 'x' + scene.tilemap.height +
-          ' runtime tiles). ' + imageSummary + ' GLB includes ' + glb.meshCount +
+          ' runtime tiles). Creative variation ' + sceneCreativePlan.variantSignature +
+          ' (' + sceneCreativePlan.styleLabel + '). ' + imageSummary + ' GLB includes ' + glb.meshCount +
           ' meshes and ' + glb.materialCount + ' PBR materials; GLB preflight and SHA-256 passed.',
       };
     } catch (error) {
