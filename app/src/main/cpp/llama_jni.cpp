@@ -30,15 +30,18 @@ struct Session {
     llama_context * context = nullptr;
     llama_batch_ext * batch = nullptr;
     const llama_vocab * vocab = nullptr;
+    bool counted_as_active = false;
 
     ~Session() {
         if (batch != nullptr) llama_batch_ext_free(batch);
         if (context != nullptr) llama_free(context);
         if (model != nullptr) llama_model_free(model);
+        if (counted_as_active) g_active_sessions.fetch_sub(1, std::memory_order_relaxed);
     }
 };
 
 std::mutex g_sessions_mutex;
+std::atomic<int> g_active_sessions{0};
 std::unordered_map<jlong, std::shared_ptr<Session>> g_sessions;
 std::atomic<jlong> g_next_session{1};
 std::once_flag g_backend_init_once;
@@ -148,16 +151,20 @@ extern "C" JNIEXPORT jlong JNICALL
 Java_ai_mungil_engine_LlamaCppNative_nativeCreate(JNIEnv * env, jobject) {
     try {
         std::call_once(g_backend_init_once, [] { llama_backend_init(); });
-        auto session = std::make_shared<Session>();
         const jlong handle = g_next_session.fetch_add(1, std::memory_order_relaxed);
         if (handle <= 0) {
             throw_java(env, "java/lang/IllegalStateException", "Native model handle space exhausted.");
             return 0;
         }
-        {
-            std::lock_guard<std::mutex> guard(g_sessions_mutex);
-            g_sessions.emplace(handle, std::move(session));
+        std::lock_guard<std::mutex> guard(g_sessions_mutex);
+        if (g_active_sessions.load(std::memory_order_relaxed) != 0) {
+            throw_java(env, "java/lang/IllegalStateException", "Only one in-process model may be resident on this device.");
+            return 0;
         }
+        auto session = std::make_shared<Session>();
+        session->counted_as_active = true;
+        g_active_sessions.fetch_add(1, std::memory_order_relaxed);
+        g_sessions.emplace(handle, std::move(session));
         return handle;
     } catch (const std::exception & error) {
         throw_java(env, "java/lang/IllegalStateException", error.what());
