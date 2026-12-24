@@ -907,6 +907,14 @@ export function countCodePoints(value: string): number {
   return count;
 }
 
+/** Bijective 32-bit SplitMix finalizer shared by deterministic generation pipelines. */
+export function splitMix32(value: number): number {
+  let z = ((value >>> 0) + 0x9e3779b9) >>> 0;
+  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
+  return (z ^ (z >>> 16)) >>> 0;
+}
+
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
