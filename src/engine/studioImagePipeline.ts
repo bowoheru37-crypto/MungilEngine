@@ -1,4 +1,4 @@
-import { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
+import { ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
 export { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE } from './artStyles.ts';
 import {
   buildCreativeVariationPlan,
