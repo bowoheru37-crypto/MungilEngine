@@ -67,8 +67,9 @@ class LlamaCppJniBackend(
         if (!LlamaCppNative.isAvailable) return@withLock false
         if (handle.get() != 0L) return@withLock true
 
+        val modelRecord = store.findModel(modelId) ?: return@withLock false
+        if (!store.hasSafeMemoryBudget(modelRecord.sizeBytes)) return@withLock false
         val modelFile = store.verifiedModelFile(modelId) ?: return@withLock false
-        if (!store.hasSafeMemoryBudget(modelFile)) return@withLock false
         val nativeHandle = try {
             LlamaCppNative.nativeCreate()
         } catch (_: LinkageError) {
