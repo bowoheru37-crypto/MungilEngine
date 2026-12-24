@@ -1,4 +1,4 @@
-import { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE, getStyleSpec, mapArtStyleToEngineId } from './artStyles.ts';
+import { ENGINE_TO_ART_STYLE, getStyleSpec, mapArtStyleToEngineId } from './artStyles.ts';
 export { mapArtStyleToEngineId } from './artStyles.ts';
 import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
