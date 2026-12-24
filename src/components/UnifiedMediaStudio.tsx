@@ -1819,7 +1819,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [localKnowledgeRevision, setLocalKnowledgeRevision] = useState(0);
   const conceptPipelineAbortRef = useRef<AbortController | null>(null);
 
-  const conceptPlanPreview = useMemo(() => {
+  const buildConceptPlan = (variationSalt: number) => {
     const prompt = conceptPrompt.trim() || 'Lantern Guardian';
     const storage = getLocalKnowledgeStorage();
     const localMemory = loadLocalAgentKnowledgeBase(storage);
@@ -1837,7 +1837,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     return compileGameProductionRequest({
       prompt: promptWithMemory,
       seed: conceptSeed,
-      variationSalt: conceptSalt,
+      variationSalt,
       platform: 'web',
       adaptiveOptions: {
         platform: 'web',
@@ -1846,13 +1846,18 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         scope: 'vertical_slice',
       },
     });
-  }, [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle, localKnowledgeRevision]);
+  };
+
+  const conceptPlanPreview = useMemo(
+    () => buildConceptPlan(conceptSalt),
+    [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle, localKnowledgeRevision],
+  );
 
   useEffect(() => {
     conceptPipelineAbortRef.current?.abort();
     setConceptPipelineReport(null);
     setLocalLearningStatus(null);
-  }, [conceptPrompt, conceptSeed, conceptSalt, conceptDim, conceptStyle]);
+  }, [conceptPrompt, conceptSeed, conceptDim, conceptStyle]);
 
   const handleSaveLearningLocally = () => {
     if (!conceptPipelineReport?.ok) return;
@@ -1907,12 +1912,17 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
   const handleRunConceptPipeline = async () => {
     if (conceptPipelineBusy) return;
+    // A fresh salt gives every explicit Prepare run a new deterministic interpretation,
+    // while retaining reproducibility through the recorded seed + variation salt.
+    const nextSalt = allocateVariationSalt();
+    const runPlan = buildConceptPlan(nextSalt);
+    setConceptSalt(nextSalt);
     const controller = new AbortController();
     conceptPipelineAbortRef.current = controller;
     setConceptPipelineBusy(true);
     setConceptFeedback('Building preview…');
     try {
-      const report = await executeProductionPipeline(conceptPlanPreview, {
+      const report = await executeProductionPipeline(runPlan, {
         signal: controller.signal,
         maxAttempts: 2,
       });
