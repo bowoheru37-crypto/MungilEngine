@@ -123,6 +123,42 @@ function normalizedText(value: string, max: number): boolean {
   );
 }
 
+function tokenizeKnowledgeText(value: string): string[] {
+  return value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}._-]+/gu, ' ')
+    .split(/\s+/)
+    .filter((token) => token.length >= 2)
+    .slice(0, 256);
+}
+
+function buildKnowledgeVector(tokens: readonly string[]): Map<string, number> {
+  const vector = new Map<string, number>();
+  const add = (key: string, weight: number) => vector.set(key, (vector.get(key) ?? 0) + weight);
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    add(token, 1);
+    const next = tokens[index + 1];
+    if (next) add(token + '_' + next, 0.6);
+    if (token.length >= 4) add('p:' + token.slice(0, 4), 0.35);
+  }
+  return vector;
+}
+
+function cosineKnowledgeSimilarity(a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): number {
+  let dot = 0;
+  let magnitudeA = 0;
+  let magnitudeB = 0;
+  for (const [key, value] of a) {
+    magnitudeA += value * value;
+    dot += value * (b.get(key) ?? 0);
+  }
+  for (const value of b.values()) magnitudeB += value * value;
+  if (magnitudeA === 0 || magnitudeB === 0) return 0;
+  return dot / (Math.sqrt(magnitudeA) * Math.sqrt(magnitudeB));
+}
+
 export class AgentKnowledgeBase {
   private readonly entries = new Map<string, KnowledgeEntry>();
   private readonly limits: KnowledgeLimits;
@@ -241,15 +277,20 @@ export class AgentKnowledgeBase {
     ) {
       return [];
     }
-    const terms = query.toLowerCase().split(/[^a-z0-9_+-]+/).filter(Boolean);
+    const queryTokens = tokenizeKnowledgeText(query);
+    const queryVector = buildKnowledgeVector(queryTokens);
     const ranked = [...this.entries.values()]
       .map((entry) => {
-        const haystack = `${entry.title} ${entry.content} ${entry.tags.join(' ')}`.toLowerCase();
+        const haystack = (entry.title + ' ' + entry.content + ' ' + entry.tags.join(' ')).toLowerCase();
         const tagHits = tags.filter((tag) => entry.tags.includes(tag)).length;
-        const termHits = terms.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
-        return { entry, score: termHits * 3 + tagHits * 5 + entry.confidence };
+        const exactHits = queryTokens.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
+        const similarity = cosineKnowledgeSimilarity(
+          queryVector,
+          buildKnowledgeVector(tokenizeKnowledgeText(entry.title + ' ' + entry.content + ' ' + entry.tags.join(' '))),
+        );
+        return { entry, score: similarity * 8 + exactHits * 1.5 + tagHits * 5 + entry.confidence };
       })
-      .filter((item) => item.score > 0 && (item.score - item.entry.confidence > 0))
+      .filter((item) => item.score > 0 && item.score - item.entry.confidence > 0)
       .sort((a, b) => b.score - a.score || b.entry.updatedAt - a.entry.updatedAt)
       .slice(0, limit);
 
