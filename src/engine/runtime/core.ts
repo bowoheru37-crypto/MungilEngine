@@ -937,7 +937,7 @@ export function selectCyclePermutationIndex(
   cycleMultiplier: number,
   stepSalt: number,
 ): number {
-  if (!Number.isInteger(length) || length < 1 || !Number.isFinite(index)) return -1;
+  if (!Number.isInteger(length) || length < 1) return -1;
   const normalizedIndex = Math.floor(index) >>> 0;
   const cycle = Math.floor(normalizedIndex / length);
   const position = normalizedIndex % length;
