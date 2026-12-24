@@ -1251,6 +1251,24 @@ export function buildSpatialPcm16Wav(
 }
 
 export type RetroSfxPreset = 'coin' | 'laser' | 'jump' | 'explosion' | 'powerup' | 'hit' | 'select' | 'fanfare';
+/**
+ * Maps an event-oriented SFX brief to the closest supported offline synthesis preset.
+ * The mapping is deterministic and intentionally small; it never treats voice direction
+ * or ambience as a sound-effect request.
+ */
+export function inferRetroSfxPreset(prompt: string): RetroSfxPreset {
+  const normalized = prompt.normalize('NFC').toLowerCase();
+  if (/\b(explosion|explode|blast|bomb|detonation|ledakan|meledak|bom)\b/.test(normalized)) return 'explosion';
+  if (/\b(victory|fanfare|triumph|level.?up|achievement|celebration|menang|kemenangan|juara|naik level)\b/.test(normalized)) return 'fanfare';
+  if (/\b(heal|healing|health|restore|restoration|potion|power.?up|buff|upgrade|repair|pulih|sembuh|ramuan|perbaiki|perbaikan)\b/.test(normalized)) return 'powerup';
+  if (/\b(coin|pickup|pick.?up|collect|collectible|shard|gem|token|energy.?cell|koin|ambil|mengambil|permata|pecahan)\b/.test(normalized)) return 'coin';
+  if (/\b(laser|blaster|plasma|beam|projectile|shoot|shot|tembak|menembak|sinar energi)\b/.test(normalized)) return 'laser';
+  if (/\b(jump|leap|hop|dash|dodge|evade|lompat|melompat|menghindar|hindaran)\b/.test(normalized)) return 'jump';
+  if (/\b(select|click|button|menu|ui|hover|klik|pilih|tombol|navigasi)\b/.test(normalized)) return 'select';
+  if (/\b(attack|hit|strike|impact|punch|slash|sword|damage|serang|tebas|pukul|tabrak|benturan|serangan)\b/.test(normalized)) return 'hit';
+  return 'hit';
+}
+
 
 export interface RetroSfxWavResult {
   readonly preset: RetroSfxPreset;
