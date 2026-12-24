@@ -245,7 +245,7 @@ test('explicit creative overrides remain locked and invalid variation inputs fai
   assert.equal(locked.styleId, 'watercolor');
   assert.equal(locked.camera, 'wide-cinematic');
   assert.equal(locked.palette, 'earth-muted');
-  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: Number.NaN, variationIndex: 0 }), /CREATIVE_SEED_MUST_BE_A_SAFE_INTEGER/);
+  assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: Number.NaN, variationIndex: 0 }), /CREATIVE_SEED_MUST_BE_UINT32/);
   assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: -1 }), /CREATIVE_VARIATION_INDEX_MUST_BE_A_NON_NEGATIVE_SAFE_INTEGER/);
   assert.throws(() => buildCreativeVariationPlan({ prompt: 'hero', seed: 1, variationIndex: 0, styleId: 'unknown' as never }), /CREATIVE_STYLE_ID_UNSUPPORTED/);
 });
