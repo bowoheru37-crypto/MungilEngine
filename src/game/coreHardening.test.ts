@@ -60,6 +60,7 @@ import { WebGL2PbrMeshRenderer } from '../engine/webgl2Backend';
 import {
   clamp,
   smoothstep,
+  splitMix32,
   clampByte,
   clampFinite,
   clampInt,
@@ -876,6 +877,14 @@ test('shared printable ASCII secret validator enforces canonical length and char
   assert.equal(isValidPrintableAsciiSecret(undefined), false);
 });
 
+
+test('canonical SplitMix32 preserves unsigned 32-bit output vectors', () => {
+  assert.equal(splitMix32(0), 2462723854);
+  assert.equal(splitMix32(1), 2527132011);
+  assert.equal(splitMix32(0xffffffff), 920564995);
+  assert.equal(splitMix32(0x12345678), 74866922);
+  assert.equal(splitMix32(-1), splitMix32(0xffffffff));
+});
 
 test('canonical runtime smoothstep preserves clamping, cubic easing, and minimum edge-span behavior', () => {
   assert.equal(smoothstep(0, 1, -1), 0);
