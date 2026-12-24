@@ -610,8 +610,8 @@ test("image, sprite and texture production tasks use the opt-in provider path an
     const director = buildPromptDirectorPackageFallback(prompt, {
       DimensionMode: '2D',
       CameraPerspective: 'side_scrolling',
-      ArtStyle: 'hand_painted',
-      SkillMovement: 'jump',
+      ArtStyle: 'watercolor_hand',
+      SkillMovement: 'aerial_leap',
       BehavioralStyle: 'heroic_guardian',
       DressStyle: 'weathered ranger coat with practical leather gear',
       HairStyle: 'short dark hair',
@@ -675,8 +675,8 @@ test("explicit online raster generation fails closed instead of silently substit
     const director = buildPromptDirectorPackageFallback(prompt, {
       DimensionMode: '2D',
       CameraPerspective: 'side_scrolling',
-      ArtStyle: 'hand_painted',
-      SkillMovement: 'jump',
+      ArtStyle: 'watercolor_hand',
+      SkillMovement: 'aerial_leap',
       BehavioralStyle: 'heroic_guardian',
       DressStyle: 'not applicable',
       HairStyle: 'not applicable',
