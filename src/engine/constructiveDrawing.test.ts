@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildConstructiveDrawingPlan,
+  generateConstructiveFaceLandmarks68,
+  sampleConstructiveFbm2D,
+  sampleConstructiveValueNoise2D,
+  sampleConstructiveVoronoi2D,
+  solveConstructiveTwoBoneIk2D,
   inferDrawingCategory,
   inferShapeLanguage,
 } from './constructiveDrawing.ts';
@@ -300,4 +305,30 @@ test('PixiJS export metadata reuses canonical atlas frame coordinates and reject
     ok: false, error: 'ATLAS_PAGE_NOT_FOUND',
   });
   assert.equal(buildPixiSpritesheetManifest(packed.atlas, 0, 'bad\nname.png').ok, false);
+});
+
+
+test('GenQ Loomis math adapter supplies bounded two-bone IK and a complete 68-point face scaffold', () => {
+  const reachable = solveConstructiveTwoBoneIk2D(0, 0, 6, 0, 4, 4, 1);
+  assert.equal(reachable.clamped, false);
+  assert.ok(Math.abs(Math.hypot(reachable.elbow.x, reachable.elbow.y) - 4) < 1e-8);
+  assert.ok(Math.abs(Math.hypot(reachable.end.x - reachable.elbow.x, reachable.end.y - reachable.elbow.y) - 4) < 1e-8);
+  const unreachable = solveConstructiveTwoBoneIk2D(0, 0, 100, 0, 4, 4, -1);
+  assert.equal(unreachable.clamped, true);
+  assert.ok(Math.hypot(unreachable.end.x, unreachable.end.y) < 8);
+  assert.equal(generateConstructiveFaceLandmarks68(100, 80, 30).length, 68);
+  assert.equal(generateConstructiveFaceLandmarks68(100, 80, 30, 0.4, 0.1, 'smile').length, 68);
+  assert.throws(() => solveConstructiveTwoBoneIk2D(0, 0, 1, 1, 0, 4), /DRAWING_IK_BONE_LENGTHS_MUST_BE_POSITIVE/);
+  assert.throws(() => generateConstructiveFaceLandmarks68(0, 0, -1), /DRAWING_FACE_RADIUS_MUST_BE_POSITIVE/);
+});
+
+test('GenQ-derived procedural material fields are deterministic, seed-sensitive and bounded', () => {
+  const sample = sampleConstructiveValueNoise2D(1.25, -2.75, 91);
+  assert.equal(sample, sampleConstructiveValueNoise2D(1.25, -2.75, 91));
+  assert.notEqual(sample, sampleConstructiveValueNoise2D(1.25, -2.75, 92));
+  const fbm = sampleConstructiveFbm2D(2.1, 3.4, 5, 91);
+  assert.ok(fbm >= 0 && fbm <= 1);
+  const voronoi = sampleConstructiveVoronoi2D(2.1, 3.4, 91);
+  assert.ok(voronoi >= 0 && voronoi <= 1);
+  assert.throws(() => sampleConstructiveFbm2D(0, 0, 9, 1), /DRAWING_FBM_OCTAVES_OUT_OF_RANGE/);
 });
