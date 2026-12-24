@@ -11,8 +11,10 @@ const WABT_MODULE_RE = /(?:^|[\\/])node_modules[\\/]+wabt[\\/]/;
 function wabtBrowserFsStubPlugin() {
   return {
     name: 'mungil-wabt-browser-fs-stub',
+    // Resolve before Vite's browser-externalization pass sees WABT's CommonJS fs branch.
+    enforce: 'pre' as const,
     resolveId(source: string, importer?: string) {
-      if (source === 'fs' && importer && WABT_MODULE_RE.test(importer)) {
+      if ((source === 'fs' || source === 'node:fs') && importer && WABT_MODULE_RE.test(importer)) {
         return BROWSER_FS_STUB;
       }
       return null;
