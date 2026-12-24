@@ -446,3 +446,151 @@ export function createMungilVideoSdk(options: MungilVideoSdkOptions = {}): Mungi
     },
   };
 }
+
+/**
+ * Provider-neutral timed subtitle interchange shared by the Mungil video pipeline.
+ * This deliberately handles cue data only; it does not introduce a second timeline
+ * renderer, storyboard model, or media editor.
+ */
+export const MUNGIL_VIDEO_MAX_SUBTITLE_FILE_CHARS = 256_000;
+export const MUNGIL_VIDEO_MAX_SUBTITLE_CUES = 128;
+export const MUNGIL_VIDEO_MAX_SUBTITLE_TEXT_CHARS = 4_000;
+export const MUNGIL_VIDEO_MAX_SUBTITLE_DURATION_MS = 24 * 60 * 60 * 1_000;
+
+export interface MungilVideoSubtitleCue {
+  readonly id: string;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly text: string;
+}
+
+export type MungilVideoSubtitleParseResult =
+  | Readonly<{ ok: true; cues: readonly MungilVideoSubtitleCue[] }>
+  | Readonly<{ ok: false; code: string; error: string }>;
+
+function validSubtitleCue(value: unknown): value is MungilVideoSubtitleCue {
+  if (!isPlainRecord(value)) return false;
+  const cue = value as Record<string, unknown>;
+  return typeof cue.id === 'string' &&
+    cue.id.length > 0 && cue.id.length <= 64 &&
+    Number.isSafeInteger(cue.startMs) && (cue.startMs as number) >= 0 &&
+    Number.isSafeInteger(cue.endMs) && (cue.endMs as number) > (cue.startMs as number) &&
+    (cue.endMs as number) <= MUNGIL_VIDEO_MAX_SUBTITLE_DURATION_MS &&
+    typeof cue.text === 'string' && cue.text.trim().length > 0 &&
+    cue.text.length <= MUNGIL_VIDEO_MAX_SUBTITLE_TEXT_CHARS &&
+    !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(cue.text);
+}
+
+function sortedSubtitleCues(cues: readonly MungilVideoSubtitleCue[]): MungilVideoSubtitleCue[] {
+  if (!Array.isArray(cues) || cues.length > MUNGIL_VIDEO_MAX_SUBTITLE_CUES) {
+    throw new RangeError('VIDEO_SUBTITLE_CUE_LIMIT_EXCEEDED');
+  }
+  const copy = cues.map((cue) => {
+    if (!validSubtitleCue(cue)) throw new TypeError('VIDEO_SUBTITLE_CUE_INVALID');
+    return Object.freeze({ id: cue.id, startMs: cue.startMs, endMs: cue.endMs, text: cue.text });
+  });
+  return copy.sort((a, b) => a.startMs - b.startMs || a.endMs - b.endMs || a.id.localeCompare(b.id));
+}
+
+function formatSubtitleTimestamp(milliseconds: number, decimalSeparator: ',' | '.'): string {
+  if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 ||
+      milliseconds > MUNGIL_VIDEO_MAX_SUBTITLE_DURATION_MS) {
+    throw new RangeError('VIDEO_SUBTITLE_TIMESTAMP_INVALID');
+  }
+  const hours = Math.floor(milliseconds / 3_600_000);
+  const minutes = Math.floor((milliseconds % 3_600_000) / 60_000);
+  const seconds = Math.floor((milliseconds % 60_000) / 1_000);
+  const millis = milliseconds % 1_000;
+  return String(hours).padStart(2, '0') + ':' +
+    String(minutes).padStart(2, '0') + ':' +
+    String(seconds).padStart(2, '0') + decimalSeparator +
+    String(millis).padStart(3, '0');
+}
+
+function parseSubtitleTimestamp(raw: string): number | null {
+  const match = /^(?:(\d{2,}):)?(\d{2}):(\d{2})[,.](\d{3})$/.exec(raw.trim());
+  if (!match) return null;
+  const hours = match[1] === undefined ? 0 : Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  const milliseconds = Number(match[4]);
+  if (![hours, minutes, seconds, milliseconds].every(Number.isSafeInteger) ||
+      hours > 24 || minutes > 59 || seconds > 59 || milliseconds > 999) return null;
+  const value = ((hours * 60 + minutes) * 60 + seconds) * 1_000 + milliseconds;
+  return Number.isSafeInteger(value) && value <= MUNGIL_VIDEO_MAX_SUBTITLE_DURATION_MS ? value : null;
+}
+
+/** Build a UTF-8 SRT document from bounded, validated subtitle cues. */
+export function buildMungilSrtSubtitles(cues: readonly MungilVideoSubtitleCue[]): string {
+  const sorted = sortedSubtitleCues(cues);
+  return sorted.map((cue, index) =>
+    String(index + 1) + '\n' +
+    formatSubtitleTimestamp(cue.startMs, ',') + ' --> ' +
+    formatSubtitleTimestamp(cue.endMs, ',') + '\n' + cue.text
+  ).join('\n\n') + (sorted.length > 0 ? '\n' : '');
+}
+
+/** Build a WebVTT document from the same canonical cue representation as SRT. */
+export function buildMungilWebVttSubtitles(cues: readonly MungilVideoSubtitleCue[]): string {
+  const sorted = sortedSubtitleCues(cues);
+  const body = sorted.map((cue) =>
+    formatSubtitleTimestamp(cue.startMs, '.') + ' --> ' +
+    formatSubtitleTimestamp(cue.endMs, '.') + '\n' + cue.text
+  ).join('\n\n');
+  return 'WEBVTT\n\n' + body + (sorted.length > 0 ? '\n' : '');
+}
+
+/**
+ * Parse SRT or WebVTT into provider-neutral cues. Invalid individual blocks are
+ * skipped; unbounded files, excessive cue counts, and files with no valid cues
+ * fail closed. Cue IDs are deterministic so import/replay does not add entropy.
+ */
+export function parseMungilVideoSubtitles(content: string): MungilVideoSubtitleParseResult {
+  if (typeof content !== 'string' || content.length === 0) {
+    return { ok: false, code: 'VIDEO_SUBTITLE_EMPTY', error: 'Subtitle content is empty.' };
+  }
+  if (content.length > MUNGIL_VIDEO_MAX_SUBTITLE_FILE_CHARS) {
+    return { ok: false, code: 'VIDEO_SUBTITLE_FILE_TOO_LARGE', error: 'Subtitle content exceeds the configured size limit.' };
+  }
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(content.replace(/\r\n?/g, '\n'))) {
+    return { ok: false, code: 'VIDEO_SUBTITLE_CONTROL_CHARACTER', error: 'Subtitle content contains unsupported control characters.' };
+  }
+
+  const normalized = content
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/^WEBVTT[^\n]*(?:\n|$)/i, '');
+  const blocks = normalized.split(/\n{2,}/).map((block) => block.trim()).filter(Boolean);
+  const cues: MungilVideoSubtitleCue[] = [];
+
+  for (const block of blocks) {
+    if (/^(NOTE|STYLE|REGION)(?:\s|$)/i.test(block)) continue;
+    const lines = block.split('\n');
+    const timingIndex = lines.findIndex((line) => line.includes('-->'));
+    if (timingIndex < 0) continue;
+    const timing = lines[timingIndex]!.split('-->');
+    if (timing.length !== 2) continue;
+    const startMs = parseSubtitleTimestamp(timing[0]!);
+    const endToken = timing[1]!.trim().split(/\s+/)[0] ?? '';
+    const endMs = parseSubtitleTimestamp(endToken);
+    if (startMs === null || endMs === null || endMs <= startMs) continue;
+
+    const text = lines.slice(timingIndex + 1).join('\n').trim();
+    if (!text || text.length > MUNGIL_VIDEO_MAX_SUBTITLE_TEXT_CHARS ||
+        /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)) continue;
+    cues.push(Object.freeze({
+      id: 'subtitle_' + String(cues.length + 1).padStart(3, '0'),
+      startMs,
+      endMs,
+      text,
+    }));
+    if (cues.length > MUNGIL_VIDEO_MAX_SUBTITLE_CUES) {
+      return { ok: false, code: 'VIDEO_SUBTITLE_CUE_LIMIT_EXCEEDED', error: 'Subtitle file contains too many cues.' };
+    }
+  }
+
+  if (cues.length === 0) {
+    return { ok: false, code: 'VIDEO_SUBTITLE_NO_VALID_CUES', error: 'No valid SRT or WebVTT cues were found.' };
+  }
+  return { ok: true, cues: Object.freeze(cues) };
+}
