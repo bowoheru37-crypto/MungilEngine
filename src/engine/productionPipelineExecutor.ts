@@ -807,7 +807,7 @@ async function defaultOfflineTaskExecutor(
           seed: seed >>> 0,
           variationIndex: 0,
         });
-        const variationAppendix = '\n\nCREATIVE VARIATION DIRECTION: ' + formatCreativeVariationBrief(creativePlan);
+        const variationAppendix = '\n\nCREATIVE VARIATION DIRECTION: ' + formatCreativeVariationBrief(creativePlan, { compact: true, includeConstraints: false });
         const providerPrompt = task.prompt.length + variationAppendix.length <= 8_192
           ? task.prompt + variationAppendix
           : task.prompt;
