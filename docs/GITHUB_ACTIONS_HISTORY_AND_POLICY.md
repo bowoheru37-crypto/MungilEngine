@@ -1,3 +1,32 @@
+# Current audit checkpoint — 24 December 2026
+
+**Canonical main:** `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`.
+
+| Workflow / PR | Run | Result |
+|---|---:|---|
+| Main Cloud Run image + smoke | [51542170241](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170241) | PASS |
+| Main Android CI | [51542170409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170409) | Workflow pass; path scope determines Android build/instrumentation/API21 |
+| Main Web/TypeScript | [51542170302](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170302) | In progress at checkpoint |
+| PR #681 exact head | [51540332769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51540332769) | PASS — Node 22/24/26, tests, type-check, lint, build, audit and security scans |
+| PR #681 Cloud Run | [51540332820](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51540332820) | PASS — image and HTTP smoke |
+| PR #679 exact head | [51541338020](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541338020) | PASS — Node 22/24/26 and CodeQL |
+| PR #679 Cloud Run | [51541338022](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541338022) | PASS — image and HTTP smoke |
+| PR #680 pre-refresh Web | [51542308732](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542308732) | PASS — Node 22/24/26 |
+| PR #680 pre-refresh Android | [51542308747](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542308747) | PASS at workflow level; docs-only path scope |
+| PR #677 previous head Web | [51541948364](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541948364) | FAIL — type-check found stale FLAC ASCII reader reference, fixed on newer head |
+| PR #677 previous head Cloud Run | [51541948425](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541948425) | PASS after duplicate UI import fix |
+
+## Dependency/lockfile repair
+
+PR #681 merged as `efffab09a99a2274bb1f8ab1a92e37c1eab9aafa`. Bun 1.4.5 frozen install and `bun audit` passed. The stale `@lmstudio/sdk` dependency was not restored. `@grpc/grpc-js` is pinned to `1.14.7`; exact-head Dependency Review passed.
+
+## PR inventory
+
+- Merged: #681 dependency/lockfile security; #679 ComfyUI accepted-job cancellation.
+- Open: #677 code consolidation; #680 documentation status synchronization.
+- Open issues: 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- Production remains HOLD until #677 and #110 acceptance gates are complete.
+
 # GitHub Actions Development History and Canonical Workflow Policy
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
