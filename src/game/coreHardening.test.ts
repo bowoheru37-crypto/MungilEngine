@@ -62,6 +62,7 @@ import {
   lerp,
   smoothstep,
   splitMix32,
+  selectCyclePermutationIndex,
   clampByte,
   clampFinite,
   clampInt,
@@ -903,4 +904,15 @@ test('canonical runtime lerp preserves linear interpolation and extrapolation se
   assert.equal(lerp(2, 4, 1), 4);
   assert.equal(lerp(2, 4, 1.5), 5);
   assert.ok(Number.isNaN(lerp(2, 4, Number.NaN)));
+});
+
+test('shared creative cycle permutation is deterministic and covers every index once per cycle', () => {
+  for (const length of [1, 2, 3, 7, 13, 18]) {
+    const first = Array.from({ length }, (_, index) => selectCyclePermutationIndex(length, index, 0x12345678, 0x2468, 0x9e3779b1, 0x1357));
+    const second = Array.from({ length }, (_, index) => selectCyclePermutationIndex(length, index, 0x12345678, 0x2468, 0x9e3779b1, 0x1357));
+    assert.deepEqual(first, second);
+    assert.deepEqual([...first].sort((a, b) => a - b), Array.from({ length }, (_, index) => index));
+    assert.ok(first.every((value) => value >= 0 && value < length));
+  }
+  assert.equal(selectCyclePermutationIndex(0, 0, 1, 2, 3, 4), -1);
 });
