@@ -2,35 +2,37 @@
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Canonical main SHA:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb`  
-**Latest main commit:** `docs: synchronize live audit and repository status` (PR #737 squash merge).  
+**Canonical main SHA:** `5fdebcd0fc45e30124a73d5f82c7f6884eadb5f6`  
+**Latest main commit:** `docs: record post-merge audit and issue reconciliation` (PR #738 squash merge).  
 **Authority:** this opening section owns live PR/issue/CI/release state. All dated sections below are historical evidence and must not override this inventory. Product direction and durable work-package acceptance remain in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
 
 ## Current GitHub inventory — verified 25 December 2026
 
-- **Open PRs: 0.** GitHub REST `GET /pulls?state=open` returned an empty collection after PR #737 was merged. The previous #680-only snapshot is obsolete.
+- **Open PRs: 0.** GitHub REST `GET /pulls?state=open` returned an empty collection after PR #738 was merged. The previous #680-only snapshot is obsolete.
 - **Open issues: 13** — [#106](https://github.com/bowoheru37-crypto/MungilEngine/issues/106), [#110](https://github.com/bowoheru37-crypto/MungilEngine/issues/110), [#113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113), [#114](https://github.com/bowoheru37-crypto/MungilEngine/issues/114), [#121](https://github.com/bowoheru37-crypto/MungilEngine/issues/121), [#134](https://github.com/bowoheru37-crypto/MungilEngine/issues/134), [#183](https://github.com/bowoheru37-crypto/MungilEngine/issues/183), [#265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265), [#328](https://github.com/bowoheru37-crypto/MungilEngine/issues/328), [#353](https://github.com/bowoheru37-crypto/MungilEngine/issues/353), [#382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382), [#445](https://github.com/bowoheru37-crypto/MungilEngine/issues/445), [#670](https://github.com/bowoheru37-crypto/MungilEngine/issues/670).
 - The recent implementation stream on the audited main includes merged PRs through #736, including GenQ selective integrations, provider-backed generation, creative variation, Loomis constructive drawing, Pixi atlas export, spatial audio, offline model/JNI work, 3D OBJ/STL export, subtitle/EDL interchange, browser-safety fixes, build splitting and offline audio task routing. Merge/close status must be read from GitHub, not inferred from a branch name.
 - Repository metadata confirms default branch `main`, public visibility, and connected GitHub access with admin/push permission.
 - **Branches: 731** across eight GitHub REST pages. This is inventory debt, not a deletion list. No branch has been deleted: branch reachability, unique commits, open-PR references, backup purpose and diff impact must be checked before pruning.
 
-## Mainline CI and package evidence — audited main SHA
+## Mainline CI and package evidence — audited main SHA `5fdebcd0`
 
-Post-merge run [51676820990](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676820990) (Web/TypeScript) was still running at this checkpoint. Android workflow [51676821055](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676821055) completed successfully at workflow level; its Android build, instrumentation and API 21 jobs were path-skipped. Pages deployment [51676819665](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676819665) completed successfully. Do not transfer PR-head checks to the merge SHA.
+Post-merge Web/TypeScript run [51677370860](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677370860) completed successfully. The run passed Node 22/24/26, dependency review, unit tests, Firebase Firestore/Storage Emulator rules, type-check, lint, production web build, failover smoke, repository security scan, cross-platform static analysis, and CodeQL JavaScript/TypeScript. GitHub Pages deployment [51677368725](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677368725) and Gradle dependency submission [51677369209](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677369209) passed.
+
+Android workflow [51677370958](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677370958) passed at workflow level, but only `android-scope` ran; native build, API 36 instrumentation and API 21 compatibility child jobs were path-skipped because PR #738 changed documentation only. Do not report those skipped jobs as passing.
 
 | Workflow | Run | Result | Important boundary |
 |---|---:|---|---|
-| Web & TypeScript | [51672685824](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685824) | **PASS** | Node 22/24/26, CodeQL C/C++/JS-TS/Python/Actions and Dependency Review passed. Firebase emulator rule tests were skipped. |
-| Android CI | [51672685830](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685830) | Workflow **PASS** | Android scope passed; Android build, instrumentation and API 21 compatibility jobs were skipped. This is not fresh Android device/build acceptance. |
-| Cloud Run backup | [51672685880](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685880) | Image/HTTP smoke **PASS** | Actual Cloud Run deployment was skipped because deployment configuration was unavailable. |
-| GHCR package publication | [51673396039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51673396039) | **PASS** | Verified main image package publication workflow completed successfully. |
+| Web & TypeScript | [51677370860](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677370860) | **PASS** | Node 22/24/26, tests, Firebase Emulator rules, type-check, lint, production build and CodeQL JS/TS passed. |
+| Android CI | [51677370958](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677370958) | Workflow **PASS** | Native build, instrumentation and API 21 child jobs were skipped on this docs-only merge. |
+| GitHub Pages | [51677368725](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677368725) | **PASS** | Pages deployment completed successfully. |
+| Gradle dependency submission | [51677369209](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677369209) | **PASS** | Dependency submission completed successfully. |
 
-Do not collapse workflow-level PASS into every child job passing. A skipped deployment, emulator rule test, Android build or API 21 job is not a successful execution of that check.
+Separate code-level evidence: PR #717 exact-head Android run [51664375411](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51664375411) passed native CMake/NDK build, JVM tests, debug/release APK assembly, API 36 GLES3 instrumentation and API 21 debug/release install/launch. This PR-head evidence is distinct from the docs-only post-merge Android workflow above.
 
 ## Current issue and release disposition
 
 - **#110 — SECURITY / RELEASE BLOCKER.** Production identity and authorization, cross-tenant negative tests, abuse/rate/billing controls, CSRF/edge behavior, multi-instance OAuth/Redis lifecycle, real secret/runtime injection and authenticated production health still require issue-level evidence. A CI pass or Redis PING is not proof of deployed multi-instance security.
-- **#670 — LOCAL AI ACCEPTANCE OPEN.** PR #717 is merged and the single JNI backend is on main; however, post-merge Android build/instrumentation/API 21 jobs were skipped, so native mainline and device acceptance are still unproven. The mainline has since received GGUF/model-store, llama.cpp/JNI and offline generation work (including merged PRs #672 and #717 and subsequent follow-ups). The issue's acceptance checklist still requires reconciliation against current source, airplane-mode/no-network tests, API 21+ physical low-end device measurements, memory/thermal/OOM behavior and lifecycle evidence. Do not repeat implemented code; close only with verified acceptance evidence.
+- **#670 — LOCAL AI ACCEPTANCE OPEN.** PRs #672/#673 provide model storage/import and resumable download foundations; PR #717 adds the single CPU-first llama.cpp JNI backend behind the existing `LocalLlmBackend`/`LocalLlmCoordinator`. Exact-head Android CI [51664375411](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51664375411) passed native build, JVM tests, debug/release APK assembly, API 36 GLES3 instrumentation and API 21 debug/release install/launch. The smoke test validates JNI library/session lifecycle, not real GGUF model load or generation. Remaining acceptance: real GGUF inference, cancellation during decode, repeated load/unload and resource release, corruption/OOM fallback, airplane-mode/no-network generation, Studio-to-GameSpec/asset/playtest integration, and physical API 21+ low-end device RAM/thermal/token-speed profiling. Do not add another runtime or model registry.
 - **#382 — PROMPT/GENERATION ACCEPTANCE OPEN.** Provider-backed task routing, GenQ creative variation and modality work have advanced through subsequent merged PRs. Reconcile the full production DAG, provider artifact verification, real credential-backed model comparisons, cancellation/failure recovery, playable output and visual-quality criteria against current main before marking complete.
 - **#445 — AI STUDIO PROVENANCE AUDIT OPEN.** The 25 December continuation comment records that direct Google AI Studio workspace push/history records were not available; file-by-file provenance remains partial. Its previous 20 December/174-commit review is stale. Reconcile all mainline commits since its recorded baseline, including the recent GenQ integrations and exact file ownership/license boundaries. This checkpoint is not a claim that the entire delta received a file-by-file security review.
 - **#106, #113, #114, #121, #134, #183, #265, #328 and #353** remain open under their own acceptance criteria. Their descriptions contain older SHAs and historical states; update each only after mapping criteria to current code/tests, not by copying old status text.
@@ -46,7 +48,7 @@ Do not collapse workflow-level PASS into every child job passing. A skipped depl
 
 ## Release disposition
 
-**PRODUCTION: HOLD.** Mainline CI and GHCR publication are green at the recorded SHA, but Cloud Run deployment was skipped, Android build/API 21 checks were skipped, Firebase emulator rule tests were skipped, and security/product acceptance issues remain open—especially #110. No production-ready claim is supported.
+**PRODUCTION: HOLD.** Mainline Web/TypeScript CI, Firebase Emulator rules, CodeQL JS/TS, Pages and Gradle dependency submission passed at the recorded SHA. The post-merge Android child jobs were skipped because the merge was documentation-only; PR #717 has separate exact-head Android/API 21 pass evidence. Live Cloud Run deployment and production identity/security acceptance remain unproven, especially #110. No production-ready claim is supported.
 
 ---
 
