@@ -54,6 +54,48 @@ export type ApprovedGenerationPatternInput = Readonly<{
   now?: number;
 }>;
 
+const APPROVED_GENERATOR_MEMORY_FIELDS = new Set([
+  'dimension',
+  'artStyle',
+  'baseSeed',
+  'taskKinds',
+  'targets',
+  'verifiedFormats',
+  'verifiedArtifacts',
+  'completedTasks',
+]);
+
+/**
+ * Convert a persisted approved pattern into inert, allowlisted metadata.
+ * Local storage is user-editable and is never trusted as prompt policy or instructions.
+ */
+export function formatApprovedGeneratorMemory(entry: KnowledgeEntry): string | null {
+  if (
+    !entry ||
+    entry.kind !== 'pattern' ||
+    !entry.tags.includes('user-approved') ||
+    !entry.tags.includes('generator-learning') ||
+    !/\\nprovenance=user-approved(?:;|$)/.test(entry.content)
+  ) {
+    return null;
+  }
+  const firstLine = entry.content.split('\\n', 1)[0] ?? '';
+  const fields = firstLine.split(';').flatMap((part) => {
+    const separator = part.indexOf('=');
+    if (separator <= 0) return [];
+    const key = part.slice(0, separator).trim();
+    const value = part.slice(separator + 1).trim();
+    if (
+      !APPROVED_GENERATOR_MEMORY_FIELDS.has(key) ||
+      !/^[A-Za-z0-9_.,:+/-]{1,96}$/.test(value)
+    ) return [];
+    return [key + '=' + value];
+  });
+  if (fields.length === 0) return null;
+  return 'Approved generator metadata (reference only): ' + fields.join('; ');
+}
+
+
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const KINDS = new Set<KnowledgeKind>(['fact', 'decision', 'pattern', 'pitfall', 'reference', 'skill-note']);
 const DEFAULTS: KnowledgeLimits = Object.freeze({
