@@ -79,6 +79,12 @@ interface LocalLlmBackend {
     val id: String
     suspend fun probe(): Boolean
     suspend fun generate(request: LocalLlmRequest): String
+
+    /** Cancel the active native/provider request without silently switching providers. */
+    fun cancel() {}
+
+    /** Release model/context resources when the selected backend is unloaded. */
+    suspend fun close() {}
 }
 
 /**
@@ -153,6 +159,19 @@ class LocalLlmCoordinator(
         } catch (error: Exception) {
             stateRef.set(LocalLlmState.DEGRADED)
             LocalLlmResult(null, LocalLlmState.DEGRADED, error.message?.take(160) ?: "Local generation failed.")
+        }
+    }
+
+    fun cancel() {
+        backend.cancel()
+    }
+
+    suspend fun close() {
+        backend.cancel()
+        try {
+            backend.close()
+        } finally {
+            stateRef.set(LocalLlmState.DISABLED)
         }
     }
 
