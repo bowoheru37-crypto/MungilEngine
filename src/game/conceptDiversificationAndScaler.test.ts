@@ -336,3 +336,19 @@ test('conceptDiversifier skips negated color locks and handles non-finite salts 
   });
   assert.equal(nanSalt.variationSalt, 0);
 });
+
+test('consecutive variation salts achieve full-cycle layout, audio, weather, and blueprint composition diversity within A70 caps', () => {
+  const prompt = 'Pendekar lentera berpetualang di kuil kuno';
+  const bps = Array.from({ length: 6 }, (_, i) =>
+    generateCompleteGameBlueprint(2026, prompt, undefined, undefined, i + 1)
+  );
+  assert.equal(new Set(bps.map((b) => b.conceptDiversification!.levelLayout.id)).size, 6);
+  assert.equal(new Set(bps.map((b) => b.conceptDiversification!.audioDirection.id)).size, 6);
+  assert.equal(new Set(bps.map((b) => b.conceptDiversification!.weatherAtmosphere.id)).size, 6);
+  assert.ok(new Set(bps.map((b) => b.prefabs.length)).size >= 2);
+  assert.ok(new Set(bps.map((b) => b.prefabs.map((p) => `${p.kind}:${Math.round(p.x / 20)}:${Math.round(p.y / 20)}`).join('|'))).size >= 5);
+  for (const bp of bps) {
+    assert.equal(bp.budgetReport.passesA70, true);
+    assert.ok(bp.rules.some((r) => r.id === 'rule_audio_weather'));
+  }
+});

@@ -9,10 +9,18 @@ import { DEFAULT_GENERATION_CONTEXT } from './generators.ts';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceProfile } from './proceduralSurfaceMaterials.ts';
 import { clampByte, parseHexRgb } from './runtime/core.ts';
 import { composeProceduralScene, type SceneCompositionOptions } from './sceneCompositor.ts';
+import {
+  ALL_ILLUSTRATION_STYLES,
+  ILLUSTRATION_STYLE_LABELS,
+  generateProceduralIllustration,
+  type IllustrationStyleId,
+  type IllustrationSubject,
+} from './proceduralIllustrationEngine.ts';
 import type { ArtStyle, ArtStyleId } from './types.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
 
-export type ImageAssetKind = 'scene' | 'sprite';
+export { ALL_ILLUSTRATION_STYLES, ILLUSTRATION_STYLE_LABELS, type IllustrationStyleId, type IllustrationSubject };
+export type ImageAssetKind = 'scene' | 'sprite' | 'illustration';
 export type StudioAspectRatio = '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
 
 export const ENGINE_TO_ART_STYLE: Readonly<Record<ArtStyleId, ArtStyle>> = Object.freeze({
@@ -100,6 +108,15 @@ export function buildTypedImagePrompt(input: {
       `Game environment scene backdrop`,
       `Art style: ${styleDirective}`,
       `Composition: wide environmental depth with distinct sky, far background, midground landmarks, playable ground plane, and atmospheric lighting; no isolated UI icons or text`,
+      variationCue,
+    ].filter(Boolean).join('. ');
+  }
+  if (input.kind === 'illustration') {
+    return [
+      clean,
+      `High-craft non-pixel game concept illustration`,
+      `Art style: ${styleDirective}`,
+      `Composition: cohesive focal subject, layered depth, cinematic lighting, rich painterly/vector media texture; no UI overlays or text`,
       variationCue,
     ].filter(Boolean).join('. ');
   }
@@ -305,37 +322,69 @@ export interface GeneratedTextureAssetResult {
   variationDirection: string;
 }
 
+export const TILE_MATERIAL_KINDS = [
+  'stone', 'moss_jungle', 'sand_dune', 'snow_ice', 'lava_magma', 'water_ripple',
+  'wood_planks', 'brick_wall', 'neon_circuit', 'hex_scifi', 'tatami_mat',
+  'marble_vein', 'metal_plate', 'cobblestone',
+] as const;
+export type TileMaterialKind = (typeof TILE_MATERIAL_KINDS)[number];
+
 function inferGroundProfileAndColors(
   prompt: string,
   styleSpec: ReturnType<typeof getStyleSpec>,
-): { profile: ProceduralSurfaceProfile; baseHex: string; midHex: string; highlightHex: string } {
+): { profile: ProceduralSurfaceProfile; tileKind: TileMaterialKind; baseHex: string; midHex: string; highlightHex: string } {
   const lower = prompt.toLowerCase();
   const p = styleSpec.palette;
-  if (/sand|desert|dune|beach|coast/.test(lower)) {
-    return { profile: 'stone', baseHex: '#9c7848', midHex: '#c8a66b', highlightHex: '#e8d09f' };
+  if (/\b(sand|desert|dune|dunes|beach|coast|pasir|gurun)\b/.test(lower)) {
+    return { profile: 'stone', tileKind: 'sand_dune', baseHex: '#9c7848', midHex: '#c8a66b', highlightHex: '#e8d09f' };
   }
-  if (/snow|ice|frost|glacier|tundra/.test(lower)) {
-    return { profile: 'neutral', baseHex: '#9eb6cc', midHex: '#d2e2ef', highlightHex: '#f1f7fc' };
+  if (/\b(snow|ice|frost|glacier|tundra|salju|es)\b/.test(lower)) {
+    return { profile: 'neutral', tileKind: 'snow_ice', baseHex: '#9eb6cc', midHex: '#d2e2ef', highlightHex: '#f1f7fc' };
   }
-  if (/lava|volcan|obsidian|magma|ember/.test(lower)) {
-    return { profile: 'stone', baseHex: '#251a1d', midHex: '#4b2a25', highlightHex: '#d95b26' };
+  if (/\b(lava|volcan\w*|obsidian|magma|ember|api)\b/.test(lower)) {
+    return { profile: 'stone', tileKind: 'lava_magma', baseHex: '#251a1d', midHex: '#4b2a25', highlightHex: '#f97316' };
   }
-  if (/cyber|neon|metal|mech|steel|grid|sci-fi|tech/.test(lower)) {
-    return { profile: 'metal', baseHex: p[0] || '#171f2e', midHex: p[2] || '#2b3a54', highlightHex: p[5] || '#22d3ee' };
+  if (/\b(water|ocean|sea|pool|river|air|laut|ripple)\b/.test(lower)) {
+    return { profile: 'neutral', tileKind: 'water_ripple', baseHex: '#0c4a6e', midHex: '#0284c7', highlightHex: '#7dd3fc' };
   }
-  const hasGreenery = /bamboo|moss|grass|forest|jungle|meadow|garden|leaf/.test(lower);
-  const hasStone = /stone|dungeon|ruin|temple|cobble|marble|brick|castle|sanctum/.test(lower);
+  if (/\b(wood|wooden|plank|planks|deck|timber|kayu|papan)\b/.test(lower)) {
+    return { profile: 'leather', tileKind: 'wood_planks', baseHex: '#4a2f1d', midHex: '#7c5333', highlightHex: '#b38258' };
+  }
+  if (/\b(tatami|straw|woven|anyaman)\b/.test(lower)) {
+    return { profile: 'leather', tileKind: 'tatami_mat', baseHex: '#6c6a43', midHex: '#9ea06a', highlightHex: '#d2d49a' };
+  }
+  if (/\b(marble|palace|ivory|marmer)\b/.test(lower)) {
+    return { profile: 'neutral', tileKind: 'marble_vein', baseHex: '#9ca3af', midHex: '#d1d5db', highlightHex: '#f9fafb' };
+  }
+  if (/\b(brick|bricks|bata|wall|dinding)\b/.test(lower)) {
+    return { profile: 'stone', tileKind: 'brick_wall', baseHex: '#5b2b27', midHex: '#8d4338', highlightHex: '#c27161' };
+  }
+  if (/\b(hex|honeycomb|armor|scifi|sci-fi)\b/.test(lower)) {
+    return { profile: 'metal', tileKind: 'hex_scifi', baseHex: '#152032', midHex: '#2b3e59', highlightHex: '#38bdf8' };
+  }
+  if (/\b(cyber|cyberpunk|neon|circuit|grid|tech)\b/.test(lower)) {
+    return { profile: 'metal', tileKind: 'neon_circuit', baseHex: p[0] || '#101829', midHex: p[2] || '#233554', highlightHex: p[5] || '#22d3ee' };
+  }
+  if (/\b(metal|steel|plate|mech|besi)\b/.test(lower)) {
+    return { profile: 'metal', tileKind: 'metal_plate', baseHex: '#2f3742', midHex: '#596575', highlightHex: '#a3b1c2' };
+  }
+  if (/\b(cobble|cobblestone|road|street|aspal)\b/.test(lower)) {
+    return { profile: 'stone', tileKind: 'cobblestone', baseHex: '#383e45', midHex: '#5a636d', highlightHex: '#8d969f' };
+  }
+  const hasGreenery = /\b(bamboo|moss|mossy|grass|forest|jungle|meadow|garden|leaf|lumut|rumput|hutan)\b/.test(lower);
+  const hasStone = /\b(stone|dungeon|ruin|temple|cobble|cobblestone|marble|brick|castle|sanctum|batu|candi)\b/.test(lower);
   if (hasStone && hasGreenery) {
-    return { profile: 'stone', baseHex: '#37483e', midHex: '#5a6f5e', highlightHex: '#89a087' };
+    return { profile: 'stone', tileKind: 'stone', baseHex: '#37483e', midHex: '#5a6f5e', highlightHex: '#89a087' };
   }
   if (hasStone) {
-    return { profile: 'stone', baseHex: '#434c54', midHex: '#6c767d', highlightHex: '#9da7aa' };
+    return { profile: 'stone', tileKind: 'stone', baseHex: '#434c54', midHex: '#6c767d', highlightHex: '#9da7aa' };
   }
   if (hasGreenery) {
-    return { profile: 'leather', baseHex: '#2f4634', midHex: '#506f50', highlightHex: '#84a474' };
+    return { profile: 'leather', tileKind: 'moss_jungle', baseHex: '#2f4634', midHex: '#506f50', highlightHex: '#84a474' };
   }
   return {
     profile: 'stone',
+    tileKind: 'stone',
     baseHex: '#3f494f',
     midHex: '#657375',
     highlightHex: '#96a5a0',
@@ -467,6 +516,74 @@ export function generateProceduralTextureAsset(input: {
   } finally {
     maps.dispose();
   }
+}
+
+export interface GeneratedIllustrationAssetResult {
+  id: string;
+  kind: 'illustration';
+  prompt: string;
+  styleId: ArtStyleId;
+  illustrationStyle: IllustrationStyleId;
+  subject: IllustrationSubject;
+  artStyle: ArtStyle;
+  renderingMode: 'continuous' | 'pixel-grid';
+  width: number;
+  height: number;
+  rgba: Uint8ClampedArray;
+  dataUrl: string;
+  seed: number;
+  salt: number;
+  paletteHex: string[];
+  sourceLabel: string;
+  variationSignature: string;
+  variationDirection: string;
+}
+
+/**
+ * Generates non-pixel multi-style concept illustrations (oil impasto, watercolor, anime cel,
+ * sumi-e ink, comic halftone, stained glass, synthwave, low-poly, PBR atmospheric, etc.)
+ * across landscapes, vehicles, creatures, weapons, architecture, characters, and abstract art.
+ */
+export function generateProceduralIllustrationAsset(input: {
+  prompt: string;
+  styleId: ArtStyleId;
+  illustrationStyle?: IllustrationStyleId;
+  seed: number;
+  salt: number;
+  aspectRatio?: StudioAspectRatio;
+}): GeneratedIllustrationAssetResult {
+  const aspect = input.aspectRatio ?? '16:9';
+  const dims = getSceneDimensionsForAspect(aspect, 480);
+  const art = generateProceduralIllustration({
+    prompt: input.prompt,
+    style: input.illustrationStyle,
+    engineStyleId: input.styleId,
+    seed: input.seed,
+    variationSalt: input.salt,
+    width: dims.width,
+    height: dims.height,
+  });
+  const dataUrl = encodeRgbaToCrispDataUrl(art.width, art.height, art.rgba, art.renderingMode);
+  return {
+    id: `ill_${art.seed.toString(36)}`,
+    kind: 'illustration',
+    prompt: input.prompt,
+    styleId: input.styleId,
+    illustrationStyle: art.style,
+    subject: art.subject,
+    artStyle: ENGINE_TO_ART_STYLE[input.styleId] ?? 'anime_cel',
+    renderingMode: art.renderingMode,
+    width: art.width,
+    height: art.height,
+    rgba: art.rgba,
+    dataUrl,
+    seed: art.seed,
+    salt: input.salt,
+    paletteHex: art.paletteHex,
+    sourceLabel: `Illustration Studio · ${art.styleLabel} · ${art.subject} (${art.width}x${art.height})`,
+    variationSignature: art.signature,
+    variationDirection: `${art.styleLabel} · ${art.compositionLabel} · ${art.biome.replace(/_/g, ' ')}`,
+  };
 }
 
 export function generateProceduralSpriteAsset(input: {

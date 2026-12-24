@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  documentId,
   getDoc,
   getDocs,
   limit,
@@ -8,7 +9,10 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  startAfter,
+  where,
   type Firestore,
+  type QueryConstraint,
   type Timestamp,
 } from 'firebase/firestore';
 import {
@@ -21,6 +25,7 @@ import {
 
 export const MAX_PRIVATE_PROJECT_ARCHIVE_BYTES = 64 * 1024 * 1024;
 export const MAX_PRIVATE_PROJECT_ARCHIVES = 32;
+export const DEFAULT_PROJECT_ARCHIVE_PAGE_SIZE = 12;
 
 const PROJECT_ID_PATTERN = /^proj_[A-Za-z0-9_-]{1,56}$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
@@ -48,8 +53,25 @@ export interface PrivateProjectArchiveUploadInput {
   onProgress?: (transferredBytes: number, totalBytes: number) => void;
 }
 
+export interface PrivateProjectArchiveCursor {
+  updatedAt: Timestamp;
+  projectId: string;
+}
+
+export interface PrivateProjectArchivePageOptions {
+  pageSize?: number;
+  cursor?: PrivateProjectArchiveCursor | null;
+}
+
+export interface PrivateProjectArchivePage {
+  items: PrivateProjectArchiveMetadata[];
+  nextCursor: PrivateProjectArchiveCursor | null;
+  hasMore: boolean;
+}
+
 export interface FirebaseProjectArchiveTransport {
   listArchives(): Promise<PrivateProjectArchiveMetadata[]>;
+  listArchivesPage(options?: PrivateProjectArchivePageOptions): Promise<PrivateProjectArchivePage>;
   getArchive(projectId: string): Promise<PrivateProjectArchiveMetadata | null>;
   uploadArchive(input: PrivateProjectArchiveUploadInput): Promise<PrivateProjectArchiveMetadata>;
   downloadArchive(metadata: PrivateProjectArchiveMetadata): Promise<Uint8Array>;
@@ -176,11 +198,43 @@ export function createFirebaseProjectArchiveTransport(
   assertUid(services.uid);
   const uid = services.uid;
 
+  const listArchivesPage = async (
+    options?: PrivateProjectArchivePageOptions,
+  ): Promise<PrivateProjectArchivePage> => {
+    const requestedSize = options?.pageSize ?? DEFAULT_PROJECT_ARCHIVE_PAGE_SIZE;
+    const boundedPageSize = Number.isSafeInteger(requestedSize)
+      ? Math.max(1, Math.min(MAX_PRIVATE_PROJECT_ARCHIVES, requestedSize))
+      : DEFAULT_PROJECT_ARCHIVE_PAGE_SIZE;
+    const projectsRef = collection(services.db, 'users', uid, 'projects');
+    const constraints: QueryConstraint[] = [
+      where('ownerId', '==', uid),
+      orderBy('updatedAt', 'desc'),
+      orderBy(documentId(), 'desc'),
+    ];
+    if (options?.cursor) {
+      constraints.push(startAfter(options.cursor.updatedAt, options.cursor.projectId));
+    }
+    constraints.push(limit(boundedPageSize + 1));
+
+    const snapshot = await getDocs(query(projectsRef, ...constraints));
+    const hasMore = snapshot.docs.length > boundedPageSize;
+    const pageDocs = hasMore ? snapshot.docs.slice(0, boundedPageSize) : snapshot.docs;
+    const items = pageDocs.map((item) => normalizeMetadata(item.data(), item.id));
+    const lastDoc = pageDocs.at(-1);
+    const lastUpdatedAt = lastDoc?.data()?.updatedAt;
+    const nextCursor: PrivateProjectArchiveCursor | null =
+      hasMore && lastDoc && lastUpdatedAt && typeof (lastUpdatedAt as Timestamp).toDate === 'function'
+        ? { updatedAt: lastUpdatedAt as Timestamp, projectId: lastDoc.id }
+        : null;
+    return { items, nextCursor, hasMore };
+  };
+
   return {
+    listArchivesPage,
+
     async listArchives(): Promise<PrivateProjectArchiveMetadata[]> {
-      const projectsRef = collection(services.db, 'users', uid, 'projects');
-      const snapshot = await getDocs(query(projectsRef, orderBy('updatedAt', 'desc'), limit(MAX_PRIVATE_PROJECT_ARCHIVES)));
-      return snapshot.docs.map((item) => normalizeMetadata(item.data(), item.id));
+      const page = await listArchivesPage({ pageSize: MAX_PRIVATE_PROJECT_ARCHIVES });
+      return page.items;
     },
 
     async getArchive(projectId): Promise<PrivateProjectArchiveMetadata | null> {

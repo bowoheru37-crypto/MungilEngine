@@ -285,6 +285,24 @@ test('Multi-Agent 12-Layer Forge, GameSpecV2, and AI Arena modes run cleanly', (
   );
   assert.equal(rivalArena.companion.vx, 0, 'non-Co-Play modes must not retain stale companion velocity');
   assert.equal(rivalArena.companion.vy, 0, 'non-Co-Play modes must not retain stale companion velocity');
+
+  // Companion potion pickup must heal an injured player
+  const healArena = createArenaWorld('coplay', { title: 'Heal Arena', enemies: 1, items: 1 });
+  healArena.player.hp = 50;
+  healArena.player.maxHp = 100;
+  healArena.enemies[0].dead = true;
+  healArena.items[0].kind = 'potion';
+  healArena.items[0].collected = false;
+  healArena.items[0].x = healArena.companion.x;
+  healArena.items[0].y = healArena.companion.y;
+  stepArenaWorld(
+    healArena,
+    0.033,
+    { moveX: 0, moveY: 0 },
+    { coachDirective: 'Farming', companionOrder: 'Ambil Item', speedMul: 1 }
+  );
+  assert.equal(healArena.items[0].collected, true);
+  assert.ok(healArena.player.hp > 50, 'companion potion pickup must heal injured player');
 });
 
 test('RLE binary codec roundtrips runs > 255 and rejects malformed or oversized payloads', () => {

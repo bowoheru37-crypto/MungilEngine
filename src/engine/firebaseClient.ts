@@ -29,6 +29,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
   type Firestore,
 } from 'firebase/firestore';
@@ -84,8 +85,9 @@ let runtimeBootstrapped = false;
 let connectionTestAttempted = false;
 let authFlowEpoch = 0;
 
-const createdAtCache = new Map<string, Timestamp>();
-const vaultCreatedAtCache = new Map<string, Timestamp>();
+const SAVE_SLOTS = ['primary', 'slot_1', 'slot_2', 'slot_3'] as const;
+const saveDocState = new Map<string, 'exists' | 'missing'>();
+const vaultDocState = new Map<string, 'exists' | 'missing'>();
 
 export function isValidFirebaseClientConfig(config: unknown): boolean {
   if (!config || typeof config !== 'object' || Array.isArray(config)) return false;
@@ -414,11 +416,12 @@ export function createFirestoreUserProviderVaultTransport(): UserProviderVaultTr
       const docPath = `userProviderKeys/${uid}`;
       try {
         const snap = await getDoc(doc(services.db, 'userProviderKeys', uid));
-        if (!snap.exists()) return null;
-        const raw = snap.data() as Record<string, unknown>;
-        if (raw.createdAt instanceof Timestamp) {
-          vaultCreatedAtCache.set(uid, raw.createdAt);
+        if (!snap.exists()) {
+          vaultDocState.set(uid, 'missing');
+          return null;
         }
+        vaultDocState.set(uid, 'exists');
+        const raw = snap.data() as Record<string, unknown>;
         return sanitizeUserProviderVaultData(raw);
       } catch (error) {
         handleFirestoreError(error, OperationType.GET, docPath);
@@ -431,36 +434,45 @@ export function createFirestoreUserProviderVaultTransport(): UserProviderVaultTr
       const docRef = doc(services.db, 'userProviderKeys', uid);
       const clean = sanitizeUserProviderVaultData(data);
 
-      let existingCreatedAt = vaultCreatedAtCache.get(uid) ?? null;
-      if (!existingCreatedAt) {
+      let knownState = vaultDocState.get(uid);
+      if (!knownState) {
         try {
           const existingSnap = await getDoc(docRef);
-          if (existingSnap.exists()) {
-            const rawCreated = existingSnap.data()?.createdAt;
-            if (rawCreated instanceof Timestamp) {
-              existingCreatedAt = rawCreated;
-              vaultCreatedAtCache.set(uid, rawCreated);
-            }
-          }
+          knownState = existingSnap.exists() ? 'exists' : 'missing';
+          vaultDocState.set(uid, knownState);
         } catch (error) {
           handleFirestoreError(error, OperationType.GET, docPath);
         }
       }
 
-      const payload = {
-        ownerId: uid,
-        preferUserKeys: clean.preferUserKeys,
-        preferredTextProvider: clean.preferredTextProvider,
-        preferredImageProvider: clean.preferredImageProvider,
-        keys: clean.keys,
-        createdAt: existingCreatedAt ?? serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
+      if (knownState === 'exists') {
+        try {
+          await updateDoc(docRef, {
+            preferUserKeys: clean.preferUserKeys,
+            preferredTextProvider: clean.preferredTextProvider,
+            preferredImageProvider: clean.preferredImageProvider,
+            keys: clean.keys,
+            updatedAt: serverTimestamp(),
+          });
+          return;
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, docPath);
+        }
+      }
 
       try {
-        await setDoc(docRef, payload);
+        await setDoc(docRef, {
+          ownerId: uid,
+          preferUserKeys: clean.preferUserKeys,
+          preferredTextProvider: clean.preferredTextProvider,
+          preferredImageProvider: clean.preferredImageProvider,
+          keys: clean.keys,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        vaultDocState.set(uid, 'exists');
       } catch (error) {
-        handleFirestoreError(error, existingCreatedAt ? OperationType.UPDATE : OperationType.CREATE, docPath);
+        handleFirestoreError(error, OperationType.CREATE, docPath);
       }
     },
     async clearVault(uid: string): Promise<void> {
@@ -469,7 +481,7 @@ export function createFirestoreUserProviderVaultTransport(): UserProviderVaultTr
       const docPath = `userProviderKeys/${uid}`;
       try {
         await deleteDoc(doc(services.db, 'userProviderKeys', uid));
-        vaultCreatedAtCache.delete(uid);
+        vaultDocState.set(uid, 'missing');
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, docPath);
       }
@@ -491,14 +503,19 @@ export function createFirestoreCloudTransport(): CloudSaveRemoteTransport {
           limit(4)
         );
         const snap = await getDocs(q);
+        const seenIds = new Set<string>();
         const out: CloudSaveRecord[] = [];
         snap.forEach((docSnap) => {
-          const data = docSnap.data() as Record<string, unknown>;
-          if (data.createdAt instanceof Timestamp) {
-            createdAtCache.set(docSnap.id, data.createdAt);
-          }
-          out.push(toCloudSaveRecord(data));
+          seenIds.add(docSnap.id);
+          saveDocState.set(docSnap.id, 'exists');
+          out.push(toCloudSaveRecord(docSnap.data() as Record<string, unknown>));
         });
+        for (const slotId of SAVE_SLOTS) {
+          const candidateId = `${uid}_${slotId}`;
+          if (!seenIds.has(candidateId)) {
+            saveDocState.set(candidateId, 'missing');
+          }
+        }
         return out;
       } catch (error) {
         handleFirestoreError(error, OperationType.LIST, pathForList);
@@ -512,25 +529,18 @@ export function createFirestoreCloudTransport(): CloudSaveRemoteTransport {
       const docRef = doc(services.db, 'cloudSaves', docId);
       const clean = sanitizeCloudSaveRecord(record);
 
-      let existingCreatedAt = createdAtCache.get(docId) ?? null;
-      if (!existingCreatedAt) {
+      let knownState = saveDocState.get(docId);
+      if (!knownState) {
         try {
           const existingSnap = await getDoc(docRef);
-          if (existingSnap.exists()) {
-            const rawCreated = existingSnap.data()?.createdAt;
-            if (rawCreated instanceof Timestamp) {
-              existingCreatedAt = rawCreated;
-              createdAtCache.set(docId, rawCreated);
-            }
-          }
+          knownState = existingSnap.exists() ? 'exists' : 'missing';
+          saveDocState.set(docId, knownState);
         } catch (error) {
           handleFirestoreError(error, OperationType.GET, docPath);
         }
       }
 
-      const payload = {
-        ownerId: uid,
-        slotId: clean.slotId,
+      const mutableFields = {
         title: clean.title,
         styleId: clean.styleId,
         level: clean.level,
@@ -545,14 +555,28 @@ export function createFirestoreCloudTransport(): CloudSaveRemoteTransport {
         settings: clean.settings,
         syncVersion: clean.syncVersion,
         checksum: clean.checksum,
-        createdAt: existingCreatedAt ?? serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
 
+      if (knownState === 'exists') {
+        try {
+          await updateDoc(docRef, mutableFields);
+          return;
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, docPath);
+        }
+      }
+
       try {
-        await setDoc(docRef, payload);
+        await setDoc(docRef, {
+          ownerId: uid,
+          slotId: clean.slotId,
+          ...mutableFields,
+          createdAt: serverTimestamp(),
+        });
+        saveDocState.set(docId, 'exists');
       } catch (error) {
-        handleFirestoreError(error, existingCreatedAt ? OperationType.UPDATE : OperationType.CREATE, docPath);
+        handleFirestoreError(error, OperationType.CREATE, docPath);
       }
     },
     subscribeSaves(uid, onRecords, onError) {
@@ -567,14 +591,19 @@ export function createFirestoreCloudTransport(): CloudSaveRemoteTransport {
       return onSnapshot(
         liveQuery,
         (snapshot) => {
+          const seenIds = new Set<string>();
           const out: CloudSaveRecord[] = [];
           snapshot.forEach((docSnap) => {
-            const data = docSnap.data() as Record<string, unknown>;
-            if (data.createdAt instanceof Timestamp) {
-              createdAtCache.set(docSnap.id, data.createdAt);
-            }
-            out.push(toCloudSaveRecord(data));
+            seenIds.add(docSnap.id);
+            saveDocState.set(docSnap.id, 'exists');
+            out.push(toCloudSaveRecord(docSnap.data() as Record<string, unknown>));
           });
+          for (const slotId of SAVE_SLOTS) {
+            const candidateId = `${uid}_${slotId}`;
+            if (!seenIds.has(candidateId)) {
+              saveDocState.set(candidateId, 'missing');
+            }
+          }
           onRecords(out);
         },
         (error) => {
@@ -782,8 +811,8 @@ export async function signOutFromCloudSave(): Promise<void> {
   authFlowEpoch += 1;
   setBackendAuthTokenProvider(null);
   userProviderKeyVault.setServerTransport(null);
-  createdAtCache.clear();
-  vaultCreatedAtCache.clear();
+  saveDocState.clear();
+  vaultDocState.clear();
   await userProviderKeyVault.setUser(null);
   await signOut(services.auth);
 }

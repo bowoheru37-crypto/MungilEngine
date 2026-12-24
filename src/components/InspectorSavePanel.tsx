@@ -720,7 +720,10 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                 <Layers className="h-4 w-4 text-emerald-500" />
                 <h3 className="text-sm font-bold">Tilemap Level Tools</h3>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                  {levelHistory.past.length}/{levelHistory.future.length}
+                </span>
                 <button
                   type="button"
                   disabled={levelHistory.past.length === 0}
@@ -730,7 +733,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     onChangeLevelTilemap?.(next.present);
                   }}
                   aria-label="Undo tile edit"
-                  className="flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <Undo2 className="h-4 w-4" />
                 </button>
@@ -743,7 +746,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                     onChangeLevelTilemap?.(next.present);
                   }}
                   aria-label="Redo tile edit"
-                  className="flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
                 >
                   <Redo2 className="h-4 w-4" />
                 </button>
@@ -754,7 +757,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
               <button
                 type="button"
                 onClick={() => setLevelTool('brush')}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
                   levelTool === 'brush'
                     ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
                     : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
@@ -765,7 +768,7 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
               <button
                 type="button"
                 onClick={() => setLevelTool('fill')}
-                className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
                   levelTool === 'fill'
                     ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
                     : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-300'
@@ -1570,6 +1573,32 @@ export const InspectorSavePanel: React.FC<InspectorSavePanelProps> = ({
                   <span>Load</span>
                 </button>
               </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2.5 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-400">
+              <span className="tabular-nums">
+                {cloudSnap.lastSyncedAtIso
+                  ? `Last synced ${new Date(cloudSnap.lastSyncedAtIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  : cloudSnap.record.pendingSync
+                    ? 'Changes saved locally — waiting for connection or sign-in to sync.'
+                    : 'Local offline checkpoint ready.'}
+                {cloudSnap.status === 'error'
+                  ? ' · Cloud sync paused; local progress is safe.'
+                  : ''}
+              </span>
+              {(cloudSnap.status === 'error' || cloudSnap.status === 'offline_queued') && cloudSnap.user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void cloudSaveManager.flushNow().then((res) => {
+                      setStatusMsg(res.ok ? 'Cloud sync recovered.' : 'Still offline; local progress remains safe.');
+                    });
+                  }}
+                  className="text-xs font-semibold text-amber-600 hover:underline dark:text-amber-400 whitespace-nowrap cursor-pointer"
+                >
+                  Retry Sync
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-xs">

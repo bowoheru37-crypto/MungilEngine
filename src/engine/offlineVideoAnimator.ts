@@ -23,6 +23,36 @@ export type OfflineVideoMotionMode =
   | 'game_trailer'
   | 'story_motion';
 
+export type OfflineVideoCameraChoreography =
+  | 'dolly_push'
+  | 'orbital_sway'
+  | 'whip_pan'
+  | 'kinetic_punch'
+  | 'crane_drift'
+  | 'dutch_tilt';
+
+export type OfflineVideoSceneBackdrop =
+  | 'mountain_ridges'
+  | 'pagoda_skyline'
+  | 'cyber_megacity'
+  | 'floating_isles'
+  | 'ancient_monoliths'
+  | 'ocean_horizon';
+
+export type OfflineVideoParticleKind =
+  | 'golden_motes'
+  | 'monsoon_rain'
+  | 'ember_sparks'
+  | 'drifting_petals'
+  | 'aurora_ribbons'
+  | 'neon_shards';
+
+export type OfflineVideoFramingStyle =
+  | 'editorial_lower_third'
+  | 'cinema_letterbox'
+  | 'center_hero'
+  | 'minimal_corner';
+
 export interface OfflineVideoPlan {
   readonly motionMode: OfflineVideoMotionMode;
   readonly aspectRatio: MungilVideoAspectRatio;
@@ -32,6 +62,7 @@ export interface OfflineVideoPlan {
   readonly durationSec: number;
   readonly fps: number;
   readonly seed: number;
+  readonly variationSeed: number;
   readonly accentHex: string;
   readonly secondaryHex: string;
   readonly bgTopHex: string;
@@ -39,6 +70,10 @@ export interface OfflineVideoPlan {
   readonly headline: string;
   readonly subline: string;
   readonly sparkleCount: number;
+  readonly cameraChoreography: OfflineVideoCameraChoreography;
+  readonly sceneBackdrop: OfflineVideoSceneBackdrop;
+  readonly particleKind: OfflineVideoParticleKind;
+  readonly framingStyle: OfflineVideoFramingStyle;
 }
 
 export interface OfflineVideoSourceRaster {
@@ -55,6 +90,7 @@ export interface OfflineVideoGenerationInput {
   readonly aspectRatio: MungilVideoAspectRatio;
   readonly durationSec: number;
   readonly resolution: MungilVideoResolution;
+  readonly variationSeed?: number;
   readonly sourceImage?: OfflineVideoSourceRaster | null;
   readonly onProgress?: (ratio: number) => void;
 }
@@ -71,6 +107,9 @@ export interface OfflineVideoGenerationResult {
   readonly resolution: MungilVideoResolution;
   readonly contentKind: MungilVideoContentKind;
   readonly motionMode: OfflineVideoMotionMode;
+  readonly cameraChoreography?: OfflineVideoCameraChoreography;
+  readonly sceneBackdrop?: OfflineVideoSceneBackdrop;
+  readonly particleKind?: OfflineVideoParticleKind;
   readonly width: number;
   readonly height: number;
   readonly notes: string;
@@ -114,6 +153,55 @@ export function extractVideoHeadlineAndSubline(prompt: string): { headline: stri
   };
 }
 
+const VIDEO_PALETTES: ReadonlyArray<{ accentHex: string; secondaryHex: string; bgTopHex: string; bgBottomHex: string }> = [
+  { accentHex: '#fbbf24', secondaryHex: '#38bdf8', bgTopHex: '#0d1526', bgBottomHex: '#1e293b' },
+  { accentHex: '#22d3ee', secondaryHex: '#e879f9', bgTopHex: '#080b1c', bgBottomHex: '#1d1035' },
+  { accentHex: '#34d399', secondaryHex: '#fbbf24', bgTopHex: '#071c19', bgBottomHex: '#102a24' },
+  { accentHex: '#fb7185', secondaryHex: '#f59e0b', bgTopHex: '#140c1f', bgBottomHex: '#271226' },
+  { accentHex: '#f97316', secondaryHex: '#facc15', bgTopHex: '#241118', bgBottomHex: '#3f1d1f' },
+  { accentHex: '#60a5fa', secondaryHex: '#a78bfa', bgTopHex: '#081529', bgBottomHex: '#1e1b4b' },
+  { accentHex: '#2dd4bf', secondaryHex: '#f472b6', bgTopHex: '#072227', bgBottomHex: '#221330' },
+  { accentHex: '#fde047', secondaryHex: '#fb923c', bgTopHex: '#1a1523', bgBottomHex: '#2e1f2d' },
+];
+
+const VIDEO_CAMERAS: readonly OfflineVideoCameraChoreography[] = [
+  'dolly_push',
+  'orbital_sway',
+  'whip_pan',
+  'kinetic_punch',
+  'crane_drift',
+  'dutch_tilt',
+];
+const VIDEO_BACKDROPS: readonly OfflineVideoSceneBackdrop[] = [
+  'mountain_ridges',
+  'pagoda_skyline',
+  'cyber_megacity',
+  'floating_isles',
+  'ancient_monoliths',
+  'ocean_horizon',
+];
+const VIDEO_PARTICLES: readonly OfflineVideoParticleKind[] = [
+  'golden_motes',
+  'monsoon_rain',
+  'ember_sparks',
+  'drifting_petals',
+  'aurora_ribbons',
+  'neon_shards',
+];
+const VIDEO_FRAMINGS: readonly OfflineVideoFramingStyle[] = [
+  'editorial_lower_third',
+  'cinema_letterbox',
+  'center_hero',
+  'minimal_corner',
+];
+
+function mixVideoHash(x: number): number {
+  let z = ((x >>> 0) + 0x9e3779b9) >>> 0;
+  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
+  return (z ^ (z >>> 16)) >>> 0;
+}
+
 export function computeOfflineVideoPlan(input: {
   prompt: string;
   contentKind: MungilVideoContentKind;
@@ -121,10 +209,14 @@ export function computeOfflineVideoPlan(input: {
   durationSec: number;
   resolution: MungilVideoResolution;
   hasSourceImage?: boolean;
+  variationSeed?: number;
 }): OfflineVideoPlan {
   const prompt = (input.prompt || '').trim();
   const lower = prompt.toLowerCase();
   const hasImage = Boolean(input.hasSourceImage);
+  const variationSeed = input.variationSeed !== undefined && Number.isFinite(input.variationSeed)
+    ? (input.variationSeed >>> 0)
+    : 0;
 
   let motionMode: OfflineVideoMotionMode = 'story_motion';
   if (
@@ -148,6 +240,11 @@ export function computeOfflineVideoPlan(input: {
   let secondaryHex = '#22d3ee';
   let bgTopHex = '#0b1222';
   let bgBottomHex = '#1b1429';
+  let cameraChoreography: OfflineVideoCameraChoreography =
+    motionMode === 'product_ad' ? 'orbital_sway' : motionMode === 'game_trailer' ? 'kinetic_punch' : 'dolly_push';
+  let sceneBackdrop: OfflineVideoSceneBackdrop = 'mountain_ridges';
+  let particleKind: OfflineVideoParticleKind = 'golden_motes';
+  let framingStyle: OfflineVideoFramingStyle = 'editorial_lower_third';
 
   if (motionMode === 'product_ad') {
     accentHex = '#fbbf24';
@@ -169,6 +266,25 @@ export function computeOfflineVideoPlan(input: {
     secondaryHex = '#e879f9';
     bgTopHex = '#080b1c';
     bgBottomHex = '#1d1035';
+    sceneBackdrop = 'cyber_megacity';
+    particleKind = 'neon_shards';
+  }
+
+  const seed = fnv1a(`${motionMode}|${prompt}|${input.aspectRatio}|${variationSeed}`);
+  if (variationSeed !== 0) {
+    const h1 = mixVideoHash(seed ^ 0x13572469);
+    const h2 = mixVideoHash(seed ^ 0x2468135b);
+    const h3 = mixVideoHash(seed ^ 0x55aa33cc);
+    const h4 = mixVideoHash(seed ^ 0x7f4a7c15);
+    const pal = VIDEO_PALETTES[h1 % VIDEO_PALETTES.length]!;
+    accentHex = pal.accentHex;
+    secondaryHex = pal.secondaryHex;
+    bgTopHex = pal.bgTopHex;
+    bgBottomHex = pal.bgBottomHex;
+    cameraChoreography = VIDEO_CAMERAS[h2 % VIDEO_CAMERAS.length]!;
+    sceneBackdrop = VIDEO_BACKDROPS[h3 % VIDEO_BACKDROPS.length]!;
+    particleKind = VIDEO_PARTICLES[h4 % VIDEO_PARTICLES.length]!;
+    framingStyle = VIDEO_FRAMINGS[(h2 >>> 4) % VIDEO_FRAMINGS.length]!;
   }
 
   const dims = resolveOfflineRenderDimensions(input.aspectRatio, input.resolution);
@@ -183,14 +299,19 @@ export function computeOfflineVideoPlan(input: {
     height: dims.height,
     durationSec: clampedDuration,
     fps: OFFLINE_VIDEO_FPS,
-    seed: fnv1a(`${motionMode}|${prompt}|${input.aspectRatio}`),
+    seed,
+    variationSeed,
     accentHex,
     secondaryHex,
     bgTopHex,
     bgBottomHex,
     headline,
     subline,
-    sparkleCount: motionMode === 'product_ad' ? 22 : motionMode === 'game_trailer' ? 28 : 18,
+    sparkleCount: motionMode === 'product_ad' ? 24 : motionMode === 'game_trailer' ? 32 : 20,
+    cameraChoreography,
+    sceneBackdrop,
+    particleKind,
+    framingStyle,
   };
 }
 
@@ -260,6 +381,41 @@ export function computeFrameKinematics(
       rotationRad: Math.sin(p * twoPi * 3) * 0.022,
       sweepProgress: (p * 2.4) % 1.4 - 0.2,
       pulseGlow: 0.5 + 0.5 * Math.exp(-beat * 3.5),
+    };
+  }
+
+  // Apply camera choreography layer for distinct motion feel across identical prompts
+  if (plan.cameraChoreography === 'whip_pan') {
+    return {
+      scaleX: 1.08 + 0.06 * Math.sin(p * Math.PI),
+      scaleY: 1.08 + 0.06 * Math.sin(p * Math.PI),
+      offsetX: Math.sin(p * Math.PI * 2 - Math.PI * 0.5) * plan.width * 0.065,
+      offsetY: Math.cos(p * Math.PI) * plan.height * 0.015,
+      rotationRad: Math.sin(p * twoPi) * 0.012,
+      sweepProgress: (p * 1.9) % 1.4 - 0.2,
+      pulseGlow: 0.6 + 0.4 * Math.sin(p * twoPi * 2),
+    };
+  }
+  if (plan.cameraChoreography === 'crane_drift') {
+    return {
+      scaleX: 1.04 + 0.09 * p,
+      scaleY: 1.04 + 0.09 * p,
+      offsetX: (p - 0.5) * plan.width * 0.032,
+      offsetY: (0.5 - p) * plan.height * 0.055,
+      rotationRad: (0.5 - p) * 0.015,
+      sweepProgress: (p * 1.15) % 1.4 - 0.2,
+      pulseGlow: 0.55 + 0.45 * Math.sin(p * Math.PI),
+    };
+  }
+  if (plan.cameraChoreography === 'dutch_tilt') {
+    return {
+      scaleX: 1.05 + 0.08 * p,
+      scaleY: 1.05 + 0.08 * p,
+      offsetX: Math.sin(p * twoPi) * plan.width * 0.02,
+      offsetY: Math.cos(p * twoPi) * plan.height * 0.015,
+      rotationRad: Math.sin(p * Math.PI * 2) * 0.058,
+      sweepProgress: (p * 1.6) % 1.4 - 0.2,
+      pulseGlow: 0.5 + 0.5 * Math.cos(p * twoPi * 2),
     };
   }
 
@@ -396,24 +552,66 @@ export function renderOfflineVideoFrameRgba(
     }
   }
 
-  // 3. Drifting golden sparkles / magic motes
+  // 3. Diversified particle & weather layer (golden_motes, monsoon_rain, ember_sparks, drifting_petals, aurora_ribbons, neon_shards)
   for (let i = 0; i < plan.sparkleCount; i += 1) {
     const hash = (plan.seed + i * 2654435761) >>> 0;
     const baseX = ((hash & 0xffff) / 0xffff) * w;
     const baseY = (((hash >>> 16) & 0xffff) / 0xffff) * h;
-    const sx = Math.round((baseX + p * w * (0.15 + (i % 3) * 0.06)) % w);
-    const sy = Math.round((baseY - p * h * (0.25 + (i % 4) * 0.07) + h * 2) % h);
-    const size = i % 3 === 0 ? 2 : 1;
-    for (let dy = -size; dy <= size; dy += 1) {
-      const py = sy + dy;
-      if (py < 0 || py >= h) continue;
-      for (let dx = -size; dx <= size; dx += 1) {
-        const px = sx + dx;
-        if (px < 0 || px >= w) continue;
+    if (plan.particleKind === 'monsoon_rain') {
+      const rx = Math.round((baseX - p * w * 0.35 + w * 2) % w);
+      const ry = Math.round((baseY + p * h * 1.4) % h);
+      for (let d = 0; d < 4; d += 1) {
+        const py = ry + d;
+        const px = rx - Math.floor(d * 0.4);
+        if (py < 0 || py >= h || px < 0 || px >= w) continue;
         const off = (py * w + px) * 4;
-        buf[off] = clampByteRound(buf[off]! + accentRgb[0] * 0.55);
-        buf[off + 1] = clampByteRound(buf[off + 1]! + accentRgb[1] * 0.55);
-        buf[off + 2] = clampByteRound(buf[off + 2]! + 90);
+        buf[off] = clampByteRound(buf[off]! + secRgb[0] * 0.35 + 32);
+        buf[off + 1] = clampByteRound(buf[off + 1]! + secRgb[1] * 0.4 + 40);
+        buf[off + 2] = clampByteRound(buf[off + 2]! + secRgb[2] * 0.55 + 52);
+      }
+    } else if (plan.particleKind === 'aurora_ribbons') {
+      const ryBase = Math.round(h * (0.18 + (i % 3) * 0.08));
+      const bandX = Math.round((baseX + p * w * 0.12) % w);
+      const bandY = Math.round(ryBase + Math.sin(bandX * 0.04 + p * Math.PI * 2 + i) * h * 0.05);
+      for (let dx = -3; dx <= 3; dx += 1) {
+        const px = (bandX + dx + w) % w;
+        if (bandY < 0 || bandY >= h) continue;
+        const off = (bandY * w + px) * 4;
+        buf[off] = clampByteRound(buf[off]! + secRgb[0] * 0.35);
+        buf[off + 1] = clampByteRound(buf[off + 1]! + accentRgb[1] * 0.45);
+        buf[off + 2] = clampByteRound(buf[off + 2]! + secRgb[2] * 0.55);
+      }
+    } else {
+      const speedX = plan.particleKind === 'drifting_petals' ? 0.32 : plan.particleKind === 'neon_shards' ? -0.2 : 0.15;
+      const speedY = plan.particleKind === 'ember_sparks' ? -0.45 : plan.particleKind === 'drifting_petals' ? 0.28 : -0.25;
+      const sx = Math.round((baseX + p * w * (speedX + (i % 3) * 0.05) + w * 2) % w);
+      const sy = Math.round((baseY + p * h * (speedY + (i % 4) * 0.06) + h * 2) % h);
+      const size = i % 3 === 0 ? 2 : 1;
+      for (let dy = -size; dy <= size; dy += 1) {
+        const py = sy + dy;
+        if (py < 0 || py >= h) continue;
+        for (let dx = -size; dx <= size; dx += 1) {
+          const px = sx + dx;
+          if (px < 0 || px >= w) continue;
+          const off = (py * w + px) * 4;
+          const tint = i % 2 === 0 ? accentRgb : secRgb;
+          buf[off] = clampByteRound(buf[off]! + tint[0] * 0.52);
+          buf[off + 1] = clampByteRound(buf[off + 1]! + tint[1] * 0.48);
+          buf[off + 2] = clampByteRound(buf[off + 2]! + tint[2] * 0.42);
+        }
+      }
+    }
+  }
+
+  // 4. Optional cinema letterbox bars in headless frame kernel
+  if (plan.framingStyle === 'cinema_letterbox') {
+    const bar = Math.max(2, Math.round(h * 0.08));
+    for (let y = 0; y < bar; y += 1) {
+      for (let x = 0; x < w; x += 1) {
+        const topOff = (y * w + x) * 4;
+        const botOff = ((h - 1 - y) * w + x) * 4;
+        buf[topOff] = 8; buf[topOff + 1] = 10; buf[topOff + 2] = 18;
+        buf[botOff] = 8; buf[botOff + 1] = 10; buf[botOff + 2] = 18;
       }
     }
   }
@@ -553,53 +751,129 @@ function drawCanvasFrame(
     ctx.fill();
     ctx.restore();
   } else {
-    // Text-to-Video Storyboard Scene (Parallax horizon hills + glowing celestial core)
+    // Text-to-Video Storyboard Scene driven by sceneBackdrop architecture
     ctx.save();
     const sunX = w * (0.28 + progress * 0.44);
     const sunY = h * (0.34 - Math.sin(progress * Math.PI) * 0.08);
-    const sunGrad = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, Math.min(w, h) * 0.22);
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, Math.min(w, h) * 0.24);
     sunGrad.addColorStop(0, '#ffffff');
     sunGrad.addColorStop(0.35, plan.accentHex);
     sunGrad.addColorStop(1, 'transparent');
     ctx.fillStyle = sunGrad;
     ctx.beginPath();
-    ctx.arc(sunX, sunY, Math.min(w, h) * 0.22, 0, twoPi);
+    ctx.arc(sunX, sunY, Math.min(w, h) * 0.24, 0, twoPi);
     ctx.fill();
 
-    // Parallax ridge silhouettes
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    for (let x = 0; x <= w; x += 16) {
-      const wave = Math.sin((x / w) * 6 + progress * 1.4) * h * 0.06;
-      ctx.lineTo(x, h * 0.68 + wave);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+    if (plan.sceneBackdrop === 'cyber_megacity') {
+      const cols = 14;
+      const cw = w / cols;
+      for (let c = 0; c < cols; c += 1) {
+        const bh = h * (0.22 + (((plan.seed + c * 97) % 100) / 100) * 0.34);
+        const bx = c * cw - ((progress * cw * 1.4) % cw);
+        ctx.fillRect(bx, h - bh, cw * 0.86, bh);
+        ctx.fillStyle = c % 2 === 0 ? `${plan.accentHex}55` : `${plan.secondaryHex}44`;
+        ctx.fillRect(bx + cw * 0.16, h - bh + 8, cw * 0.54, 3);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      }
+    } else if (plan.sceneBackdrop === 'pagoda_skyline' || plan.sceneBackdrop === 'ancient_monoliths') {
+      for (let t = 0; t < 5; t += 1) {
+        const tx = (w * (0.12 + t * 0.2) - progress * 24 + w) % w;
+        const tw = w * (plan.sceneBackdrop === 'pagoda_skyline' ? 0.11 : 0.06);
+        const th = h * (0.26 + (t % 3) * 0.08);
+        ctx.fillRect(tx - tw * 0.5, h - th, tw, th);
+        if (plan.sceneBackdrop === 'pagoda_skyline') {
+          ctx.beginPath();
+          ctx.moveTo(tx - tw * 0.85, h - th + 6);
+          ctx.lineTo(tx, h - th - 16);
+          ctx.lineTo(tx + tw * 0.85, h - th + 6);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    } else if (plan.sceneBackdrop === 'floating_isles') {
+      for (let f = 0; f < 4; f += 1) {
+        const fx = w * (0.18 + f * 0.22) + Math.sin(progress * twoPi + f) * 10;
+        const fy = h * (0.56 + (f % 2) * 0.11) + Math.cos(progress * twoPi + f) * 6;
+        ctx.beginPath();
+        ctx.ellipse(fx, fy, w * 0.09, h * 0.04, 0, 0, twoPi);
+        ctx.fill();
+      }
+    } else if (plan.sceneBackdrop === 'ocean_horizon') {
+      ctx.fillRect(0, h * 0.66, w, h * 0.34);
+      ctx.strokeStyle = `${plan.accentHex}44`;
+      ctx.lineWidth = 1.5;
+      for (let r = 0; r < 5; r += 1) {
+        const ry = h * (0.7 + r * 0.055);
+        ctx.beginPath();
+        ctx.moveTo(0, ry);
+        for (let x = 0; x <= w; x += 24) {
+          ctx.lineTo(x, ry + Math.sin(x * 0.05 + progress * twoPi + r) * 3.5);
+        }
+        ctx.stroke();
+      }
+    } else {
+      // Parallax mountain ridges
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 16) {
+        const wave = Math.sin((x / w) * 6 + progress * 1.4) * h * 0.06;
+        ctx.lineTo(x, h * 0.68 + wave);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
     }
-    ctx.lineTo(w, h);
-    ctx.closePath();
-    ctx.fill();
     ctx.restore();
   }
 
-  // 5. Floating dust motes / bokeh embers
+  // 5. Diversified Weather / Atmosphere Particles
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < plan.sparkleCount; i += 1) {
     const hash = (plan.seed + i * 2654435761) >>> 0;
     const bx = ((hash & 0xffff) / 0xffff) * w;
     const by = (((hash >>> 16) & 0xffff) / 0xffff) * h;
-    const x = (bx + progress * w * (0.14 + (i % 3) * 0.05)) % w;
-    const y = (by - progress * h * (0.22 + (i % 4) * 0.06) + h * 2) % h;
-    const r = i % 4 === 0 ? 3.2 : 1.8;
-    const twinkle = 0.45 + 0.55 * Math.sin(progress * twoPi * 3 + i);
-    ctx.fillStyle = i % 2 === 0 ? `${plan.accentHex}` : `${plan.secondaryHex}`;
-    ctx.globalAlpha = twinkle * 0.72;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, twoPi);
-    ctx.fill();
+    if (plan.particleKind === 'monsoon_rain') {
+      const x = (bx - progress * w * 0.32 + w * 2) % w;
+      const y = (by + progress * h * 1.3) % h;
+      ctx.strokeStyle = `${plan.secondaryHex}99`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 6, y + 16);
+      ctx.stroke();
+    } else if (plan.particleKind === 'aurora_ribbons' && i < 6) {
+      ctx.strokeStyle = i % 2 === 0 ? `${plan.accentHex}55` : `${plan.secondaryHex}55`;
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      const baseY = h * (0.16 + i * 0.06);
+      for (let x = 0; x <= w; x += 28) {
+        const yy = baseY + Math.sin(x * 0.015 + progress * twoPi + i) * 18;
+        if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    } else {
+      const x = (bx + progress * w * ((plan.particleKind === 'drifting_petals' ? 0.3 : 0.14) + (i % 3) * 0.05)) % w;
+      const y = (by + progress * h * ((plan.particleKind === 'ember_sparks' ? -0.4 : plan.particleKind === 'drifting_petals' ? 0.25 : -0.22) + (i % 4) * 0.05) + h * 2) % h;
+      const r = i % 4 === 0 ? 3.4 : 1.9;
+      const twinkle = 0.45 + 0.55 * Math.sin(progress * twoPi * 3 + i);
+      ctx.fillStyle = i % 2 === 0 ? plan.accentHex : plan.secondaryHex;
+      ctx.globalAlpha = twinkle * 0.72;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, twoPi);
+      ctx.fill();
+    }
   }
   ctx.restore();
 
-  // 6. Subtle caption banner for Product Ads & Storyboard prompts
+  // 6. Framing & Caption Typography
+  if (plan.framingStyle === 'cinema_letterbox') {
+    const bar = Math.round(h * 0.085);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.92)';
+    ctx.fillRect(0, 0, w, bar);
+    ctx.fillRect(0, h - bar, w, bar);
+  }
   if (plan.motionMode === 'product_ad' || !sourceDrawable) {
     ctx.save();
     const fadeIn = Math.min(1, progress * 5);
@@ -614,11 +888,13 @@ function drawCanvasFrame(
     const fontPx = Math.max(13, Math.round(w * 0.032));
     ctx.font = `700 ${fontPx}px system-ui, -apple-system, sans-serif`;
     ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.fillText(plan.headline, w * 0.5, h - Math.round(barH * 0.42), w * 0.88);
+    ctx.textAlign = plan.framingStyle === 'minimal_corner' ? 'left' : 'center';
+    const textX = plan.framingStyle === 'minimal_corner' ? Math.round(w * 0.06) : w * 0.5;
+    const textY = plan.framingStyle === 'center_hero' ? Math.round(h * 0.52) : h - Math.round(barH * 0.42);
+    ctx.fillText(plan.headline, textX, textY, w * 0.86);
     ctx.font = `500 ${Math.max(10, Math.round(fontPx * 0.68))}px system-ui, -apple-system, sans-serif`;
     ctx.fillStyle = plan.accentHex;
-    ctx.fillText(plan.subline, w * 0.5, h - Math.round(barH * 0.16), w * 0.88);
+    ctx.fillText(plan.subline, textX, textY + Math.round(fontPx * 0.95), w * 0.86);
     ctx.restore();
   }
 }
@@ -653,6 +929,7 @@ export async function generateOfflineAnimatedVideo(
     durationSec: input.durationSec,
     resolution: input.resolution,
     hasSourceImage: Boolean(input.sourceImage),
+    variationSeed: input.variationSeed,
   });
 
   const canvas = document.createElement('canvas');
@@ -779,8 +1056,11 @@ export async function generateOfflineAnimatedVideo(
     resolution: plan.resolution,
     contentKind: input.contentKind,
     motionMode: plan.motionMode,
+    cameraChoreography: plan.cameraChoreography,
+    sceneBackdrop: plan.sceneBackdrop,
+    particleKind: plan.particleKind,
     width: plan.width,
     height: plan.height,
-    notes: `Offline ${plan.motionMode.replace('_', ' ')} (${plan.width}x${plan.height} @ ${plan.fps}fps)`,
+    notes: `Offline ${plan.motionMode.replace('_', ' ')} · ${plan.cameraChoreography} · ${plan.sceneBackdrop} · ${plan.particleKind} (${plan.width}x${plan.height} @ ${plan.fps}fps)`,
   };
 }

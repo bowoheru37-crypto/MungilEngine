@@ -15,7 +15,21 @@ export const OFFLINE_MUSIC_MODEL_ID = 'offline-studio-synth' as const;
 export const OFFLINE_MUSIC_SAMPLE_RATE = 22_050;
 export const OFFLINE_MUSIC_MAX_BYTES = 2 * 1024 * 1024; // 2 MB hard cap for Itel A70
 
-export type OfflineMusicTimbre = 'flute' | 'marimba' | 'pluck' | 'brass' | 'synth' | 'pad';
+export type OfflineMusicTimbre =
+  | 'flute'
+  | 'marimba'
+  | 'pluck'
+  | 'brass'
+  | 'synth'
+  | 'pad'
+  | 'electric_piano'
+  | 'supersaw'
+  | 'acid_303'
+  | 'gamelan'
+  | 'strings'
+  | 'organ'
+  | 'choir'
+  | 'guitar_dist';
 
 export interface ImageMusicalMood {
   readonly brightness: number; // 0..1
@@ -25,8 +39,45 @@ export interface ImageMusicalMood {
   readonly pixelHash: number;
 }
 
+export type OfflineMusicDrumStyle =
+  | 'soft'
+  | 'taiko'
+  | 'electronic'
+  | 'breakbeat'
+  | 'waltz_shaker'
+  | 'gam_bell'
+  | 'dnb_fast'
+  | 'trap_808'
+  | 'bossa_clave'
+  | 'four_on_floor'
+  | 'koplo_kendang'
+  | 'metal_double_kick'
+  | 'none';
+
+export type OfflineMusicBassStyle =
+  | 'anchor'
+  | 'driving_8th'
+  | 'syncopated'
+  | 'walking'
+  | 'sub_drone'
+  | 'slap_funk'
+  | 'octave_disco'
+  | 'acid_pulse';
+
+export type OfflineMusicArpStyle = 'up' | 'down' | 'pendulum' | 'broken' | 'sparse_chime';
+
+export type OfflineMusicForm =
+  | 'AB'
+  | 'AABA'
+  | 'call_response'
+  | 'build_drop'
+  | 'verse_chorus'
+  | 'intro_main_bridge'
+  | 'rondo';
+
 export interface OfflineMusicPlan {
   readonly mode: MungilMusicMode;
+  readonly genre?: string;
   readonly styleId: ArtStyleId;
   readonly timbre: OfflineMusicTimbre;
   readonly bpm: number;
@@ -36,10 +87,17 @@ export interface OfflineMusicPlan {
   readonly durationSec: number;
   readonly barCount: number;
   readonly beatsPerBar: number;
+  readonly swingAmount: number;
   readonly seed: number;
   readonly drumsEnabled: boolean;
-  readonly drumStyle: 'soft' | 'taiko' | 'electronic' | 'none';
+  readonly drumStyle: OfflineMusicDrumStyle;
+  readonly bassStyle: OfflineMusicBassStyle;
+  readonly arpStyle: OfflineMusicArpStyle;
+  readonly form: OfflineMusicForm;
+  readonly reverbWet: number;
+  readonly sidechainAmount: number;
   readonly chords: readonly (readonly number[])[];
+  readonly bridgeChords: readonly (readonly number[])[];
   readonly moodSummary: string;
 }
 
@@ -68,6 +126,8 @@ export interface OfflineMusicGenerationResult {
   readonly bpm: number;
   readonly keyLabel: string;
   readonly timbre: OfflineMusicTimbre;
+  readonly drumStyle?: OfflineMusicDrumStyle;
+  readonly form?: OfflineMusicForm;
   readonly notes: string;
 }
 
@@ -136,134 +196,350 @@ const MAJOR_D_HZ = [293.66, 329.63, 369.99, 392.0, 440.0, 493.88, 554.37, 587.33
 const PENTATONIC_C_HZ = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25] as const;
 const MINOR_EPIC_HZ = [220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0] as const;
 const LYDIAN_DREAM_HZ = [261.63, 293.66, 329.63, 369.99, 392.0, 440.0, 493.88, 523.25] as const;
+const DORIAN_D_HZ = [293.66, 329.63, 349.23, 392.0, 440.0, 493.88, 523.25, 587.33] as const;
+const PHRYGIAN_E_HZ = [246.94, 261.63, 293.66, 329.63, 369.99, 392.0, 440.0, 493.88] as const;
+const HARMONIC_MINOR_A_HZ = [220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 415.3, 440.0] as const;
+const MELODIC_MINOR_C_HZ = [261.63, 293.66, 311.13, 349.23, 392.0, 440.0, 493.88, 523.25] as const;
+const MIXOLYDIAN_G_HZ = [196.0, 220.0, 246.94, 261.63, 293.66, 329.63, 349.23, 392.0] as const;
+const LOCRIAN_B_HZ = [246.94, 261.63, 293.66, 329.63, 349.23, 392.0, 440.0, 493.88] as const;
+const PENTATONIC_MINOR_A_HZ = [220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33] as const;
+const HIRAJOSHI_HZ = [261.63, 293.66, 311.13, 392.0, 415.3, 523.25, 587.33, 622.25] as const;
+const PELOG_NUSANTARA_HZ = [261.63, 277.18, 311.13, 392.0, 415.3, 523.25, 554.37, 622.25] as const;
+const SLENDRO_NUSANTARA_HZ = [261.63, 298.0, 344.0, 396.0, 456.0, 523.25, 596.0, 688.0] as const;
+const BLUES_A_HZ = [220.0, 261.63, 293.66, 311.13, 329.63, 392.0, 440.0, 523.25] as const;
+const HIJAZ_D_HZ = [293.66, 311.13, 369.99, 392.0, 440.0, 466.16, 554.37, 587.33] as const;
+
+export const ALL_OFFLINE_SCALES: ReadonlyArray<{ readonly label: string; readonly hz: readonly number[]; readonly style: ArtStyleId }> = [
+  { label: 'C Pentatonic', hz: PENTATONIC_C_HZ, style: 'anime' },
+  { label: 'D Major', hz: MAJOR_D_HZ, style: 'clay' },
+  { label: 'A Natural Minor', hz: MINOR_EPIC_HZ, style: 'dark' },
+  { label: 'C Lydian', hz: LYDIAN_DREAM_HZ, style: 'watercolor' },
+  { label: 'D Dorian', hz: DORIAN_D_HZ, style: 'retro' },
+  { label: 'E Phrygian', hz: PHRYGIAN_E_HZ, style: 'dark' },
+  { label: 'A Harmonic Minor', hz: HARMONIC_MINOR_A_HZ, style: 'cyberpunk' },
+  { label: 'C Melodic Minor', hz: MELODIC_MINOR_C_HZ, style: 'isometric' },
+  { label: 'G Mixolydian', hz: MIXOLYDIAN_G_HZ, style: 'vector' },
+  { label: 'B Locrian', hz: LOCRIAN_B_HZ, style: 'dark' },
+  { label: 'A Minor Pentatonic', hz: PENTATONIC_MINOR_A_HZ, style: 'cyberpunk' },
+  { label: 'Hirajoshi', hz: HIRAJOSHI_HZ, style: 'anime' },
+  { label: 'Pelog Nusantara', hz: PELOG_NUSANTARA_HZ, style: 'watercolor' },
+  { label: 'Slendro Nusantara', hz: SLENDRO_NUSANTARA_HZ, style: 'clay' },
+  { label: 'A Blues', hz: BLUES_A_HZ, style: 'retro' },
+  { label: 'D Hijaz', hz: HIJAZ_D_HZ, style: 'realistis' },
+];
+const SCALE_PALETTE = ALL_OFFLINE_SCALES;
+
+const CHORD_PROGRESSIONS: ReadonlyArray<readonly (readonly number[])[]> = [
+  [[0, 2, 4, 6], [3, 5, 7, 1], [4, 6, 1, 3], [0, 2, 4, 7]], // Imaj7 - IVmaj7 - V7 - I
+  [[0, 2, 4], [4, 6, 1], [5, 7, 2], [3, 5, 7]], // Pop I - V - vi - IV
+  [[0, 2, 4, 6], [5, 7, 1, 3], [2, 4, 6, 0], [4, 6, 1, 3]], // Epic i - VI - III - v
+  [[0, 2, 4], [5, 7, 2], [3, 5, 7], [4, 6, 1]], // Classic I - vi - IV - V
+  [[0, 2, 4], [3, 5, 0], [4, 6, 1], [0, 2, 4]], // i - iv - v - i
+  [[1, 3, 5, 7], [4, 6, 1, 3], [0, 2, 4, 6], [5, 7, 2, 4]], // Jazz ii7 - V7 - Imaj7 - vi7
+  [[3, 5, 7, 1], [4, 6, 1, 3], [2, 4, 6, 0], [5, 7, 2, 4]], // Anime Royal Road IV - V - iii - vi
+  [[0, 4, 7], [2, 5, 7], [0, 4, 7], [4, 6, 7]], // Open suspended ambient
+  [[0, 2, 4], [6, 1, 3], [5, 7, 2], [4, 6, 1]], // Andalusian i - bVII - bVI - V
+  [[0, 3, 4], [1, 4, 5], [0, 3, 4], [4, 6, 0]], // Boss Phrygian pedal
+  [[0, 2, 4, 6], [2, 4, 6, 1], [5, 7, 2, 4], [3, 5, 0, 2]], // Neo-soul lush 7ths
+  [[0, 4, 7], [0, 4, 7], [3, 5, 7], [4, 6, 7]], // Gamelan/folk open drone
+  [[0, 2, 5], [4, 6, 1], [3, 5, 7], [5, 7, 2]], // Eurobeat lift
+  [[0, 2, 4], [3, 5, 7], [0, 2, 4], [4, 6, 1]], // 12-bar blues turnaround hint
+  [[0, 2, 4], [1, 3, 5], [2, 4, 6], [4, 6, 1]], // Ascending tension
+  [[5, 7, 2], [3, 5, 7], [0, 2, 4], [4, 6, 1]], // vi - IV - I - V anthem
+];
+
+export const ALL_OFFLINE_TIMBRES: readonly OfflineMusicTimbre[] = [
+  'flute', 'marimba', 'pluck', 'brass', 'synth', 'pad',
+  'electric_piano', 'supersaw', 'acid_303', 'gamelan', 'strings', 'organ', 'choir', 'guitar_dist',
+];
+export const ALL_OFFLINE_DRUM_GROOVES: readonly OfflineMusicDrumStyle[] = [
+  'soft', 'taiko', 'electronic', 'breakbeat', 'waltz_shaker', 'gam_bell',
+  'dnb_fast', 'trap_808', 'bossa_clave', 'four_on_floor', 'koplo_kendang', 'metal_double_kick',
+];
+export const ALL_OFFLINE_BASS_STYLES: readonly OfflineMusicBassStyle[] = [
+  'anchor', 'driving_8th', 'syncopated', 'walking', 'sub_drone', 'slap_funk', 'octave_disco', 'acid_pulse',
+];
+const ALL_ARP_STYLES: readonly OfflineMusicArpStyle[] = ['up', 'down', 'pendulum', 'broken', 'sparse_chime'];
+export const ALL_OFFLINE_FORMS: readonly OfflineMusicForm[] = [
+  'AB', 'AABA', 'call_response', 'build_drop', 'verse_chorus', 'intro_main_bridge', 'rondo',
+];
+
+const ALL_TIMBRES = ALL_OFFLINE_TIMBRES;
+const ALL_DRUM_GROOVES = ALL_OFFLINE_DRUM_GROOVES;
+const ALL_BASS_STYLES = ALL_OFFLINE_BASS_STYLES;
+const ALL_FORMS = ALL_OFFLINE_FORMS;
+
+function mixHash32(x: number): number {
+  let z = ((x >>> 0) + 0x9e3779b9) >>> 0;
+  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
+  return (z ^ (z >>> 16)) >>> 0;
+}
 
 export function planOfflineMusicComposition(input: OfflineMusicGenerationInput): OfflineMusicPlan {
   const prompt = (input.prompt || 'Mystic game adventure melody').trim();
   const lower = prompt.toLowerCase();
   const mode: MungilMusicMode = input.mode ?? 'bgm';
+  const variationSalt = input.variationSeed !== undefined && Number.isFinite(input.variationSeed)
+    ? (input.variationSeed >>> 0)
+    : 0;
   const mood = input.sourceImage
     ? extractImageMusicalMood(input.sourceImage.width, input.sourceImage.height, input.sourceImage.rgba)
     : null;
 
   // Detect explicit BPM in prompt (e.g. "96 BPM", "138 bpm")
   const bpmMatch = lower.match(/\b(\d{2,3})\s*bpm\b/);
-  let bpm = bpmMatch ? Math.max(62, Math.min(176, Number(bpmMatch[1]))) : 0;
+  let bpm = bpmMatch ? Math.max(62, Math.min(182, Number(bpmMatch[1]))) : 0;
 
-  // Infer style & scale from keywords
+  // Detect explicit timbre keyword so explicit choices stay strictly honored
+  const explicitTimbre: OfflineMusicTimbre | null =
+    /\b(flute|suling|ocarina|woodwind)\b/.test(lower) ? 'flute'
+      : /\b(gamelan|saron|bonang|gong)\b/.test(lower) ? 'gamelan'
+      : /\b(rhodes|electric piano|e-piano|epiano)\b/.test(lower) ? 'electric_piano'
+      : /\b(supersaw|trance lead|eurobeat)\b/.test(lower) ? 'supersaw'
+      : /\b(acid|303|tb-303)\b/.test(lower) ? 'acid_303'
+      : /\b(organ|hammond)\b/.test(lower) ? 'organ'
+      : /\b(choir|vocal|pad choir)\b/.test(lower) ? 'choir'
+      : /\b(strings|violin|cello|orchestral strings)\b/.test(lower) ? 'strings'
+      : /\b(metal guitar|electric guitar|distorted guitar|rock guitar)\b/.test(lower) ? 'guitar_dist'
+      : /\b(marimba|kalimba|xylophone|piano|chime|bell)\b/.test(lower) ? 'marimba'
+      : /\b(shamisen|harp|lute|guitar|pluck|koto)\b/.test(lower) ? 'pluck'
+      : /\b(brass|trumpet|horn|fanfare|orchestra)\b/.test(lower) ? 'brass'
+      : /\b(synth|chiptune|8-bit|8bit|neon|cyber)\b/.test(lower) ? 'synth'
+      : /\b(pad|ambient)\b/.test(lower) ? 'pad'
+      : null;
+
+  // Infer rich genre-authentic defaults
+  let genre = 'adventure_bgm';
   let styleId: ArtStyleId = 'anime';
   let timbre: OfflineMusicTimbre = 'flute';
   let keyLabel = 'C Pentatonic';
   let scaleHz: readonly number[] = PENTATONIC_C_HZ;
-  let drumStyle: OfflineMusicPlan['drumStyle'] = 'soft';
+  let drumStyle: OfflineMusicDrumStyle = 'soft';
+  let bassStyle: OfflineMusicBassStyle = 'anchor';
+  let arpStyle: OfflineMusicArpStyle = 'up';
+  let form: OfflineMusicForm = 'verse_chorus';
+  let swingAmount = 0;
+  let sidechainAmount = 0;
+  let chords: readonly (readonly number[])[] = CHORD_PROGRESSIONS[1]!;
 
-  if (/boss|taiko|combat|battle|action|rock|shamisen|war|intense|fast|overdrive/.test(lower) || mode === 'soundtrack') {
+  if (/gamelan|nusantara|jawa|bali|wayang|pelog|slendro/.test(lower)) {
+    genre = 'gamelan_nusantara'; styleId = 'watercolor'; timbre = 'gamelan';
+    keyLabel = /slendro/.test(lower) ? 'Slendro Nusantara' : 'Pelog Nusantara';
+    scaleHz = /slendro/.test(lower) ? SLENDRO_NUSANTARA_HZ : PELOG_NUSANTARA_HZ;
+    drumStyle = 'gam_bell'; bassStyle = 'sub_drone'; arpStyle = 'pendulum'; form = 'rondo';
+    chords = CHORD_PROGRESSIONS[11]!;
+    if (!bpm) bpm = 92;
+  } else if (/dangdut|koplo|kendang/.test(lower)) {
+    genre = 'dangdut_koplo'; styleId = 'anime'; timbre = 'flute';
+    keyLabel = 'D Hijaz'; scaleHz = HIJAZ_D_HZ;
+    drumStyle = 'koplo_kendang'; bassStyle = 'syncopated'; arpStyle = 'broken'; form = 'verse_chorus';
+    chords = CHORD_PROGRESSIONS[8]!;
+    if (!bpm) bpm = 136;
+  } else if (/dnb|drum ?(?:and|&|n) ?bass|jungle|liquid/.test(lower)) {
+    genre = 'drum_and_bass'; styleId = 'cyberpunk'; timbre = 'supersaw';
+    keyLabel = 'C Melodic Minor'; scaleHz = MELODIC_MINOR_C_HZ;
+    drumStyle = 'dnb_fast'; bassStyle = 'driving_8th'; form = 'build_drop'; sidechainAmount = 0.28;
+    chords = CHORD_PROGRESSIONS[10]!;
+    if (!bpm) bpm = 172;
+  } else if (/trap|hip ?hop|808|drill|rap/.test(lower)) {
+    genre = 'trap_dark'; styleId = 'dark'; timbre = 'electric_piano';
+    keyLabel = 'A Minor Pentatonic'; scaleHz = PENTATONIC_MINOR_A_HZ;
+    drumStyle = 'trap_808'; bassStyle = 'sub_drone'; arpStyle = 'sparse_chime'; swingAmount = 0.08;
+    chords = CHORD_PROGRESSIONS[2]!;
+    if (!bpm) bpm = 138;
+  } else if (/bossa|samba|latin|tropical|island/.test(lower)) {
+    genre = 'bossa_nova'; styleId = 'clay'; timbre = 'electric_piano';
+    keyLabel = 'C Lydian'; scaleHz = LYDIAN_DREAM_HZ;
+    drumStyle = 'bossa_clave'; bassStyle = 'walking'; swingAmount = 0.14;
+    chords = CHORD_PROGRESSIONS[5]!;
+    if (!bpm) bpm = 114;
+  } else if (/jazz|funk|blues|soul|lofi|lo-fi|chill/.test(lower)) {
+    genre = /funk/.test(lower) ? 'funk_groove' : /blues/.test(lower) ? 'blues' : 'jazz_lofi';
+    styleId = 'watercolor'; timbre = /funk/.test(lower) ? 'organ' : 'electric_piano';
+    keyLabel = /blues/.test(lower) ? 'A Blues' : 'D Dorian';
+    scaleHz = /blues/.test(lower) ? BLUES_A_HZ : DORIAN_D_HZ;
+    drumStyle = /funk/.test(lower) ? 'breakbeat' : 'soft';
+    bassStyle = /funk/.test(lower) ? 'slap_funk' : 'walking';
+    swingAmount = /lofi|lo-fi|jazz|blues/.test(lower) ? 0.22 : 0.12;
+    chords = CHORD_PROGRESSIONS[5]!;
+    if (!bpm) bpm = /funk/.test(lower) ? 112 : 84;
+  } else if (/house|club|edm|disco|techno|trance|eurobeat|race|racing|balap|drift/.test(lower)) {
+    genre = /race|racing|balap|drift|eurobeat/.test(lower) ? 'racing_eurobeat' : 'electronic_club';
+    styleId = 'cyberpunk'; timbre = /acid|techno/.test(lower) ? 'acid_303' : 'supersaw';
+    keyLabel = 'A Harmonic Minor'; scaleHz = HARMONIC_MINOR_A_HZ;
+    drumStyle = 'four_on_floor'; bassStyle = /acid/.test(lower) ? 'acid_pulse' : 'octave_disco';
+    sidechainAmount = 0.34; form = 'build_drop';
+    chords = CHORD_PROGRESSIONS[12]!;
+    if (!bpm) bpm = /race|racing|balap|eurobeat/.test(lower) ? 148 : 126;
+  } else if (/metal|heavy|punk|rock|boss|taiko|combat|battle|fight|tarung|mugen|action|war|intense/.test(lower) || mode === 'soundtrack') {
+    genre = /fight|tarung|mugen/.test(lower) ? 'fighting_arcade' : 'metal_boss';
     styleId = /cyber|synth|neon|laser/.test(lower) ? 'cyberpunk' : 'dark';
-    timbre = /synth|cyber|neon|bass/.test(lower) ? 'synth' : /shamisen|guitar|pluck|koto/.test(lower) ? 'pluck' : 'brass';
-    keyLabel = /d major|heroic|victory/.test(lower) ? 'D Major' : 'A Natural Minor';
-    scaleHz = /d major|heroic|victory/.test(lower) ? MAJOR_D_HZ : MINOR_EPIC_HZ;
-    drumStyle = /cyber|synth|electronic|retro/.test(lower) ? 'electronic' : 'taiko';
-    if (!bpm) bpm = mode === 'soundtrack' ? 128 : 134;
+    timbre = /synth|cyber|neon/.test(lower) ? 'synth' : /shamisen|pluck|koto/.test(lower) ? 'pluck' : /metal|rock|guitar/.test(lower) ? 'guitar_dist' : 'brass';
+    keyLabel = /d major|heroic|victory/.test(lower) ? 'D Major' : /phrygian/.test(lower) ? 'E Phrygian' : 'A Natural Minor';
+    scaleHz = /d major|heroic|victory/.test(lower) ? MAJOR_D_HZ : /phrygian/.test(lower) ? PHRYGIAN_E_HZ : MINOR_EPIC_HZ;
+    drumStyle = /metal/.test(lower) ? 'metal_double_kick' : /cyber|synth|electronic/.test(lower) ? 'electronic' : 'taiko';
+    bassStyle = 'driving_8th'; form = 'intro_main_bridge';
+    chords = CHORD_PROGRESSIONS[9]!;
+    if (!bpm) bpm = mode === 'soundtrack' ? 128 : 138;
+  } else if (/samurai|japan|jepang|hirajoshi|sakura/.test(lower)) {
+    genre = 'japanese_samurai'; styleId = 'anime'; timbre = 'pluck';
+    keyLabel = 'Hirajoshi'; scaleHz = HIRAJOSHI_HZ;
+    drumStyle = 'taiko'; bassStyle = 'anchor'; form = 'AABA';
+    chords = CHORD_PROGRESSIONS[11]!;
+    if (!bpm) bpm = 104;
+  } else if (/arab|desert|gurun|hijaz|middle ?east|egypt/.test(lower)) {
+    genre = 'desert_mystic'; styleId = 'realistis'; timbre = 'pluck';
+    keyLabel = 'D Hijaz'; scaleHz = HIJAZ_D_HZ;
+    drumStyle = 'bossa_clave'; bassStyle = 'sub_drone'; form = 'call_response';
+    chords = CHORD_PROGRESSIONS[8]!;
+    if (!bpm) bpm = 102;
+  } else if (/horror|creepy|seram|ghost|hantu|tension|dark/.test(lower)) {
+    genre = 'horror_tension'; styleId = 'dark'; timbre = 'choir';
+    keyLabel = 'B Locrian'; scaleHz = LOCRIAN_B_HZ;
+    drumStyle = 'taiko'; bassStyle = 'sub_drone'; arpStyle = 'sparse_chime';
+    chords = CHORD_PROGRESSIONS[9]!;
+    if (!bpm) bpm = 82;
   } else if (/victory|fanfare|jingle|stinger|triumphant|win|level up|celebrat/.test(lower) || mode === 'jingle') {
-    styleId = 'anime';
+    genre = 'fanfare_jingle'; styleId = 'anime';
     timbre = /chime|bell|crystal/.test(lower) ? 'marimba' : 'brass';
-    keyLabel = 'D Major';
-    scaleHz = MAJOR_D_HZ;
-    drumStyle = 'soft';
+    keyLabel = 'D Major'; scaleHz = MAJOR_D_HZ;
+    drumStyle = 'soft'; form = 'AB';
     if (!bpm) bpm = 124;
-  } else if (/ambient|ocean|wave|calm|mist|kalimba|pad|dream|lofi|sleep|meditat/.test(lower) || mode === 'ambient') {
-    styleId = 'watercolor';
-    timbre = /kalimba|marimba|bell/.test(lower) ? 'marimba' : 'pad';
-    keyLabel = 'C Lydian';
-    scaleHz = LYDIAN_DREAM_HZ;
+  } else if (/ambient|ocean|wave|calm|mist|kalimba|pad|dream|sleep|meditat/.test(lower) || mode === 'ambient') {
+    genre = 'ambient_celestial'; styleId = 'watercolor';
+    timbre = /kalimba|marimba|bell/.test(lower) ? 'marimba' : /choir/.test(lower) ? 'choir' : 'pad';
+    keyLabel = 'C Lydian'; scaleHz = LYDIAN_DREAM_HZ;
     drumStyle = /ocean|wave|rain/.test(lower) ? 'none' : 'soft';
-    if (!bpm) bpm = 78;
-  } else if (/flute|bamboo|sanctum|forest|village|meadow|rpg/.test(lower)) {
-    styleId = 'clay';
-    timbre = /marimba/.test(lower) ? 'marimba' : 'flute';
-    keyLabel = 'C Pentatonic';
-    scaleHz = PENTATONIC_C_HZ;
-    drumStyle = 'soft';
+    bassStyle = 'sub_drone'; arpStyle = 'sparse_chime';
+    chords = CHORD_PROGRESSIONS[7]!;
+    if (!bpm) bpm = 76;
+  } else if (/flute|bamboo|sanctum|forest|village|meadow|rpg|orchestra|epic/.test(lower)) {
+    genre = /orchestra|epic/.test(lower) ? 'orchestral_epic' : 'rpg_folk';
+    styleId = 'clay'; timbre = /orchestra|epic/.test(lower) ? 'strings' : /marimba/.test(lower) ? 'marimba' : 'flute';
+    keyLabel = 'C Pentatonic'; scaleHz = PENTATONIC_C_HZ;
+    drumStyle = 'soft'; form = 'intro_main_bridge';
+    chords = CHORD_PROGRESSIONS[6]!;
     if (!bpm) bpm = 96;
-  } else if (/8-bit|chiptune|pixel|arcade|retro/.test(lower)) {
-    styleId = 'retro';
-    timbre = 'synth';
-    keyLabel = 'D Dorian';
-    scaleHz = STYLE_MUSIC_THEMES.retro.scaleHz;
-    drumStyle = 'electronic';
-    if (!bpm) bpm = 132;
+  } else if (/8-bit|chiptune|pixel|arcade|retro|synthwave/.test(lower)) {
+    genre = /synthwave/.test(lower) ? 'synthwave_80s' : 'chiptune_16bit';
+    styleId = 'retro'; timbre = /synthwave/.test(lower) ? 'supersaw' : 'synth';
+    keyLabel = 'D Dorian'; scaleHz = STYLE_MUSIC_THEMES.retro.scaleHz;
+    drumStyle = 'electronic'; bassStyle = 'driving_8th'; sidechainAmount = /synthwave/.test(lower) ? 0.25 : 0;
+    chords = CHORD_PROGRESSIONS[15]!;
+    if (!bpm) bpm = /synthwave/.test(lower) ? 118 : 132;
   } else {
     const theme = STYLE_MUSIC_THEMES[styleId];
     scaleHz = theme.scaleHz;
     if (!bpm) bpm = 104;
   }
 
-  // Override timbre explicitly if named in prompt
-  if (/\b(flute|suling|ocarina|woodwind)\b/.test(lower)) timbre = 'flute';
-  else if (/\b(marimba|kalimba|xylophone|piano|chime|bell)\b/.test(lower)) timbre = 'marimba';
-  else if (/\b(shamisen|harp|lute|guitar|pluck|koto)\b/.test(lower)) timbre = 'pluck';
-  else if (/\b(brass|trumpet|horn|fanfare|orchestra)\b/.test(lower)) timbre = 'brass';
-  else if (/\b(synth|chiptune|8-bit|8bit|neon|cyber)\b/.test(lower)) timbre = 'synth';
-  else if (/\b(pad|ambient|choir|strings)\b/.test(lower)) timbre = 'pad';
+  // Override explicit timbre if named in prompt
+  if (explicitTimbre) timbre = explicitTimbre;
+
+  // Apply explicit musical scale/key if named in prompt (always authoritative)
+  const explicitKeyMatch =
+    /\bd major\b/.test(lower) ? { label: 'D Major', hz: MAJOR_D_HZ, style: 'clay' as ArtStyleId }
+      : /\ba(?: natural)? minor\b/.test(lower) ? { label: 'A Natural Minor', hz: MINOR_EPIC_HZ, style: 'dark' as ArtStyleId }
+      : /\ba harmonic minor\b/.test(lower) ? { label: 'A Harmonic Minor', hz: HARMONIC_MINOR_A_HZ, style: 'cyberpunk' as ArtStyleId }
+      : /\bc melodic minor\b/.test(lower) ? { label: 'C Melodic Minor', hz: MELODIC_MINOR_C_HZ, style: 'isometric' as ArtStyleId }
+      : /\bc lydian\b/.test(lower) ? { label: 'C Lydian', hz: LYDIAN_DREAM_HZ, style: 'watercolor' as ArtStyleId }
+      : /\bd dorian\b/.test(lower) ? { label: 'D Dorian', hz: DORIAN_D_HZ, style: 'retro' as ArtStyleId }
+      : /\be phrygian\b/.test(lower) ? { label: 'E Phrygian', hz: PHRYGIAN_E_HZ, style: 'dark' as ArtStyleId }
+      : /\bg mixolydian\b/.test(lower) ? { label: 'G Mixolydian', hz: MIXOLYDIAN_G_HZ, style: 'vector' as ArtStyleId }
+      : /\bhirajoshi\b/.test(lower) ? { label: 'Hirajoshi', hz: HIRAJOSHI_HZ, style: 'anime' as ArtStyleId }
+      : /\bpelog\b/.test(lower) ? { label: 'Pelog Nusantara', hz: PELOG_NUSANTARA_HZ, style: 'watercolor' as ArtStyleId }
+      : /\bslendro\b/.test(lower) ? { label: 'Slendro Nusantara', hz: SLENDRO_NUSANTARA_HZ, style: 'clay' as ArtStyleId }
+      : /\bhijaz\b/.test(lower) ? { label: 'D Hijaz', hz: HIJAZ_D_HZ, style: 'realistis' as ArtStyleId }
+      : /\bblues\b/.test(lower) ? { label: 'A Blues', hz: BLUES_A_HZ, style: 'retro' as ArtStyleId }
+      : null;
+  if (explicitKeyMatch) {
+    keyLabel = explicitKeyMatch.label;
+    scaleHz = explicitKeyMatch.hz;
+    styleId = explicitKeyMatch.style;
+  }
+
+  // Diversify musical DNA orthogonally when a non-zero variationSeed is supplied
+  const seedBase = fnv1a32Text(`${prompt}|${mode}|${variationSalt}`);
+  const explicitKeyLocked = Boolean(explicitKeyMatch);
+  let bridgeChords: readonly (readonly number[])[] = CHORD_PROGRESSIONS[6]!;
+  if (keyLabel.includes('Minor') && variationSalt === 0) chords = CHORD_PROGRESSIONS[2]!;
+  if (mode === 'jingle') chords = [[0, 2, 4], [4, 6, 7]];
+
+  if (variationSalt !== 0) {
+    const v1 = mixHash32(seedBase ^ 0x13572469);
+    const v2 = mixHash32(seedBase ^ 0x2468135b);
+    const v3 = mixHash32(seedBase ^ 0x55aa33cc);
+    const v4 = mixHash32(seedBase ^ 0x7f4a7c15);
+
+    if (!explicitKeyLocked && mode !== 'jingle') {
+      const pickScale = SCALE_PALETTE[v1 % SCALE_PALETTE.length]!;
+      scaleHz = pickScale.hz;
+      keyLabel = pickScale.label;
+      styleId = pickScale.style;
+    }
+    if (!explicitTimbre) {
+      timbre = ALL_TIMBRES[v2 % ALL_TIMBRES.length]!;
+    }
+    if (!bpmMatch && mode !== 'jingle') {
+      const shift = ((v3 % 45) - 22); // wide -22..+22 BPM swing
+      bpm = Math.max(mode === 'ambient' ? 62 : 74, Math.min(176, bpm + shift));
+    }
+    if (drumStyle !== 'none' && mode !== 'ambient') {
+      drumStyle = ALL_DRUM_GROOVES[v3 % ALL_DRUM_GROOVES.length]!;
+    }
+    bassStyle = ALL_BASS_STYLES[(v4 >>> 3) % ALL_BASS_STYLES.length]!;
+    arpStyle = ALL_ARP_STYLES[(v4 >>> 7) % ALL_ARP_STYLES.length]!;
+    form = ALL_FORMS[(v4 >>> 11) % ALL_FORMS.length]!;
+    swingAmount = (v4 >>> 16) % 3 === 0 ? 0.16 : (v4 >>> 16) % 3 === 1 ? 0.08 : 0;
+    sidechainAmount = (drumStyle === 'four_on_floor' || timbre === 'supersaw' || timbre === 'acid_303') ? 0.3 : 0.08;
+    if (mode !== 'jingle') {
+      chords = CHORD_PROGRESSIONS[(v2 >>> 4) % CHORD_PROGRESSIONS.length]!;
+      bridgeChords = CHORD_PROGRESSIONS[((v2 >>> 4) + 5 + (v1 % 7)) % CHORD_PROGRESSIONS.length]!;
+    }
+  } else {
+    bridgeChords = CHORD_PROGRESSIONS[(seedBase + 3) % CHORD_PROGRESSIONS.length]!;
+  }
 
   // Apply optional image mood modulation when BPM wasn't explicitly locked
   if (mood) {
     if (!bpmMatch) {
       const tempoShift = Math.round((mood.edgeEnergy - 0.3) * 26 + mood.saturation * 10);
-      bpm = Math.max(66, Math.min(168, bpm + tempoShift));
+      bpm = Math.max(66, Math.min(174, bpm + tempoShift));
     }
     if (mood.brightness < 0.34 && mode !== 'jingle') {
       scaleHz = MINOR_EPIC_HZ;
       keyLabel = 'A Minor (Moonlit)';
-    } else if (mood.warmth > 0.25 && mode === 'bgm') {
+    } else if (mood.warmth > 0.25 && mode === 'bgm' && variationSalt === 0) {
       scaleHz = PENTATONIC_C_HZ;
       keyLabel = 'C Pentatonic (Sunlit)';
     }
   }
 
   const beatsPerBar = 4;
-  let barCount = mode === 'jingle' ? 2 : mode === 'ambient' ? 4 : 4;
+  let barCount = mode === 'jingle' ? 2 : mode === 'ambient' ? 6 : 8;
   const beatSec = 60 / bpm;
   let durationSec = barCount * beatsPerBar * beatSec;
 
-  // Keep jingles concise (~2.5s - 4.2s) and loops compact for fast mobile decoding (< 16s)
   if (mode === 'jingle') {
     durationSec = Math.max(2.4, Math.min(4.2, barCount * beatsPerBar * beatSec));
   } else {
-    while (durationSec > 14 && barCount > 2) {
+    while (durationSec > 18 && barCount > 4) {
       barCount -= 1;
       durationSec = barCount * beatsPerBar * beatSec;
     }
-    while (durationSec < 6.0 && barCount < 6) {
+    while (durationSec < 7.5 && barCount < 10) {
       barCount += 1;
       durationSec = barCount * beatsPerBar * beatSec;
     }
   }
 
-  const chords: readonly (readonly number[])[] =
-    keyLabel.includes('Minor')
-      ? [
-          [0, 2, 4], // i
-          [5, 7, 1], // VI
-          [2, 4, 6], // III
-          [4, 6, 1], // v
-        ]
-      : mode === 'jingle'
-        ? [
-            [0, 2, 4], // I
-            [4, 6, 7], // V -> I resolve
-          ]
-        : [
-            [0, 2, 4], // I
-            [3, 5, 7], // IV / V feel
-            [4, 6, 1], // V
-            [0, 2, 4], // I
-          ];
-
-  const seedBase = fnv1a32Text(`${prompt}|${mode}|${input.variationSeed ?? 0}`);
   const seed = mood ? (seedBase ^ mood.pixelHash) >>> 0 : seedBase;
+  const reverbWet = mode === 'ambient' ? 0.36 : timbre === 'flute' || timbre === 'pad' || timbre === 'choir' || timbre === 'strings' ? 0.28 : 0.19;
 
   return {
     mode,
+    genre,
     styleId,
     timbre,
     bpm,
@@ -273,63 +549,120 @@ export function planOfflineMusicComposition(input: OfflineMusicGenerationInput):
     durationSec: Number(durationSec.toFixed(3)),
     barCount,
     beatsPerBar,
+    swingAmount,
     seed,
     drumsEnabled: drumStyle !== 'none' && mode !== 'ambient',
     drumStyle,
+    bassStyle,
+    arpStyle,
+    form,
+    reverbWet,
+    sidechainAmount,
     chords,
+    bridgeChords,
     moodSummary: mood
       ? `Image-modulated (${Math.round(mood.brightness * 100)}% bright, ${mood.warmth >= 0 ? 'warm' : 'cool'})`
-      : 'Prompt-directed synthesis',
+      : variationSalt !== 0
+        ? `${genre} · ${form} · ${drumStyle} · ${bassStyle}${swingAmount > 0 ? ' · swing' : ''}`
+        : `${genre} · Prompt-directed synthesis`,
   };
 }
 
 function sampleOscillator(waveform: OfflineMusicTimbre, phase: number, brightness: number): number {
   const twoPiPhase = phase * Math.PI * 2;
+  const saw = 2 * (phase - Math.floor(phase + 0.5));
+  const tri = 2 * Math.abs(saw) - 1;
   switch (waveform) {
     case 'flute': {
-      const fundamental = Math.sin(twoPiPhase);
-      const second = Math.sin(twoPiPhase * 2) * (0.14 + brightness * 0.1);
-      const third = Math.sin(twoPiPhase * 3) * 0.04;
-      return fundamental * 0.84 + second + third;
+      return Math.sin(twoPiPhase) * 0.82 + Math.sin(twoPiPhase * 2) * (0.14 + brightness * 0.1) + Math.sin(twoPiPhase * 3) * 0.05;
     }
     case 'marimba': {
-      const fundamental = Math.sin(twoPiPhase);
-      const overtone = Math.sin(twoPiPhase * 4) * 0.18;
-      return fundamental * 0.85 + overtone;
+      return Math.sin(twoPiPhase) * 0.82 + Math.sin(twoPiPhase * 4) * 0.18 + Math.sin(twoPiPhase * 10) * 0.04;
     }
     case 'pluck': {
-      const saw = 2 * (phase - Math.floor(phase + 0.5));
-      const sine = Math.sin(twoPiPhase);
-      return sine * 0.55 + saw * (0.3 + brightness * 0.15);
+      return Math.sin(twoPiPhase) * 0.52 + saw * (0.32 + brightness * 0.16);
     }
     case 'brass': {
-      const tri = 2 * Math.abs(2 * (phase - Math.floor(phase + 0.5))) - 1;
-      const odd = Math.sin(twoPiPhase) * 0.5 + Math.sin(twoPiPhase * 3) * 0.25 + Math.sin(twoPiPhase * 5) * 0.12;
-      return tri * 0.45 + odd * 0.55;
+      const odd = Math.sin(twoPiPhase) * 0.48 + Math.sin(twoPiPhase * 3) * 0.28 + Math.sin(twoPiPhase * 5) * 0.14;
+      return tri * 0.38 + odd * 0.62;
     }
     case 'synth': {
-      const sq = Math.sin(twoPiPhase) >= 0 ? 0.65 : -0.65;
-      const tri = 2 * Math.abs(2 * (phase - Math.floor(phase + 0.5))) - 1;
+      const sq = Math.sin(twoPiPhase) >= 0 ? 0.62 : -0.62;
       return sq * 0.48 + tri * 0.52;
     }
     case 'pad': {
+      return Math.sin(twoPiPhase) * 0.56 + Math.sin(twoPiPhase * 1.5) * 0.24 + Math.sin(twoPiPhase * 2) * 0.2;
+    }
+    case 'electric_piano': {
+      // Warm Rhodes tine + FM bell shimmer
+      const fm = Math.sin(twoPiPhase + Math.sin(twoPiPhase * 14) * (0.18 * (1 - brightness * 0.4)));
+      return fm * 0.72 + Math.sin(twoPiPhase * 2) * 0.18 + Math.sin(twoPiPhase * 0.5) * 0.1;
+    }
+    case 'supersaw': {
+      const s2 = 2 * (((phase * 1.007) % 1) - 0.5);
+      const s3 = 2 * (((phase * 0.993) % 1) - 0.5);
+      return (saw * 0.45 + s2 * 0.28 + s3 * 0.27);
+    }
+    case 'acid_303': {
+      // Squelchy TB-303 inspired harmonic blend with saturation
+      return Math.tanh((saw * 0.75 + Math.sin(twoPiPhase * 2) * 0.35) * (1.2 + brightness * 1.4));
+    }
+    case 'gamelan': {
+      // Inharmonic bronze metallophone with classic Javanese/Balinese paired beating
       return (
-        Math.sin(twoPiPhase) * 0.6 +
-        Math.sin(twoPiPhase * 1.5) * 0.22 +
-        Math.sin(twoPiPhase * 2) * 0.18
+        Math.sin(twoPiPhase) * 0.52 +
+        Math.sin(twoPiPhase * 1.012) * 0.22 +
+        Math.sin(twoPiPhase * 2.71) * 0.18 +
+        Math.sin(twoPiPhase * 4.09) * 0.08
       );
+    }
+    case 'strings': {
+      const v2 = Math.sin(twoPiPhase * 1.004 + 0.6);
+      const v3 = Math.sin(twoPiPhase * 0.996 + 1.4);
+      return saw * 0.22 + (Math.sin(twoPiPhase) + v2 + v3) * 0.26;
+    }
+    case 'organ': {
+      // Drawbar additive stack (16', 8', 4', 2 2/3', 2')
+      return (
+        Math.sin(twoPiPhase * 0.5) * 0.22 +
+        Math.sin(twoPiPhase) * 0.42 +
+        Math.sin(twoPiPhase * 2) * 0.22 +
+        Math.sin(twoPiPhase * 3) * 0.1 +
+        Math.sin(twoPiPhase * 4) * 0.08
+      );
+    }
+    case 'choir': {
+      // Warm formant-inspired vocal overtone balance
+      return (
+        Math.sin(twoPiPhase) * 0.44 +
+        Math.sin(twoPiPhase * 2) * 0.24 +
+        Math.sin(twoPiPhase * 3) * 0.2 +
+        Math.sin(twoPiPhase * 5) * 0.08
+      );
+    }
+    case 'guitar_dist': {
+      return Math.tanh((saw * 0.55 + Math.sin(twoPiPhase) * 0.45 + Math.sin(twoPiPhase * 3) * 0.25) * 2.6);
     }
   }
 }
 
 function noteEnvelope(t: number, dur: number, timbre: OfflineMusicTimbre): number {
   if (t < 0 || t >= dur) return 0;
-  const attack = timbre === 'pad' ? 0.14 : timbre === 'flute' ? 0.045 : timbre === 'brass' ? 0.03 : 0.008;
-  const release = timbre === 'pad' ? 0.18 : timbre === 'marimba' ? 0.12 : 0.06;
+  const attack =
+    timbre === 'pad' || timbre === 'choir' || timbre === 'strings' ? 0.11
+      : timbre === 'flute' ? 0.042
+        : timbre === 'brass' ? 0.028
+          : 0.006;
+  const release =
+    timbre === 'pad' || timbre === 'choir' ? 0.16
+      : timbre === 'gamelan' || timbre === 'marimba' || timbre === 'electric_piano' ? 0.14
+        : 0.055;
   const attGain = t < attack ? t / Math.max(0.001, attack) : 1;
-  const decay = timbre === 'marimba' || timbre === 'pluck'
-    ? Math.exp(-t * (timbre === 'marimba' ? 5.8 : 4.2))
-    : 1 - 0.25 * (t / Math.max(0.01, dur));
+  const decay =
+    timbre === 'marimba' ? Math.exp(-t * 5.2)
+      : timbre === 'pluck' || timbre === 'gamelan' ? Math.exp(-t * 3.4)
+        : timbre === 'electric_piano' ? Math.exp(-t * 2.6)
+          : 1 - 0.2 * (t / Math.max(0.01, dur));
   const relStart = Math.max(attack, dur - release);
   const relGain = t > relStart ? Math.max(0, 1 - (t - relStart) / Math.max(0.001, release)) : 1;
   return attGain * decay * relGain;
@@ -365,7 +698,7 @@ function encodeMonoPcm16Wav(samples: Int16Array, sampleRate: number): Uint8Array
 }
 
 /**
- * Generates a playable, loop-safe 16-bit PCM WAV track offline from prompt + optional reference image.
+ * Generates a rich, multi-section, loop-safe 16-bit PCM WAV track offline from prompt + optional reference image.
  */
 export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): OfflineMusicGenerationResult {
   const plan = planOfflineMusicComposition(input);
@@ -379,136 +712,266 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
   const rng = mulberry32(plan.seed);
 
   const stepSec = 60 / plan.bpm / 2; // eighth-note grid
-  const totalSteps = Math.max(4, Math.floor(totalFrames / (stepSec * sampleRate)));
+  const totalSteps = Math.max(8, Math.floor(totalFrames / (stepSec * sampleRate)));
   const scale = plan.scaleHz;
 
-  // Build deterministic melodic motif (8-step A + 8-step B call-and-response)
+  // Build 4 distinct motifs: A (verse/theme), B (answer), C (chorus lift), D (bridge reflection)
+  const buildMotif = (startDeg: number, restProb: number, highBias: number, resolveRoot: boolean): number[] => {
+    const out: number[] = [];
+    let cursor = Math.max(0, Math.min(scale.length - 1, startDeg));
+    for (let i = 0; i < 8; i += 1) {
+      if (resolveRoot && i === 7) {
+        out.push(0);
+      } else if (i % 2 === 1 && rng() < restProb) {
+        out.push(-1);
+      } else {
+        const jump = rng() < 0.2 ? (Math.floor(rng() * 5) - 2) * 2 : Math.floor(rng() * 5) - 2;
+        cursor = Math.max(0, Math.min(scale.length - 1, cursor + jump + (rng() < highBias ? 1 : 0)));
+        out.push(cursor);
+      }
+    }
+    return out;
+  };
+
   const motifA: number[] = [];
   const motifB: number[] = [];
+  const motifC: number[] = [];
+  const motifD: number[] = [];
   if (plan.mode === 'jingle') {
     motifA.push(0, 2, 4, 7, 4, 5, 7, 7);
     motifB.push(0, 2, 4, 7, 7, 7, 7, 7);
+    motifC.push(...motifA);
+    motifD.push(...motifB);
   } else {
-    let cursor = Math.floor(rng() * 3);
-    for (let i = 0; i < 8; i += 1) {
-      if (i % 2 === 1 && rng() < 0.25) {
-        motifA.push(-1); // expressive rest
-      } else {
-        const delta = Math.floor(rng() * 5) - 2;
-        cursor = Math.max(0, Math.min(scale.length - 1, cursor + delta));
-        motifA.push(cursor);
-      }
-    }
-    for (let i = 0; i < 8; i += 1) {
-      if (i === 7) {
-        motifB.push(0); // cadence back to root
-      } else if (i % 3 === 2 && rng() < 0.3) {
-        motifB.push(-1);
-      } else {
-        const delta = Math.floor(rng() * 5) - 2;
-        cursor = Math.max(0, Math.min(scale.length - 1, cursor + delta));
-        motifB.push(cursor);
-      }
-    }
+    motifA.push(...buildMotif(Math.floor(rng() * 3), 0.22, 0.08, false));
+    motifB.push(...buildMotif(2 + Math.floor(rng() * 3), 0.24, 0.0, true));
+    motifC.push(...buildMotif(4, 0.12, 0.25, false));
+    motifD.push(...buildMotif(1, 0.34, 0.05, true));
   }
 
+  // Velocity accent pattern per 8 steps for genuine human groove
+  const velTable = [1.14, 0.78, 0.96, 0.84, 1.08, 0.76, 0.94, 0.88];
+
   let leadPhase = 0;
+  let leadDetunePhase = 0;
+  let counterPhase = 0;
   let bassPhase = 0;
   let arpPhase = 0;
   let padPhaseA = 0;
   let padPhaseB = 0;
+  let padPhaseC = 0;
   let lfsr = (plan.seed | 1) >>> 0;
+  const nextNoise = (): number => {
+    lfsr ^= lfsr << 13;
+    lfsr ^= lfsr >>> 17;
+    lfsr ^= lfsr << 5;
+    return ((lfsr >>> 0) / 4294967295) * 2 - 1;
+  };
 
   const isLoopMode = plan.mode === 'bgm' || plan.mode === 'ambient';
   const fadeSamples = Math.min(Math.floor(sampleRate * (isLoopMode ? 0.04 : 0.25)), Math.floor(totalFrames / 6));
 
+  // Dual-tap zero-GC Schroeder-style delay/reverb network for spacious studio sound
+  const delaySamplesA = Math.max(256, Math.min(Math.floor(sampleRate * 0.118), 2800));
+  const delaySamplesB = Math.max(384, Math.min(Math.floor(sampleRate * 0.213), 4900));
+  const delayBufA = new Float32Array(delaySamplesA);
+  const delayBufB = new Float32Array(delaySamplesB);
+  let delayCurA = 0;
+  let delayCurB = 0;
+  let lpState = 0;
+  let lpVel = 0;
+
   for (let i = 0; i < totalFrames; i += 1) {
     const timeSec = i / sampleRate;
-    const stepIndex = Math.min(totalSteps - 1, Math.floor(timeSec / stepSec));
-    const localStepTime = timeSec - stepIndex * stepSec;
-    const barIndex = Math.floor(stepIndex / 8) % plan.chords.length;
-    const stepInBar = stepIndex % 8;
-    const chord = plan.chords[barIndex]!;
+    const rawStepF = timeSec / stepSec;
+    // Apply genuine swing on odd eighth-notes
+    const pairIdx = Math.floor(rawStepF / 2);
+    const inPair = rawStepF - pairIdx * 2;
+    const swingSplit = 1 + plan.swingAmount;
+    const stepIndex = Math.min(totalSteps - 1, pairIdx * 2 + (inPair >= swingSplit ? 1 : 0));
+    const localStepTime = (inPair >= swingSplit ? inPair - swingSplit : inPair) * stepSec;
 
-    // 1. Lead melody
-    const activeMotif = barIndex % 2 === 0 ? motifA : motifB;
+    const barRaw = Math.floor(stepIndex / 8);
+    const stepInBar = stepIndex % 8;
+    const isLastBarOfPhrase = (barRaw % 4 === 3) && stepInBar >= 5;
+
+    // Multi-section form automation (intro / verse / chorus / bridge / drop)
+    const isChorus =
+      plan.form === 'verse_chorus' ? (barRaw % 4 === 2 || barRaw % 4 === 3)
+        : plan.form === 'build_drop' ? (barRaw % 4 >= 2)
+          : plan.form === 'intro_main_bridge' ? (barRaw % 8 === 2 || barRaw % 8 === 3 || barRaw % 8 === 6 || barRaw % 8 === 7)
+            : plan.form === 'rondo' ? (barRaw % 4 === 0 || barRaw % 4 === 2)
+              : false;
+    const isBridge =
+      (plan.form === 'AABA' && barRaw % 4 === 2) ||
+      (plan.form === 'intro_main_bridge' && (barRaw % 8 === 4 || barRaw % 8 === 5)) ||
+      (plan.form === 'rondo' && barRaw % 4 === 3);
+    const isIntro = plan.mode !== 'jingle' && barRaw === 0 && plan.barCount >= 6;
+    const activeChordProg = isBridge ? plan.bridgeChords : plan.chords;
+    const chord = activeChordProg[barRaw % activeChordProg.length]!;
+    const sectionEnergy = isIntro ? 0.72 : isBridge ? 0.8 : isChorus ? 1.15 : 0.96;
+
+    // Sidechain ducking pulse on electronic/racing/club grooves
+    const beatFrac = (stepInBar % 2) + localStepTime / stepSec;
+    const sidechain = plan.sidechainAmount > 0 && plan.drumsEnabled && !isIntro && !isBridge
+      ? 1 - plan.sidechainAmount * Math.exp(-beatFrac * 5.2)
+      : 1;
+
+    // 1. Lead melody with expressive vibrato + chorus detune + chorus octave double
+    const activeMotif = isBridge
+      ? motifD
+      : isChorus
+        ? motifC
+        : (plan.form === 'call_response' ? (stepInBar >= 4 ? motifB : motifA) : (barRaw % 2 === 1 ? motifB : motifA));
     const noteDeg = activeMotif[stepInBar] ?? 0;
+    const vel = velTable[stepInBar] ?? 1;
     let leadSample = 0;
+    let counterSample = 0;
+
     if (noteDeg >= 0) {
       const baseHz = scale[noteDeg % scale.length]!;
-      const vibrato = plan.timbre === 'flute' || plan.timbre === 'pad'
-        ? 1 + Math.sin(timeSec * Math.PI * 2 * 5.2) * 0.006
+      const vibrato = plan.timbre === 'flute' || plan.timbre === 'pad' || plan.timbre === 'brass' || plan.timbre === 'strings' || plan.timbre === 'choir'
+        ? 1 + Math.sin(timeSec * Math.PI * 2 * 5.4) * 0.006
         : 1;
       const freq = baseHz * vibrato;
       leadPhase = (leadPhase + freq / sampleRate) % 1;
-      const env = noteEnvelope(localStepTime, stepSec * (plan.mode === 'jingle' && stepIndex >= totalSteps - 2 ? 1.8 : 0.92), plan.timbre);
-      leadSample = sampleOscillator(plan.timbre, leadPhase, 0.5) * env * 0.36;
+      leadDetunePhase = (leadDetunePhase + (freq * 1.0045) / sampleRate) % 1;
+      const env = noteEnvelope(
+        localStepTime,
+        stepSec * (plan.mode === 'jingle' && stepIndex >= totalSteps - 2 ? 1.9 : 0.94),
+        plan.timbre
+      );
+      const bright = isChorus ? 0.85 : isBridge ? 0.35 : 0.56;
+      const oscMain = sampleOscillator(plan.timbre, leadPhase, bright);
+      const oscChorus = sampleOscillator(plan.timbre, leadDetunePhase, bright * 0.8);
+      leadSample = (oscMain * 0.72 + oscChorus * 0.28) * env * 0.34 * vel * (isIntro ? 0.45 : 1);
+
+      // Harmony counter-melody (3rd/5th above or below) during Chorus/Main sections
+      if (isChorus || (barRaw % 4 === 1 && stepInBar % 2 === 0)) {
+        const harmDeg = (noteDeg + (isChorus ? 2 : 4)) % scale.length;
+        const harmHz = scale[harmDeg]! * (isChorus ? 1.0 : 0.5);
+        counterPhase = (counterPhase + harmHz / sampleRate) % 1;
+        counterSample = sampleOscillator(isChorus ? 'strings' : 'flute', counterPhase, 0.45) * env * (isChorus ? 0.14 : 0.08);
+      }
     }
 
-    // 2. Bassline (warm anchor on beats 1 & 3, or driving eighth-note pulse in battle tracks)
-    const bassFreq = scale[chord[0]! % scale.length]! * plan.bassMultiplier;
+    // 2. Dynamic Bassline (8 styles: anchor, driving_8th, syncopated, walking, sub_drone, slap_funk, octave_disco, acid_pulse)
+    const walkDeg =
+      plan.bassStyle === 'walking' ? chord[stepInBar % chord.length]!
+        : plan.bassStyle === 'slap_funk' ? (stepInBar % 4 === 2 ? chord[2 % chord.length]! : chord[0]!)
+          : chord[0]!;
+    const octJump = plan.bassStyle === 'octave_disco' && stepInBar % 2 === 1 ? 2 : 1;
+    const bassFreq = scale[walkDeg % scale.length]! * plan.bassMultiplier * octJump;
     bassPhase = (bassPhase + bassFreq / sampleRate) % 1;
     const playBassPulse =
-      plan.drumStyle === 'electronic' || plan.mode === 'soundtrack'
-        ? stepInBar % 2 === 0
-        : stepInBar === 0 || stepInBar === 4;
+      plan.bassStyle === 'driving_8th' || plan.bassStyle === 'octave_disco' || plan.bassStyle === 'acid_pulse' ? true
+        : plan.bassStyle === 'syncopated' ? (stepInBar === 0 || stepInBar === 3 || stepInBar === 6)
+          : plan.bassStyle === 'slap_funk' ? (stepInBar === 0 || stepInBar === 2 || stepInBar === 5 || stepInBar === 7)
+            : plan.bassStyle === 'walking' ? stepInBar % 2 === 0
+              : plan.bassStyle === 'sub_drone' ? stepInBar === 0
+                : (stepInBar === 0 || stepInBar === 4);
     const bassLocalT = playBassPulse ? localStepTime : localStepTime + stepSec;
-    const bassEnv = noteEnvelope(bassLocalT, stepSec * 1.9, 'pluck');
-    const bassSample = (Math.sin(bassPhase * Math.PI * 2) * 0.72 + Math.sin(bassPhase * Math.PI * 4) * 0.22) * bassEnv * 0.34;
+    const bassDur = plan.bassStyle === 'sub_drone' ? stepSec * 7.2 : stepSec * 1.4;
+    const bassEnv = noteEnvelope(bassLocalT, bassDur, plan.bassStyle === 'sub_drone' ? 'pad' : 'pluck');
+    const rawBass = plan.bassStyle === 'acid_pulse'
+      ? Math.tanh(sampleOscillator('acid_303', bassPhase, isChorus ? 0.9 : 0.45) * 1.4)
+      : Math.sin(bassPhase * Math.PI * 2) * 0.72 + Math.sin(bassPhase * Math.PI * 4) * 0.22;
+    const bassSample = rawBass * bassEnv * 0.34 * sidechain;
 
-    // 3. Harmonic Arp & Warm Pad
-    const arpDegree = chord[stepInBar % chord.length]!;
-    const arpHz = scale[arpDegree % scale.length]! * (plan.mode === 'ambient' ? 1 : 1.5);
+    // 3. Harmonic Arp + Lush 3-Voice Chord Pad
+    const arpIdx =
+      plan.arpStyle === 'down' ? chord.length - 1 - (stepInBar % chord.length)
+        : plan.arpStyle === 'pendulum' ? (stepInBar % 4 === 3 ? 1 : stepInBar % chord.length)
+          : plan.arpStyle === 'broken' ? ((stepInBar * 2) % chord.length)
+            : (stepInBar % chord.length);
+    const arpDegree = chord[Math.max(0, Math.min(chord.length - 1, arpIdx))]!;
+    const arpActive = plan.arpStyle !== 'sparse_chime' || (stepInBar === 0 || stepInBar === 3 || stepInBar === 6);
+    const arpHz = scale[arpDegree % scale.length]! * (plan.mode === 'ambient' ? 1 : isChorus ? 2 : 1.5);
     arpPhase = (arpPhase + arpHz / sampleRate) % 1;
-    const arpEnv = noteEnvelope(localStepTime, stepSec * 0.85, 'marimba');
-    const arpSample = Math.sin(arpPhase * Math.PI * 2) * arpEnv * (plan.mode === 'ambient' ? 0.2 : 0.14);
+    const arpEnv = arpActive ? noteEnvelope(localStepTime, stepSec * (plan.arpStyle === 'sparse_chime' ? 1.8 : 0.8), 'marimba') : 0;
+    const arpSample = (Math.sin(arpPhase * Math.PI * 2) + Math.sin(arpPhase * Math.PI * 4) * 0.16) * arpEnv * (plan.mode === 'ambient' ? 0.18 : 0.12) * sidechain;
 
-    const padHzA = scale[chord[0]! % scale.length]!;
-    const padHzB = scale[chord[1]! % scale.length]!;
-    padPhaseA = (padPhaseA + padHzA / sampleRate) % 1;
-    padPhaseB = (padPhaseB + padHzB / sampleRate) % 1;
-    const padSwell = 0.65 + 0.35 * Math.sin(timeSec * Math.PI * 2 * 0.25);
+    padPhaseA = (padPhaseA + scale[chord[0]! % scale.length]! / sampleRate) % 1;
+    padPhaseB = (padPhaseB + scale[chord[1]! % scale.length]! / sampleRate) % 1;
+    padPhaseC = (padPhaseC + scale[chord[Math.min(2, chord.length - 1)]! % scale.length]! / sampleRate) % 1;
+    const padSwell = 0.62 + 0.38 * Math.sin(timeSec * Math.PI * 2 * 0.22);
     const padSample =
-      (sampleOscillator('pad', padPhaseA, 0.3) + sampleOscillator('pad', padPhaseB, 0.3)) *
-      0.095 *
-      padSwell;
+      (sampleOscillator('pad', padPhaseA, 0.3) + sampleOscillator('pad', padPhaseB, 0.3) + sampleOscillator('pad', padPhaseC, 0.3)) *
+      0.078 *
+      padSwell *
+      sidechain;
 
-    // 4. Deterministic Light Percussion / Ocean Wash
+    // 4. 12 Expressive Percussion Grooves + Bar-End Fills + Crash Cymbals on Section Entry
     let percSample = 0;
-    if (plan.drumsEnabled) {
-      if ((stepInBar === 0 || stepInBar === 4) && localStepTime < 0.11) {
-        const kickFreq = plan.drumStyle === 'taiko' ? 115 - localStepTime * 480 : 140 - localStepTime * 750;
-        const kickEnv = Math.exp(-localStepTime * (plan.drumStyle === 'taiko' ? 18 : 28));
-        percSample += Math.sin(localStepTime * Math.max(42, kickFreq) * Math.PI * 2) * kickEnv * 0.28;
+    if (plan.drumsEnabled && !isIntro) {
+      const ds = plan.drumStyle;
+      const kickHit =
+        ds === 'four_on_floor' ? (stepInBar % 2 === 0)
+          : ds === 'metal_double_kick' ? true
+            : ds === 'dnb_fast' ? (stepInBar === 0 || stepInBar === 5)
+              : ds === 'trap_808' ? (stepInBar === 0 || stepInBar === 6)
+                : ds === 'breakbeat' ? (stepInBar === 0 || stepInBar === 3 || stepInBar === 5)
+                  : ds === 'koplo_kendang' ? (stepInBar === 0 || stepInBar === 3 || stepInBar === 4 || stepInBar === 7)
+                    : ds === 'waltz_shaker' ? stepInBar === 0
+                      : (stepInBar === 0 || stepInBar === 4);
+      if (kickHit && localStepTime < 0.12) {
+        const baseK = ds === 'taiko' ? 108 : ds === 'trap_808' ? 88 : ds === 'koplo_kendang' ? 158 : 146;
+        const kickFreq = Math.max(38, baseK - localStepTime * (ds === 'trap_808' ? 320 : 720));
+        const kickEnv = Math.exp(-localStepTime * (ds === 'trap_808' ? 10 : ds === 'taiko' ? 16 : 26));
+        percSample += Math.sin(localStepTime * kickFreq * Math.PI * 2) * kickEnv * (ds === 'metal_double_kick' ? 0.22 : 0.3) * sectionEnergy;
       }
-      if ((stepInBar === 2 || stepInBar === 6) && localStepTime < 0.08) {
-        lfsr ^= lfsr << 13;
-        lfsr ^= lfsr >>> 17;
-        lfsr ^= lfsr << 5;
-        const noise = ((lfsr >>> 0) / 4294967295) * 2 - 1;
-        const snareEnv = Math.exp(-localStepTime * 36);
-        percSample += noise * snareEnv * (plan.drumStyle === 'soft' ? 0.08 : 0.15);
+
+      const snareHit =
+        isLastBarOfPhrase ? true // Automatic drum fill at end of 4-bar phrase!
+          : ds === 'bossa_clave' ? (stepInBar === 0 || stepInBar === 3 || stepInBar === 6)
+            : ds === 'koplo_kendang' ? (stepInBar === 2 || stepInBar === 5 || stepInBar === 6)
+              : ds === 'waltz_shaker' ? (stepInBar === 2 || stepInBar === 4 || stepInBar === 6)
+                : (stepInBar === 2 || stepInBar === 6);
+      if (snareHit && localStepTime < 0.09) {
+        const noise = nextNoise();
+        const decay = isLastBarOfPhrase ? 28 : ds === 'waltz_shaker' ? 54 : 34;
+        const toneBody = isLastBarOfPhrase ? Math.sin(localStepTime * (190 + stepInBar * 38) * Math.PI * 2) * 0.14 : 0;
+        percSample += (noise * (ds === 'soft' ? 0.08 : 0.15) + toneBody) * Math.exp(-localStepTime * decay) * sectionEnergy;
       }
-      if (plan.drumStyle !== 'soft' && localStepTime < 0.03) {
-        lfsr ^= lfsr << 13;
-        lfsr ^= lfsr >>> 17;
-        lfsr ^= lfsr << 5;
-        const noise = ((lfsr >>> 0) / 4294967295) * 2 - 1;
-        percSample += noise * Math.exp(-localStepTime * 80) * 0.06;
+
+      if (ds === 'gam_bell' && (stepInBar === 1 || stepInBar === 3 || stepInBar === 7) && localStepTime < 0.2) {
+        const bellHz = scale[chord[0]! % scale.length]! * 2;
+        const bellEnv = Math.exp(-localStepTime * 12);
+        percSample += (Math.sin(localStepTime * bellHz * Math.PI * 2) * 0.65 + Math.sin(localStepTime * bellHz * 2.71 * Math.PI * 2) * 0.35) * bellEnv * 0.12;
+      } else if (ds === 'trap_808' && localStepTime < 0.025) {
+        percSample += nextNoise() * Math.exp(-localStepTime * 95) * 0.08;
+      } else if (ds !== 'soft' && localStepTime < 0.03) {
+        percSample += nextNoise() * Math.exp(-localStepTime * 82) * (isChorus ? 0.075 : 0.048);
+      }
+
+      // Crash cymbal accent entering chorus/drop
+      if (isChorus && barRaw % 4 === 2 && stepInBar === 0 && localStepTime < 0.45) {
+        percSample += nextNoise() * Math.exp(-localStepTime * 5.2) * 0.09;
       }
     } else if (plan.mode === 'ambient') {
-      // Gentle filtered wave shimmer
-      lfsr ^= lfsr << 13;
-      lfsr ^= lfsr >>> 17;
-      lfsr ^= lfsr << 5;
-      const noise = ((lfsr >>> 0) / 4294967295) * 2 - 1;
       const waveLfo = 0.5 + 0.5 * Math.sin(timeSec * Math.PI * 2 * 0.18);
-      percSample += noise * waveLfo * 0.025;
+      percSample += nextNoise() * waveLfo * 0.022;
     }
 
-    let sample = leadSample + bassSample + arpSample + padSample + percSample;
+    const dry = (leadSample + counterSample + bassSample + arpSample + padSample) * sectionEnergy + percSample;
 
-    // Fade in / fade out edges for click-free loops & clean endings
+    // Dual-tap stereo-like reverb/echo network
+    const tapA = delayBufA[delayCurA]!;
+    const tapB = delayBufB[delayCurB]!;
+    delayBufA[delayCurA] = dry + tapB * 0.24;
+    delayBufB[delayCurB] = dry * 0.55 + tapA * 0.32;
+    delayCurA = (delayCurA + 1) % delaySamplesA;
+    delayCurB = (delayCurB + 1) % delaySamplesB;
+    const blended = dry * (1 - plan.reverbWet * 0.4) + (tapA * 0.6 + tapB * 0.4) * plan.reverbWet;
+
+    // Resonant state-variable low-pass filter sweep across song form
+    const cutoff = isChorus ? 0.72 : isBridge ? 0.42 : 0.58 + 0.14 * Math.sin(timeSec * 0.5);
+    const res = plan.timbre === 'acid_303' ? 0.24 : 0.1;
+    const acc = (blended - lpState) * cutoff - lpVel * (1 - res);
+    lpVel += acc * 0.55;
+    lpState += lpVel * 0.55;
+    let sample = blended * 0.45 + lpState * 0.55;
+
     if (i < fadeSamples) {
       sample *= i / Math.max(1, fadeSamples);
     } else if (i >= totalFrames - fadeSamples) {
@@ -524,7 +987,7 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
     const abs = Math.abs(mix[i]!);
     if (abs > peak) peak = abs;
   }
-  const gain = peak > 0.001 ? 0.86 / peak : 1;
+  const gain = peak > 0.001 ? 0.88 / peak : 1;
   const pcm = new Int16Array(totalFrames);
   for (let i = 0; i < totalFrames; i += 1) {
     const scaled = Math.tanh(mix[i]! * gain);
@@ -549,7 +1012,9 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
     bpm: plan.bpm,
     keyLabel: plan.keyLabel,
     timbre: plan.timbre,
-    notes: `${plan.bpm} BPM · ${plan.keyLabel} · ${plan.timbre.toUpperCase()} · ${durationSec}s · ${plan.moodSummary}`,
+    drumStyle: plan.drumStyle,
+    form: plan.form,
+    notes: `${plan.bpm} BPM · ${plan.keyLabel} · ${plan.timbre.toUpperCase()} · ${plan.drumStyle} · ${plan.form} · ${durationSec}s · ${plan.moodSummary}`,
   };
 }
 

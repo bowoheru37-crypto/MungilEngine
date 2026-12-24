@@ -295,12 +295,14 @@ export function generateProceduralEcosystem(
     }
   };
 
-  // Producers first (trophic base), then minerals, herbivores, predators, hazards
-  const floraQuota = Math.max(4, Math.round(maxEntities * 0.42));
-  const mineralQuota = Math.max(2, Math.round(maxEntities * 0.2));
-  const herbivoreQuota = Math.max(2, Math.round(maxEntities * 0.16));
+  // Producers first (trophic base), then minerals, herbivores, predators, hazards.
+  // Quotas sum to <= maxEntities even at minimum world size (8) so predators/hazards are never starved.
   const predatorQuota = Math.max(1, Math.min(3, Math.round(maxEntities * 0.12)));
-  const hazardQuota = Math.max(1, Math.min(2, maxEntities - floraQuota - mineralQuota - herbivoreQuota - predatorQuota));
+  const hazardQuota = maxEntities >= 8 ? Math.max(1, Math.min(2, Math.round(maxEntities * 0.1))) : 0;
+  const herbivoreQuota = Math.max(predatorQuota, Math.round(maxEntities * 0.16));
+  const remainingForBase = Math.max(2, maxEntities - predatorQuota - hazardQuota - herbivoreQuota);
+  const mineralQuota = Math.max(1, Math.min(Math.round(maxEntities * 0.2), Math.floor(remainingForBase * 0.35)));
+  const floraQuota = Math.max(herbivoreQuota, remainingForBase - mineralQuota);
 
   for (let i = 0; i < floraQuota; i += 1) {
     tryPlace('flora', spec.floraSpecies, 3.5, worldRadius - 2, 1.1, [0.85, 1.4], 15);

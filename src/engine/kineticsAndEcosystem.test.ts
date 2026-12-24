@@ -116,4 +116,12 @@ test('generateProceduralEcosystem is deterministic, clears player spawn, and con
   assert.equal(nanEco.worldRadius, 28);
   assert.equal(nanEco.budgetCheck.ok, true);
   assert.ok(nanEco.entities.length >= 8);
+
+  const minEco = generateProceduralEcosystem(404, 'pixel', { maxEntities: 8 });
+  assert.ok(minEco.entities.length <= 8);
+  assert.equal(minEco.budgetCheck.ok, true);
+  assert.ok(minEco.trophicBalance.producerCount >= 4);
+  assert.ok(minEco.trophicBalance.herbivoreCount >= 1);
+  assert.ok(minEco.trophicBalance.predatorCount >= 1);
+  assert.ok(minEco.trophicBalance.hazardCount >= 1);
 });

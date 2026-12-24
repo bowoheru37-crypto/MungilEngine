@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getAiProviderRegistry, getConfiguredProvidersForTask, isAiTask } from './aiProviderRegistry';
+import {
+  getAiProviderRegistry,
+  getConfiguredProvidersForTask,
+  getFreeOnlyProvidersForTask,
+  isAiTask,
+  isZeroPaymentProvider,
+} from './aiProviderRegistry';
 
 test('provider registry exposes configuration state without secret values', () => {
   const registry = getAiProviderRegistry({
@@ -215,4 +221,29 @@ test('OpenAI is registered as a server-side text and coding provider', () => {
   assert.deepEqual(openai.implementedTasks, ['text', 'coding']);
   assert.equal(openai.configured, true);
   assert.equal(JSON.stringify(openai).includes('server-openai-test-key'), false);
+});
+
+test('zero-payment helpers strictly exclude paid or metered-only providers', () => {
+  assert.equal(isZeroPaymentProvider('local-fast-raster'), true);
+  assert.equal(isZeroPaymentProvider('ollama'), true);
+  assert.equal(isZeroPaymentProvider('groq'), true);
+  assert.equal(isZeroPaymentProvider('openrouter'), true);
+  assert.equal(isZeroPaymentProvider('openai'), false);
+  assert.equal(isZeroPaymentProvider('meta-model-api'), false);
+  assert.equal(isZeroPaymentProvider('stability-ai'), false);
+  assert.equal(isZeroPaymentProvider('pollinations-ai'), false);
+
+  const freeText = getFreeOnlyProvidersForTask('text', {
+    OPENAI_API_KEY: 'paid-key',
+    META_MODEL_API_KEY: 'meta-paid-key-1234',
+    GROQ_API_KEY: 'free-groq-key',
+    OPENROUTER_API_KEY: 'free-or-key',
+  });
+  assert.deepEqual(freeText.map((item) => item.id), ['groq', 'openrouter']);
+
+  const freeImages = getFreeOnlyProvidersForTask('image-generation', {
+    STABILITY_API_KEY: 'paid-stability-key',
+    MUNGIL_T2I_02_API_KEY: 'sk_paid_pollinations_1234',
+  });
+  assert.deepEqual(freeImages.map((item) => item.id), ['local-fast-raster']);
 });

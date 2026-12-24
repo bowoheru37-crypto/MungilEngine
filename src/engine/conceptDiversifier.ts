@@ -98,6 +98,40 @@ export interface CompanionChemistrySpec {
   bossWeakness: string;
 }
 
+export type LevelLayoutId =
+  | 'terrace_ascent'
+  | 'arena_ring'
+  | 'island_archipelago'
+  | 'corridor_gauntlet'
+  | 'vertical_sanctum'
+  | 'split_bridge';
+
+export interface LevelLayoutSpec {
+  id: LevelLayoutId;
+  label: string;
+  compositionCue: string;
+  platformCount: number;
+  enemyCount: number;
+  shardCount: number;
+  hazardCount: number;
+}
+
+export interface AudioDirectionSpec {
+  id: string;
+  label: string;
+  scaleHint: string;
+  timbre: 'flute' | 'marimba' | 'pluck' | 'brass' | 'synth' | 'pad';
+  groove: 'soft' | 'taiko' | 'electronic' | 'breakbeat' | 'waltz_shaker' | 'gam_bell';
+  targetBpm: number;
+}
+
+export interface WeatherAtmosphereSpec {
+  id: string;
+  label: string;
+  particleKind: 'golden_motes' | 'monsoon_rain' | 'ember_sparks' | 'drifting_petals' | 'aurora_ribbons' | 'neon_shards';
+  backdropMotif: 'mountain_ridges' | 'pagoda_skyline' | 'cyber_megacity' | 'floating_isles' | 'ancient_monoliths' | 'ocean_horizon';
+}
+
 export interface ExtractedPromptBoundaries {
   lockedDimensions: string[];
   lockedStyleIds: string[];
@@ -109,6 +143,45 @@ export interface ExtractedPromptBoundaries {
   offlineLocked: boolean;
   targetFpsLocked: number | null;
   summaryBadges: string[];
+}
+
+export type HudThemeId =
+  | 'arcade_vs_bars'
+  | 'racing_tach_deck'
+  | 'minimal_diegetic'
+  | 'parchment_tome'
+  | 'cyber_hologram'
+  | 'retro_pixel_bar'
+  | 'ink_brush_scroll'
+  | 'geometric_flat_pills';
+
+export interface HudStyleSpec {
+  id: HudThemeId;
+  label: string;
+  meterStyle: 'slanted_bar' | 'arc_gauge' | 'pips' | 'ribbon' | 'segmented_blocks' | 'ink_wash';
+  frameStyle: 'chamfered' | 'brushed_gold' | 'scanline_wire' | 'minimal_shadow' | 'scroll_border' | 'pixel_bevel';
+  typographyCue: string;
+  primaryHex: string;
+  secondaryHex: string;
+  accentHex: string;
+}
+
+export type MovementGrammarId =
+  | 'crisp_arcade'
+  | 'snappy_dash_cancel'
+  | 'floaty_aerial'
+  | 'heavy_momentum'
+  | 'drift_traction'
+  | 'tactical_step';
+
+export interface MovementStyleSpec {
+  id: MovementGrammarId;
+  label: string;
+  feelNote: string;
+  speedMultiplier: number;
+  accelMultiplier: number;
+  jumpMultiplier: number;
+  frictionMultiplier: number;
 }
 
 export interface ConceptDiversificationPackage {
@@ -123,6 +196,11 @@ export interface ConceptDiversificationPackage {
   harmonicTriad: HarmonicTriad;
   environmentTwist: EnvironmentTwistSpec;
   companionChemistry: CompanionChemistrySpec;
+  levelLayout: LevelLayoutSpec;
+  audioDirection: AudioDirectionSpec;
+  weatherAtmosphere: WeatherAtmosphereSpec;
+  hudStyle: HudStyleSpec;
+  movementStyle: MovementStyleSpec;
   boundaries: ExtractedPromptBoundaries;
   chapterQuests: [string, string, string];
   enrichedPrompt: string;
@@ -508,12 +586,136 @@ const COLOR_LOCK_PATTERNS: ReadonlyArray<{
   { name: 'Cyan / Neon Aqua', re: /\b(?:cyan|aqua|teal|turquoise)\b/i, rgb: [26, 206, 224, 255] },
 ];
 
+const LEVEL_LAYOUTS: readonly LevelLayoutSpec[] = [
+  {
+    id: 'terrace_ascent',
+    label: 'Stepped Terrace Ascent',
+    compositionCue: 'Ascending multi-tier ledges climbing toward a high sanctuary shrine.',
+    platformCount: 3,
+    enemyCount: 2,
+    shardCount: 3,
+    hazardCount: 1,
+  },
+  {
+    id: 'arena_ring',
+    label: 'Central Iconic Arena Ring',
+    compositionCue: 'Circular central boss court flanked by opposing flanking perches.',
+    platformCount: 4,
+    enemyCount: 3,
+    shardCount: 4,
+    hazardCount: 1,
+  },
+  {
+    id: 'island_archipelago',
+    label: 'Floating Island Archipelago',
+    compositionCue: 'Wide rhythmic gaps connecting suspended islets over open sky.',
+    platformCount: 4,
+    enemyCount: 2,
+    shardCount: 5,
+    hazardCount: 0,
+  },
+  {
+    id: 'corridor_gauntlet',
+    label: 'Kinetic Corridor Gauntlet',
+    compositionCue: 'Long horizontal runway punctuated by bounce pads and ambush patrols.',
+    platformCount: 3,
+    enemyCount: 4,
+    shardCount: 3,
+    hazardCount: 2,
+  },
+  {
+    id: 'vertical_sanctum',
+    label: 'Towering Vertical Sanctum',
+    compositionCue: 'Narrow zig-zag climb rewarding aerial leaps and spring-pad combos.',
+    platformCount: 5,
+    enemyCount: 2,
+    shardCount: 4,
+    hazardCount: 1,
+  },
+  {
+    id: 'split_bridge',
+    label: 'Dual-Lane Split Bridge',
+    compositionCue: 'High risk-reward upper beam paired with a wider sheltered lower bridge.',
+    platformCount: 4,
+    enemyCount: 3,
+    shardCount: 4,
+    hazardCount: 2,
+  },
+];
+
+const AUDIO_DIRECTIONS: readonly AudioDirectionSpec[] = [
+  { id: 'nusantara_mist', label: 'Nusantara Pelog Breeze', scaleHint: 'Pelog-Inspired', timbre: 'flute', groove: 'gam_bell', targetBpm: 94 },
+  { id: 'taiko_tempest', label: 'Storm Taiko Duel', scaleHint: 'A Harmonic Minor', timbre: 'brass', groove: 'taiko', targetBpm: 136 },
+  { id: 'neon_pulse', label: 'Synthwave Night Drive', scaleHint: 'D Dorian', timbre: 'synth', groove: 'electronic', targetBpm: 124 },
+  { id: 'hirajoshi_moon', label: 'Moonlit Hirajoshi Pluck', scaleHint: 'Hirajoshi', timbre: 'pluck', groove: 'soft', targetBpm: 102 },
+  { id: 'lydian_canopy', label: 'Lydian Dawn Canopy', scaleHint: 'C Lydian', timbre: 'marimba', groove: 'waltz_shaker', targetBpm: 108 },
+  { id: 'phrygian_vault', label: 'Phrygian Sanctum Tension', scaleHint: 'E Phrygian', timbre: 'pad', groove: 'breakbeat', targetBpm: 118 },
+  { id: 'mixolydian_stride', label: 'Heroic Mixolydian March', scaleHint: 'G Mixolydian', timbre: 'brass', groove: 'waltz_shaker', targetBpm: 128 },
+];
+
+const WEATHER_ATMOSPHERES: readonly WeatherAtmosphereSpec[] = [
+  { id: 'dawn_motes', label: 'Golden Dawn Sun-Motes', particleKind: 'golden_motes', backdropMotif: 'mountain_ridges' },
+  { id: 'monsoon_eaves', label: 'Silver Monsoon Drizzle', particleKind: 'monsoon_rain', backdropMotif: 'pagoda_skyline' },
+  { id: 'kiln_embers', label: 'Drifting Kiln Embers', particleKind: 'ember_sparks', backdropMotif: 'ancient_monoliths' },
+  { id: 'sakura_gale', label: 'Windswept Blossom Petals', particleKind: 'drifting_petals', backdropMotif: 'floating_isles' },
+  { id: 'aurora_veil', label: 'Twilight Aurora Ribbons', particleKind: 'aurora_ribbons', backdropMotif: 'ocean_horizon' },
+  { id: 'prism_rain', label: 'Neon Prism Shards', particleKind: 'neon_shards', backdropMotif: 'cyber_megacity' },
+];
+
+const HUD_STYLES: readonly HudStyleSpec[] = [
+  { id: 'arcade_vs_bars', label: 'Arcade VS Slanted Bars', meterStyle: 'slanted_bar', frameStyle: 'chamfered', typographyCue: 'bold italic impact digits with high-contrast drop shadow', primaryHex: '#f59e0b', secondaryHex: '#ef4444', accentHex: '#fde047' },
+  { id: 'racing_tach_deck', label: 'Telemetry Tach Deck', meterStyle: 'arc_gauge', frameStyle: 'chamfered', typographyCue: 'tabular monospace telemetry numerals and shift-light pips', primaryHex: '#22d3ee', secondaryHex: '#f97316', accentHex: '#a3e635' },
+  { id: 'minimal_diegetic', label: 'Minimalist Diegetic Pips', meterStyle: 'pips', frameStyle: 'minimal_shadow', typographyCue: 'airy clean numerals floated softly without heavy boxes', primaryHex: '#f8fafc', secondaryHex: '#38bdf8', accentHex: '#fbbf24' },
+  { id: 'parchment_tome', label: 'Gilded Parchment Tome', meterStyle: 'ribbon', frameStyle: 'brushed_gold', typographyCue: 'warm serif title numerals inside bronze filigree trims', primaryHex: '#d97706', secondaryHex: '#10b981', accentHex: '#fef3c7' },
+  { id: 'cyber_hologram', label: 'Holo-Bracket Wireframe', meterStyle: 'segmented_blocks', frameStyle: 'scanline_wire', typographyCue: 'crisp angular geometric caps with subtle cyan ticks', primaryHex: '#06b6d4', secondaryHex: '#ec4899', accentHex: '#67e8f9' },
+  { id: 'retro_pixel_bar', label: '16-Bit Bevel Status Bar', meterStyle: 'segmented_blocks', frameStyle: 'pixel_bevel', typographyCue: 'chunky stepped pixel block bars with hard 2px outlines', primaryHex: '#4ade80', secondaryHex: '#f43f5e', accentHex: '#facc15' },
+  { id: 'ink_brush_scroll', label: 'Ink-Wash Calligraphy Scroll', meterStyle: 'ink_wash', frameStyle: 'scroll_border', typographyCue: 'tapered calligraphic seals and vermilion stamp accents', primaryHex: '#e11d48', secondaryHex: '#f5f5f4', accentHex: '#fb923c' },
+  { id: 'geometric_flat_pills', label: 'Clean Flat Vector Deck', meterStyle: 'slanted_bar', frameStyle: 'minimal_shadow', typographyCue: 'crisp geometric sans counters with saturated color blocks', primaryHex: '#6366f1', secondaryHex: '#14b8a6', accentHex: '#fbbf24' },
+];
+
+const MOVEMENT_STYLES: readonly MovementStyleSpec[] = [
+  { id: 'crisp_arcade', label: 'Crisp Arcade Response', feelNote: 'Immediate start-stop traction with tight turning and zero float.', speedMultiplier: 1.0, accelMultiplier: 1.25, jumpMultiplier: 1.0, frictionMultiplier: 1.2 },
+  { id: 'snappy_dash_cancel', label: 'Snappy Dash-Cancel', feelNote: 'Explosive short bursts with cancelable recovery windows.', speedMultiplier: 1.12, accelMultiplier: 1.45, jumpMultiplier: 1.05, frictionMultiplier: 1.1 },
+  { id: 'floaty_aerial', label: 'Aerial Grace Flow', feelNote: 'Higher loft and forgiving air steering for wide gaps.', speedMultiplier: 0.98, accelMultiplier: 0.95, jumpMultiplier: 1.22, frictionMultiplier: 0.85 },
+  { id: 'heavy_momentum', label: 'Heavy Impact Momentum', feelNote: 'Weighted acceleration carrying strong knockback and commitment.', speedMultiplier: 0.92, accelMultiplier: 0.82, jumpMultiplier: 0.92, frictionMultiplier: 0.78 },
+  { id: 'drift_traction', label: 'Elastic Drift Traction', feelNote: 'Low lateral grip entering turns followed by turbo exit snaps.', speedMultiplier: 1.16, accelMultiplier: 1.08, jumpMultiplier: 0.95, frictionMultiplier: 0.68 },
+  { id: 'tactical_step', label: 'Measured Tactical Step', feelNote: 'Deliberate readable spacing favoring timing and guard discipline.', speedMultiplier: 0.88, accelMultiplier: 1.15, jumpMultiplier: 0.96, frictionMultiplier: 1.3 },
+];
+
 /** Bijective 32-bit SplitMix finalizer for even dispersion across close salt integers. */
 function splitMix32(x: number): number {
   let z = (x >>> 0) + 0x9e3779b9;
   z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
   z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
   return (z ^ (z >>> 16)) >>> 0;
+}
+
+/**
+ * Cycle-seeded Fisher-Yates permutation guaranteeing zero repeats within each
+ * consecutive cycle of `items.length` non-zero variation salts.
+ */
+function pickOrthogonalCycle<T>(
+  items: readonly T[],
+  baseSeed: number,
+  salt: number,
+  axisSalt: number,
+): T {
+  const len = items.length;
+  if (len === 0) throw new RangeError('Empty creative axis pool');
+  const idx0 = (salt >>> 0);
+  const cycle = Math.floor(idx0 / len);
+  const pos = idx0 % len;
+  const perm = new Array<number>(len);
+  for (let i = 0; i < len; i += 1) perm[i] = i;
+  let state = splitMix32((baseSeed ^ axisSalt) + Math.imul(cycle + 1, 0x9e3779b1));
+  for (let i = len - 1; i > 0; i -= 1) {
+    state = splitMix32(state + i + (axisSalt & 0xffff));
+    const j = state % (i + 1);
+    const tmp = perm[i]!;
+    perm[i] = perm[j]!;
+    perm[j] = tmp;
+  }
+  return items[perm[pos]!]!;
 }
 
 export function extractPromptBoundaries(
@@ -605,21 +807,6 @@ function isCompatibleAffinity(itemAffinity: CreativeAffinity | undefined, target
   return false;
 }
 
-function pickWeighted<T extends { affinity?: CreativeAffinity }>(
-  items: readonly T[],
-  affinity: CreativeAffinity,
-  rngVal: number,
-  saltOffset = 0
-): T {
-  if (affinity === 'any') {
-    return items[(rngVal + saltOffset) % items.length]!;
-  }
-  const preferred = items.filter((item) => isCompatibleAffinity(item.affinity, affinity));
-  if (preferred.length >= 3 && (rngVal & 3) !== 3) {
-    return preferred[((rngVal >>> 2) + saltOffset) % preferred.length]!;
-  }
-  return items[(rngVal + saltOffset) % items.length]!;
-}
 
 function deriveSubjectCore(prompt: string): string {
   const clean = prompt
@@ -699,23 +886,71 @@ export function diversifyConceptPrompt(input: {
     const h5 = splitMix32(effectiveSeed ^ 0x9b1e4d2a);
     const h6 = splitMix32(effectiveSeed ^ 0xc4ceb9fe);
 
-    const creativeLens =
-      candidateSalt === 0 ? CREATIVE_LENSES[0]! : pickWeighted(CREATIVE_LENSES, affinity, h1, candidateSalt);
-    const mechanicTwist =
-      candidateSalt === 0 ? MECHANIC_TWISTS[0]! : pickWeighted(MECHANIC_TWISTS, affinity, h2, candidateSalt * 3);
-    const environmentTwist =
-      candidateSalt === 0 ? ENVIRONMENT_TWISTS[0]! : pickWeighted(ENVIRONMENT_TWISTS, affinity, h3, candidateSalt * 5);
+    const axisBase = (baseSeed ^ promptHash) >>> 0;
+    const preferredLenses = affinity === 'any' ? CREATIVE_LENSES : CREATIVE_LENSES.filter((item) => isCompatibleAffinity(item.affinity, affinity));
+    const preferredMechanics = affinity === 'any' ? MECHANIC_TWISTS : MECHANIC_TWISTS.filter((item) => isCompatibleAffinity(item.affinity, affinity));
+    const preferredEnvs = affinity === 'any' ? ENVIRONMENT_TWISTS : ENVIRONMENT_TWISTS.filter((item) => isCompatibleAffinity(item.affinity, affinity));
+    const useFullPool = (h1 & 3) === 3;
 
-    const mantle = MANTLE_CUTS[(candidateSalt === 0 ? 0 : h4 + candidateSalt) % MANTLE_CUTS.length]!;
-    const catalyst = CATALYST_FORMS[(candidateSalt === 0 ? 0 : (h4 >>> 4) + candidateSalt * 2) % CATALYST_FORMS.length]!;
-    const headAccent = HEAD_ACCENTS[(candidateSalt === 0 ? 0 : (h4 >>> 8) + candidateSalt * 3) % HEAD_ACCENTS.length]!;
+    const creativeLens = candidateSalt === 0
+      ? CREATIVE_LENSES[0]!
+      : pickOrthogonalCycle(
+          !useFullPool && preferredLenses.length >= 3 ? preferredLenses : CREATIVE_LENSES,
+          axisBase,
+          candidateSalt - 1,
+          0x13572469,
+        );
+    const mechanicTwist = candidateSalt === 0
+      ? MECHANIC_TWISTS[0]!
+      : pickOrthogonalCycle(
+          !useFullPool && preferredMechanics.length >= 3 ? preferredMechanics : MECHANIC_TWISTS,
+          axisBase,
+          candidateSalt - 1,
+          0x2468135b,
+        );
+    const environmentTwist = candidateSalt === 0
+      ? ENVIRONMENT_TWISTS[0]!
+      : pickOrthogonalCycle(
+          !useFullPool && preferredEnvs.length >= 3 ? preferredEnvs : ENVIRONMENT_TWISTS,
+          axisBase,
+          candidateSalt - 1,
+          0x55aa33cc,
+        );
 
-    const triad = HARMONIC_TRIADS[(candidateSalt === 0 ? 0 : h5 + candidateSalt) % HARMONIC_TRIADS.length]!;
-    const companionChemistry =
-      COMPANION_CHEMISTRIES[(candidateSalt === 0 ? 0 : h6 + candidateSalt * 2) % COMPANION_CHEMISTRIES.length]!;
+    const mantle = candidateSalt === 0
+      ? MANTLE_CUTS[0]!
+      : pickOrthogonalCycle(MANTLE_CUTS, axisBase, candidateSalt - 1, 0x7f4a7c15);
+    const catalyst = candidateSalt === 0
+      ? CATALYST_FORMS[0]!
+      : pickOrthogonalCycle(CATALYST_FORMS, axisBase, candidateSalt - 1, 0x89ab23cd);
+    const headAccent = candidateSalt === 0
+      ? HEAD_ACCENTS[0]!
+      : pickOrthogonalCycle(HEAD_ACCENTS, axisBase, candidateSalt - 1, 0x37ef91a3);
+
+    const triad = candidateSalt === 0
+      ? HARMONIC_TRIADS[0]!
+      : pickOrthogonalCycle(HARMONIC_TRIADS, axisBase, candidateSalt - 1, 0x9b1e4d2a);
+    const companionChemistry = candidateSalt === 0
+      ? COMPANION_CHEMISTRIES[0]!
+      : pickOrthogonalCycle(COMPANION_CHEMISTRIES, axisBase, candidateSalt - 1, 0xc4ceb9fe);
+    const levelLayout = candidateSalt === 0
+      ? LEVEL_LAYOUTS[0]!
+      : pickOrthogonalCycle(LEVEL_LAYOUTS, axisBase, candidateSalt - 1, 0x61b2a749);
+    const audioDirection = candidateSalt === 0
+      ? AUDIO_DIRECTIONS[0]!
+      : pickOrthogonalCycle(AUDIO_DIRECTIONS, axisBase, candidateSalt - 1, 0x4c9e17b5);
+    const weatherAtmosphere = candidateSalt === 0
+      ? WEATHER_ATMOSPHERES[0]!
+      : pickOrthogonalCycle(WEATHER_ATMOSPHERES, axisBase, candidateSalt - 1, 0x2fd85c63);
+    const hudStyle = candidateSalt === 0
+      ? HUD_STYLES[0]!
+      : pickOrthogonalCycle(HUD_STYLES, axisBase, candidateSalt - 1, 0x71d3e5b9);
+    const movementStyle = candidateSalt === 0
+      ? MOVEMENT_STYLES[0]!
+      : pickOrthogonalCycle(MOVEMENT_STYLES, axisBase, candidateSalt - 1, 0x58a2c91f);
 
     const sig = computeChecksum(
-      `${creativeLens.id}|${mechanicTwist.id}|${mantle.kind}|${catalyst.kind}|${headAccent.kind}|${triad.id}|${environmentTwist.id}|${companionChemistry.id}`
+      `${creativeLens.id}|${mechanicTwist.id}|${mantle.kind}|${catalyst.kind}|${headAccent.kind}|${triad.id}|${environmentTwist.id}|${companionChemistry.id}|${levelLayout.id}|${audioDirection.id}|${weatherAtmosphere.id}|${hudStyle.id}|${movementStyle.id}`
     ).slice(0, 6);
 
     const biomeAnchor = environmentTwist.biomeName.split(' ').slice(-1)[0] ?? environmentTwist.biomeName;
@@ -737,6 +972,11 @@ export function diversifyConceptPrompt(input: {
       headAccent,
       triad,
       companionChemistry,
+      levelLayout,
+      audioDirection,
+      weatherAtmosphere,
+      hudStyle,
+      movementStyle,
       candidateTitle,
       sig,
     };
@@ -765,7 +1005,7 @@ export function diversifyConceptPrompt(input: {
   };
 
   const chapterQuests: [string, string, string] = [
-    `Chapter 1: Chart the ${picked.environmentTwist.biomeName} beside ${picked.companionChemistry.companionTitle} under ${picked.environmentTwist.lightingCue}.`,
+    `Chapter 1: Chart the ${picked.environmentTwist.biomeName} (${picked.levelLayout.label}) beside ${picked.companionChemistry.companionTitle} under ${picked.weatherAtmosphere.label}.`,
     `Chapter 2: Master ${picked.mechanicTwist.name} against ${picked.companionChemistry.enemyFoilTitle} patrol waves.`,
     `Chapter 3: Confront ${picked.companionChemistry.bossTitle} — ${picked.companionChemistry.bossWeakness}`,
   ];
@@ -780,6 +1020,11 @@ export function diversifyConceptPrompt(input: {
     `[Silhouette: ${silhouette.label}]`,
     `[${colorLockClause}]`,
     `[Biome: ${picked.environmentTwist.biomeName} — ${picked.environmentTwist.lightingCue}]`,
+    `[Layout: ${picked.levelLayout.label} — ${picked.levelLayout.compositionCue}]`,
+    `[Weather: ${picked.weatherAtmosphere.label}]`,
+    `[Audio: ${picked.audioDirection.label} (${picked.audioDirection.scaleHint}, ${picked.audioDirection.targetBpm} BPM, ${picked.audioDirection.timbre}/${picked.audioDirection.groove})]`,
+    `[HUD: ${picked.hudStyle.label} — ${picked.hudStyle.typographyCue}]`,
+    `[Movement: ${picked.movementStyle.label} — ${picked.movementStyle.feelNote}]`,
     `[Twist: ${picked.mechanicTwist.name}]`,
     input.context?.ArtStyle ? `ArtStyle: ${input.context.ArtStyle}` : '',
     input.context?.DimensionMode ? `Dimension: ${input.context.DimensionMode}` : '',
@@ -799,6 +1044,11 @@ export function diversifyConceptPrompt(input: {
     harmonicTriad: picked.triad,
     environmentTwist: picked.environmentTwist,
     companionChemistry: picked.companionChemistry,
+    levelLayout: picked.levelLayout,
+    audioDirection: picked.audioDirection,
+    weatherAtmosphere: picked.weatherAtmosphere,
+    hudStyle: picked.hudStyle,
+    movementStyle: picked.movementStyle,
     boundaries,
     chapterQuests,
     enrichedPrompt,

@@ -27,7 +27,8 @@ export function validateMoveBounds(
   bounds: BoundsRect
 ): { x: number; y: number; clamped: boolean } {
   const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(0.1, dt) : 0.016;
-  const maxStep = Math.max(4, maxSpeed * safeDt * 2.2);
+  const safeMaxSpeed = Number.isFinite(maxSpeed) && maxSpeed > 0 ? maxSpeed : 0;
+  const maxStep = Math.max(4, safeMaxSpeed * safeDt * 2.2);
   let dx = Number.isFinite(toX - fromX) ? toX - fromX : 0;
   let dy = Number.isFinite(toY - fromY) ? toY - fromY : 0;
   const dist = Math.hypot(dx, dy);
@@ -421,8 +422,16 @@ export function projectIsometric(
   cfg: IsometricConfig,
   out: IsoPointOut
 ): boolean {
-  if (cfg.halfWidth <= 0 || cfg.halfHeight <= 0) return false;
+  if (
+    !Number.isFinite(cfg.halfWidth) ||
+    !Number.isFinite(cfg.halfHeight) ||
+    cfg.halfWidth <= 0 ||
+    cfg.halfHeight <= 0
+  ) {
+    return false;
+  }
   const hScale = cfg.heightScale ?? 1;
+  if (!Number.isFinite(hScale)) return false;
   out.x = cfg.originX + (gx - gy) * cfg.halfWidth;
   out.y = cfg.originY + (gx + gy) * cfg.halfHeight - gz * hScale;
   out.depthKey = gx + gy;
@@ -436,8 +445,16 @@ export function unprojectIsometric(
   cfg: IsometricConfig,
   out: { x: number; y: number; z: number }
 ): boolean {
-  if (cfg.halfWidth <= 0 || cfg.halfHeight <= 0) return false;
+  if (
+    !Number.isFinite(cfg.halfWidth) ||
+    !Number.isFinite(cfg.halfHeight) ||
+    cfg.halfWidth <= 0 ||
+    cfg.halfHeight <= 0
+  ) {
+    return false;
+  }
   const hScale = cfg.heightScale ?? 1;
+  if (!Number.isFinite(hScale)) return false;
   const diff = (sx - cfg.originX) / cfg.halfWidth;
   const sum = (sy - cfg.originY + gz * hScale) / cfg.halfHeight;
   out.x = (sum + diff) * 0.5;

@@ -9,6 +9,7 @@ import { getStyleSpec } from './artStyles.ts';
 import { assetManager } from './assetManager.ts';
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
+import { allocateNonRepeatingEntropy } from './entropy.ts';
 import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
 import {
   renderPixelSpriteFromPrompt,
@@ -116,12 +117,8 @@ export function encodeRgbaToCrispDataUrl(
   return `data:image/svg+xml;base64,${base64}`;
 }
 
-let forgeSaltSeq = 1;
-
 export function nextForgeSalt(): number {
-  forgeSaltSeq = (forgeSaltSeq + 1) % 999983;
-  const jitter = typeof performance !== 'undefined' ? Math.floor(performance.now() * 10) % 997 : Date.now() % 997;
-  return (forgeSaltSeq * 37 + jitter + 13) >>> 0;
+  return allocateNonRepeatingEntropy('image-forge');
 }
 
 /**
@@ -171,9 +168,45 @@ export function createForgedImageFromPrompt(input: {
   const srcH = sprite.height;
   const keepTransparent = Boolean(input.transparentBackground);
 
-  // Render subtle stylized backdrop vignette modulated by harmonic triad + sprite blit (unless cutout transparency is requested)
+  // Render diversified stylized backdrop modulated by environmentTwist / harmonic triad (unless cutout transparency is requested)
   const bgRgb = parseHexRgb(styleSpec.palette[0] ?? '#0d1424');
+  const bgAltRgb = parseHexRgb(styleSpec.palette[2] ?? styleSpec.palette[1] ?? '#1a2744');
   const accentRgb = parseHexRgb(diversification.harmonicTriad.glowHex || styleSpec.palette[5] || '#ff9e2c');
+  const backdropMode = salt === 0 ? 0 : (effectiveSeed >>> 3) % 5; // 0: radial aura, 1: diagonal dusk, 2: horizon band, 3: architectural grid sheen, 4: starfield bokeh
+  const paintBackdrop = (dstIdx: number, x: number, y: number) => {
+    const nx = x / Math.max(1, targetSize - 1);
+    const ny = y / Math.max(1, targetSize - 1);
+    let mix = 0;
+    let rBase = bgRgb[0];
+    let gBase = bgRgb[1];
+    let bBase = bgRgb[2];
+    if (backdropMode === 1) {
+      const diag = Math.max(0, Math.min(1, nx * 0.55 + ny * 0.65));
+      rBase = bgRgb[0] * (1 - diag) + bgAltRgb[0] * diag;
+      gBase = bgRgb[1] * (1 - diag) + bgAltRgb[1] * diag;
+      bBase = bgRgb[2] * (1 - diag) + bgAltRgb[2] * diag;
+      mix = Math.pow(diag, 2.2) * 0.34;
+    } else if (backdropMode === 2) {
+      const band = Math.exp(-Math.pow((ny - 0.72) / 0.22, 2));
+      mix = band * 0.36;
+    } else if (backdropMode === 3) {
+      const grid = ((x % 16 === 0) || (y % 16 === 0)) && ny > 0.45 ? 0.16 : 0;
+      const glow = Math.max(0, 1 - Math.hypot(nx - 0.5, ny - 0.55) * 1.4) * 0.22;
+      mix = Math.min(0.45, grid + glow);
+    } else if (backdropMode === 4) {
+      const h = Math.imul((x + 1) * 374761393 + (y + 1) * 668265263 + effectiveSeed, 1274126177) >>> 0;
+      const star = (h & 255) === 0 && ny < 0.7 ? 0.65 : 0;
+      mix = Math.max(star, (1 - ny) * 0.14);
+    } else {
+      const dx = (x - targetSize * 0.5) / (targetSize * 0.5);
+      const dy = (y - targetSize * 0.5) / (targetSize * 0.5);
+      mix = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy)) * 0.28;
+    }
+    rgba[dstIdx] = clampByte(rBase * (1 - mix) + accentRgb[0] * mix);
+    rgba[dstIdx + 1] = clampByte(gBase * (1 - mix) + accentRgb[1] * mix);
+    rgba[dstIdx + 2] = clampByte(bBase * (1 - mix) + accentRgb[2] * mix);
+    rgba[dstIdx + 3] = 255;
+  };
   for (let y = 0; y < targetSize; y++) {
     for (let x = 0; x < targetSize; x++) {
       const dstIdx = (y * targetSize + x) * 4;
@@ -188,14 +221,7 @@ export function createForgedImageFromPrompt(input: {
           rgba[dstIdx + 2] = sprite.rgba[srcIdx + 2]!;
           rgba[dstIdx + 3] = a;
         } else if (!keepTransparent) {
-          const dx = (x - targetSize * 0.5) / (targetSize * 0.5);
-          const dy = (y - targetSize * 0.5) / (targetSize * 0.5);
-          const radial = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
-          const mix = radial * 0.28;
-          rgba[dstIdx] = clampByte(bgRgb[0] * (1 - mix) + accentRgb[0] * mix);
-          rgba[dstIdx + 1] = clampByte(bgRgb[1] * (1 - mix) + accentRgb[1] * mix);
-          rgba[dstIdx + 2] = clampByte(bgRgb[2] * (1 - mix) + accentRgb[2] * mix);
-          rgba[dstIdx + 3] = 255;
+          paintBackdrop(dstIdx, x, y);
         }
         continue;
       }
@@ -228,7 +254,7 @@ export function createForgedImageFromPrompt(input: {
       const green = (sprite.rgba[i00 + 1]! * wa00) + (sprite.rgba[i10 + 1]! * wa10) + (sprite.rgba[i01 + 1]! * wa01) + (sprite.rgba[i11 + 1]! * wa11);
       const blue = (sprite.rgba[i00 + 2]! * wa00) + (sprite.rgba[i10 + 2]! * wa10) + (sprite.rgba[i01 + 2]! * wa01) + (sprite.rgba[i11 + 2]! * wa11);
       const a = clampByte(alpha * 255);
-      // Keep clean feathered alpha cutout when requested; otherwise paint stylized backdrop vignette.
+      // Keep clean feathered alpha cutout when requested; otherwise paint diversified stylized backdrop.
       const threshold = keepTransparent ? 0.02 : 0.047;
       if (alpha > threshold) {
         rgba[dstIdx] = clampByte(red / alpha);
@@ -236,14 +262,7 @@ export function createForgedImageFromPrompt(input: {
         rgba[dstIdx + 2] = clampByte(blue / alpha);
         rgba[dstIdx + 3] = a;
       } else if (!keepTransparent) {
-        const dx = (x - targetSize * 0.5) / (targetSize * 0.5);
-        const dy = (y - targetSize * 0.5) / (targetSize * 0.5);
-        const radial = Math.max(0, 1 - Math.sqrt(dx * dx + dy * dy));
-        const mix = radial * 0.28;
-        rgba[dstIdx] = clampByte(bgRgb[0] * (1 - mix) + accentRgb[0] * mix);
-        rgba[dstIdx + 1] = clampByte(bgRgb[1] * (1 - mix) + accentRgb[1] * mix);
-        rgba[dstIdx + 2] = clampByte(bgRgb[2] * (1 - mix) + accentRgb[2] * mix);
-        rgba[dstIdx + 3] = 255;
+        paintBackdrop(dstIdx, x, y);
       }
     }
   }
@@ -476,13 +495,27 @@ export function createForgedSpriteSheetFromPrompt(input: {
   prompt: string;
   styleId: ArtStyleId;
   seed?: number;
+  variationSalt?: number;
   sheetOptions?: RenderPixelSpriteSheetOptions;
 }): ForgedSpriteSheetAsset {
-  const seed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
-  const sheet = renderPixelSpriteSheetFromPrompt(seed, input.prompt, input.styleId, input.sheetOptions);
+  const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
+  const salt = input.variationSalt !== undefined && Number.isFinite(input.variationSalt)
+    ? (input.variationSalt >>> 0)
+    : 0;
+  const effectiveSeed = salt === 0 ? baseSeed : ((baseSeed ^ Math.imul(salt, 2654435761)) >>> 0);
+  const diversification = salt === 0
+    ? undefined
+    : diversifyConceptPrompt({
+        prompt: input.prompt,
+        seed: baseSeed,
+        variationSalt: salt,
+        avoidRecentRepeat: true,
+      });
+  const effectivePrompt = diversification ? diversification.enrichedPrompt : input.prompt;
+  const sheet = renderPixelSpriteSheetFromPrompt(effectiveSeed, effectivePrompt, input.styleId, input.sheetOptions);
   const rgba = new Uint8ClampedArray(sheet.rgba);
   const checksum = computeChecksum(
-    `${seed}:${input.prompt}:${input.styleId}:${sheet.frameCount}:${sheet.frameWidth}:${sheet.poses.join(',')}`
+    `${effectiveSeed}:${salt}:${input.prompt}:${input.styleId}:${sheet.frameCount}:${sheet.frameWidth}:${sheet.poses.join(',')}`
   ).slice(0, 10);
   const mpak7Key = `forge/sheet_${checksum}.mpak7`;
   assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), sheet.width, sheet.height);
@@ -498,13 +531,20 @@ export function createForgedSpriteSheetFromPrompt(input: {
     poses: [...sheet.poses],
     styleId: input.styleId,
     renderingMode: sheet.frames[0]?.renderingMode ?? 'continuous',
-    seed,
-    salt: 0,
+    seed: effectiveSeed,
+    salt,
     rgba,
     dataUrl: encodeRgbaToCrispDataUrl(sheet.width, sheet.height, rgba, sheet.frames[0]?.renderingMode ?? 'continuous'),
     mpak7Key,
     provider: 'local-fast-raster-forge',
     editsApplied: [],
-    paletteHex: sheet.palette.slice(0, 6),
+    paletteHex: diversification
+      ? [...sheet.palette.slice(0, 4), diversification.harmonicTriad.accentHex, diversification.harmonicTriad.glowHex]
+      : sheet.palette.slice(0, 6),
+    ...(diversification ? {
+      variantSignature: diversification.variantSignature,
+      creativeAngle: diversification.creativeAngle,
+      silhouetteLabel: diversification.silhouette.label,
+    } : {}),
   };
 }

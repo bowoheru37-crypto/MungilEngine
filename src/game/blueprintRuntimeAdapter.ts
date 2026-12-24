@@ -76,17 +76,40 @@ function zoneFromPrefab(prefab: SceneEntityNode, index: number): BowoHazardZone 
 function buildGeneratedPickups(blueprint: GameBlueprint): { shards: BowoShard[]; target: number } {
   const successCriteriaCount = blueprint.gameSpecV2?.generationGuidance.successCriteria.length ?? 0;
   const questCount = blueprint.levelQuests?.length ?? 0;
-  const target = clamp(Math.max(4, successCriteriaCount, questCount + 2), 4, 9);
+  const layout = blueprint.conceptDiversification?.levelLayout;
+  const layoutShardHint = layout?.shardCount ?? 4;
+  const target = clamp(Math.max(4, layoutShardHint, successCriteriaCount, questCount + 2), 4, 9);
   const seed = blueprint.seed >>> 0;
   const shards: BowoShard[] = [];
+  const layoutId = layout?.id ?? 'terrace_ascent';
 
   for (let index = 0; index < target; index++) {
+    const t = target > 1 ? index / (target - 1) : 0.5;
     const rx = stableRandom(seed, index * 2);
     const ry = stableRandom(seed, index * 2 + 1);
+    let x = 150 + rx * (WORLD_WIDTH - 300);
+    let y = 72 + ry * (WORLD_HEIGHT - 144);
+    if (layoutId === 'arena_ring') {
+      const ang = (index / target) * Math.PI * 2 + (seed % 7) * 0.25;
+      x = WORLD_WIDTH * 0.5 + Math.cos(ang) * (WORLD_WIDTH * 0.28);
+      y = WORLD_HEIGHT * 0.5 + Math.sin(ang) * (WORLD_HEIGHT * 0.30);
+    } else if (layoutId === 'terrace_ascent') {
+      x = 140 + t * (WORLD_WIDTH - 280);
+      y = WORLD_HEIGHT * 0.78 - t * (WORLD_HEIGHT * 0.56) + (ry - 0.5) * 44;
+    } else if (layoutId === 'vertical_sanctum') {
+      x = WORLD_WIDTH * 0.5 + (index % 2 === 0 ? -1 : 1) * (110 + rx * 90);
+      y = WORLD_HEIGHT * 0.82 - t * (WORLD_HEIGHT * 0.64);
+    } else if (layoutId === 'split_bridge') {
+      x = 150 + t * (WORLD_WIDTH - 300);
+      y = index % 2 === 0 ? WORLD_HEIGHT * 0.26 + (ry - 0.5) * 36 : WORLD_HEIGHT * 0.74 + (ry - 0.5) * 36;
+    } else if (layoutId === 'corridor_gauntlet') {
+      x = 135 + t * (WORLD_WIDTH - 270);
+      y = WORLD_HEIGHT * 0.5 + Math.sin(t * Math.PI * 2) * (WORLD_HEIGHT * 0.24);
+    }
     shards.push({
       id: index + 1,
-      x: 150 + rx * (WORLD_WIDTH - 300),
-      y: 72 + ry * (WORLD_HEIGHT - 144),
+      x: clamp(x, 76, WORLD_WIDTH - 76),
+      y: clamp(y, 64, WORLD_HEIGHT - 64),
       kind: 'shard',
       collected: false,
     });
@@ -142,8 +165,13 @@ export function createPlayableWorldFromBlueprint(blueprint: GameBlueprint): Bowo
   world.shardsTarget = pickups.target;
   world.shardsCollected = 0;
   world.gateOpen = false;
-  world.gateX = WORLD_WIDTH - 86;
-  world.gateY = WORLD_HEIGHT * 0.5;
+  const layoutId = blueprint.conceptDiversification?.levelLayout?.id;
+  world.gateX = layoutId === 'vertical_sanctum' ? WORLD_WIDTH * 0.5 : WORLD_WIDTH - 86;
+  world.gateY = layoutId === 'vertical_sanctum'
+    ? 68
+    : layoutId === 'terrace_ascent'
+      ? 92
+      : WORLD_HEIGHT * 0.5;
   world.lastEventText = blueprint.levelQuests?.[0]?.slice(0, 180)
     || blueprint.gameSpecV2?.vision.coreFantasy.slice(0, 180)
     || `Gather ${pickups.target} objective shards and reach the exit.`;

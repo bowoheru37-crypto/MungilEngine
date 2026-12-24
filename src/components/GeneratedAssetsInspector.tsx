@@ -453,9 +453,11 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
       }
 
       if (isAudioSlot(slotId)) {
+        const audioSalt = ((Date.now() & 0xfffffff) ^ Math.imul(slotPrompt.length + 1, 2654435761)) >>> 0;
         const offline = synthesizeOfflineMusicWav({
           prompt: slotPrompt,
           mode: slotId === 'audio_bgm' ? 'bgm' : 'jingle',
+          variationSeed: audioSalt || 1,
         });
         const b64 = offline.audioDataUrl.includes(',')
           ? offline.audioDataUrl.split(',')[1]!
@@ -471,7 +473,7 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
         if (!opts?.silent) {
           setStatusMsg({
             tone: 'ok',
-            text: `Regenerated ${slotId === 'audio_bgm' ? 'Music (BGM)' : 'Action SFX'} (${offline.bpm} BPM).`,
+            text: `Regenerated ${slotId === 'audio_bgm' ? 'Music (BGM)' : 'Action SFX'} (${offline.bpm} BPM · ${offline.keyLabel} · ${offline.timbre}).`,
           });
         }
         return true;

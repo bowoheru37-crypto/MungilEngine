@@ -238,6 +238,80 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ProjectArchiveMetadata": {
+      "title": "ProjectArchiveMetadata",
+      "description": "Owner-scoped private project archive metadata pointing to an immutable SHA-256 content-addressed ZIP object in Storage.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the archive owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "Stable project identifier.",
+          "minLength": 6,
+          "maxLength": 61,
+          "pattern": "^proj_[A-Za-z0-9_-]{1,56}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Project display title.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "schemaVersion": {
+          "type": "string",
+          "description": "Serialized project archive schema version.",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Strictly monotonic optimistic concurrency revision (>= 1)."
+        },
+        "archiveSha256": {
+          "type": "string",
+          "description": "Lowercase hex SHA-256 digest of the stored ZIP archive.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "archiveBytes": {
+          "type": "integer",
+          "description": "Byte length of the ZIP archive (minimum 4 for ZIP signature, maximum 64 MiB)."
+        },
+        "assetCount": {
+          "type": "integer",
+          "description": "Number of bundled assets inside the archive (0..250)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest revision commit."
+        }
+      },
+      "required": [
+        "ownerId",
+        "projectId",
+        "title",
+        "schemaVersion",
+        "revision",
+        "archiveSha256",
+        "archiveBytes",
+        "assetCount",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -248,6 +322,10 @@
     "/userProviderKeys/{userId}": {
       "schema": { "$ref": "#/entities/UserProviderVault" },
       "description": "Owner-only personal AI provider API key vault bound strictly to Firebase Auth UID with list disabled."
+    },
+    "/users/{uid}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectArchiveMetadata" },
+      "description": "Owner-scoped private project archive metadata with optimistic revision locking and deterministic paginated listing."
     }
   }
 }

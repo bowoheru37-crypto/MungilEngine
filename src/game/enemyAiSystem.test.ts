@@ -102,3 +102,30 @@ test('invalid time and coordinates are rejected; large dt is bounded', () => {
   assert.throws(() => stepEnemyAi(a, 0.1, { ...ctx(1), targetX: Infinity }), TypeError);
   assert.equal(stepEnemyAi(a, 1, ctx(10)).state, 'alert');
 });
+
+test('wounded non-boss agents transition from alert straight to flee and chargers lock aim late in telegraph', () => {
+  const wounded = createEnemyAiAgent('wounded', 'swarmer', 15, 100);
+  assert.equal(stepEnemyAi(wounded, 0.05, ctx(8)).state, 'alert');
+  // Advance past alertSec without stalling in chase
+  let sawChase = false;
+  for (let i = 0; i < 15; i++) {
+    const out = stepEnemyAi(wounded, 0.02, ctx(8));
+    if (out.state === 'chase') sawChase = true;
+    if (out.state === 'flee') break;
+  }
+  assert.equal(wounded.state, 'flee');
+  assert.equal(sawChase, false);
+
+  const charger = createEnemyAiAgent('lock', 'charger', 60);
+  advance(charger, 0.3, 3);
+  stepEnemyAi(charger, 0.02, ctx(2));
+  assert.equal(charger.state, 'telegraph');
+  // Advance into the final 35% of the telegraph window facing +X
+  advance(charger, ENEMY_AI_TUNING.charger.telegraphSec * 0.72, 2);
+  const lockedFx = charger.facingX;
+  const lockedFz = charger.facingZ;
+  stepEnemyAi(charger, 0.02, { x: 0, z: 0, targetX: 0, targetZ: 2 });
+  assert.ok(Math.abs(charger.facingX - lockedFx) < 1e-6);
+  assert.ok(Math.abs(charger.facingZ - lockedFz) < 1e-6);
+});
+

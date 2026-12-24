@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, Shield, Sparkles, Swords, Volume2, VolumeX, Wind } from 'lucide-react';
+import { Activity, Pause, Play, RotateCcw, Shield, Sparkles, Swords, Volume2, VolumeX, Wind } from 'lucide-react';
 import { getStyleSpec } from '../engine/artStyles';
 import {
   createArenaWorld,
@@ -14,6 +14,11 @@ import { cloudSaveManager } from '../engine/cloudSaveSync';
 import { attachLiveAudioSlots, liveAssetBridge, resolveLiveDirectionalSpriteFrame } from '../engine/liveAssetBridge';
 import { renderPixelSpriteSheetFromPrompt } from '../engine/pixelSpriteEngine';
 import { BatterySaverUtility, type PowerModeState, type PowerScheduleDecision } from '../engine/powerScaler';
+import {
+  FramePerfOverlay,
+  createFramePerfBuffers,
+  pushFramePerfSample,
+} from './FramePerfOverlay';
 import { ResolutionScaler, type ResolutionScalerHandle } from './ResolutionScaler';
 import { FixedStepClock, FramePacingProbe } from '../engine/runtime/core';
 import { readStandardGamepadInput } from '../engine/runtime/deviceInput';
@@ -109,7 +114,9 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   coachDirectiveRef.current = coachDirective;
   companionOrderRef.current = companionOrder;
   const [isMuted, setIsMuted] = useState(false);
+  const [showPerfGraph, setShowPerfGraph] = useState(false);
   const [powerMode, setPowerMode] = useState<PowerModeState>('active');
+  const perfBuffersRef = useRef(createFramePerfBuffers());
   const [hudAccent, setHudAccent] = useState<string | null>(() => liveAssetBridge.getLiveHudAccent());
   const arenaRef = useRef<ArenaWorld>(createArenaWorld('coplay', { title: gameTitle, styleId }));
   const powerGovRef = useRef(
@@ -1152,6 +1159,7 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 
       const workMs = performance.now() - workStart;
       if (shouldDraw) {
+        pushFramePerfSample(perfBuffersRef.current, rawDtMs, workMs);
         const avgFrameMs = pacingProbe.averageMs();
         const obsFps = avgFrameMs > 0 ? 1000 / avgFrameMs : undefined;
         const scaleState = resolutionScalerRef.current?.recordFrame(workMs, obsFps, maxScaleCap);
@@ -1342,6 +1350,20 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => setShowPerfGraph((prev) => !prev)}
+                aria-pressed={showPerfGraph}
+                aria-label="Toggle FPS and frame-time graph"
+                title="Toggle real-time FPS & frame-time graph"
+                className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border transition ${
+                  showPerfGraph
+                    ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-300'
+                    : 'bg-[#0f1623]/88 border-slate-700/60 text-slate-200 hover:border-emerald-400/60'
+                }`}
+              >
+                <Activity className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 onClick={toggleMute}
                 aria-label={isMuted ? 'Unmute Audio' : 'Mute Audio'}
                 className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#0f1623]/88 border border-slate-700/60 text-slate-100 hover:border-amber-400/60 transition"
@@ -1358,6 +1380,14 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               </button>
             </div>
           </div>
+
+          {showPerfGraph && (
+            <FramePerfOverlay
+              buffersRef={perfBuffersRef}
+              targetFps={eco30Fps ? 30 : 60}
+              renderScale={hud.renderScale}
+            />
+          )}
 
           {/* AI Companion / Coach Bar flowing cleanly under top row */}
           {hud.status === 'playing' && playMode !== 'story' && (

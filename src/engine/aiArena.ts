@@ -269,48 +269,136 @@ export function stepArenaWorld(
     }
   }
 
-  // Companion steering in coplay mode (15Hz-like low overhead steering)
-  const activeEnemies = arena.enemies.filter((e) => !e.dead);
-  const activeItems = arena.items.filter((i) => !i.collected);
+  // Zero-allocation scans for nearest active enemy and nearest uncollected item
   const comp = arena.companion;
   comp.actionCd = Math.max(0, comp.actionCd - dt);
   comp.vx = 0;
   comp.vy = 0;
+
+  let activeEnemyCount = 0;
+  let nearestEnemyToComp: ArenaEnemy | null = null;
+  let nearestEnemyToCompDistSq = Infinity;
+  let nearestEnemyToPlayer: ArenaEnemy | null = null;
+  let nearestEnemyToPlayerDistSq = Infinity;
+  for (let i = 0; i < arena.enemies.length; i++) {
+    const enemy = arena.enemies[i]!;
+    if (enemy.dead) continue;
+    activeEnemyCount += 1;
+    const cdx = enemy.x - comp.x;
+    const cdy = enemy.y - comp.y;
+    const cdSq = cdx * cdx + cdy * cdy;
+    if (cdSq < nearestEnemyToCompDistSq) {
+      nearestEnemyToCompDistSq = cdSq;
+      nearestEnemyToComp = enemy;
+    }
+    const pdx = enemy.x - p.x;
+    const pdy = enemy.y - p.y;
+    const pdSq = pdx * pdx + pdy * pdy;
+    if (pdSq < nearestEnemyToPlayerDistSq) {
+      nearestEnemyToPlayerDistSq = pdSq;
+      nearestEnemyToPlayer = enemy;
+    }
+  }
+
+  let nearestItem: ArenaItem | null = null;
+  let nearestItemDistSq = Infinity;
+  for (let i = 0; i < arena.items.length; i++) {
+    const item = arena.items[i]!;
+    if (item.collected) continue;
+    const dx = item.x - comp.x;
+    const dy = item.y - comp.y;
+    const dSq = dx * dx + dy * dy;
+    if (dSq < nearestItemDistSq) {
+      nearestItemDistSq = dSq;
+      nearestItem = item;
+    }
+  }
+
+  const setAiPath = (x0: number, y0: number, x1: number, y1: number) => {
+    if (arena.aiPath.length < 2) {
+      arena.aiPath.length = 0;
+      arena.aiPath.push({ x: x0, y: y0 }, { x: x1, y: y1 });
+    } else {
+      arena.aiPath[0]!.x = x0;
+      arena.aiPath[0]!.y = y0;
+      arena.aiPath[1]!.x = x1;
+      arena.aiPath[1]!.y = y1;
+      arena.aiPath.length = 2;
+    }
+  };
 
   if (arena.mode === 'coplay') {
     let targetX = p.x - p.facing * 26;
     let targetY = p.y + 18;
     let think = `Coach:${opts.coachDirective} · Order:${opts.companionOrder}`;
 
-    if (opts.companionOrder === 'Heal' && p.hp < p.maxHp && comp.actionCd <= 0) {
+    const needsAutoHeal =
+      (opts.companionOrder === 'Heal' && p.hp < p.maxHp) ||
+      (opts.coachDirective === 'Bertahan' && p.hp < p.maxHp * 0.55);
+
+    if (needsAutoHeal && comp.actionCd <= 0) {
       p.hp = Math.min(p.maxHp, p.hp + 12);
       comp.actionCd = 3.5;
       think = 'Companion cast Lantern Heal (+12 HP)';
       arena.logText = think;
-    } else if (opts.companionOrder === 'Ambil Item' && activeItems.length > 0) {
-      const nearestItem = activeItems[0]!;
+    } else if (
+      (opts.companionOrder === 'Ambil Item' || opts.coachDirective === 'Farming') &&
+      nearestItem !== null
+    ) {
       targetX = nearestItem.x;
       targetY = nearestItem.y;
       think = `Companion fetching ${nearestItem.kind}`;
-      if (Math.hypot(nearestItem.x - comp.x, nearestItem.y - comp.y) <= 14) {
+      if (nearestItemDistSq <= 14 * 14) {
         nearestItem.collected = true;
-        arena.score += nearestItem.kind === 'potion' ? 30 : 60;
+        if (nearestItem.kind === 'potion') {
+          if (p.hp < p.maxHp) {
+            p.hp = Math.min(p.maxHp, p.hp + 20);
+          } else {
+            comp.hp = Math.min(comp.maxHp, comp.hp + 20);
+          }
+          arena.score += 30;
+          arena.logText = 'Companion delivered Sun Potion (+20 HP)';
+        } else {
+          arena.score += 60;
+          arena.logText = 'Companion collected Arena Shard (+60)';
+        }
+      }
+    } else if (
+      opts.companionOrder === 'Bertahan' &&
+      nearestEnemyToPlayer !== null &&
+      nearestEnemyToPlayerDistSq <= 96 * 96
+    ) {
+      targetX = nearestEnemyToPlayer.x;
+      targetY = nearestEnemyToPlayer.y;
+      think = `Companion peeling nearest ${nearestEnemyToPlayer.isBoss ? 'Boss' : 'Foe'}`;
+      if (Math.hypot(nearestEnemyToPlayer.x - comp.x, nearestEnemyToPlayer.y - comp.y) <= 28 && comp.actionCd <= 0) {
+        comp.actionCd = 0.85;
+        nearestEnemyToPlayer.hp = Math.max(0, nearestEnemyToPlayer.hp - 12);
+        nearestEnemyToPlayer.hurtFlash = 0.16;
+        const kdx = nearestEnemyToPlayer.x - p.x;
+        const kdy = nearestEnemyToPlayer.y - p.y;
+        const kd = Math.hypot(kdx, kdy) || 1;
+        nearestEnemyToPlayer.vx += (kdx / kd) * 65;
+        nearestEnemyToPlayer.vy += (kdy / kd) * 65;
+        if (nearestEnemyToPlayer.hp <= 0) {
+          nearestEnemyToPlayer.dead = true;
+          arena.score += nearestEnemyToPlayer.isBoss ? 200 : 85;
+        }
       }
     } else if (
       (opts.companionOrder === 'Serang' || opts.coachDirective === 'Agresif') &&
-      activeEnemies.length > 0
+      nearestEnemyToComp !== null
     ) {
-      const target = activeEnemies[0]!;
-      targetX = target.x;
-      targetY = target.y;
-      think = `Companion engaging ${target.isBoss ? 'Boss' : 'Foe'}`;
-      if (Math.hypot(target.x - comp.x, target.y - comp.y) <= 28 && comp.actionCd <= 0) {
+      targetX = nearestEnemyToComp.x;
+      targetY = nearestEnemyToComp.y;
+      think = `Companion engaging ${nearestEnemyToComp.isBoss ? 'Boss' : 'Foe'}`;
+      if (nearestEnemyToCompDistSq <= 28 * 28 && comp.actionCd <= 0) {
         comp.actionCd = 0.85;
-        target.hp = Math.max(0, target.hp - 14);
-        target.hurtFlash = 0.16;
-        if (target.hp <= 0) {
-          target.dead = true;
-          arena.score += target.isBoss ? 200 : 85;
+        nearestEnemyToComp.hp = Math.max(0, nearestEnemyToComp.hp - 14);
+        nearestEnemyToComp.hurtFlash = 0.16;
+        if (nearestEnemyToComp.hp <= 0) {
+          nearestEnemyToComp.dead = true;
+          arena.score += nearestEnemyToComp.isBoss ? 200 : 85;
         }
       }
     }
@@ -329,22 +417,18 @@ export function stepArenaWorld(
       comp.y = nextY;
     }
     arena.aiThinkText = think;
-    arena.aiPath = [
-      { x: comp.x, y: comp.y },
-      { x: targetX, y: targetY },
-    ];
-  } else if (activeEnemies.length > 0) {
-    arena.aiThinkText = `${arena.mode === 'vs' ? 'Rival AI' : 'Wave AI'} · ${activeEnemies.length} foes active`;
-    arena.aiPath = [
-      { x: p.x, y: p.y },
-      { x: activeEnemies[0]!.x, y: activeEnemies[0]!.y },
-    ];
+    setAiPath(comp.x, comp.y, targetX, targetY);
+  } else if (activeEnemyCount > 0 && nearestEnemyToPlayer !== null) {
+    arena.aiThinkText = `${arena.mode === 'vs' ? 'Rival AI' : 'Wave AI'} · ${activeEnemyCount} foes active`;
+    setAiPath(p.x, p.y, nearestEnemyToPlayer.x, nearestEnemyToPlayer.y);
   } else {
-    arena.aiPath = [];
+    arena.aiPath.length = 0;
   }
 
-  // Enemy updates
-  for (const enemy of arena.enemies) {
+  // Enemy updates with pairwise separation so packs stay legible on small mobile screens
+  const enemyCount = arena.enemies.length;
+  for (let ei = 0; ei < enemyCount; ei++) {
+    const enemy = arena.enemies[ei]!;
     if (enemy.dead) continue;
     enemy.hurtFlash = Math.max(0, enemy.hurtFlash - dt);
     enemy.attackCd = Math.max(0, enemy.attackCd - dt);
@@ -354,12 +438,32 @@ export function stepArenaWorld(
     const dist = Math.hypot(dx, dy) || 1;
     const eSpeed = enemy.isBoss ? 44 : 58;
 
-    enemy.vx += ((dx / dist) * eSpeed - enemy.vx) * Math.min(1, dt * 4);
-    enemy.vy += ((dy / dist) * eSpeed - enemy.vy) * Math.min(1, dt * 4);
+    let sepX = 0;
+    let sepY = 0;
+    for (let oi = 0; oi < enemyCount; oi++) {
+      if (oi === ei) continue;
+      const other = arena.enemies[oi]!;
+      if (other.dead) continue;
+      const odx = enemy.x - other.x;
+      const ody = enemy.y - other.y;
+      const odSq = odx * odx + ody * ody;
+      const minSep = enemy.isBoss || other.isBoss ? 30 : 22;
+      if (odSq > 0.001 && odSq < minSep * minSep) {
+        const od = Math.sqrt(odSq);
+        const push = (minSep - od) / minSep;
+        sepX += (odx / od) * push * 52;
+        sepY += (ody / od) * push * 52;
+      }
+    }
+
+    const steer = Math.min(1, dt * 4);
+    enemy.vx += ((dx / dist) * eSpeed + sepX - enemy.vx) * steer;
+    enemy.vy += ((dy / dist) * eSpeed + sepY - enemy.vy) * steer;
     enemy.x = clamp(enemy.x + enemy.vx * dt, 18, ARENA_WIDTH - 18);
     enemy.y = clamp(enemy.y + enemy.vy * dt, 18, ARENA_HEIGHT - 18);
 
-    if (dist <= 20 && enemy.attackCd <= 0 && p.invulnSec <= 0) {
+    const postDist = Math.hypot(p.x - enemy.x, p.y - enemy.y);
+    if (postDist <= 20 && enemy.attackCd <= 0 && p.invulnSec <= 0) {
       enemy.attackCd = enemy.isBoss ? 1.15 : 1.35;
       const dmg = enemy.isBoss ? 12 : 8;
       p.hp = Math.max(0, p.hp - dmg);

@@ -13,9 +13,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 import { createFirebaseProjectArchiveTransport } from './firebaseProjectArchive.ts';
@@ -90,6 +93,12 @@ test('private project archive metadata is owner-scoped and revision-checked', as
   assert.equal(updated.data()?.createdAt?.isEqual(createdAt), true);
   assert.equal(updated.data()?.revision, 2);
 
+  await assertSucceeds(getDocs(query(
+    collection(ownerDb, 'users', OWNER_UID, 'projects'),
+    where('ownerId', '==', OWNER_UID),
+    limit(12),
+  )));
+  await assertFails(getDocs(collection(ownerDb, 'users', OWNER_UID, 'projects')));
   await assertFails(getDoc(doc(otherDb, 'users', OWNER_UID, 'projects', PROJECT_ID_VALUE)));
   await assertFails(getDocs(collection(otherDb, 'users', OWNER_UID, 'projects')));
   await assertFails(getDoc(doc(anonymousDb, 'users', OWNER_UID, 'projects', PROJECT_ID_VALUE)));
@@ -295,3 +304,68 @@ test('userProviderKeys enforces path-bound owner get, no list, and strict schema
   }));
 });
 
+function validCloudSaveDoc(ownerId = OWNER_UID, slotId = 'primary') {
+  return {
+    ownerId,
+    slotId,
+    title: 'Bowo: Penjaga Cahaya',
+    styleId: 'pixel',
+    level: 1,
+    unlockedLevels: [1],
+    highScore: 100,
+    bestScoreStory: 100,
+    bestScoreArena: 0,
+    bestScoreSandbox: 0,
+    hp: 90,
+    maxHp: 100,
+    shardsCollected: 2,
+    settings: {
+      eco30Fps: true,
+      sunlightContrast: false,
+      layoutMode: 'auto',
+      themePreference: 'dark',
+      preferredDimension: '2D',
+      qualityTier: 'low',
+      audioVolume: 80,
+      muted: false,
+    },
+    syncVersion: 2,
+    checksum: 'abcdef0123456789',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+test('cloudSaves enforces owner isolation, hp <= maxHp, monotonic syncVersion, and blocks shadow fields', async () => {
+  const ownerDb = environment.authenticatedContext(OWNER_UID, { email_verified: true }).firestore();
+  const otherDb = environment.authenticatedContext('other_uid_02', { email_verified: true }).firestore();
+  const saveId = `${OWNER_UID}_primary`;
+  const saveRef = doc(ownerDb, 'cloudSaves', saveId);
+
+  await assertFails(setDoc(saveRef, { ...validCloudSaveDoc(), hp: 150, maxHp: 100 }));
+  await assertFails(setDoc(saveRef, { ...validCloudSaveDoc(), isAdmin: true }));
+  await assertSucceeds(setDoc(saveRef, validCloudSaveDoc()));
+
+  await assertSucceeds(getDocs(query(
+    collection(ownerDb, 'cloudSaves'),
+    where('ownerId', '==', OWNER_UID),
+    limit(4),
+  )));
+  await assertFails(getDocs(collection(ownerDb, 'cloudSaves')));
+  await assertFails(getDoc(doc(otherDb, 'cloudSaves', saveId)));
+
+  await assertFails(updateDoc(saveRef, {
+    syncVersion: 1,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(saveRef, {
+    hp: 120,
+    syncVersion: 3,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(saveRef, {
+    hp: 95,
+    syncVersion: 3,
+    updatedAt: serverTimestamp(),
+  }));
+});

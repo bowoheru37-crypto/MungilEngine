@@ -154,21 +154,25 @@ const GAME_CORE_TWIST_AXES = [
 ] as const;
 
 const GAME_LEVEL_GRAMMAR_AXES = [
-  'asymmetric landmarks and stepped depth planes guiding the eye toward goals',
+  'asymmetric landmarks and stepped terrace depth planes guiding the eye toward elevated goals',
   'rhythmic repeating arches/structures interrupted by memorable focal set-pieces',
   'open breathing negative space framing compact high-contrast interactive clusters',
   'curved flowing sightlines leading from spawn safety into escalating focal encounters',
   'layered vertical elevation tiers with readable contact shadows and parallax silhouettes',
   'central iconic focal arena surrounded by dynamic peripheral landmarks and hazards',
+  'dual-lane split route offering a nimble high-risk upper path and sheltered lower passage',
+  'floating archipelago islands bridged by rhythmic spring/momentum leaps across open sky',
 ] as const;
 
 const GAME_AUDIO_MOTIF_AXES = [
-  'pentatonic plucked motif with warm airy pad and crisp tactile percussion',
+  'Nusantara Pelog-inspired plucked motif with warm airy pad and metallic chime percussion',
   'syncopated synth bass pulse with crystalline arpeggio shimmer and punchy transient hits',
-  'hand-drum rhythmic bed with breathy flute/bell accents and soft atmospheric wind',
-  'warm Rhodes-like chords with delicate chime triggers and subtle ambient bed',
-  'driving staccato ostinato with resonant low boom and bright harmonic reward stings',
-  'dreamy ambient drone with sparse melodic drops and glistening feedback chimes',
+  'taiko hand-drum rhythmic bed with breathy flute/bell accents and soft atmospheric wind',
+  'Hirajoshi Japanese pentatonic pluck with delicate echoing chimes and quiet ambient shimmer',
+  'Lydian dreamy Rhodes-like chords with sparkling feedback glissandos and gentle shaker pulse',
+  'Phrygian driving staccato ostinato with resonant low boom and bright harmonic reward stings',
+  'Dorian groovy breakbeat ostinato with warm brass stabs and expressive pitch-bent lead',
+  'Mixolydian heroic march with layered fifth harmony swells and celebratory cadence stingers',
 ] as const;
 
 const GAME_PLAYER_FEEDBACK_AXES = [
@@ -176,6 +180,8 @@ const GAME_PLAYER_FEEDBACK_AXES = [
   'diegetic world indicators, crisp ring ripples, and warm particle bursts tied directly to player state',
   'ink-like sweeping arcs, floating ambient dust/spores, and crisp micro-pause on pivotal hits',
   'smooth elastic UI pulse, directional spark cones, and evolving sky/backdrop tint across phases',
+  'weather-reactive environmental ripples, brief camera push-in on milestones, and harmonic chord swells',
+  'split-tone hit flashes, orbiting light fragments, and subtle speed-line acceleration streaks',
 ] as const;
 
 const GAME_SKY_FRAMING_AXES = [
@@ -185,7 +191,40 @@ const GAME_SKY_FRAMING_AXES = [
   'silver overcast storm sky with subtle mist bands and warm practical light pools (NO flat navy sky)',
   'crisp pale dawn horizon shifting into warm amber zenith haze with parallax haze ribbons (NO white circle moon)',
   'deep twilight sky crossed by subtle aurora or drifting lantern constellations (NO plain top-right circle moon)',
+  'warm golden-hour terracotta canyon haze with crisp atmospheric aerial perspective',
+  'crystalline arctic cyan daylight reflecting softly off distant frosted monoliths',
 ] as const;
+
+const GAME_HUD_STYLE_AXES = [
+  'slanted arcade VS bars with chamfered metallic borders, bold italic impact digits, and glowing super gauge',
+  'telemetry racing tach deck with arc speedometer, shift-light pips, tabular numerals, and compact lap/rank badge',
+  'minimalist diegetic floating pips with airy typography and subtle translucent framing',
+  'gilded parchment scroll frame with brushed-gold trim, warm serif counters, and seal badges',
+  'cyber hologram wireframe HUD with corner brackets, segmented energy blocks, and crisp cyan ticks',
+  '16-bit beveled pixel status bar with hard 2px outlines, chunky heart/coin icons, and crisp bitmap alignment',
+  'ink-wash calligraphy HUD with tapered brush dividers and vermilion stamp seals',
+  'clean flat geometric vector deck with saturated pill counters and crisp sans numerals',
+] as const;
+
+function buildGenreContractHint(prompt: string): string {
+  const lower = prompt.toLowerCase();
+  if (/\b(fighting|fighter|mugen|brawler|gelut|tarung|bertarung|silat|karate|kung ?fu|boxing|tinju|duel|versus|kof|tekken|street ?fighter)\b/.test(lower)) {
+    return 'GENRE CONTRACT (MUGEN-STYLE 1v1 FIGHTING): Must build a true side-view 1v1 fighting game with pushbox separation, distinct CLSN1 hitbox / CLSN2 hurtbox windows, startup/active/recovery frame data, light/heavy/special projectile/super attacks, guard/block with chip damage, hitstop freeze, combo counter & scaling, super meter, 99s timer, best-of-3 rounds, KO freeze, and reactive AI rival.';
+  }
+  if (/\b(racing|racer|race|balap|balapan|drift|kart|formula|f1|motogp|sirkuit|circuit|rally|speedway|mobil ?balap)\b/.test(lower)) {
+    return 'GENRE CONTRACT (ARCADE CIRCUIT RACING): Must build a true racing game with closed-loop track geometry, steering/throttle/brake, drift charging + mini-turbo release, nitro reserve, off-track drag, boost pads/hazards, sequential checkpoint lap validation, real-time 1st..4th position ranking, AI rivals, speedometer/lap/rank HUD, and dynamic engine/drift/lap audio.';
+  }
+  if (/\b(rhythm|ritme|music ?game|game ?musik|beat)\b/.test(lower)) {
+    return 'GENRE CONTRACT (RHYTHM): Use monotonic song clock timing, symmetric Perfect/Great/Good hit windows, synchronized Web Audio beat track, lane pulse feedback, and combo multiplier.';
+  }
+  if (/\b(tower ?defense|tower ?defence|pertahanan ?menara)\b/.test(lower)) {
+    return 'GENRE CONTRACT (TOWER DEFENSE): Separate tower build slots from enemy waypoint paths, add escalating wave HP/speed, economy gold rewards, targeting range rings, and base core HP.';
+  }
+  if (/\b(puzzle|teka[- ]?teki|match[- ]?3|tetris|sokoban)\b/.test(lower)) {
+    return 'GENRE CONTRACT (PUZZLE): Implement crisp deterministic board logic, legal move checks, cascades/undos, escalating chime audio, and clear win/lose move/timer state.';
+  }
+  return '';
+}
 
 export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
   const cleanPrompt = input.prompt.trim();
@@ -204,6 +243,7 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
     ].join('\n');
   }
 
+  const genreContract = buildGenreContractHint(cleanPrompt);
   const variation = input.variationSalt?.trim();
   const variationBlock: string[] = [];
   if (variation) {
@@ -221,11 +261,13 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
     const audioIdx = fnv1a32Text(`audio:${variation}`, 0x3579246d) % GAME_AUDIO_MOTIF_AXES.length;
     const fxIdx = fnv1a32Text(`fx:${variation}`, 0x468a357f) % GAME_PLAYER_FEEDBACK_AXES.length;
     const skyIdx = fnv1a32Text(`sky:${variation}`, 0x579b4681) % GAME_SKY_FRAMING_AXES.length;
+    const hudIdx = fnv1a32Text(`hud:${variation}`, 0x68ac5793) % GAME_HUD_STYLE_AXES.length;
 
     variationBlock.push(
       `Creative variation salt (design signal, never visible game text): ${variation}`,
       `Visual & atmosphere blueprint (${plan.variantSignature}): ${formatCreativeVariationBrief(plan, { includeConstraints: true })}`,
       `Sky & backdrop framing (anti-cliché): ${GAME_SKY_FRAMING_AXES[skyIdx]}`,
+      `HUD aesthetic & layout direction: ${GAME_HUD_STYLE_AXES[hudIdx]}`,
       `Distinctive mechanic twist angle: ${GAME_CORE_TWIST_AXES[twistIdx]}`,
       `World/level composition grammar: ${GAME_LEVEL_GRAMMAR_AXES[levelIdx]}`,
       `Original Web Audio motif direction: ${GAME_AUDIO_MOTIF_AXES[audioIdx]}`,
@@ -236,6 +278,7 @@ export function buildAiGameUserPrompt(input: BuildAiGamePromptInput): string {
   return [
     'Create a complete, polished, playable HTML5 game from first principles based on this idea:',
     cleanPrompt,
+    ...(genreContract ? ['', genreContract] : []),
     '',
     `Dimension: ${input.dimension}`,
     `Art style: ${input.artStyle}`,

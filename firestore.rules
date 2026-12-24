@@ -63,7 +63,7 @@ service cloud.firestore {
         data.archiveSha256 is string &&
         data.archiveSha256.matches('^[a-f0-9]{64}$') &&
         data.archiveBytes is int &&
-        data.archiveBytes >= 1 &&
+        data.archiveBytes >= 4 &&
         data.archiveBytes <= 67108864 &&
         data.assetCount is int &&
         data.assetCount >= 0 &&
@@ -215,6 +215,7 @@ service cloud.firestore {
         data.maxHp is int &&
         data.maxHp >= 1 &&
         data.maxHp <= 9999 &&
+        data.hp <= data.maxHp &&
         data.shardsCollected is int &&
         data.shardsCollected >= 0 &&
         data.shardsCollected <= 9999 &&
@@ -252,6 +253,7 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().slotId == existing().slotId &&
         incoming().createdAt == existing().createdAt &&
+        incoming().syncVersion >= existing().syncVersion &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title',
@@ -378,7 +380,7 @@ service cloud.firestore {
 
     match /users/{uid}/projects/{projectId} {
       allow get: if isSignedInAs(uid) && isValidProjectId(projectId);
-      allow list: if isSignedInAs(uid);
+      allow list: if isSignedInAs(uid) && existing().ownerId == uid;
 
       allow create: if isSignedInAs(uid) &&
         isValidProjectId(projectId) &&

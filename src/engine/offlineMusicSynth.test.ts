@@ -107,3 +107,30 @@ test('Bytebeat DSP synthesizer generates bounded 0..255 samples and valid PCM WA
     assert.equal(inspected.ok, true);
   }
 });
+
+test('same music prompt with distinct variationSeeds yields broad musical diversity while honoring explicit locks', () => {
+  const prompt = 'Mystic lantern temple adventure theme';
+  const plans = Array.from({ length: 12 }, (_, idx) =>
+    planOfflineMusicComposition({ prompt, mode: 'bgm', variationSeed: 100 + idx * 17 })
+  );
+  assert.ok(new Set(plans.map((p) => p.keyLabel)).size >= 4);
+  assert.ok(new Set(plans.map((p) => p.timbre)).size >= 3);
+  assert.ok(new Set(plans.map((p) => p.drumStyle)).size >= 3);
+  assert.ok(new Set(plans.map((p) => p.form)).size >= 2);
+  assert.ok(new Set(plans.map((p) => p.bpm)).size >= 4);
+
+  const locked = planOfflineMusicComposition({
+    prompt: 'Heroic flute theme at 112 BPM in D Major',
+    mode: 'bgm',
+    variationSeed: 777,
+  });
+  assert.equal(locked.timbre, 'flute');
+  assert.equal(locked.bpm, 112);
+  assert.equal(locked.keyLabel, 'D Major');
+
+  const takeA = synthesizeOfflineMusicWav({ prompt, mode: 'bgm', variationSeed: 301 });
+  const takeB = synthesizeOfflineMusicWav({ prompt, mode: 'bgm', variationSeed: 302 });
+  const takeAReplay = synthesizeOfflineMusicWav({ prompt, mode: 'bgm', variationSeed: 301 });
+  assert.deepEqual(takeA.audioBytes, takeAReplay.audioBytes);
+  assert.notDeepEqual(takeA.audioBytes, takeB.audioBytes);
+});

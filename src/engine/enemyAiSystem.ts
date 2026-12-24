@@ -146,14 +146,23 @@ export function stepEnemyAi(
 
   if (agent.hp <= 0) transition(agent, 'dead');
   if (agent.state !== 'dead' && context.targetAlive !== false) {
+    const lockChargerAim =
+      agent.role === 'charger' &&
+      agent.state === 'telegraph' &&
+      agent.stateTimerSec <= tuning.telegraphSec * 0.35;
     if (distance <= tuning.leashRadius) {
       agent.lastKnownTargetX = context.targetX;
       agent.lastKnownTargetZ = context.targetZ;
-      if (distance > 1e-8) {
+      if (distance > 1e-8 && !lockChargerAim) {
         agent.facingX = dirX;
         agent.facingZ = dirZ;
       }
     }
+
+    const shouldFlee =
+      agent.role !== 'keeper' &&
+      agent.role !== 'companion' &&
+      agent.hp / agent.maxHp <= 0.2;
 
     switch (agent.state) {
       case 'idle':
@@ -164,10 +173,10 @@ export function stepEnemyAi(
       case 'alert':
         agent.stateTimerSec = Math.max(0, agent.stateTimerSec - d);
         if (distance > tuning.leashRadius) transition(agent, 'idle');
-        else if (agent.stateTimerSec <= TIMER_EPSILON) transition(agent, 'chase');
+        else if (agent.stateTimerSec <= TIMER_EPSILON) transition(agent, shouldFlee ? 'flee' : 'chase');
         break;
       case 'chase':
-        if (agent.role !== 'keeper' && agent.role !== 'companion' && agent.hp / agent.maxHp <= 0.2) {
+        if (shouldFlee) {
           transition(agent, 'flee');
         } else if (distance > tuning.leashRadius) {
           transition(agent, 'idle');

@@ -62,6 +62,10 @@
     min-height: 44px;
   }
 
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
   .pixel-crisp {
     image-rendering: pixelated;
     image-rendering: crisp-edges;

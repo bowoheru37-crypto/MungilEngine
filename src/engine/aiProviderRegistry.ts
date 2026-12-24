@@ -440,6 +440,18 @@ export function selectEligibleProvidersForTask(
   return { freeOnly, eligible, skipped };
 }
 
+export function isZeroPaymentProvider(providerId: string): boolean {
+  const adapter = ADAPTER_METADATA[providerId];
+  return Boolean(adapter && adapter.freeOnlyEligible);
+}
+
+export function getFreeOnlyProvidersForTask(
+  task: AiTask,
+  env: Record<string, string | undefined> = process.env,
+) {
+  return selectEligibleProvidersForTask(task, { ...env, MUNGIL_AI_FREE_ONLY: 'true' }, { allowPaid: false }).eligible;
+}
+
 export function isAiTask(value: unknown): value is AiTask {
   return typeof value === 'string' &&
     ['text', 'web-search', 'coding', 'vision', 'image-generation', 'speech-to-text', 'text-to-speech', 'realtime-audio'].includes(value);

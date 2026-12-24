@@ -42,6 +42,7 @@ import { createMungilVideoSdk, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES, MUNGIL_VIDEO_M
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
 import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
 import { OFFLINE_VIDEO_MODEL_ID, generateOfflineAnimatedVideo } from '../engine/offlineVideoAnimator';
+import { generateOfflineGenreGamePackage } from '../engine/offlineGenreGameGenerator';
 import { compileGameProductionRequest } from '../engine/gameProductionCompiler';
 import {
   executeProductionPipeline,
@@ -90,14 +91,19 @@ import {
 import { compileImageToMungilAsset, type MungilImageAssetRole } from '../engine/mungilImageCompiler';
 import { isAssetRegistryAvailable, saveRegisteredAssets } from '../engine/runtime/assetRegistry';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
+import { allocateNonRepeatingEntropy } from '../engine/entropy';
 import {
   ART_STYLE_TO_ENGINE,
+  ALL_ILLUSTRATION_STYLES,
   ENGINE_TO_ART_STYLE,
+  ILLUSTRATION_STYLE_LABELS,
   buildTypedImagePrompt,
+  generateProceduralIllustrationAsset,
   generateProceduralSceneAsset,
   generateProceduralSpriteAsset,
   generateProceduralTextureAsset,
   isPixelArtStyleId,
+  type IllustrationStyleId,
   type ImageAssetKind,
 } from '../engine/studioImagePipeline';
 import { GeneratedAssetsInspector } from './GeneratedAssetsInspector';
@@ -307,7 +313,72 @@ const SCENE_PRESETS: ReadonlyArray<{
   },
 ];
 
-const IMAGE_PRESETS = [...SPRITE_PRESETS, ...SCENE_PRESETS];
+const ILLUSTRATION_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  prompt: string;
+  slot: LiveGameplaySlotId;
+  role: MungilImageAssetRole;
+  aspect: '1:1' | '16:9' | '9:16' | '4:3' | '3:4';
+  transparent: boolean;
+}> = [
+  {
+    id: 'ill_volcano',
+    label: 'Volcano Oil',
+    prompt: 'Dramatic erupting volcano caldera at crimson sunset, thick oil impasto brush texture, glowing lava rivers',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+  {
+    id: 'ill_dragon',
+    label: 'Dragon Sumi-e',
+    prompt: 'Celestial azure dragon coiling through misty peaks, expressive sumi-e ink wash and vermilion seal accent',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+  {
+    id: 'ill_racer',
+    label: 'Cyber Vehicle',
+    prompt: 'Sleek futuristic hover racer speeding across rainy neon cyberpunk highway, dramatic lens glow',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+  {
+    id: 'ill_pagoda',
+    label: 'Pagoda Watercolor',
+    prompt: 'Ancient wooden pagoda sanctuary nestled in misty emerald forest mountains, soft wet watercolor washes',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+  {
+    id: 'ill_blade',
+    label: 'Relic Sword',
+    prompt: 'Ornate golden phoenix greatsword floating inside radiant stained glass cathedral halo',
+    slot: 'ui_hud',
+    role: 'hud',
+    aspect: '1:1',
+    transparent: false,
+  },
+  {
+    id: 'ill_cosmic',
+    label: 'Cosmic Synthwave',
+    prompt: 'Vibrant cosmic nebula horizon over retro synthwave wireframe mountains and reflective ocean',
+    slot: '2d_backdrop',
+    role: 'background',
+    aspect: '16:9',
+    transparent: false,
+  },
+];
+
+const IMAGE_PRESETS = [...SPRITE_PRESETS, ...SCENE_PRESETS, ...ILLUSTRATION_PRESETS];
 
 const VIDEO_KINDS: ReadonlyArray<{ id: VideoContentKind; label: string; placeholder: string; sample: string }> = [
   {
@@ -453,13 +524,24 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   onSelectStyle,
 }) => {
   const [section, setSection] = useState<StudioSection>('concept');
+  const [freeOnlyMode, setFreeOnlyMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem('mungil-studio-free-only');
+      return saved === 'false' ? false : true;
+    } catch {
+      return true;
+    }
+  });
   const [vaultExpandTrigger, setVaultExpandTrigger] = useState(0);
   const [accountVaultRequested, setAccountVaultRequested] = useState(false);
   const [carouselSource, setCarouselSource] = useState<'scene' | 'raster'>('scene');
   const carouselRef = useRef<HTMLDivElement | null>(null);
 
-  // --- Image Studio State (strictly separated Scene vs Sprite generators) ---
+  // --- Image Studio State (strictly separated Scene vs Sprite vs Illustration generators) ---
   const [imageKind, setImageKind] = useState<ImageAssetKind>('sprite');
+  const [illustrationStyle, setIllustrationStyle] = useState<'auto' | IllustrationStyleId>('auto');
+  const [wildMode, setWildMode] = useState(true);
   const [imagePrompt, setImagePrompt] = useState(SPRITE_PRESETS[0]!.prompt);
   const [imageModel, setImageModel] = useState<ImageModelChoice>('local-fast-raster');
   const [imageReferenceImages, setImageReferenceImages] = useState<AttachedMediaImage[]>([]);
@@ -473,7 +555,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [localSize, setLocalSize] = useState<64 | 128 | 256>(256);
   const [transparentBg, setTransparentBg] = useState(true);
   const [targetSlot, setTargetSlot] = useState<LiveGameplaySlotId>('2d_hero');
-  const [seed, setSeed] = useState(2026);
+  const [seed, setSeed] = useState(() => allocateNonRepeatingEntropy('image-seed'));
   const [salt, setSalt] = useState(() => nextForgeSalt());
   const [imageBusy, setImageBusy] = useState(false);
   const [imageNotice, setImageNotice] = useState<{ tone: 'info' | 'ok' | 'err'; text: string } | null>(null);
@@ -483,8 +565,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     const initial = generateProceduralSpriteAsset({
       prompt: SPRITE_PRESETS[0]!.prompt,
       styleId: activeStyleId,
-      seed: 2026,
-      salt: 17,
+      seed,
+      salt,
       size: isPixelArtStyleId(activeStyleId) ? 64 : 256,
     });
     return {
@@ -665,11 +747,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [conceptPrompt, setConceptPrompt] = useState('Lantern Guardian defending misty bamboo sanctum');
   const [conceptStyle, setConceptStyle] = useState<ArtStyle>(() => ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art');
   const [conceptDim, setConceptDim] = useState<'2D' | '2.5D' | '3D'>(preferredDimension);
-  const [conceptSeed, setConceptSeed] = useState(2026);
+  const [conceptSeed, setConceptSeed] = useState(() => allocateNonRepeatingEntropy('concept-seed'));
   const [conceptSalt, setConceptSalt] = useState(() => allocateVariationSalt());
   const [conceptBusy, setConceptBusy] = useState(false);
   const [conceptFeedback, setConceptFeedback] = useState('');
-  const [gameGenEngine, setGameGenEngine] = useState<'ai_custom' | 'classic_engine'>('ai_custom');
+  const [gameGenEngine, setGameGenEngine] = useState<'ai_custom' | 'offline_genre' | 'classic_engine'>('ai_custom');
   const [aiGenProgress, setAiGenProgress] = useState<AiGameStreamProgress | null>(null);
   const [aiGenError, setAiGenError] = useState<string | null>(null);
   const [savedAiGames, setSavedAiGames] = useState<AiGeneratedGamePackage[]>(() => loadSavedAiGames());
@@ -730,12 +812,37 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     labelOverride?: string,
     slotOverride: LiveGameplaySlotId = targetSlot,
     transparentOverride: boolean = transparentBg,
+    seedOverride: number = seed,
+    illustrationStyleOverride: 'auto' | IllustrationStyleId = illustrationStyle,
   ) => {
+    if (kind === 'illustration') {
+      const art = generateProceduralIllustrationAsset({
+        prompt: promptText,
+        styleId,
+        illustrationStyle: illustrationStyleOverride === 'auto' ? undefined : illustrationStyleOverride,
+        seed: seedOverride,
+        salt: nextSalt,
+        aspectRatio: aspect,
+      });
+      setRasterAndResetDerived({
+        id: art.id,
+        label: labelOverride || art.variationDirection,
+        prompt: promptText,
+        width: art.width,
+        height: art.height,
+        rgba: art.rgba,
+        dataUrl: art.dataUrl,
+        sourceLabel: art.sourceLabel,
+        kind: 'illustration',
+        renderingMode: art.renderingMode,
+      });
+      return art;
+    }
     if (kind === 'scene' && slotOverride === '3d_texture') {
       const tex = generateProceduralTextureAsset({
         prompt: promptText,
         styleId,
-        seed,
+        seed: seedOverride,
         salt: nextSalt,
         size: isPixelArtStyleId(styleId) ? 64 : 256,
       });
@@ -757,7 +864,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       const scene = generateProceduralSceneAsset({
         prompt: promptText,
         styleId,
-        seed,
+        seed: seedOverride,
         salt: nextSalt,
         aspectRatio: aspect,
       });
@@ -778,7 +885,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     const sprite = generateProceduralSpriteAsset({
       prompt: promptText,
       styleId,
-      seed,
+      seed: seedOverride,
       salt: nextSalt,
       size: localSize,
       transparentBackground: transparentOverride,
@@ -801,27 +908,34 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
   const handleSwitchImageKind = (nextKind: ImageAssetKind, slotOverride?: LiveGameplaySlotId) => {
     setImageKind(nextKind);
-    setCarouselSource(nextKind === 'scene' ? 'scene' : 'raster');
-    const preset = nextKind === 'scene' ? SCENE_PRESETS[0]! : SPRITE_PRESETS[0]!;
+    setCarouselSource(nextKind === 'sprite' ? 'raster' : 'scene');
+    const preset = nextKind === 'illustration'
+      ? ILLUSTRATION_PRESETS[0]!
+      : nextKind === 'scene'
+        ? SCENE_PRESETS[0]!
+        : SPRITE_PRESETS[0]!;
     const nextSlot = slotOverride ?? preset.slot;
-    const nextAspect = nextKind === 'scene' ? (nextSlot === '3d_texture' ? '1:1' : '16:9') : '1:1';
+    const nextAspect = nextKind === 'sprite' ? '1:1' : (nextSlot === '3d_texture' ? '1:1' : '16:9');
     const nextTransparent = nextKind === 'sprite';
     setTargetSlot(nextSlot);
     setAspectRatio(nextAspect);
     setTransparentBg(nextTransparent);
     setImagePrompt(preset.prompt);
-    const nextSalt = nextForgeSalt();
+    const nextSeed = wildMode ? allocateNonRepeatingEntropy('image-seed') : seed;
+    const nextSalt = wildMode ? nextForgeSalt() : salt;
+    setSeed(nextSeed);
     setSalt(nextSalt);
+    const kindLabel = nextKind === 'illustration' ? 'Illustration Studio' : nextKind === 'scene' ? 'Scene Generator' : 'Sprite Generator';
     if (imageModel === 'local-fast-raster') {
-      const rendered = renderLocalAssetForKind(nextKind, preset.prompt, activeStyleId, nextSalt, nextAspect, preset.label, nextSlot, nextTransparent);
+      const rendered = renderLocalAssetForKind(nextKind, preset.prompt, activeStyleId, nextSalt, nextAspect, preset.label, nextSlot, nextTransparent, nextSeed);
       setImageNotice({
         tone: 'ok',
-        text: `Switched to ${nextKind === 'scene' ? 'Scene Generator' : 'Sprite Generator'} (${rendered.width}x${rendered.height} · ${rendered.renderingMode}).`,
+        text: `Switched to ${kindLabel} (${rendered.width}x${rendered.height} · ${rendered.renderingMode}).`,
       });
     } else {
       setImageNotice({
         tone: 'info',
-        text: `Switched to ${nextKind === 'scene' ? 'Scene Generator' : 'Sprite Generator'}. Ready to generate with Gemini.`,
+        text: `Switched to ${kindLabel}. Ready to generate with Gemini.`,
       });
     }
   };
@@ -831,9 +945,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     onSelectStyle?.(styleId);
     setConceptStyle(ENGINE_TO_ART_STYLE[styleId] ?? 'pixel_art');
     if (section === 'images' && imageModel === 'local-fast-raster') {
+      const nextSeed = wildMode ? allocateNonRepeatingEntropy('image-seed') : seed;
       const nextSalt = nextForgeSalt();
+      setSeed(nextSeed);
       setSalt(nextSalt);
-      const rendered = renderLocalAssetForKind(imageKind, imagePrompt, styleId, nextSalt, aspectRatio);
+      const rendered = renderLocalAssetForKind(imageKind, imagePrompt, styleId, nextSalt, aspectRatio, undefined, targetSlot, transparentBg, nextSeed);
       setImageNotice({
         tone: 'ok',
         text: `Style: ${label} · ${rendered.renderingMode === 'pixel-grid' ? 'pixel-grid' : 'smooth continuous'} (${rendered.width}x${rendered.height})`,
@@ -850,6 +966,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     const isLocalSource =
       activeRaster.sourceLabel.startsWith('Sprite Forge') ||
       activeRaster.sourceLabel.startsWith('Scene Compositor') ||
+      activeRaster.sourceLabel.startsWith('Illustration Studio') ||
       activeRaster.sourceLabel.startsWith('Tileable Surface') ||
       activeRaster.sourceLabel.startsWith('PBR Ground Surface');
     if (!isLocalSource) return;
@@ -962,7 +1079,13 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       return;
     }
 
-    const nextSalt = (mode === 'create' || remix) ? allocateVariationSalt() : salt;
+    const nextSeed = (wildMode && mode === 'create') || remix
+      ? allocateNonRepeatingEntropy('image-seed')
+      : seed;
+    const nextSalt = (mode === 'create' || remix)
+      ? (wildMode || remix ? allocateNonRepeatingEntropy('image-salt') : salt)
+      : salt;
+    if (nextSeed !== seed) setSeed(nextSeed);
     if (nextSalt !== salt) setSalt(nextSalt);
 
     if (imageModel === 'local-fast-raster') {
@@ -973,10 +1096,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         });
         return;
       }
-      const rendered = renderLocalAssetForKind(imageKind, cleanPrompt, activeStyleId, nextSalt, aspectRatio);
+      const rendered = renderLocalAssetForKind(imageKind, cleanPrompt, activeStyleId, nextSalt, aspectRatio, undefined, targetSlot, transparentBg, nextSeed);
+      const modeName = imageKind === 'illustration' ? 'Illustration' : imageKind === 'scene' ? 'Scene' : 'Sprite';
       setImageNotice({
         tone: 'ok',
-        text: `Generated ${imageKind === 'scene' ? 'Scene' : 'Sprite'} ${rendered.width}x${rendered.height} (${rendered.renderingMode} · ${rendered.variationSignature}).`,
+        text: `Generated ${modeName} ${rendered.width}x${rendered.height} (${rendered.renderingMode} · ${rendered.variationSignature}${wildMode ? ' · Wild' : ' · Seeded'}).`,
       });
       return;
     }
@@ -1041,7 +1165,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
       setRasterAndResetDerived({
         id: payload.id || `gem_${Date.now().toString(36)}`,
-        label: mode === 'edit' ? 'Gemini Edit' : mode === 'remove_bg' ? 'AI Cutout' : imageKind === 'scene' ? 'Gemini Scene' : 'Gemini Sprite',
+        label: mode === 'edit' ? 'Gemini Edit' : mode === 'remove_bg' ? 'AI Cutout' : imageKind === 'illustration' ? 'Gemini Illustration' : imageKind === 'scene' ? 'Gemini Scene' : 'Gemini Sprite',
         prompt: cleanPrompt,
         width: decoded.width,
         height: decoded.height,
@@ -1300,9 +1424,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setMusicNotice(null);
     try {
       if (musicModel === OFFLINE_MUSIC_MODEL_ID) {
+        const musicSalt = wildMode ? allocateNonRepeatingEntropy('music') : seed;
         const offline = synthesizeOfflineMusicWav({
           prompt,
           mode: musicMode,
+          variationSeed: musicSalt,
           sourceImage: musicRefImage?.rgba
             ? { width: musicRefImage.width, height: musicRefImage.height, rgba: musicRefImage.rgba }
             : null,
@@ -1318,7 +1444,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           prompt,
           savedToSlot: null,
         });
-        setMusicNotice(`Synthesized offline WAV track (${offline.bpm} BPM, ${offline.keyLabel}).`);
+        setMusicNotice(`Synthesized offline WAV (${offline.bpm} BPM · ${offline.keyLabel} · ${offline.timbre.toUpperCase()}${offline.drumStyle ? ` · ${offline.drumStyle}` : ''}).`);
         return;
       }
 
@@ -1488,6 +1614,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setVideoError(null);
     try {
       if (videoEngine === OFFLINE_VIDEO_MODEL_ID) {
+        const videoSalt = wildMode ? allocateNonRepeatingEntropy('video') : seed;
         const offline = await generateOfflineAnimatedVideo(
           {
             prompt: text,
@@ -1495,6 +1622,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             aspectRatio: videoAspect,
             durationSec: videoDuration,
             resolution: videoResolution,
+            variationSeed: videoSalt,
             sourceImage: videoSourceImage?.rgba
               ? {
                   width: videoSourceImage.width,
@@ -1691,7 +1819,31 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     }
   };
 
-  const handleLaunchConcept = async (forceClassic = false) => {
+  const handleLaunchOfflineGenre = (promptText: string, saltValue: number) => {
+    if (!onLaunchAiGame) return;
+    try {
+      const gameSeed = wildMode ? allocateNonRepeatingEntropy('offline-game-seed') : conceptSeed;
+      const gameSalt = wildMode ? allocateNonRepeatingEntropy('offline-game-salt') : saltValue;
+      const game = generateOfflineGenreGamePackage({
+        prompt: promptText,
+        dimension: conceptDim,
+        artStyle: conceptStyle,
+        seed: gameSeed,
+        variationSalt: gameSalt,
+      });
+      setSavedAiGames(saveAiGameToLibrary(game));
+      setAiGenError(null);
+      setConceptFeedback(`Local Genre game ready: ${game.title} (${game.genre}, ${game.dimension}) · playable offline!`);
+      onLaunchAiGame(game);
+      setAutoGenerateAssetsSignal((n) => n + 1);
+    } catch (err) {
+      setConceptFeedback(err instanceof Error ? `Local Genre build failed: ${err.message.slice(0, 160)}` : 'Local Genre build failed.');
+    } finally {
+      setConceptBusy(false);
+    }
+  };
+
+  const handleLaunchConcept = async (forceClassic = false, forceOfflineGenre = false) => {
     if (conceptBusy) return;
     const prompt = conceptPrompt.trim() || 'Lantern Guardian';
     const nextSalt = allocateVariationSalt();
@@ -1700,7 +1852,16 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     setAiGenError(null);
     setAiGenProgress(null);
 
+    if ((forceOfflineGenre || (!forceClassic && gameGenEngine === 'offline_genre')) && onLaunchAiGame) {
+      handleLaunchOfflineGenre(prompt, nextSalt);
+      return;
+    }
+
     if (!forceClassic && gameGenEngine === 'ai_custom' && onLaunchAiGame) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        handleLaunchOfflineGenre(prompt, nextSalt);
+        return;
+      }
       const controller = new AbortController();
       aiGenAbortRef.current = controller;
       setConceptFeedback('Generating custom playable HTML5 game with AI…');
@@ -1729,7 +1890,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         } else {
           const message = error instanceof Error
             ? error.message
-            : 'AI game generation failed. Please retry or switch to Classic Engine.';
+            : 'AI game generation failed. Please retry or use Offline Genre Forge.';
           setAiGenError(message);
           setConceptFeedback(`AI game generation stopped: ${message.slice(0, 180)}`);
         }
@@ -1980,10 +2141,35 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const isMissingKeyMessage = (text: string | null | undefined): boolean =>
     Boolean(text && /api key|gemini_api_key|not configured|permission_denied/i.test(text));
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('mungil-studio-free-only', freeOnlyMode ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+    if (freeOnlyMode) {
+      if (imageModel !== 'local-fast-raster') {
+        setImageModel('local-fast-raster');
+        setImageReferenceImages([]);
+      }
+      if (musicModel !== OFFLINE_MUSIC_MODEL_ID) {
+        setMusicModel(OFFLINE_MUSIC_MODEL_ID);
+      }
+      if (videoEngine !== OFFLINE_VIDEO_MODEL_ID) {
+        setVideoEngine(OFFLINE_VIDEO_MODEL_ID);
+        setVideoEndImage(null);
+        setVideoReferenceImages([]);
+      }
+      if (worldEngine !== OFFLINE_WORLD_MODEL_ID && !worldActive) {
+        setWorldEngine(OFFLINE_WORLD_MODEL_ID);
+      }
+    }
+  }, [freeOnlyMode, imageModel, musicModel, videoEngine, worldEngine, worldActive]);
+
   return (
     <section className="h-full min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2.5 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
           <div role="tablist" aria-label="Studio workspace" className="flex max-w-full flex-nowrap overflow-x-auto gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex dark:bg-[#101725]">
             {(
               [
@@ -2002,7 +2188,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(tab.id)}
-                  className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition sm:gap-2 sm:px-3.5 cursor-pointer ${
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition sm:gap-2 sm:px-3.5 cursor-pointer ${
                     active
                       ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -2013,6 +2199,39 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 </button>
               );
             })}
+          </div>
+
+          <div
+            role="group"
+            aria-label="AI billing mode"
+            className="inline-flex shrink-0 items-center rounded-xl bg-slate-100 p-1 dark:bg-[#101725]"
+          >
+            <button
+              type="button"
+              data-testid="studio-free-only-btn"
+              aria-pressed={freeOnlyMode}
+              onClick={() => setFreeOnlyMode(true)}
+              className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                freeOnlyMode
+                  ? 'bg-white text-slate-950 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              Free Only ($0)
+            </button>
+            <button
+              type="button"
+              data-testid="studio-online-api-btn"
+              aria-pressed={!freeOnlyMode}
+              onClick={() => setFreeOnlyMode(false)}
+              className={`min-h-9 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                !freeOnlyMode
+                  ? 'bg-white text-slate-950 shadow-sm dark:bg-slate-700 dark:text-white'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              Online APIs
+            </button>
           </div>
         </div>
 
@@ -2146,16 +2365,72 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     <ImageIcon className="h-3.5 w-3.5" />
                     <span>Sprite Generator</span>
                   </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    data-testid="image-mode-illustration"
+                    aria-selected={imageKind === 'illustration'}
+                    onClick={() => handleSwitchImageKind('illustration')}
+                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3.5 text-xs font-bold transition cursor-pointer ${
+                      imageKind === 'illustration'
+                        ? 'bg-white text-slate-950 shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    }`}
+                  >
+                    <Palette className="h-3.5 w-3.5" />
+                    <span>Illustration / Art</span>
+                  </button>
                 </div>
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                  {imageKind === 'scene'
-                    ? 'Wide environments, backdrops & textures'
-                    : 'Isolated characters, enemies & HUD icons'}
-                </span>
+                <button
+                  type="button"
+                  data-testid="toggle-wild-mode"
+                  onClick={() => setWildMode((prev) => !prev)}
+                  title={wildMode ? 'Non-deterministic CSPRNG: every click creates a brand new unique output' : 'Seeded mode: outputs stay reproducible for the current seed'}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold transition cursor-pointer ${
+                    wildMode
+                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                      : 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{wildMode ? 'Wild (Unique)' : 'Seeded (Locked)'}</span>
+                </button>
               </div>
 
+              {imageKind === 'illustration' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Medium:</span>
+                  <select
+                    aria-label="Illustration style medium"
+                    value={illustrationStyle}
+                    onChange={(e) => {
+                      const next = e.target.value as 'auto' | IllustrationStyleId;
+                      setIllustrationStyle(next);
+                      if (imageModel === 'local-fast-raster') {
+                        const nextSeed = wildMode ? allocateNonRepeatingEntropy('image-seed') : seed;
+                        const nextSalt = nextForgeSalt();
+                        setSeed(nextSeed);
+                        setSalt(nextSalt);
+                        renderLocalAssetForKind('illustration', imagePrompt, activeStyleId, nextSalt, aspectRatio, undefined, targetSlot, false, nextSeed, next);
+                      }
+                    }}
+                    className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-100"
+                  >
+                    <option value="auto">Auto (Prompt / Wild 18 Styles)</option>
+                    {ALL_ILLUSTRATION_STYLES.map((styleKey) => (
+                      <option key={styleKey} value={styleKey}>
+                        {ILLUSTRATION_STYLE_LABELS[styleKey]}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Oil, watercolor, sumi-e, comic, stained glass, synthwave, low-poly &amp; more
+                  </span>
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5">
-                {(imageKind === 'scene' ? SCENE_PRESETS : SPRITE_PRESETS).map((preset) => (
+                {(imageKind === 'illustration' ? ILLUSTRATION_PRESETS : imageKind === 'scene' ? SCENE_PRESETS : SPRITE_PRESETS).map((preset) => (
                   <button
                     key={preset.id}
                     type="button"
@@ -2172,8 +2447,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   type="text"
                   value={imagePrompt}
                   onChange={(e) => setImagePrompt(e.target.value)}
-                  aria-label={imageKind === 'scene' ? 'Scene prompt' : 'Sprite prompt'}
-                  placeholder={imageKind === 'scene' ? 'Describe the environment, sky, landmarks, lighting & mood...' : 'Describe the character, enemy, companion, prop, or HUD icon...'}
+                  aria-label={imageKind === 'illustration' ? 'Illustration prompt' : imageKind === 'scene' ? 'Scene prompt' : 'Sprite prompt'}
+                  placeholder={imageKind === 'illustration' ? 'Describe any subject, biome, vehicle, creature, weapon, or art medium...' : imageKind === 'scene' ? 'Describe the environment, sky, landmarks, lighting & mood...' : 'Describe the character, enemy, companion, prop, or HUD icon...'}
                   className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-800 dark:bg-[#090d16] dark:text-white dark:placeholder:text-slate-500"
                 />
                 <div className="flex items-center gap-2 shrink-0">
@@ -2243,9 +2518,13 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   }}
                   className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                 >
-                  <option value="local-fast-raster">Offline Procedural Raster</option>
-                  <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image</option>
-                  <option value="gemini-nano-banana-3">Gemini Nano Banana 3</option>
+                  <option value="local-fast-raster">Offline Procedural Raster ($0)</option>
+                  {!freeOnlyMode && (
+                    <>
+                      <option value="gemini-3.1-flash-lite-image">Gemini 3.1 Flash Lite Image</option>
+                      <option value="gemini-nano-banana-3">Gemini Nano Banana 3</option>
+                    </>
+                  )}
                 </select>
 
                 <select
@@ -2299,7 +2578,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
               {imageModel === 'local-fast-raster' && (
                 <p role="note" className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Offline mode is a deterministic shape-based raster preview, not a diffusion or photoreal image model. It cannot produce true photorealistic anatomy or reliable multi-view turnarounds. Use an online image model for high-detail anime / realistic artwork; use the 3D Humanoid Generator to render genuine eight-direction views. Local edit tools remain available below.
+                  Zero-cost local raster and sprite mode active — instant offline generation, no API key or payment required.{freeOnlyMode ? ' Paid and metered online models are hidden while Free Only ($0) is active.' : ' Select an online model above for diffusion artwork.'}
                 </p>
               )}
 
@@ -2378,7 +2657,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   className={`${
                     activeRaster.renderingMode === 'pixel-grid' ? 'pixel-crisp' : ''
                   } ${
-                    imageKind === 'scene' && activeRaster.width > activeRaster.height
+                    (imageKind === 'scene' || imageKind === 'illustration') && activeRaster.width > activeRaster.height
                       ? 'max-h-72 w-full rounded-lg object-cover'
                       : activeRaster.width <= 128 && activeRaster.height <= 128
                         ? 'h-48 w-48 sm:h-52 sm:w-52 object-contain'
@@ -2503,7 +2782,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   onChange={(e) => setTargetSlot(e.target.value as LiveGameplaySlotId)}
                   className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
                 >
-                  {(imageKind === 'scene' ? SCENE_SLOT_CHOICES : SPRITE_SLOT_CHOICES).map((slot) => (
+                  {(imageKind === 'scene' ? SCENE_SLOT_CHOICES : imageKind === 'illustration' ? [...SCENE_SLOT_CHOICES, ...SPRITE_SLOT_CHOICES] : SPRITE_SLOT_CHOICES).map((slot) => (
                     <option key={slot.id} value={slot.id}>
                       {slot.label}
                     </option>
@@ -2642,9 +2921,13 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     onChange={(e) => setMusicModel(e.target.value as MusicModelChoice)}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
-                    <option value={OFFLINE_MUSIC_MODEL_ID}>Offline Studio Synth (Instant WAV)</option>
-                    <option value="lyria-3-clip-preview">Lyria 3 Clip (30s Online)</option>
-                    <option value="lyria-3-pro-preview">Lyria 3 Pro (Online)</option>
+                    <option value={OFFLINE_MUSIC_MODEL_ID}>Offline Studio Synth (Instant WAV, $0)</option>
+                    {!freeOnlyMode && (
+                      <>
+                        <option value="lyria-3-clip-preview">Lyria 3 Clip (30s Online)</option>
+                        <option value="lyria-3-pro-preview">Lyria 3 Pro (Online)</option>
+                      </>
+                    )}
                   </select>
 
                   <select
@@ -3013,8 +3296,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     }}
                     className="min-h-10 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                   >
-                    <option value={OFFLINE_VIDEO_MODEL_ID}>Offline Animator (Instant WebM)</option>
-                    <option value="gemini-omni-flash">Gemini Omni Flash (Online)</option>
+                    <option value={OFFLINE_VIDEO_MODEL_ID}>Offline Animator (Instant WebM, $0)</option>
+                    {!freeOnlyMode && <option value="gemini-omni-flash">Gemini Omni Flash (Online)</option>}
                   </select>
 
                   <select
@@ -3233,8 +3516,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   onChange={(e) => setWorldEngine(e.target.value as PlayableWorldEngineChoice)}
                   className="min-h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-200"
                 >
-                  <option value={OFFLINE_WORLD_MODEL_ID}>Offline Interactive World (Instant + Audio)</option>
-                  <option value={GENIE_WORLD_MODEL_ID}>Genie 4 Live World (WebRTC Online)</option>
+                  <option value={OFFLINE_WORLD_MODEL_ID}>Offline Interactive World (Instant + Audio, $0)</option>
+                  {!freeOnlyMode && <option value={GENIE_WORLD_MODEL_ID}>Genie 4 Live World (WebRTC Online)</option>}
                 </select>
               </label>
 
@@ -3517,11 +3800,13 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     <span className="font-semibold text-slate-900 dark:text-white">Engine Mode</span>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {gameGenEngine === 'ai_custom'
-                        ? 'Generates a unique playable HTML5 game for any genre & mechanic.'
-                        : 'Offline built-in engine (Lantern Guardian / 3D Island Sandbox).'}
+                        ? 'Generates a unique playable HTML5 game via AI (auto-falls back offline).'
+                        : gameGenEngine === 'offline_genre'
+                          ? 'Instant 100% offline HTML5 generator matching prompt genre (Fighting, Racing, Shooter, Puzzle, Platformer).'
+                          : 'Offline built-in engine (Lantern Guardian / 3D Island Sandbox).'}
                     </p>
                   </div>
-                  <div className="inline-flex shrink-0 self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#101725] sm:self-auto" role="group" aria-label="Game generation engine mode">
+                  <div className="inline-flex shrink-0 flex-wrap self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#101725] sm:self-auto" role="group" aria-label="Game generation engine mode">
                     <button
                       type="button"
                       data-testid="engine-mode-ai"
@@ -3534,7 +3819,21 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       }`}
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      AI Custom Game
+                      AI Custom
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="engine-mode-offline-genre"
+                      onClick={() => { setGameGenEngine('offline_genre'); setAiGenError(null); }}
+                      disabled={conceptBusy}
+                      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 text-[11px] font-bold transition cursor-pointer ${
+                        gameGenEngine === 'offline_genre'
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                      }`}
+                    >
+                      <Wand2 className="h-3.5 w-3.5" />
+                      Local Genre
                     </button>
                     <button
                       type="button"
@@ -3602,6 +3901,13 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-[11px] font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
                     >
                       <RefreshCw className="h-3.5 w-3.5" /> Retry AI Generate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleLaunchConcept(false, true)}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-[11px] font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                    >
+                      <Wand2 className="h-3.5 w-3.5" /> Generate Offline (Same Genre)
                     </button>
                     <button
                       type="button"

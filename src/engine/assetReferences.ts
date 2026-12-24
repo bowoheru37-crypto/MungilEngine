@@ -448,6 +448,244 @@ export const ASSET_REFERENCE_CATALOG: readonly AssetReferenceItem[] = [
     secondaryHex: '#22d3ee',
     sourceCredit: 'Mungil Audio Synth',
   },
+  {
+    id: 'ref_2d_mugen_fighter',
+    title: 'MUGEN Striker Fighter P1',
+    category: '2d',
+    slotId: '2d_hero',
+    formatLabel: 'SVG',
+    filename: 'ref-mugen-striker-fighter.svg',
+    tags: ['hero', 'fighting', 'mugen', 'fighter', 'martial', 'brawler', '2d', 'sprite'],
+    description: 'Side-view martial arts duelist with crimson gi, flowing headband & guard stance.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#e11d48',
+    secondaryHex: '#facc15',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_rival_brawler',
+    title: 'Rival Iron-Fist Champion',
+    category: '2d',
+    slotId: '2d_enemy',
+    formatLabel: 'SVG',
+    filename: 'ref-rival-brawler-fighter.svg',
+    tags: ['enemy', 'fighting', 'mugen', 'boss', 'rival', 'brawler', '2d'],
+    description: 'Broad-shouldered heavy rival fighter with cobalt armor pads & glowing gauntlets.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#0284c7',
+    secondaryHex: '#22d3ee',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_racing_kart',
+    title: 'Apex Turbo Drift Car',
+    category: '2d',
+    slotId: '2d_hero',
+    formatLabel: 'SVG',
+    filename: 'ref-apex-turbo-car.svg',
+    tags: ['hero', 'racing', 'car', 'kart', 'drift', 'turbo', '2d', 'sprite'],
+    description: 'Top-down stylized racing coupe with rear wing, racing stripe & nitro exhaust glow.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#f43f5e',
+    secondaryHex: '#fde047',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_fight_stage_backdrop',
+    title: 'Sunset Dojo Fight Stage',
+    category: '2d',
+    slotId: '2d_backdrop',
+    formatLabel: 'SVG',
+    filename: 'ref-sunset-dojo-stage.svg',
+    tags: ['backdrop', 'fighting', 'mugen', 'stage', 'dojo', 'arena', '2d'],
+    description: '960x540 side-view fighting stage with sunset horizon, timber pillars & stone deck.',
+    polyBudgetLabel: 'Vector 960x540 · <3 KB',
+    accentHex: '#f59e0b',
+    secondaryHex: '#1e1b4b',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_circuit_backdrop',
+    title: 'Grand Prix Circuit Asphalt',
+    category: '2d',
+    slotId: '2d_backdrop',
+    formatLabel: 'SVG',
+    filename: 'ref-grand-prix-circuit.svg',
+    tags: ['backdrop', 'racing', 'track', 'circuit', 'drift', 'asphalt', '2d'],
+    description: '960x540 overhead motorsport loop with curbing stripes and checkered start arch.',
+    polyBudgetLabel: 'Vector 960x540 · <3 KB',
+    accentHex: '#ef4444',
+    secondaryHex: '#064e3b',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_hud_vs_emblem',
+    title: 'Arcade VS & Trophy HUD Kit',
+    category: '2d',
+    slotId: 'ui_hud',
+    formatLabel: 'SVG',
+    filename: 'ref-arcade-hud-emblem.svg',
+    tags: ['hud', 'ui', 'fighting', 'racing', 'meter', 'icon', '2d'],
+    description: 'High-contrast chamfered VS emblem badge for fighting & racing scoreboards.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#f59e0b',
+    secondaryHex: '#ef4444',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_audio_fight_impact_sfx',
+    title: 'Heavy Guard & Hit Impact SFX',
+    category: 'audio',
+    slotId: 'audio_sfx',
+    formatLabel: 'WAV PCM',
+    filename: 'ref-fight-impact-sfx.wav',
+    tags: ['audio', 'sfx', 'fighting', 'mugen', 'punch', 'hit', 'impact', 'wav'],
+    description: 'Punchy low-end body thump layered with crisp snap transient for combo hits.',
+    polyBudgetLabel: '0.22s · 5 KB',
+    accentHex: '#ef4444',
+    secondaryHex: '#fde047',
+    sourceCredit: 'Mungil Audio Synth',
+  },
+  {
+    id: 'ref_audio_racing_turbo_sfx',
+    title: 'Nitro Drift Turbo Boost SFX',
+    category: 'audio',
+    slotId: 'audio_sfx',
+    formatLabel: 'WAV PCM',
+    filename: 'ref-racing-turbo-sfx.wav',
+    tags: ['audio', 'sfx', 'racing', 'turbo', 'nitro', 'drift', 'engine', 'wav'],
+    description: 'Rising turbine pitch sweep paired with airy exhaust rush for mini-turbos.',
+    polyBudgetLabel: '0.32s · 7 KB',
+    accentHex: '#22d3ee',
+    secondaryHex: '#a3e635',
+    sourceCredit: 'Mungil Audio Synth',
+  },
+  {
+    id: 'ref_2d_volcano_pagoda_art',
+    title: 'Volcanic Pagoda Horizon Art',
+    category: '2d',
+    slotId: '2d_backdrop',
+    formatLabel: 'SVG',
+    filename: 'ref-volcano-pagoda-art.svg',
+    tags: ['illustration', 'art', 'non-pixel', 'scene', 'pagoda', 'volcano', 'sunset', 'architecture', '2d'],
+    description: 'Atmospheric layered vector landscape with glowing crimson sun, pagoda roofs & drifting mist.',
+    polyBudgetLabel: 'Vector 960x540 · <3 KB',
+    accentHex: '#f97316',
+    secondaryHex: '#1e1b4b',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_azure_dragon',
+    title: 'Azure Celestial Dragon Crest',
+    category: '2d',
+    slotId: '2d_enemy',
+    formatLabel: 'SVG',
+    filename: 'ref-azure-dragon-creature.svg',
+    tags: ['creature', 'dragon', 'boss', 'monster', 'illustration', 'fantasy', '2d'],
+    description: 'Coiled sky-serpent silhouette with fanned wings, glowing horns & ember aura.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#38bdf8',
+    secondaryHex: '#f59e0b',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_phoenix_blade',
+    title: 'Ornate Phoenix Greatsword',
+    category: '2d',
+    slotId: 'ui_hud',
+    formatLabel: 'SVG',
+    filename: 'ref-phoenix-greatsword.svg',
+    tags: ['weapon', 'sword', 'blade', 'rpg', 'loot', 'icon', 'illustration', '2d'],
+    description: 'Swept gilded crossguard & blazing fuller core ready for inventory or action slots.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#facc15',
+    secondaryHex: '#e11d48',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_tactical_crest_hud',
+    title: 'Rhythm & Tactics Shield HUD',
+    category: '2d',
+    slotId: 'ui_hud',
+    formatLabel: 'SVG',
+    filename: 'ref-tactical-crest-hud.svg',
+    tags: ['hud', 'ui', 'rhythm', 'tower_defense', 'stealth', 'tactical', 'crest', '2d'],
+    description: 'Crisp hex shield emblem built for rhythm combos, tower wave badges & tactical unit markers.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#10b981',
+    secondaryHex: '#0f172a',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_2d_hover_racer_art',
+    title: 'Hover-Jet Apex Racer',
+    category: '2d',
+    slotId: '2d_hero',
+    formatLabel: 'SVG',
+    filename: 'ref-hover-jet-racer.svg',
+    tags: ['vehicle', 'racing', 'cyberpunk', 'hover', 'spaceship', 'shooter', '2d'],
+    description: 'Sleek delta-wing turbine racer / starfighter with twin ion trails.',
+    polyBudgetLabel: 'Vector 128px · <2 KB',
+    accentHex: '#22d3ee',
+    secondaryHex: '#f43f5e',
+    sourceCredit: 'Mungil Built-In CC0 Pack',
+  },
+  {
+    id: 'ref_3d_turbo_vehicle_glb',
+    title: '3D Apex Drift Vehicle',
+    category: '3d',
+    slotId: '3d_hero',
+    formatLabel: 'GLB 2.0',
+    filename: 'ref-apex-drift-vehicle.glb',
+    tags: ['3d', 'vehicle', 'car', 'racing', 'drift', 'glb', 'lowpoly'],
+    description: 'Low-poly stylized racing chassis with cockpit canopy, spoiler wing & 4 wide tires.',
+    polyBudgetLabel: '84 tris · ~5 KB GLB',
+    accentHex: '#ef4444',
+    secondaryHex: '#facc15',
+    sourceCredit: 'Mungil GLB Forge',
+  },
+  {
+    id: 'ref_3d_pagoda_shrine_glb',
+    title: '3D Tiered Pagoda Shrine',
+    category: '3d',
+    slotId: '3d_prop',
+    formatLabel: 'GLB 2.0',
+    filename: 'ref-pagoda-shrine-prop.glb',
+    tags: ['3d', 'architecture', 'pagoda', 'shrine', 'building', 'temple', 'prop', 'glb'],
+    description: 'Multi-tiered wooden sanctuary tower with wide flared eaves & lantern spire.',
+    polyBudgetLabel: '60 tris · ~4 KB GLB',
+    accentHex: '#b45309',
+    secondaryHex: '#dc2626',
+    sourceCredit: 'Mungil GLB Forge',
+  },
+  {
+    id: 'ref_audio_gamelan_bgm',
+    title: 'Slendro Gamelan Nusantara BGM',
+    category: 'audio',
+    slotId: 'audio_bgm',
+    formatLabel: 'WAV PCM',
+    filename: 'ref-gamelan-nusantara-bgm.wav',
+    tags: ['audio', 'bgm', 'music', 'gamelan', 'nusantara', 'slendro', 'ethnic', 'wav'],
+    description: 'Metallic interlocking bronze-bar Slendro loop with resonant deep gong pulses.',
+    polyBudgetLabel: '4.4s Loop · 97 KB',
+    accentHex: '#d97706',
+    secondaryHex: '#fde68a',
+    sourceCredit: 'Mungil Audio Synth',
+  },
+  {
+    id: 'ref_audio_dnb_boss_bgm',
+    title: 'Breakbeat Boss DnB BGM',
+    category: 'audio',
+    slotId: 'audio_bgm',
+    formatLabel: 'WAV PCM',
+    filename: 'ref-boss-dnb-bgm.wav',
+    tags: ['audio', 'bgm', 'music', 'dnb', 'boss', 'rhythm', 'action', 'fast', 'wav'],
+    description: 'High-tempo syncopated bass & breakbeat pulse tuned for rhythm & boss arenas.',
+    polyBudgetLabel: '3.2s Loop · 70 KB',
+    accentHex: '#ec4899',
+    secondaryHex: '#38bdf8',
+    sourceCredit: 'Mungil Audio Synth',
+  },
 ];
 
 export function searchAssetReferences(
@@ -618,6 +856,121 @@ function buildSvgMarkupForReference(item: AssetReferenceItem): string {
   <rect x="136" y="136" width="112" height="112" rx="22" fill="#cbd5e1" stroke="#475569" stroke-width="4"/>
   <circle cx="64" cy="64" r="14" fill="#bef264" fill-opacity="0.45"/>
   <circle cx="192" cy="192" r="16" fill="#f8fafc" fill-opacity="0.35"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_mugen_fighter' || item.id === 'ref_2d_rival_brawler') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="none"/>
+  <ellipse cx="64" cy="112" rx="30" ry="8" fill="#000" fill-opacity="0.38"/>
+  <path d="M52 38 Q22 30 14 54 L28 58 Q36 42 56 46 Z" fill="${c2}"/>
+  <rect x="44" y="48" width="40" height="42" rx="8" fill="${c1}" stroke="#0f172a" stroke-width="4"/>
+  <rect x="44" y="70" width="40" height="8" fill="${c2}"/>
+  <line x1="50" y1="90" x2="38" y2="110" stroke="${c1}" stroke-width="10" stroke-linecap="round"/>
+  <line x1="78" y1="90" x2="90" y2="110" stroke="${c1}" stroke-width="10" stroke-linecap="round"/>
+  <circle cx="64" cy="34" r="15" fill="#fde68a" stroke="#0f172a" stroke-width="4"/>
+  <rect x="48" y="25" width="32" height="6" rx="2" fill="${c2}"/>
+  <circle cx="96" cy="60" r="11" fill="${c2}" stroke="#0f172a" stroke-width="3"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_racing_kart') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="none"/>
+  <rect x="26" y="44" width="16" height="14" rx="4" fill="#0f172a"/>
+  <rect x="26" y="70" width="16" height="14" rx="4" fill="#0f172a"/>
+  <rect x="86" y="44" width="16" height="14" rx="4" fill="#0f172a"/>
+  <rect x="86" y="70" width="16" height="14" rx="4" fill="#0f172a"/>
+  <rect x="18" y="40" width="92" height="48" rx="16" fill="${c1}" stroke="#0f172a" stroke-width="4"/>
+  <rect x="46" y="46" width="34" height="36" rx="8" fill="#0f172a"/>
+  <rect x="52" y="50" width="22" height="28" rx="6" fill="${c2}"/>
+  <rect x="12" y="46" width="8" height="36" rx="3" fill="${c2}"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_fight_stage_backdrop') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <rect width="960" height="540" fill="${c2}"/>
+  <rect y="220" width="960" height="200" fill="${c1}" fill-opacity="0.32"/>
+  <rect x="90" y="140" width="44" height="280" fill="#292524"/>
+  <rect x="826" y="140" width="44" height="280" fill="#292524"/>
+  <rect y="420" width="960" height="120" fill="#1e293b"/>
+  <rect y="420" width="960" height="8" fill="${c1}"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_circuit_backdrop') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <rect width="960" height="540" fill="${c2}"/>
+  <rect x="110" y="90" width="740" height="360" rx="160" fill="none" stroke="${c1}" stroke-width="118"/>
+  <rect x="110" y="90" width="740" height="360" rx="160" fill="none" stroke="#1f2937" stroke-width="96"/>
+  <rect x="110" y="90" width="740" height="360" rx="160" fill="none" stroke="#f8fafc" stroke-opacity="0.35" stroke-width="4" stroke-dasharray="22 20"/>
+  <rect x="468" y="398" width="24" height="104" fill="#ffffff"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_hud_vs_emblem') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <polygon points="64,10 116,40 100,114 28,114 12,40" fill="#0f172a" stroke="${c1}" stroke-width="6"/>
+  <polygon points="64,22 104,46 92,102 36,102 24,46" fill="${c2}" fill-opacity="0.88"/>
+  <text x="64" y="79" font-size="44" font-family="sans-serif" font-weight="900" text-anchor="middle" fill="#fef08a">VS</text>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_volcano_pagoda_art') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${c2}"/><stop offset="62%" stop-color="#9a3412"/><stop offset="100%" stop-color="${c1}"/></linearGradient></defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <circle cx="620" cy="210" r="96" fill="#fef08a" fill-opacity="0.88"/>
+  <path d="M0 390 L220 230 L420 330 L640 190 L860 320 L960 280 L960 540 L0 540 Z" fill="#1f1235" fill-opacity="0.72"/>
+  <rect x="260" y="250" width="92" height="170" fill="#140c24"/>
+  <polygon points="212,262 306,220 400,262" fill="#0f071c"/>
+  <polygon points="228,214 306,178 384,214" fill="#0f071c"/>
+  <polygon points="248,170 306,138 364,170" fill="#0f071c"/>
+  <rect x="294" y="282" width="24" height="36" rx="4" fill="#fbbf24" fill-opacity="0.85"/>
+  <path d="M0 415 Q260 385 520 422 T960 408 L960 540 L0 540 Z" fill="#090d16"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_azure_dragon') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="none"/>
+  <path d="M18 76 Q10 34 48 42 L34 62 Q48 56 64 70 Q80 56 94 62 L80 42 Q118 34 110 76 L92 68 Q78 106 64 96 Q50 106 36 68 Z" fill="${c1}" stroke="#0f172a" stroke-width="4"/>
+  <circle cx="64" cy="48" r="18" fill="#0284c7" stroke="#0f172a" stroke-width="4"/>
+  <polygon points="48,36 38,14 58,32" fill="${c2}"/>
+  <polygon points="80,36 90,14 70,32" fill="${c2}"/>
+  <circle cx="57" cy="46" r="4" fill="#fef08a"/>
+  <circle cx="71" cy="46" r="4" fill="#fef08a"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_phoenix_blade') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="none"/>
+  <polygon points="94,14 108,28 50,86 36,72" fill="#e2e8f0" stroke="#0f172a" stroke-width="4"/>
+  <line x1="94" y1="24" x2="48" y2="70" stroke="${c2}" stroke-width="4"/>
+  <path d="M24 62 L58 96 L50 104 L16 70 Z" fill="${c1}" stroke="#0f172a" stroke-width="3"/>
+  <rect x="18" y="84" width="22" height="12" rx="4" transform="rotate(-45 29 90)" fill="#78350f" stroke="#0f172a" stroke-width="3"/>
+  <circle cx="18" cy="108" r="7" fill="${c2}" stroke="#0f172a" stroke-width="3"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_tactical_crest_hud') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <polygon points="64,10 112,32 104,88 64,116 24,88 16,32" fill="${c2}" stroke="${c1}" stroke-width="6"/>
+  <polygon points="64,26 94,40 88,78 64,98 40,78 34,40" fill="${c1}" fill-opacity="0.22" stroke="${c1}" stroke-width="3"/>
+  <polygon points="64,42 78,64 64,86 50,64" fill="${c1}"/>
+</svg>`;
+  }
+
+  if (item.id === 'ref_2d_hover_racer_art') {
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" fill="none"/>
+  <polygon points="104,64 26,26 42,64 26,102" fill="${c1}" stroke="#0f172a" stroke-width="4"/>
+  <polygon points="82,64 46,48 52,64 46,80" fill="#0f172a"/>
+  <polygon points="74,64 56,56 58,64 56,72" fill="#e0f2fe"/>
+  <rect x="8" y="48" width="22" height="8" rx="4" fill="${c2}"/>
+  <rect x="8" y="72" width="22" height="8" rx="4" fill="${c2}"/>
 </svg>`;
   }
 
@@ -857,6 +1210,28 @@ function buildGlbForReference(item: AssetReferenceItem): Uint8Array {
     ]);
   }
 
+  if (item.id === 'ref_3d_turbo_vehicle_glb') {
+    return buildMultiPartGlbBytes(item.id, [
+      { cx: 0, cy: 0.38, cz: 0, sx: 1.4, sy: 0.42, sz: 2.4, rgba: c1, metallic: 0.55, roughness: 0.35 },
+      { cx: 0, cy: 0.72, cz: -0.15, sx: 1.05, sy: 0.38, sz: 1.15, rgba: dark, metallic: 0.4, roughness: 0.2 },
+      { cx: 0, cy: 0.84, cz: -1.1, sx: 1.45, sy: 0.12, sz: 0.32, rgba: c2, metallic: 0.35, roughness: 0.3 },
+      { cx: -0.78, cy: 0.28, cz: 0.78, sx: 0.32, sy: 0.52, sz: 0.52, rgba: dark, roughness: 0.88 },
+      { cx: 0.78, cy: 0.28, cz: 0.78, sx: 0.32, sy: 0.52, sz: 0.52, rgba: dark, roughness: 0.88 },
+      { cx: -0.78, cy: 0.28, cz: -0.78, sx: 0.34, sy: 0.56, sz: 0.56, rgba: dark, roughness: 0.88 },
+      { cx: 0.78, cy: 0.28, cz: -0.78, sx: 0.34, sy: 0.56, sz: 0.56, rgba: dark, roughness: 0.88 },
+    ]);
+  }
+
+  if (item.id === 'ref_3d_pagoda_shrine_glb') {
+    return buildMultiPartGlbBytes(item.id, [
+      { cx: 0, cy: 0.2, cz: 0, sx: 2.2, sy: 0.4, sz: 2.2, rgba: dark, roughness: 0.86 },
+      { cx: 0, cy: 0.9, cz: 0, sx: 1.4, sy: 1.0, sz: 1.4, rgba: c1, roughness: 0.75 },
+      { cx: 0, cy: 1.5, cz: 0, sx: 2.05, sy: 0.26, sz: 2.05, rgba: c2, roughness: 0.55 },
+      { cx: 0, cy: 2.1, cz: 0, sx: 0.95, sy: 0.95, sz: 0.95, rgba: c1, roughness: 0.72 },
+      { cx: 0, cy: 2.68, cz: 0, sx: 1.45, sy: 0.22, sz: 1.45, rgba: c2, roughness: 0.52 },
+    ]);
+  }
+
   // Humanoid/Mech 6-part rig (legs, torso, pack, head, visor/crest, weapon/staff)
   return buildMultiPartGlbBytes(item.id, [
     { cx: -0.18, cy: 0.32, cz: 0, sx: 0.26, sy: 0.64, sz: 0.28, rgba: dark, roughness: 0.8 },
@@ -902,7 +1277,29 @@ function buildWavForReference(item: AssetReferenceItem): Uint8Array {
   for (let i = 0; i < numSamples; i++) {
     const t = i / sampleRate;
     let sample = 0;
-    if (item.id === 'ref_audio_bytebeat_cosmic') {
+    if (item.id === 'ref_audio_gamelan_bgm') {
+      const slendro = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 440.0, 329.63];
+      const stepDur = durationSec / 12;
+      const stepIdx = Math.floor(t / stepDur) % slendro.length;
+      const localT = t % stepDur;
+      const freq = slendro[stepIdx]!;
+      const env = Math.exp(-localT * 5.2);
+      const metal = Math.sin(2 * Math.PI * freq * t) * 0.5 + Math.sin(2 * Math.PI * freq * 2.756 * t) * 0.28 * Math.exp(-localT * 9.5);
+      const gongPhase = t % (durationSec / 2);
+      const gong = Math.sin(2 * Math.PI * 110 * t) * (1 + 0.18 * Math.sin(2 * Math.PI * 4.5 * t)) * Math.exp(-gongPhase * 1.4) * 0.36;
+      sample = metal * env * 0.72 + gong;
+    } else if (item.id === 'ref_audio_dnb_boss_bgm') {
+      const stepDur = durationSec / 16;
+      const step = Math.floor(t / stepDur);
+      const localT = t % stepDur;
+      const notes = [110, 110, 130.81, 110, 146.83, 110, 164.81, 146.83];
+      const f = notes[step % notes.length]!;
+      const reese = Math.tanh((Math.sin(2 * Math.PI * f * t) + Math.sin(2 * Math.PI * f * 1.015 * t)) * 1.6) * 0.34;
+      const kickHits = step % 8 === 0 || step % 8 === 5;
+      const kick = kickHits ? Math.sin(2 * Math.PI * (140 * Math.exp(-localT * 28) + 48) * localT) * Math.exp(-localT * 18) * 0.55 : 0;
+      const snare = step % 4 === 2 ? (((Math.sin(i * 19.3) * 43758.5) % 1) * Math.exp(-localT * 22) * 0.32) : 0;
+      sample = reese * (0.65 + 0.35 * Math.sin(Math.PI * 2 * t)) + kick + snare;
+    } else if (item.id === 'ref_audio_bytebeat_cosmic') {
       const n = Math.floor((i * 8000) / sampleRate);
       const rawByte = ((n * ((n >> 8) | (n >> 9)) & 46 & (n >> 8)) ^ ((n & (n >> 13)) | (n >> 6))) & 0xff;
       const edgeFade = Math.min(1, i / 128, (numSamples - 1 - i) / 128);
@@ -923,6 +1320,16 @@ function buildWavForReference(item: AssetReferenceItem): Uint8Array {
       const f = t < 0.11 ? 660 : t < 0.2 ? 880 : 1174.66;
       const env = Math.max(0, 1 - t / durationSec);
       sample = Math.sin(2 * Math.PI * f * t) * env * 0.65;
+    } else if (item.id === 'ref_audio_fight_impact_sfx') {
+      const f = Math.max(58, 220 - t * 680);
+      const env = Math.exp(-t * 16);
+      const noise = ((Math.sin(i * 19.313) * 43758.5453) % 1) * 0.35;
+      sample = (Math.tanh(Math.sin(2 * Math.PI * f * t) * 2.5) * 0.72 + noise) * env;
+    } else if (item.id === 'ref_audio_racing_turbo_sfx') {
+      const f = 190 + t * 1450;
+      const env = Math.sin(Math.min(1, t / Math.max(0.05, durationSec)) * Math.PI);
+      const hiss = ((Math.sin(i * 11.719) * 19341.22) % 1) * 0.22;
+      sample = (Math.sin(2 * Math.PI * f * t) * 0.52 + hiss) * env * 0.8;
     } else {
       // Radiant blade slash sweep + gentle noise
       const f = 920 - t * 2600;

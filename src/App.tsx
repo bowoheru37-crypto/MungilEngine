@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { Monitor, Moon, Smartphone, Sun } from 'lucide-react';
+import { Compass, FolderKanban, Gamepad2, Monitor, Moon, Smartphone, Sun, Wand2 } from 'lucide-react';
 const AssetWorkshopPanel = React.lazy(() => import('./components/AssetWorkshopPanel').then((m) => ({ default: m.AssetWorkshopPanel })));
 const GameViewport = React.lazy(() => import('./components/GameViewport').then((m) => ({ default: m.GameViewport })));
 const ExploreDashboardPanel = React.lazy(() => import('./components/ExploreDashboardPanel').then((m) => ({ default: m.ExploreDashboardPanel })));
@@ -649,12 +649,12 @@ export function App() {
 
   return (
     <div className="mungil-shell flex h-dvh w-screen flex-col overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
-      <header className="mungil-header z-30 flex h-11 sm:h-12 shrink-0 items-center justify-between gap-1.5 sm:gap-6 border-b border-slate-200 bg-white px-2 sm:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]">
-        <span className="text-xs sm:text-sm font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
-          Mungil<span className="hidden sm:inline">Engine</span>
+      <header className="mungil-header z-30 flex h-12 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-md md:gap-8 md:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]/95">
+        <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0">
+          MungilEngine
         </span>
 
-        <nav aria-label="Primary navigation" className="flex min-w-0 items-center gap-1 sm:gap-6">
+        <nav aria-label="Primary navigation" className="hidden md:flex min-w-0 items-center gap-6">
           {(
             [
               { id: 'explore', label: 'Explore' },
@@ -670,7 +670,7 @@ export function App() {
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => handleSelectWorkspace(item.id)}
-                className={`min-h-[44px] px-1.5 sm:px-2 text-[11px] sm:text-sm font-medium transition whitespace-nowrap shrink-0 cursor-pointer border-b-2 text-center ${
+                className={`min-h-[44px] px-1 text-sm font-medium transition whitespace-nowrap shrink-0 cursor-pointer border-b-2 text-center ${
                   active
                     ? 'border-amber-500 text-slate-950 dark:text-white font-semibold'
                     : 'border-transparent text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
@@ -682,7 +682,7 @@ export function App() {
           })}
         </nav>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             data-testid="layout-mode-toggle"
@@ -691,22 +691,22 @@ export function App() {
             }
             aria-label={`Layout: ${layoutMode}`}
             title={`Layout: ${layoutMode}`}
-            className="inline-flex min-h-[40px] min-w-[40px] sm:min-h-[44px] sm:px-2.5 items-center justify-center gap-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex min-h-[44px] min-w-[44px] md:px-3 items-center justify-center gap-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <Smartphone className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden sm:inline capitalize">{layoutMode}</span>
+            <Smartphone className="h-4 w-4 shrink-0" />
+            <span className="hidden md:inline capitalize">{layoutMode}</span>
           </button>
           <button
             type="button"
             onClick={handlePrimaryHeaderAction}
-            className="hidden sm:inline-flex min-h-[44px] items-center justify-center rounded-lg bg-amber-500 px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-amber-500 px-3.5 text-xs font-bold text-slate-950 transition hover:bg-amber-400 active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>{workspaceMode === 'studio' ? 'Open Play' : 'Create Game'}</span>
           </button>
         </div>
       </header>
 
-      <main className={`relative min-h-0 min-w-0 flex-1 flex flex-col ${workspaceMode === 'vault' ? '[@media(max-height:480px)]:overflow-y-auto' : ''}`}>
+      <main className={`relative min-h-0 min-w-0 flex-1 flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0 ${workspaceMode === 'vault' ? '[@media(max-height:480px)]:overflow-y-auto' : ''}`}>
         {workspaceMode === 'vault' && (
           <div className="mungil-vault-bar flex shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-slate-200 bg-white px-3 py-1.5 sm:px-6 dark:border-slate-800/80 dark:bg-[#0d1320]">
             <div className="inline-flex shrink-0 rounded-xl bg-slate-100 p-1 dark:bg-[#090d16]" role="tablist" aria-label="Vault sections">
@@ -905,6 +905,38 @@ export function App() {
           </Suspense>
         </div>
       </main>
+
+      <nav
+        aria-label="Mobile navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 grid h-16 grid-cols-4 items-center border-t border-slate-200 bg-white/95 pb-safe backdrop-blur-md dark:border-slate-800/80 dark:bg-[#0d1320]/95"
+      >
+        {(
+          [
+            { id: 'explore', label: 'Explore', Icon: Compass },
+            { id: 'studio', label: 'Create', Icon: Wand2 },
+            { id: 'play', label: 'Play', Icon: Gamepad2 },
+            { id: 'vault', label: 'My Games', Icon: FolderKanban },
+          ] as const
+        ).map(({ id, label, Icon }) => {
+          const active = workspaceMode === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-current={active ? 'page' : undefined}
+              onClick={() => handleSelectWorkspace(id)}
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition active:scale-95 whitespace-nowrap cursor-pointer ${
+                active
+                  ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+              }`}
+            >
+              <Icon className="h-5 w-5 shrink-0" />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

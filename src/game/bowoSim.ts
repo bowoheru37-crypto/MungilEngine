@@ -674,7 +674,9 @@ export function stepBowoWorld(
   }
 
   // Step enemies with physics preset traits (Bouncy restitution, Heavy mass, Ghost trigger)
-  for (const e of world.enemies) {
+  const enemyCount = world.enemies.length;
+  for (let ei = 0; ei < enemyCount; ei++) {
+    const e = world.enemies[ei]!;
     if (e.dead) continue;
     e.hurtFlash = Math.max(0, e.hurtFlash - dt);
     e.attackCd = Math.max(0, e.attackCd - dt);
@@ -686,21 +688,40 @@ export function stepBowoWorld(
     const chaseSpeed = e.kind === 'sentinel' ? 68 : e.kind === 'slime' ? 92 : 84;
 
     if (e.physics.preset === 'Bouncy') {
-      // Bouncy entities preserve momentum and rebound off walls
+      // Bouncy entities preserve momentum and rebound cleanly only when moving into a wall
       e.vx += (dx / dist) * 45 * dt;
       e.vy += (dy / dist) * 45 * dt;
       const nxPos = e.x + e.vx * dt;
       const nyPos = e.y + e.vy * dt;
-      if (nxPos < 40 || nxPos > WORLD_WIDTH - 40) {
-        e.vx = -e.vx * Math.max(0.6, e.physics.restitution);
+      const bounce = Math.max(0.6, Math.min(1.0, e.physics.restitution));
+      if ((nxPos < 40 && e.vx < 0) || (nxPos > WORLD_WIDTH - 40 && e.vx > 0)) {
+        e.vx = -e.vx * bounce;
       }
-      if (nyPos < 48 || nyPos > WORLD_HEIGHT - 48) {
-        e.vy = -e.vy * Math.max(0.6, e.physics.restitution);
+      if ((nyPos < 48 && e.vy < 0) || (nyPos > WORLD_HEIGHT - 48 && e.vy > 0)) {
+        e.vy = -e.vy * bounce;
       }
     } else {
       const steerFactor = Math.min(1, dt * 4);
-      e.vx += ((dx / dist) * chaseSpeed - e.vx) * steerFactor;
-      e.vy += ((dy / dist) * chaseSpeed - e.vy) * steerFactor;
+      let sepX = 0;
+      let sepY = 0;
+      // Zero-allocation pairwise separation prevents enemies from collapsing onto one pixel
+      for (let oi = 0; oi < enemyCount; oi++) {
+        if (oi === ei) continue;
+        const other = world.enemies[oi]!;
+        if (other.dead) continue;
+        const odx = e.x - other.x;
+        const ody = e.y - other.y;
+        const odSq = odx * odx + ody * ody;
+        const minSep = e.kind === 'sentinel' || other.kind === 'sentinel' ? 44 : 34;
+        if (odSq > 0.001 && odSq < minSep * minSep) {
+          const od = Math.sqrt(odSq);
+          const push = (minSep - od) / minSep;
+          sepX += (odx / od) * push * 96;
+          sepY += (ody / od) * push * 96;
+        }
+      }
+      e.vx += ((dx / dist) * chaseSpeed + sepX - e.vx) * steerFactor;
+      e.vy += ((dy / dist) * chaseSpeed + sepY - e.vy) * steerFactor;
     }
 
     const boundedE = validateMoveBounds(e.x, e.y, e.x + e.vx * dt, e.y + e.vy * dt, dt, 320, {
@@ -712,8 +733,10 @@ export function stepBowoWorld(
     e.x = boundedE.x;
     e.y = boundedE.y;
 
-    // Ghost trigger entities pass through without physical contact damage; jumping clears low contact
-    if (!e.physics.isTrigger && p.jumpZ < 16 && dist < 34 && e.attackCd <= 0 && p.invulnSec <= 0) {
+    // Ghost trigger entities pass through without physical contact damage; jumping clears low contact.
+    // Measure distance after movement so dash/knockback hitboxes match rendered positions.
+    const postDist = Math.hypot(p.x - e.x, p.y - e.y);
+    if (!e.physics.isTrigger && p.jumpZ < 16 && postDist < 34 && e.attackCd <= 0 && p.invulnSec <= 0) {
       const dmg = e.kind === 'sentinel' ? 16 : 10;
       p.hp = Math.max(0, p.hp - dmg);
       p.invulnSec = 0.7;

@@ -268,7 +268,7 @@ export function createGroundNaturePbrTextureSet(
     anisotropy,
     exactDimensions,
     fillPixels: (buf, w) => {
-      buildProceduralNatureAlbedoBytes(w, seed, buf, sharedRelief);
+      buildProceduralNatureAlbedoBytes(w, seed, buf, sharedRelief.length === w * w ? sharedRelief : undefined);
     },
   });
 
@@ -281,7 +281,7 @@ export function createGroundNaturePbrTextureSet(
     anisotropy,
     exactDimensions,
     fillPixels: (buf, w) => {
-      buildProceduralTangentNormalBytes(w, normalStrength, seed, buf, sharedRelief);
+      buildProceduralTangentNormalBytes(w, normalStrength, seed, buf, sharedRelief.length === w * w ? sharedRelief : undefined);
     },
   });
 
@@ -294,7 +294,7 @@ export function createGroundNaturePbrTextureSet(
     anisotropy,
     exactDimensions,
     fillPixels: (buf, w) => {
-      buildProceduralRoughnessBytes(w, seed, buf, sharedRelief);
+      buildProceduralRoughnessBytes(w, seed, buf, sharedRelief.length === w * w ? sharedRelief : undefined);
     },
   });
 

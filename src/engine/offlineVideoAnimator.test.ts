@@ -119,3 +119,33 @@ test('headline extraction preserves emoji surrogate pairs and frame kernel ignor
     assert.equal(truncated[i + 3], 255);
   }
 });
+
+test('same video prompt across variationSeeds diversifies palettes, cameras, backdrops, particles, and rendered frames', () => {
+  const prompt = 'Ancient lantern guardian sweeping through misty sanctuary';
+  const plans = Array.from({ length: 12 }, (_, idx) =>
+    computeOfflineVideoPlan({
+      prompt,
+      contentKind: 'prompt',
+      aspectRatio: '16:9',
+      durationSec: 4,
+      resolution: '360p',
+      hasSourceImage: false,
+      variationSeed: 50 + idx * 19,
+    })
+  );
+  assert.ok(new Set(plans.map((p) => p.accentHex)).size >= 4);
+  assert.ok(new Set(plans.map((p) => p.cameraChoreography)).size >= 4);
+  assert.ok(new Set(plans.map((p) => p.sceneBackdrop)).size >= 4);
+  assert.ok(new Set(plans.map((p) => p.particleKind)).size >= 4);
+  assert.ok(new Set(plans.map((p) => p.framingStyle)).size >= 2);
+
+  const frameA = renderOfflineVideoFrameRgba({ ...plans[0]!, width: 96, height: 54 }, 0.4, null);
+  const frameB = renderOfflineVideoFrameRgba({ ...plans[1]!, width: 96, height: 54 }, 0.4, null);
+  let diff = 0;
+  for (let i = 0; i < frameA.length; i += 4) {
+    if (frameA[i] !== frameB[i] || frameA[i + 1] !== frameB[i + 1] || frameA[i + 2] !== frameB[i + 2]) {
+      diff += 1;
+    }
+  }
+  assert.ok(diff > 1000, 'varied offline video seeds must render noticeably distinct frames');
+});

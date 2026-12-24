@@ -5,6 +5,7 @@ import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './pr
 import { computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt, type ConceptDiversificationPackage } from './conceptDiversifier.ts';
 import { createPhysicsConfig } from './engineCore.ts';
+import { allocateNonRepeatingEntropy } from './entropy.ts';
 import { selectFusedEngineStack } from './engineFusion.ts';
 import { parsePromptToGameSpecV2, type GameSpecGenerationOptions } from './gameSpecV2.ts';
 import {
@@ -623,17 +624,60 @@ const SALTED_TWISTS = [
   'Resonant Relic Magnet',
 ] as const;
 
-let generatorSaltCounter = 1;
-
 export function allocateVariationSalt(): number {
-  generatorSaltCounter = (generatorSaltCounter + 1) % 999983;
-  if (globalThis.crypto?.getRandomValues) {
-    const random = new Uint32Array(1);
-    globalThis.crypto.getRandomValues(random);
-    return random[0]! >>> 0;
+  return allocateNonRepeatingEntropy('variation');
+}
+
+export type SupportedBlueprintGenre =
+  | 'fighting'
+  | 'racing'
+  | 'arcade_shooter'
+  | 'puzzle'
+  | 'rhythm'
+  | 'tower_defense'
+  | 'stealth'
+  | 'tactical_isometric'
+  | 'action_rpg'
+  | '3d_action_arena'
+  | 'platformer';
+
+/**
+ * Classifies Indonesian & English game prompts into the exact canonical genre
+ * so both local blueprint compilation and offline playable game engines match user intent.
+ */
+export function inferGenreFromPrompt(prompt: string): SupportedBlueprintGenre {
+  const lower = (prompt || '').toLowerCase();
+  if (/\b(fighting|fighter|mugen|brawler|beat ?em ?up|gelut|tarung|bertarung|silat|pencak|karate|kung ?fu|boxing|tinju|duel|versus|vs|kof|tekken|street ?fighter|martial ?art|samurai ?duel)\b/.test(lower)) {
+    return 'fighting';
   }
-  const jitter = typeof performance !== 'undefined' ? Math.floor(performance.now() * 13) % 997 : Date.now() % 997;
-  return (generatorSaltCounter * 41 + jitter + 17) >>> 0;
+  if (/\b(racing|racer|race|balap|balapan|drift|kart|formula|f1|motogp|sirkuit|circuit|rally|speedway|mobil ?balap|motor ?balap|grand ?prix)\b/.test(lower)) {
+    return 'racing';
+  }
+  if (/\b(rhythm|ritme|music ?game|game ?musik|beat ?tap|piano ?tile|dance ?game)\b/.test(lower)) {
+    return 'rhythm';
+  }
+  if (/\b(tower ?defense|tower ?defence|pertahanan ?menara|td ?game)\b/.test(lower)) {
+    return 'tower_defense';
+  }
+  if (/\b(puzzle|teka[- ]?teki|match[- ]?3|tetris|sokoban|sudoku|jewel|gem ?swap)\b/.test(lower)) {
+    return 'puzzle';
+  }
+  if (/\b(stealth|menyelinap|sneak|assassin|spy)\b/.test(lower)) {
+    return 'stealth';
+  }
+  if (/\b(shooter|shoot|tembak|bullet|laser|shmup|space ?invader|galaga|danmaku)\b/.test(lower)) {
+    return 'arcade_shooter';
+  }
+  if (/\b(isometric|tactic|taktik|strategy|strategi|catur|chess)\b/.test(lower)) {
+    return 'tactical_isometric';
+  }
+  if (/\b(rpg|quest|dungeon|petualang|adventure)\b/.test(lower)) {
+    return 'action_rpg';
+  }
+  if (/\b(3d|arena|sanctum|guardian)\b/.test(lower)) {
+    return '3d_action_arena';
+  }
+  return 'platformer';
 }
 
 export function generateCompleteGameBlueprint(
@@ -658,16 +702,7 @@ export function generateCompleteGameBlueprint(
   const diversification = multiPass.diversification;
 
   const { spec: specV2, protocol } = parsePromptToGameSpecV2(prompt, seed, salt, gameSpecOptions);
-  const lower = prompt.toLowerCase();
-  const inferredGenre = /rpg|quest|dungeon|petualang/.test(lower)
-    ? 'action_rpg'
-    : /isometric|tactic|strategy/.test(lower)
-      ? 'tactical_isometric'
-      : /shooter|bullet|laser/.test(lower)
-        ? 'arcade_shooter'
-        : /3d|arena|sanctum|guardian/.test(lower)
-          ? '3d_action_arena'
-          : 'platformer';
+  const inferredGenre = inferGenreFromPrompt(prompt);
   const styleId: ArtStyleId = multiPass.creativeDirection.styleId;
   const styleSpec = getStyleSpec(styleId);
   const fusion = selectFusedEngineStack(prompt, inferredGenre);
@@ -679,96 +714,410 @@ export function generateCompleteGameBlueprint(
       : `${baseTitle} [${diversification.creativeLens.titlePrefix} · ${diversification.variantSignature}]`;
   const coreHook = protocol.stage1DeepListening.mechanicalHooks[0] ?? twistName;
 
+  const layout = diversification.levelLayout;
   const xJitter = (effectiveSeed % 72) - 36;
   const yJitter = ((effectiveSeed >>> 5) % 28) - 14;
-  const prefabs: SceneEntityNode[] = [
-    {
-      id: 'ent_player_bowo',
-      name: `${baseTitle.split(':')[0] || 'Bowo'} (${diversification.creativeLens.titlePrefix} Hero)`,
-      kind: 'player',
-      x: 120 + xJitter,
-      y: 220 + yJitter,
-      scale: 1,
-      rotationDeg: 0,
-      visible: true,
-      physics: createPhysicsConfig('Default', 'capsule', { width: 28, height: 42, radius: 14 }),
-      tag: 'hero',
-    },
-    {
-      id: 'ent_companion_qolbu',
-      name: diversification.companionChemistry.companionTitle,
-      kind: 'light',
-      x: 84 + xJitter,
-      y: 205 + yJitter,
-      scale: 0.85,
-      rotationDeg: 0,
-      visible: true,
-      physics: createPhysicsConfig('Ghost', 'circle', { radius: 14 }),
-      tag: 'ai-companion',
-    },
-    {
-      id: 'ent_slime_bouncy',
-      name: diversification.companionChemistry.enemyFoilTitle,
-      kind: 'enemy',
-      x: 340 - xJitter,
-      y: 230 - yJitter,
-      scale: 1,
-      rotationDeg: 0,
-      visible: true,
-      physics: createPhysicsConfig('Bouncy', 'circle', { radius: 18 }),
-      tag: 'enemy',
-    },
-    {
+  const physicsCycle = ['Slippery', 'Bouncy', 'Heavy', 'Default'] as const;
+  const enemyPresets = ['Bouncy', 'Default', 'Heavy'] as const;
+  const enemyShapes = ['circle', 'capsule', 'aabb'] as const;
+
+  let prefabs: SceneEntityNode[] = [];
+  let rules: EventSheetRule[] = [];
+  let zoneCount = 1;
+  let minionCount = 1;
+  let levelQuests: [string, string, string] = [...diversification.chapterQuests];
+
+  if (inferredGenre === 'fighting') {
+    zoneCount = 3;
+    minionCount = 1;
+    prefabs = [
+      {
+        id: 'ent_fighter_p1',
+        name: `${baseTitle.split(':')[0] || 'Fighter P1'} (CLSN1/CLSN2)`,
+        kind: 'player',
+        x: 190,
+        y: 265,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Default', 'capsule', { width: 44, height: 92, radius: 22 }),
+        tag: 'fighter-p1',
+      },
+      {
+        id: 'ent_fighter_p2',
+        name: `${diversification.companionChemistry.bossTitle} (AI Rival)`,
+        kind: 'enemy',
+        x: 450,
+        y: 265,
+        scale: 1.05,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Heavy', 'capsule', { width: 46, height: 94, radius: 23 }),
+        tag: 'fighter-p2',
+      },
+      {
+        id: 'ent_stage_floor',
+        name: `${diversification.environmentTwist.biomeName} Fight Stage`,
+        kind: 'platform',
+        x: 320,
+        y: 326,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Default', 'aabb', { width: 620, height: 28 }),
+        tag: 'stage-floor',
+      },
+      {
+        id: 'ent_wall_left',
+        name: 'Left Corner Boundary',
+        kind: 'trigger',
+        x: 18,
+        y: 210,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Heavy', 'aabb', { width: 20, height: 240 }),
+        tag: 'corner-bound',
+      },
+      {
+        id: 'ent_wall_right',
+        name: 'Right Corner Boundary',
+        kind: 'trigger',
+        x: 622,
+        y: 210,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Heavy', 'aabb', { width: 20, height: 240 }),
+        tag: 'corner-bound',
+      },
+    ];
+    rules = [
+      { id: 'rule_fight_hit', event: 'OnHitboxOverlap(CLSN1, CLSN2)', condition: 'target.invulnFrames == 0', action: 'ApplyDamageScaled & TriggerHitstop(65ms) & GainSuperMeter(+14)', enabled: true },
+      { id: 'rule_fight_guard', event: 'OnHitWhileGuarding', condition: 'target.state == guard', action: 'ApplyChipDamage(15%) & Pushback & EmitBlockSparks', enabled: true },
+      { id: 'rule_fight_super', event: 'OnSuperInput', condition: 'superMeter >= 100', action: `ConsumeSuper & LaunchFinisher(${diversification.mechanicTwist.name})`, enabled: true },
+      { id: 'rule_audio_weather', event: 'OnSceneStart', condition: 'audio.unlocked == true', action: `PlayTheme(${diversification.audioDirection.scaleHint}, ${diversification.audioDirection.targetBpm}BPM, ${diversification.audioDirection.timbre}) & Weather(${diversification.weatherAtmosphere.particleKind})`, enabled: true },
+      { id: 'rule_fight_ko', event: 'OnFighterKO', condition: 'hp <= 0 || roundTimer <= 0', action: 'AwardRoundPoint & AdvanceBestOf3(KO Freeze)', enabled: true },
+    ];
+    levelQuests = [
+      `Round 1: Read opponent range in ${diversification.environmentTwist.biomeName} (${diversification.hudStyle.label}).`,
+      `Round 2: Chain Light -> Heavy -> Special cancels to charge 100% Super Meter.`,
+      `Final Round: KO ${diversification.companionChemistry.bossTitle} before the 99s timer expires.`,
+    ];
+  } else if (inferredGenre === 'racing') {
+    zoneCount = 3;
+    minionCount = 3;
+    prefabs = [
+      {
+        id: 'ent_racer_player',
+        name: `${baseTitle.split(':')[0] || 'Apex Runner'} (Player Kart)`,
+        kind: 'player',
+        x: 160,
+        y: 260,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Slippery', 'aabb', { width: 34, height: 18 }),
+        tag: 'racer-p1',
+      },
+      {
+        id: 'ent_racer_ai_1',
+        name: `${diversification.companionChemistry.enemyFoilTitle} Racer`,
+        kind: 'enemy',
+        x: 120,
+        y: 288,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Slippery', 'aabb', { width: 34, height: 18 }),
+        tag: 'racer-ai',
+      },
+      {
+        id: 'ent_racer_ai_2',
+        name: `${diversification.companionChemistry.bossTitle} GT`,
+        kind: 'enemy',
+        x: 120,
+        y: 232,
+        scale: 1.05,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Slippery', 'aabb', { width: 36, height: 20 }),
+        tag: 'racer-ai',
+      },
+      {
+        id: 'ent_racer_ai_3',
+        name: 'Slipstream Rival',
+        kind: 'enemy',
+        x: 84,
+        y: 260,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Slippery', 'aabb', { width: 34, height: 18 }),
+        tag: 'racer-ai',
+      },
+      {
+        id: 'ent_boost_pad_1',
+        name: 'Turbo Chevron Pad',
+        kind: 'trigger',
+        x: 360,
+        y: 120,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Ghost', 'aabb', { width: 58, height: 32 }),
+        tag: 'boost-pad',
+      },
+      {
+        id: 'ent_checkpoint_gate',
+        name: `${diversification.environmentTwist.biomeName} Finish Arch`,
+        kind: 'trigger',
+        x: 200,
+        y: 260,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Ghost', 'aabb', { width: 22, height: 96 }),
+        tag: 'lap-gate',
+      },
+    ];
+    rules = [
+      { id: 'rule_race_drift', event: 'OnDriftRelease', condition: 'driftCharge >= 0.45', action: 'TriggerMiniTurbo(+38% Speed) & SpawnSkidSparks', enabled: true },
+      { id: 'rule_race_boost', event: 'OnBoostPadOverlap', condition: 'racer.active == true', action: 'GrantNitro(+30%) & CameraSpeedSurge', enabled: true },
+      { id: 'rule_race_lap', event: 'OnFinishLineCross', condition: 'checkpointsCleared == all', action: 'IncrementLap & UpdatePositionHUD(1st..4th)', enabled: true },
+      { id: 'rule_audio_weather', event: 'OnSceneStart', condition: 'audio.unlocked == true', action: `PlayTheme(${diversification.audioDirection.scaleHint}, ${diversification.audioDirection.targetBpm}BPM, ${diversification.audioDirection.timbre}) & Weather(${diversification.weatherAtmosphere.particleKind})`, enabled: true },
+    ];
+    levelQuests = [
+      `Lap 1: Learn the racing line and apex drift zones of ${diversification.environmentTwist.biomeName}.`,
+      `Lap 2: Chain mini-turbos and hit boost pads to overtake 3 rival drivers.`,
+      `Lap 3: Cross the checkered finish line in 1st place using Nitro reserves.`,
+    ];
+  } else if (inferredGenre === 'rhythm') {
+    zoneCount = 4;
+    minionCount = 4;
+    prefabs = [
+      { id: 'ent_rhythm_highway', name: `${diversification.audioDirection.targetBpm} BPM 4-Lane Highway`, kind: 'platform', x: 320, y: 200, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Ghost', 'aabb', { width: 320, height: 340 }), tag: 'note-highway' },
+      { id: 'ent_judge_line', name: 'Timing Judge Line (PERFECT/GREAT/GOOD)', kind: 'trigger', x: 320, y: 310, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Ghost', 'aabb', { width: 320, height: 18 }), tag: 'judge-line' },
+      { id: 'ent_player_deck', name: 'D/F/J/K Beat Deck', kind: 'player', x: 320, y: 320, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Default', 'aabb', { width: 320, height: 24 }), tag: 'rhythm-deck' },
+    ];
+    rules = [
+      { id: 'rule_rhythm_hit', event: 'OnLaneTap(D|F|J|K)', condition: 'abs(note.y - judgeLine.y) <= 44', action: 'ScoreByDelta(PERFECT|GREAT|GOOD) & IncrementCombo & TriggerChime', enabled: true },
+      { id: 'rule_rhythm_miss', event: 'OnNotePastJudge', condition: 'note.hit == false', action: 'ResetCombo & FlashMissFeedback', enabled: true },
+      { id: 'rule_audio_weather', event: 'OnSceneStart', condition: 'audio.unlocked == true', action: `PlayTheme(${diversification.audioDirection.scaleHint}, ${diversification.audioDirection.targetBpm}BPM, ${diversification.audioDirection.timbre}) & Weather(${diversification.weatherAtmosphere.particleKind})`, enabled: true },
+    ];
+    levelQuests = [
+      `Track 1: Hold a 10x combo at ${diversification.audioDirection.targetBpm} BPM in ${diversification.environmentTwist.biomeName}.`,
+      `Track 2: Chain PERFECT hits across all 4 lanes to charge fever multiplier.`,
+      `Encore: Complete the chart with 90%+ accuracy.`,
+    ];
+  } else if (inferredGenre === 'tower_defense') {
+    zoneCount = 3;
+    minionCount = 6;
+    prefabs = [
+      { id: 'ent_td_core', name: `${diversification.environmentTwist.biomeName} Core Shrine`, kind: 'player', x: 580, y: 210, scale: 1.1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Heavy', 'aabb', { width: 42, height: 42 }), tag: 'td-core' },
+      { id: 'ent_td_tower_slot', name: 'Build Plot (Archer / Cannon / Frost)', kind: 'platform', x: 260, y: 170, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Default', 'aabb', { width: 48, height: 48 }), tag: 'tower-slot' },
+      { id: 'ent_td_wave_spawn', name: 'Enemy Wave Portal', kind: 'trigger', x: 36, y: 90, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Ghost', 'circle', { radius: 22 }), tag: 'wave-portal' },
+    ];
+    rules = [
+      { id: 'rule_td_build', event: 'OnTileTap(offPath)', condition: 'gold >= 40', action: 'SpendGold(40) & PlaceSelectedTower(Archer|Cannon|Frost)', enabled: true },
+      { id: 'rule_td_fire', event: 'OnEnemyInRange(tower)', condition: 'tower.cooldown <= 0', action: 'FireProjectile & ApplyDamageOrSlow', enabled: true },
+      { id: 'rule_td_leak', event: 'OnEnemyReachCore', condition: 'core.hp > 0', action: 'DecrementCoreHP & ScreenShake', enabled: true },
+    ];
+    levelQuests = [
+      `Wave 1: Place Archer & Frost towers along the winding approach.`,
+      `Wave 2: Upgrade choke points with Cannon splash turrets.`,
+      `Wave 3: Hold the Core Shrine against ${diversification.companionChemistry.bossTitle}.`,
+    ];
+  } else if (inferredGenre === 'stealth') {
+    zoneCount = 3;
+    minionCount = 4;
+    prefabs = [
+      { id: 'ent_stealth_agent', name: `${baseTitle.split(':')[0] || 'Shadow Agent'}`, kind: 'player', x: 80, y: 270, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Default', 'circle', { radius: 14 }), tag: 'stealth-hero' },
+      { id: 'ent_stealth_guard', name: 'Patrol Guard (Vision Cone)', kind: 'enemy', x: 340, y: 170, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Default', 'capsule', { width: 28, height: 32, radius: 14 }), tag: 'patrol-guard' },
+      { id: 'ent_stealth_key', name: 'Vault Keycard', kind: 'trigger', x: 460, y: 110, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Ghost', 'circle', { radius: 12 }), tag: 'keycard' },
+      { id: 'ent_stealth_exit', name: 'Extraction Gate', kind: 'trigger', x: 590, y: 270, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Ghost', 'aabb', { width: 32, height: 54 }), tag: 'extraction-gate' },
+    ];
+    rules = [
+      { id: 'rule_stealth_detect', event: 'OnHeroInVisionCone', condition: 'noLineOfSightCover', action: 'RaiseAlertMeter & TriggerGuardChase', enabled: true },
+      { id: 'rule_stealth_dash', event: 'OnDashInput', condition: 'dashCooldown <= 0', action: 'BurstDashThroughShadow & GrantBriefStealth', enabled: true },
+      { id: 'rule_stealth_extract', event: 'OnExitOverlap', condition: 'hasKeycard == true', action: 'CompleteMission(StealthBonus)', enabled: true },
+    ];
+    levelQuests = [
+      `Phase 1: Slip past patrolling vision cones using ${diversification.environmentTwist.biomeName} cover walls.`,
+      `Phase 2: Secure the Vault Keycard without hitting 100% alert.`,
+      `Phase 3: Reach the Extraction Gate cleanly.`,
+    ];
+  } else if (inferredGenre === 'tactical_isometric') {
+    zoneCount = 2;
+    minionCount = 3;
+    prefabs = [
+      { id: 'ent_tact_ally', name: 'Vanguard Squad Unit (AP 2)', kind: 'player', x: 160, y: 220, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Heavy', 'aabb', { width: 34, height: 34 }), tag: 'tactical-ally' },
+      { id: 'ent_tact_enemy', name: `${diversification.companionChemistry.bossTitle} Raider`, kind: 'enemy', x: 460, y: 180, scale: 1, rotationDeg: 0, visible: true, physics: createPhysicsConfig('Heavy', 'aabb', { width: 34, height: 34 }), tag: 'tactical-enemy' },
+    ];
+    rules = [
+      { id: 'rule_tact_move', event: 'OnBlueTileSelect', condition: 'unit.ap >= 1', action: 'MoveUnitToTile & ConsumeAP(1)', enabled: true },
+      { id: 'rule_tact_attack', event: 'OnRedTileSelect', condition: 'enemyInAttackRange', action: 'DealTacticalDamage & TriggerCounterGlow', enabled: true },
+      { id: 'rule_tact_turn', event: 'OnAllUnitsSpent', condition: 'phase == player', action: 'AdvanceToEnemyAITurn', enabled: true },
+    ];
+    levelQuests = [
+      `Turn 1: Advance into flanking tiles across the 8x6 tactical grid.`,
+      `Turn 2: Focus fire on priority raiders before they counter-attack.`,
+      `Victory: Defeat all opposing units to claim ${diversification.environmentTwist.biomeName}.`,
+    ];
+  } else {
+    prefabs = [
+      {
+        id: 'ent_player_bowo',
+        name: `${baseTitle.split(':')[0] || 'Bowo'} (${diversification.creativeLens.titlePrefix} Hero)`,
+        kind: 'player',
+        x: salt === 0 ? 120 + xJitter : layout.id === 'arena_ring' ? 320 + Math.round(xJitter * 0.4) : 96 + Math.abs(xJitter % 42),
+        y: salt === 0 ? 220 + yJitter : layout.id === 'vertical_sanctum' ? 300 : layout.id === 'split_bridge' ? 140 : 210 + yJitter,
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig(
+          salt === 0 ? 'Default' : (layout.id === 'island_archipelago' ? 'Bouncy' : 'Default'),
+          'capsule',
+          { width: 28, height: 42, radius: 14 },
+        ),
+        tag: 'hero',
+      },
+      {
+        id: 'ent_companion_qolbu',
+        name: diversification.companionChemistry.companionTitle,
+        kind: 'light',
+        x: 84 + xJitter,
+        y: 205 + yJitter,
+        scale: 0.85,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig('Ghost', 'circle', { radius: 14 }),
+        tag: 'ai-companion',
+      },
+    ];
+
+    minionCount = salt === 0 ? 1 : Math.max(1, Math.min(3, layout.enemyCount - 1));
+    for (let ei = 0; ei < minionCount; ei += 1) {
+      const preset = salt === 0 ? 'Bouncy' : enemyPresets[(effectiveSeed + ei * 2) % enemyPresets.length]!;
+      const shape = salt === 0 ? 'circle' : enemyShapes[(effectiveSeed + ei) % enemyShapes.length]!;
+      const angle = (ei / Math.max(1, minionCount)) * Math.PI * 2 + (effectiveSeed % 7) * 0.35;
+      const ex = salt === 0
+        ? 340 - xJitter
+        : layout.id === 'arena_ring'
+          ? Math.round(320 + Math.cos(angle) * 145)
+          : 220 + ei * 105 + ((effectiveSeed >>> (ei * 3)) % 44) - 22;
+      const ey = salt === 0
+        ? 230 - yJitter
+        : layout.id === 'arena_ring'
+          ? Math.round(205 + Math.sin(angle) * 90)
+          : layout.id === 'split_bridge'
+            ? (ei % 2 === 0 ? 135 : 275)
+            : 150 + ((ei * 73 + (effectiveSeed % 97)) % 145);
+      prefabs.push({
+        id: ei === 0 ? 'ent_slime_bouncy' : `ent_foil_${ei + 1}`,
+        name: ei === 0
+          ? diversification.companionChemistry.enemyFoilTitle
+          : `${diversification.companionChemistry.enemyFoilTitle} ${ei === 1 ? 'Vanguard' : 'Flanker'}`,
+        kind: 'enemy',
+        x: Math.max(72, Math.min(560, ex)),
+        y: Math.max(72, Math.min(320, ey)),
+        scale: preset === 'Heavy' ? 1.1 : preset === 'Bouncy' ? 0.95 : 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig(preset, shape, { radius: preset === 'Heavy' ? 20 : 16, width: 32, height: 34 }),
+        tag: inferredGenre === 'puzzle' ? 'puzzle-node' : 'enemy',
+      });
+    }
+
+    prefabs.push({
       id: 'ent_golem_heavy',
       name: diversification.companionChemistry.bossTitle,
       kind: 'enemy',
-      x: 470 + Math.round(xJitter * 0.5),
-      y: 215,
+      x: salt === 0 ? 470 + Math.round(xJitter * 0.5) : layout.id === 'arena_ring' ? 320 : 495 + (xJitter % 30),
+      y: salt === 0 ? 215 : layout.id === 'vertical_sanctum' ? 102 : 195 + Math.round(yJitter * 0.6),
       scale: 1.25,
       rotationDeg: 0,
       visible: true,
       physics: createPhysicsConfig('Heavy', 'aabb', { width: 42, height: 48 }),
       tag: 'boss',
-    },
-    {
-      id: 'ent_ice_bridge',
-      name: `${diversification.environmentTwist.biomeName} Floor Pad`,
-      kind: 'platform',
-      x: 280 + xJitter,
-      y: 290,
-      scale: 1,
-      rotationDeg: 0,
-      visible: true,
-      physics: createPhysicsConfig('Slippery', 'aabb', { width: 120, height: 22 }),
-      tag: diversification.environmentTwist.surfaceTag,
-    },
-  ];
+    });
 
-  const rules: EventSheetRule[] = [
-    {
-      id: 'rule_shard_pickup',
-      event: 'OnPlayerOverlap(Shard)',
-      condition: 'shard.active == true',
-      action: `CollectShard(+50 Score) & Pulse(${diversification.harmonicTriad.accentHex})`,
-      enabled: true,
-    },
-    {
-      id: 'rule_dash_parry',
-      event: diversification.mechanicTwist.eventTrigger,
-      condition: diversification.mechanicTwist.eventCondition,
-      action: diversification.mechanicTwist.eventAction,
-      enabled: true,
-    },
-    {
-      id: 'rule_gate_unlock',
-      event: 'OnShardsCollected',
-      condition: 'collected >= levelTarget',
-      action: `OpenSanctumGate(${diversification.environmentTwist.biomeName}) & AdvanceChapter`,
-      enabled: true,
-    },
-  ];
+    zoneCount = salt === 0 ? 1 : Math.max(2, Math.min(5, layout.platformCount));
+    for (let zi = 0; zi < zoneCount; zi += 1) {
+      const isHazard = zi >= zoneCount - (salt === 0 ? 0 : Math.min(2, layout.hazardCount));
+      const zonePreset = salt === 0
+        ? 'Slippery'
+        : isHazard
+          ? 'Heavy'
+          : physicsCycle[(effectiveSeed + zi * 3) % physicsCycle.length]!;
+      const zx = salt === 0
+        ? 280 + xJitter
+        : layout.id === 'arena_ring'
+          ? Math.round(320 + Math.cos((zi / zoneCount) * Math.PI * 2) * 155)
+          : 140 + zi * Math.floor(380 / Math.max(1, zoneCount - 1)) + ((effectiveSeed >>> zi) % 24) - 12;
+      const zy = salt === 0
+        ? 290
+        : layout.id === 'terrace_ascent'
+          ? Math.max(96, 296 - zi * 48)
+          : layout.id === 'vertical_sanctum'
+            ? Math.max(88, 310 - zi * 46)
+            : layout.id === 'split_bridge'
+              ? (zi % 2 === 0 ? 132 : 272)
+              : 145 + ((zi * 61 + (effectiveSeed % 71)) % 140);
+      prefabs.push({
+        id: zi === 0 ? 'ent_ice_bridge' : `ent_zone_${zi + 1}`,
+        name: zi === 0
+          ? `${diversification.environmentTwist.biomeName} Floor Pad`
+          : isHazard
+            ? `${diversification.weatherAtmosphere.label} Hazard Zone`
+            : `${layout.label} Ledge ${zi + 1}`,
+        kind: isHazard ? 'trigger' : 'platform',
+        x: Math.max(84, Math.min(556, zx)),
+        y: Math.max(76, Math.min(312, zy)),
+        scale: 1,
+        rotationDeg: 0,
+        visible: true,
+        physics: createPhysicsConfig(zonePreset, 'aabb', {
+          width: isHazard ? 76 : 96 + ((effectiveSeed + zi * 19) % 44),
+          height: isHazard ? 48 : 22 + ((effectiveSeed + zi * 7) % 18),
+        }),
+        tag: isHazard ? 'hazard' : diversification.environmentTwist.surfaceTag,
+      });
+    }
 
-  const drawCallsEst = Math.min(35, 16 + (effectiveSeed % 11));
+    rules = [
+      {
+        id: 'rule_shard_pickup',
+        event: inferredGenre === 'puzzle' ? 'OnMatchChain(>=3)' : 'OnPlayerOverlap(Shard)',
+        condition: inferredGenre === 'puzzle' ? 'combo.length >= 3' : 'shard.active == true',
+        action: `CollectShard(+50 Score) & Pulse(${diversification.harmonicTriad.accentHex})`,
+        enabled: true,
+      },
+      {
+        id: 'rule_dash_parry',
+        event: diversification.mechanicTwist.eventTrigger,
+        condition: diversification.mechanicTwist.eventCondition,
+        action: diversification.mechanicTwist.eventAction,
+        enabled: true,
+      },
+      {
+        id: 'rule_audio_weather',
+        event: 'OnSceneStart',
+        condition: 'audio.unlocked == true',
+        action: `PlayTheme(${diversification.audioDirection.scaleHint}, ${diversification.audioDirection.targetBpm}BPM, ${diversification.audioDirection.timbre}) & Weather(${diversification.weatherAtmosphere.particleKind})`,
+        enabled: true,
+      },
+      {
+        id: 'rule_gate_unlock',
+        event: 'OnShardsCollected',
+        condition: 'collected >= levelTarget',
+        action: `OpenSanctumGate(${diversification.environmentTwist.biomeName} · ${layout.label}) & AdvanceChapter`,
+        enabled: true,
+      },
+    ];
+  }
+
+  const drawCallsEst = Math.min(35, 14 + zoneCount * 2 + minionCount + (effectiveSeed % 7));
   const trisEst = Math.min(44000, 14000 + (effectiveSeed % 18000));
   const ramMbEst = 148 + (effectiveSeed % 58);
 
@@ -777,8 +1126,12 @@ export function generateCompleteGameBlueprint(
     title: resolvedTitle,
     genreId: inferredGenre,
     styleId: styleSpec.id,
-    cameraPreset: `${mergedContext.CameraPerspective} (${mergedContext.CameraAngle})`,
-    levelQuests: [...diversification.chapterQuests],
+    cameraPreset: inferredGenre === 'fighting'
+      ? `side-view 1v1 stage (${mergedContext.CameraAngle})`
+      : inferredGenre === 'racing'
+        ? `overhead circuit chase (${mergedContext.CameraAngle})`
+        : `${mergedContext.CameraPerspective} (${mergedContext.CameraAngle})`,
+    levelQuests,
     rules,
     prefabs,
     budgetReport: {
@@ -789,7 +1142,7 @@ export function generateCompleteGameBlueprint(
     },
     customVariation: {
       variationIndex: (effectiveSeed % 997) + 1,
-      mechanicTwist: `${twistName} · ${diversification.creativeLens.lensName} · ${mergedContext.LightingBias} · ${mergedContext.BrushTechnique} · ${coreHook} · ${preferredRepoId || fusion.activeEngines[0] || 'Mungil Core'}`,
+      mechanicTwist: `${twistName} · ${diversification.creativeLens.lensName} · ${layout.label} · ${diversification.hudStyle.label} · ${diversification.movementStyle.label} · ${diversification.audioDirection.label} · ${diversification.weatherAtmosphere.label} · ${mergedContext.LightingBias} · ${mergedContext.BrushTechnique} · ${coreHook} · ${preferredRepoId || fusion.activeEngines[0] || 'Mungil Core'}`,
     },
     gameSpecV2: specV2,
     fusedEngines: fusion.activeEngines,
