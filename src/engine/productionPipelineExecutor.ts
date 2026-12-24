@@ -28,6 +28,7 @@ import {
   type GenerationArtifactModalityMetrics,
   type GenerationMaturityLevel,
 } from './generationContracts.ts';
+import { buildCreativeVariationPlan, formatCreativeVariationBrief } from './creativeVariation.ts';
 import { createForgedImageFromPrompt } from './imageForge.ts';
 import { compileMungilSource } from './mungilLang.ts';
 import { synthesizeOfflineMusicWav } from './offlineMusicSynth.ts';
@@ -801,10 +802,18 @@ async function defaultOfflineTaskExecutor(
             ? 'texture'
             : 'image';
         const squareOutput = promptProfile === 'sprite' || promptProfile === 'texture';
+        const creativePlan = buildCreativeVariationPlan({
+          prompt: task.prompt,
+          seed: seed >>> 0,
+          variationIndex: 0,
+        });
+        const variationAppendix = '\\n\\nCREATIVE VARIATION DIRECTION: ' + formatCreativeVariationBrief(creativePlan);
+        const providerPrompt = task.prompt.length + variationAppendix.length <= 8_192
+          ? task.prompt + variationAppendix
+          : task.prompt;
         const generated = await generateImageWithProvider({
           provider: (process.env.IMAGE_GENERATION_PROVIDER || 'auto') as import('./imageGenerationProviders.ts').ImageProviderId,
-          promptProfile,
-          prompt: task.prompt,
+          prompt: providerPrompt,
           negativePrompt: task.negativePrompt,
           seed: seed >>> 0,
           variationSalt: 0,
