@@ -39,6 +39,48 @@ test('creative task seeds vary across fresh runs, replay within a run, and remai
   assert.ok(Number.isInteger(first) && first >= 0 && first <= 0xffff_ffff);
 });
 
+test('offline scene variation uses the canonical creative plan and replays exactly', async () => {
+  const compiled = compileGameProductionRequest({
+    prompt: 'Anime fantasy forest island with a stone observatory, waterfalls and lantern paths',
+    seed: 211,
+    platform: 'web',
+  });
+  const sceneTask = compiled.promptTasks.find(
+    (task) => task.kind === 'scene' && task.target === 'scene_environment',
+  );
+  assert.ok(sceneTask, 'the compiler must produce a canonical scene environment task');
+
+  const executeScene = (runId: string) => executeProductionPipeline({
+    ...compiled,
+    promptTasks: [{ ...sceneTask, dependsOn: [] }],
+  }, { runId, maxAttempts: 1 });
+
+  const first = await executeScene('run_scene_variation_alpha');
+  const replay = await executeScene('run_scene_variation_alpha');
+  const second = await executeScene('run_scene_variation_beta');
+  for (const report of [first, replay, second]) {
+    assert.equal(report.ok, true, JSON.stringify({
+      error: report.error,
+      failed: report.records.filter((record) => record.status === 'failed')
+        .map((record) => ({ target: record.target, error: record.lastErrorCode })),
+    }));
+    assert.equal(report.replayVerified, true);
+  }
+
+  const signature = (report: typeof first) => {
+    const summary = report.records[0]?.summary ?? '';
+    return summary.match(/Creative variation (CV-[0-9A-F]{8})/)?.[1] ?? '';
+  };
+  const glbHash = (report: typeof first) =>
+    report.records[0]?.verifiedArtifacts.find((artifact) => artifact.format === 'glb')?.sha256 ?? '';
+
+  assert.match(signature(first), /^CV-[0-9A-F]{8}$/);
+  assert.equal(signature(replay), signature(first), 'same logical run must replay the same creative plan');
+  assert.notEqual(signature(second), signature(first), 'fresh runs must receive a distinct creative plan');
+  assert.equal(glbHash(replay), glbHash(first), 'same logical run must reproduce identical GLB bytes');
+  assert.notEqual(glbHash(second), glbHash(first), 'fresh runs must produce a distinct scene GLB');
+});
+
 test('production pipeline environment resolution is safe when browser process globals are absent', () => {
   assert.deepEqual(resolveProductionPipelineEnvironment(undefined), {});
   assert.deepEqual(
