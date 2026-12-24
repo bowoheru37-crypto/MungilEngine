@@ -1,30 +1,27 @@
 # Current audit checkpoint — 25 December 2026
 
-**Canonical main:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb` (PR #737 squash merge).
+**Canonical main:** `5fdebcd0fc45e30124a73d5f82c7f6884eadb5f6` (PR #738 squash merge).
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Web & TypeScript | [51672685824](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685824) | PASS — Node 22/24/26, CodeQL C/C++/JS-TS/Python/Actions, Dependency Review. Firebase emulator rules tests skipped. |
-| Android CI | [51672685830](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685830) | Workflow PASS; Android scope passed; Android build, instrumentation and API 21 compatibility jobs skipped. |
-| Cloud Run backup | [51672685880](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685880) | Container image + HTTP smoke PASS; actual Cloud Run deployment skipped because configuration was unavailable. |
-| GHCR package publication | [51673396039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51673396039) | PASS — main image publication workflow completed. |
+| Web & TypeScript | [51677370860](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677370860) | PASS — Node 22/24/26, unit tests, Firebase Emulator rules, type-check, lint, production build, failover smoke, repository security scan and CodeQL JS/TS. |
+| Android CI | [51677370958](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677370958) | Workflow PASS; Android scope passed; native build, API 36 instrumentation and API 21 child jobs skipped because PR #738 was docs-only. |
+| GitHub Pages | [51677368725](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677368725) | PASS — Pages deployment completed. |
+| Gradle dependency submission | [51677369209](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677369209) | PASS — dependency submission completed. |
 
-## Post-merge main verification
+## Merged Android local-AI evidence
 
-- Web/TypeScript push run [51676820990](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676820990): in progress at checkpoint; await final conclusion.
-- Android workflow [51676821055](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676821055): workflow success; native build, instrumentation and API 21 child jobs were path-skipped.
-- GitHub Pages deployment [51676819665](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676819665): success.
-- PR #737 exact-head checks passed for Web Node 22/24/26, Dependency Review and individual CodeQL analyzers; aggregate CodeQL was neutral because C++ and Java/Kotlin configurations were not found on the base branch. This is not a zero-alert claim.
+- PR #717 ([merged](https://github.com/bowoheru37-crypto/MungilEngine/pull/717)) exact-head Android run [51664375411](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51664375411) passed native CMake/NDK build, JVM tests, debug/release APK assembly, API 36 GLES3 instrumentation, and API 21 debug/release install/launch.
+- The smoke test checks JNI library loading/version and one-resident-session lifecycle. It does **not** prove real GGUF model loading/inference, offline generation, cancellation under decode, OOM recovery or physical low-end-device performance.
+- Keep issue #670 open until those runtime/device acceptance gates pass.
 
-## Repository inventory
+## Repository inventory and release
 
-- Open PRs after PR #737 merge: **0** (verified through GitHub REST `GET /pulls?state=open`).
-- Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- Latest main commit: offline music/SFX/ambience/voice task routing, 24 December 2026 21:46:47 UTC.
+- Open PRs: **0**. Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
 - Branch inventory: **731** across eight API pages; no branch deletion is approved by this inventory alone.
 - Production: **HOLD**. Issue #110 remains the security/release blocker.
-- Android child build/instrumentation/API 21 checks and Cloud Run deployment were skipped; these must never be reported as passing.
-- GitHub Actions run pages remain the source of truth for job logs, timestamps and artifacts. This file is the canonical narrative policy/history.
+- A workflow-level PASS does not mean every child job ran. Skipped Android jobs and unavailable live deployments must never be reported as passing.
+- GitHub Actions run pages remain the source of truth for job logs, timestamps and artifacts.
 
 ---
 
