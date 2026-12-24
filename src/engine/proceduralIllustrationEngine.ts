@@ -257,8 +257,6 @@ const COMPOSITIONS = [
   'Deep Aerial Perspective',
 ] as const;
 
-
-
 function hash2d(x: number, y: number, seed: number): number {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177) | 0;
