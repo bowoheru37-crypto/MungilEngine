@@ -1,50 +1,50 @@
-# Live repository status — 24 December 2026 (audit checkpoint)
+# Live repository status — 24 December 2026 (current GitHub checkpoint)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
-**Canonical main:** `35d670ab8e85eff8f4c45212f7d506678f824678`  
-**Authority:** this section is the latest verified live checkpoint. Historical dated checkpoints below are retained for provenance and must not override this section. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+**Canonical main:** `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`  
+**Authority:** this section owns current PR/issue/CI/release state. Historical checkpoints below are retained for provenance and must not override it. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
 
 ## Current GitHub inventory
 
-- **Open PRs: 2** — [#677](https://github.com/bowoheru37-crypto/MungilEngine/pull/677) (draft; not merge-ready; exact-head semantic scan and current CI evidence outstanding) and [#679](https://github.com/bowoheru37-crypto/MungilEngine/pull/679) (draft; ComfyUI accepted-job cancellation; exact-head checks required).
+- **Open PRs: 3** — [#677](https://github.com/bowoheru37-crypto/MungilEngine/pull/677) (Draft; 132 commits ahead, 3 behind, 21 overlapping paths unresolved), [#679](https://github.com/bowoheru37-crypto/MungilEngine/pull/679) (Draft; branch advanced onto current main; exact-head Web/Cloud Run blocked by stale lockfile), and [#680](https://github.com/bowoheru37-crypto/MungilEngine/pull/680) (Draft; documentation branch advanced onto current main).
 - **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- No PR is declared merged by this audit. Do not close or merge either PR merely to reduce the inventory.
+- No source PR is declared merged by this checkpoint. Do not merge or close PRs merely to reduce inventory.
 
-## Latest mainline CI — commit `35d670ab8e85eff8f4c45212f7d506678f824678`
+## Latest mainline CI — commit `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Android CI | [51396794585](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794585) | **PASS** |
-| Web & TypeScript CI | [51396794559](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794559) | **FAIL** — frozen Bun lockfile is stale relative to package.json override |
-| Cloud Run backup image | [51396794573](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794573) | **FAIL** — same frozen Bun lockfile mismatch during Docker build |
-| GitHub Pages | [51396792145](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792145) | **PASS** |
-| Gradle dependency submission | [51396792906](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792906) | **PASS** |
+| Web & TypeScript CI | [51534441868](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441868) | **FAIL** — frozen Bun install on Node 22/24/26 |
+| Cloud Run image build/smoke | [51534441895](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441895) | **FAIL** — Docker build stops at frozen Bun install |
+| Android CI | [51534441916](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441916) | Workflow success; Android build, instrumentation and API 21 jobs skipped by path classifier |
+| GitHub Pages | [51534439979](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439979) | **PASS** |
+| Gradle dependency submission | [51534439724](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439724) | **PASS** |
 
-### Confirmed failure cause
+### Confirmed manifest/lockfile blocker
 
-The Web CI job log and Cloud Run Docker build log both show Bun 1.4.5 stopping at `bun install --frozen-lockfile` with: `lockfile had changes, but lockfile is frozen`; the explicit diagnostic says the `overrides` in `package.json` changed since `bun.lock` was saved. The current package override is `glob: 14.0.9`. This is a lockfile/package-manifest consistency failure, not evidence of a source-code test failure. Web unit tests, type-check, lint/build and later security-policy steps were skipped after install failed. CodeQL language jobs and Dependency Review did pass. Cloud Run container start and HTTP health smoke were skipped because the image could not be built.
-
-**Required correction:** regenerate `bun.lock` with the repository-pinned Bun 1.4.5 from the exact current `package.json`, review the lockfile diff for unintended dependency changes, run frozen install, Web tests/type-check/build, and Cloud Run image smoke. Do not remove `--frozen-lockfile`, disable lockfile enforcement, or alter dependency overrides merely to turn CI green. This audit did not modify dependency manifests or lockfiles.
+The root dependency list in `bun.lock` still lists `@lmstudio/sdk`, while current `package.json` no longer does. The manifest also carries the `glob: 14.0.9` override. Bun 1.4.5 rejects the committed lockfile under frozen installation. Web tests/type-check/build and Cloud Run container smoke therefore do not execute. Regenerate `bun.lock` against the current manifest with pinned Bun 1.4.5 and review dependency resolution. Preserve `--frozen-lockfile`; do not re-add LM Studio or remove the override to conceal the mismatch.
 
 ## PR disposition
 
-- **#677 — HOLD / DRAFT.** The PR description itself says its prior TypeScript and 50 focused-test snapshot predates later changes; full test exited 137 under compute exhaustion; build was not completed; the jscpd scan is stale relative to the current PR head; fresh exact-head semantic/AST classification and current checks remain outstanding. Keep draft and do not merge.
-- **#679 — HOLD / DRAFT.** Adds best-effort prompt-scoped ComfyUI `POST /interrupt` and a mocked regression test. The PR explicitly makes no claim of local full test/build or live ComfyUI validation. Run exact-head CI and review before merge.
+- **#677 — HOLD / DRAFT.** Head `07235c0722d1449b94910e6a940e9fbf78f24fb2`; 132 commits ahead and 3 behind main, merge state dirty. Twenty-one overlapping paths cover package manifest, inspector/media UI, asset intake/staging, generation contracts, image/audio/video generation, prompt templates, provider vault, runtime core, server safety, storage, Upstash stores and blueprint adapter. Resolve semantically; do not choose either branch side wholesale. Prior focused tests and clone scan are stale for the current head; fresh semantic/AST scan, regression suite and exact-head CI remain required.
+- **#679 — HOLD / DRAFT.** Head `5bd1a7c00b82916bec6a8c6728be9ec0f50fb424` contains current main plus three ComfyUI cancellation files. Web [51537505039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537505039) and Cloud Run [51537504975](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537504975) fail at frozen Bun install. Android scope passes; Android build/instrumentation/API 21 are skipped because no Android files changed. CodeQL and Dependency Review pass.
+- **#680 — HOLD / DRAFT.** Head `970737e196f70d00b53d0f42fa17bb189c7aaddd`; compare reports 8 commits ahead and 0 behind main. Web run [51537993825](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993825) was queued at this checkpoint; Android workflow [51537993842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993842) completed, with path-based scope behavior. Keep live status in this document; dated audits and Wiki pages must link here.
 
 ## Open issue register
 
-#110 remains the production security/release blocker. #670 still lacks completed on-device llama.cpp inference and physical-device acceptance. #113/#114/#121/#265 retain engine-contract, typed-language, MCP and portability work. #328 asset I/O, #382 generator quality, #353 Android toolchain, #183 local-provider parity, #445 AI Studio provenance, and #106/#134 governance/import work remain open. See GitHub Issues for live acceptance criteria.
+#110 remains the production security/release blocker. #670 still lacks completed on-device llama.cpp inference and physical-device acceptance. #113/#114/#121/#265 retain engine-contract, typed-language, MCP and portability work. #328 asset I/O, #382 generator quality, #353 Android toolchain, #183 local-provider parity, #445 AI Studio provenance, and #106/#134 governance/import work remain open. Follow live issue acceptance criteria.
 
 ## Documentation and Wiki policy
 
-- README, this live status document and the GitHub Actions history must point to this checkpoint.
-- `docs/wiki` is the repository-maintained Wiki source tree. The Wiki Home links to canonical specifications and this live status; it must not duplicate live PR/issue/CI inventories.
-- A separately hosted GitHub Wiki repository was not independently verified in this audit. Do not claim its pages were synchronized until that repository is checked.
-- Master product roadmap remains the durable plan; this document owns live execution status.
+- README, this document and GitHub Actions history point to this checkpoint.
+- `docs/wiki` remains a navigation layer; it links to canonical status instead of maintaining a second live PR/issue/CI inventory.
+- A separately hosted GitHub Wiki repository has not been independently verified.
+- The master product roadmap owns durable priorities; this document owns live execution status.
 
 ## Release disposition
 
-**PRODUCTION: HOLD.** Mainline Web CI and Cloud Run image build are failing due to the verified lockfile mismatch. Security issue #110 and remaining runtime/platform acceptance gates also remain open. No deployment, merge, branch deletion, dependency change or production-secret change was performed by this audit.
+**PRODUCTION: HOLD.** Web CI and Cloud Run image build are blocked by the verified manifest/lockfile mismatch. Issue #110 and remaining runtime/platform acceptance gates remain open. PR #677 is conflicted; #679 and #680 await exact-head validation after lockfile repair.
+
 
 ---
 
