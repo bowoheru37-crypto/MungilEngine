@@ -137,7 +137,7 @@ const GAME_STYLE_TO_ENGINE_ID: Readonly<Record<string, ArtStyleId>> = Object.fre
   flat_vector: 'flat',
   watercolor_hand: 'watercolor',
   isometric_tactical: 'isometric',
-  lowpoly_3d: 'vector',
+  lowpoly_3d: 'lowpoly',
   semi_realistic_pbr: 'realistis',
   retro_raycast: 'raycast',
 });
