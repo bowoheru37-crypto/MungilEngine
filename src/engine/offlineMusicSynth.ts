@@ -1090,3 +1090,280 @@ export function synthesizeBytebeatWav(options: BytebeatSynthesisOptions): Bytebe
     durationSec: Number((totalFrames / sampleRate).toFixed(3)),
   };
 }
+
+/**
+ * Multi-channel PCM export adapted from the user's GenQ audio engine and merged
+ * into Mungil's single offline synthesizer. Six-channel files use WAVE_FORMAT_EXTENSIBLE
+ * with the standard 5.1 speaker mask: FL, FR, FC, LFE, BL, BR.
+ */
+export type SpatialAudioMode = 'stereo' | 'binaural' | 'surround-5.1';
+
+export function encodePcm16WavChannels(
+  channels: readonly Float32Array[],
+  requestedSampleRate = OFFLINE_MUSIC_SAMPLE_RATE,
+): Uint8Array {
+  if (
+    !Array.isArray(channels) ||
+    (channels.length !== 2 && channels.length !== 6) ||
+    channels.some((channel) => !(channel instanceof Float32Array))
+  ) {
+    throw new TypeError('INVALID_PCM_CHANNELS');
+  }
+  const frames = channels[0]!.length;
+  if (channels.some((channel) => channel.length !== frames)) {
+    throw new RangeError('PCM_CHANNEL_LENGTH_MISMATCH');
+  }
+  const sampleRate = normalizeAudioSampleRate(requestedSampleRate);
+  const channelCount = channels.length;
+  const blockAlign = channelCount * 2;
+  const extensible = channelCount === 6;
+  const headerBytes = extensible ? 68 : 44;
+  const dataBytes = frames * blockAlign;
+  if (!Number.isSafeInteger(dataBytes) || dataBytes + headerBytes > OFFLINE_MUSIC_MAX_BYTES) {
+    throw new RangeError('PCM_WAV_SIZE_LIMIT');
+  }
+
+  const buffer = new ArrayBuffer(headerBytes + dataBytes);
+  const view = new DataView(buffer);
+  const writeAscii = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, buffer.byteLength - 8, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, extensible ? 40 : 16, true);
+  view.setUint16(20, extensible ? 0xfffe : 1, true);
+  view.setUint16(22, channelCount, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+
+  let dataOffset = 36;
+  if (extensible) {
+    view.setUint16(36, 22, true);
+    view.setUint16(38, 16, true);
+    view.setUint32(40, 0x3f, true);
+    const pcmSubType = [
+      0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
+      0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71,
+    ];
+    for (let i = 0; i < pcmSubType.length; i += 1) view.setUint8(44 + i, pcmSubType[i]!);
+    dataOffset = 60;
+  }
+  writeAscii(dataOffset, 'data');
+  view.setUint32(dataOffset + 4, dataBytes, true);
+
+  let offset = headerBytes;
+  for (let frame = 0; frame < frames; frame += 1) {
+    for (let channel = 0; channel < channelCount; channel += 1) {
+      const raw = channels[channel]![frame]!;
+      const sample = Number.isFinite(raw) ? Math.max(-1, Math.min(1, raw)) : 0;
+      view.setInt16(offset, sample < 0 ? Math.round(sample * 0x8000) : Math.round(sample * 0x7fff), true);
+      offset += 2;
+    }
+  }
+  return new Uint8Array(buffer);
+}
+
+/**
+ * Converts mono/stereo source PCM into stereo, headphone binaural, or 5.1 PCM WAV.
+ * This is a bounded deterministic spatial mix, not a replacement for HRTF convolution.
+ */
+export function buildSpatialPcm16Wav(
+  inputLeft: Float32Array,
+  inputRight: Float32Array | null,
+  requestedSampleRate: number,
+  mode: SpatialAudioMode,
+  panAngleDeg = 0,
+): Uint8Array {
+  if (!(inputLeft instanceof Float32Array) ||
+      (inputRight !== null && (!(inputRight instanceof Float32Array) || inputRight.length !== inputLeft.length)) ||
+      !Number.isFinite(panAngleDeg)) {
+    throw new TypeError('INVALID_SPATIAL_AUDIO_INPUT');
+  }
+  const sampleRate = normalizeAudioSampleRate(requestedSampleRate);
+  const rightSource = inputRight ?? inputLeft;
+  const frames = inputLeft.length;
+  const pan = Math.max(-1, Math.min(1, panAngleDeg / 90));
+  const angle = (pan + 1) * Math.PI / 4;
+  const panLeft = Math.cos(angle);
+  const panRight = Math.sin(angle);
+
+  if (mode === 'stereo') {
+    const left = new Float32Array(frames);
+    const right = new Float32Array(frames);
+    for (let i = 0; i < frames; i += 1) {
+      left[i] = inputLeft[i]! * panLeft;
+      right[i] = rightSource[i]! * panRight;
+    }
+    return encodePcm16WavChannels([left, right], sampleRate);
+  }
+
+  if (mode === 'binaural') {
+    const left = new Float32Array(frames);
+    const right = new Float32Array(frames);
+    const itd = Math.max(0, Math.round(sampleRate * 0.00055 * Math.abs(pan)));
+    const delayLeft = pan > 0 ? itd : 0;
+    const delayRight = pan < 0 ? itd : 0;
+    const roomTap = Math.max(1, Math.round(sampleRate * 0.022));
+    for (let i = 0; i < frames; i += 1) {
+      const directLeft = i >= delayLeft ? inputLeft[i - delayLeft]! : 0;
+      const directRight = i >= delayRight ? rightSource[i - delayRight]! : 0;
+      const roomLeft = i >= roomTap ? rightSource[i - roomTap]! * 0.12 : 0;
+      const roomRight = i >= roomTap ? inputLeft[i - roomTap]! * 0.12 : 0;
+      left[i] = directLeft * (0.65 + 0.35 * panLeft) + roomLeft;
+      right[i] = directRight * (0.65 + 0.35 * panRight) + roomRight;
+    }
+    return encodePcm16WavChannels([left, right], sampleRate);
+  }
+
+  if (mode !== 'surround-5.1') throw new TypeError('UNSUPPORTED_SPATIAL_AUDIO_MODE');
+  const maxFrames = Math.floor((OFFLINE_MUSIC_MAX_BYTES - 68) / 12);
+  if (frames > maxFrames) throw new RangeError('PCM_WAV_SIZE_LIMIT');
+  const frontLeft = new Float32Array(frames);
+  const frontRight = new Float32Array(frames);
+  const center = new Float32Array(frames);
+  const lfe = new Float32Array(frames);
+  const backLeft = new Float32Array(frames);
+  const backRight = new Float32Array(frames);
+  const delay = Math.max(1, Math.round(sampleRate * 0.018));
+  const dt = 1 / sampleRate;
+  const rc = 1 / (2 * Math.PI * 120);
+  const alpha = dt / (rc + dt);
+  const frontGain = Math.max(0.25, (Math.cos(pan * Math.PI / 2) + 1) * 0.5);
+  const rearGain = Math.max(0.22, 1 - frontGain * 0.6);
+  let lowPass = 0;
+  for (let i = 0; i < frames; i += 1) {
+    const left = inputLeft[i]!;
+    const right = rightSource[i]!;
+    const mid = (left + right) * 0.5;
+    lowPass += alpha * (mid - lowPass);
+    frontLeft[i] = left * panLeft * frontGain;
+    frontRight[i] = right * panRight * frontGain;
+    center[i] = mid * 0.72 * frontGain;
+    lfe[i] = lowPass * 0.85;
+    backLeft[i] = (i >= delay ? inputLeft[i - delay]! : 0) * rearGain * 0.68;
+    backRight[i] = (i >= delay ? rightSource[i - delay]! : 0) * rearGain * 0.68;
+  }
+  return encodePcm16WavChannels([frontLeft, frontRight, center, lfe, backLeft, backRight], sampleRate);
+}
+
+export type RetroSfxPreset = 'coin' | 'laser' | 'jump' | 'explosion' | 'powerup' | 'hit' | 'select' | 'fanfare';
+
+export interface RetroSfxWavResult {
+  readonly preset: RetroSfxPreset;
+  readonly mimeType: 'audio/wav';
+  readonly audioBytes: Uint8Array;
+  readonly audioDataUrl: string;
+  readonly sampleRate: number;
+  readonly durationSec: number;
+}
+
+/** Deterministic lightweight arcade SFX synthesis adapted from GenQ's WAV engine. */
+export function synthesizeRetroSfxWav(
+  preset: RetroSfxPreset,
+  seed = 42,
+  requestedSampleRate = OFFLINE_MUSIC_SAMPLE_RATE,
+): RetroSfxWavResult {
+  const durations: Record<RetroSfxPreset, number> = {
+    coin: 0.34, laser: 0.28, jump: 0.26, explosion: 0.56,
+    powerup: 0.48, hit: 0.18, select: 0.12, fanfare: 0.72,
+  };
+  const sampleRate = normalizeAudioSampleRate(requestedSampleRate);
+  const durationSec = durations[preset];
+  const maxFrames = Math.floor((OFFLINE_MUSIC_MAX_BYTES - 44) / 2);
+  const frameCount = Math.max(1, Math.min(maxFrames, Math.floor(sampleRate * durationSec)));
+  const samples = new Float32Array(frameCount);
+  const random = mulberry32(seed >>> 0);
+  const pitchJitter = 0.92 + random() * 0.18;
+  let phase = 0;
+
+  for (let i = 0; i < frameCount; i += 1) {
+    const time = i / sampleRate;
+    const progress = i / frameCount;
+    let frequency = 440;
+    let envelope = 1;
+    let wave = 0;
+    switch (preset) {
+      case 'coin':
+        frequency = (progress < 0.28 ? 987 : 1318) * pitchJitter;
+        envelope = progress < 0.02 ? progress / 0.02 : Math.pow(1 - progress, 1.5);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.sin(phase) > 0 ? 0.55 : -0.55;
+        break;
+      case 'laser':
+        frequency = 1320 * Math.pow(0.12, progress) * pitchJitter;
+        envelope = Math.pow(1 - progress, 1.25);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = ((phase / Math.PI) % 2) - 1;
+        break;
+      case 'jump':
+        frequency = (240 + 520 * Math.pow(progress, 0.7)) * pitchJitter;
+        envelope = Math.sin(Math.min(1, progress * 1.1) * Math.PI * 0.5) * Math.pow(1 - progress, 0.85);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.sin(phase) > 0 ? 0.52 : -0.52;
+        break;
+      case 'explosion': {
+        frequency = 120 * Math.pow(0.18, progress);
+        envelope = Math.pow(1 - progress, 1.7);
+        const noise = random() * 2 - 1;
+        const hold = i % Math.max(1, Math.floor(1 + progress * 8)) === 0 ? noise : (samples[i - 1] ?? 0);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = hold * 0.78 + Math.sin(phase) * 0.28;
+        break;
+      }
+      case 'powerup': {
+        const notes = [523, 659, 784, 1046, 1318];
+        const noteIndex = Math.min(notes.length - 1, Math.floor(progress * notes.length));
+        frequency = notes[noteIndex]! * pitchJitter * (1 + Math.sin(time * 48) * 0.02);
+        envelope = Math.pow(1 - progress, 0.65);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.asin(Math.sin(phase)) * (2 / Math.PI) * 0.78;
+        break;
+      }
+      case 'hit':
+        frequency = 180 * (1 - progress * 0.65) * pitchJitter;
+        envelope = Math.pow(1 - progress, 2.1);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = (random() * 2 - 1) * 0.45 + (Math.sin(phase) > 0 ? 0.55 : -0.55);
+        break;
+      case 'select':
+        frequency = (660 + (progress > 0.4 ? 220 : 0)) * pitchJitter;
+        envelope = Math.pow(1 - progress, 1.2);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.sin(phase) > 0 ? 0.42 : -0.42;
+        break;
+      case 'fanfare': {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const noteIndex = Math.min(notes.length - 1, Math.floor(progress * notes.length));
+        const localProgress = (progress * notes.length) % 1;
+        frequency = notes[noteIndex]! * pitchJitter * (1 + Math.sin(time * 28) * 0.012);
+        envelope = (noteIndex === notes.length - 1
+          ? Math.pow(1 - localProgress, 0.8)
+          : 0.92 - localProgress * 0.25) * Math.min(1, progress * 20);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = (Math.sin(phase) > 0 ? 0.45 : -0.45) + Math.sin(phase * 0.5) * 0.22;
+        break;
+      }
+    }
+    samples[i] = Math.max(-1, Math.min(1, wave * envelope * 0.78));
+  }
+
+  const pcm = new Int16Array(frameCount);
+  for (let i = 0; i < frameCount; i += 1) {
+    const sample = Number.isFinite(samples[i]) ? samples[i]! : 0;
+    pcm[i] = Math.round(Math.max(-1, Math.min(1, sample)) * 32767);
+  }
+  const audioBytes = encodeMonoPcm16Wav(pcm, sampleRate);
+  return {
+    preset,
+    mimeType: 'audio/wav',
+    audioBytes,
+    audioDataUrl: `data:audio/wav;base64,${uint8ToBase64(audioBytes)}`,
+    sampleRate,
+    durationSec: Number((frameCount / sampleRate).toFixed(3)),
+  };
+}
+
