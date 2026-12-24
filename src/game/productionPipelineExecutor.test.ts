@@ -8,10 +8,51 @@ import {
 import { buildPromptDirectorPackageFallback } from '../engine/promptDirector.ts';
 import { encodeRgbaToPngBytes } from '../engine/browserMediaDecoder.ts';
 import {
+  deriveProductionTaskSeed,
   executeProductionPipeline,
   recoverProductionPipelineFromEvents,
 } from '../engine/productionPipelineExecutor.ts';
 import type { ProductionRunJournalEvent } from '../engine/productionRunJournal.ts';
+
+test('creative task seeds vary across fresh runs, replay within a run, and remain stable on resume', () => {
+  const compiled = compileGameProductionRequest({
+    prompt: 'Photorealistic lantern guardian in a rain-soaked island village',
+    seed: 2026,
+    platform: 'web',
+  });
+  const task = compiled.promptTasks[0];
+  assert.ok(task);
+  const first = deriveProductionTaskSeed(task, 'run_alpha');
+  const replay = deriveProductionTaskSeed(task, 'run_alpha');
+  const secondRun = deriveProductionTaskSeed(task, 'run_beta');
+  const resumed = deriveProductionTaskSeed(task, 'run_alpha');
+  const resumedAgain = deriveProductionTaskSeed(task, 'run_alpha');
+  assert.equal(first, replay, 'the same logical run must replay exactly');
+  assert.notEqual(first, secondRun, 'a fresh run must not reuse the previous creative seed');
+  assert.equal(first, resumed, 'resume must preserve the original creative seed');
+  assert.equal(first, resumedAgain, 'multiple resumes must preserve the original creative seed');
+  assert.notEqual(first, deriveProductionTaskSeed(task, 'run_alpha_resume'), 'an explicitly named run ending in _resume must not alias the original run');
+  assert.notEqual(first, deriveProductionTaskSeed({ ...task, prompt: task.prompt + ' with a silver observatory' }, 'run_alpha'), 'task prompt changes must invalidate the creative seed');
+  assert.notEqual(first, deriveProductionTaskSeed(task, 'run_alpha', 2027), 'the caller-selected base seed must remain part of the creative seed');
+  assert.throws(() => deriveProductionTaskSeed(task, 'run_alpha', -1), /PRODUCTION_CREATIVE_BASE_SEED_MUST_BE_UINT32/);
+  assert.ok(Number.isInteger(first) && first >= 0 && first <= 0xffff_ffff);
+});
+
+test('fresh interactive pipeline executions receive distinct run identities by default', async () => {
+  const compiled = compileGameProductionRequest({
+    prompt: 'A small underwater puzzle game with a glass submarine and coral maze',
+    seed: 19,
+    platform: 'web',
+  });
+  const stopAfterStart = async () => executeProductionPipeline(compiled, {
+    maxAttempts: 1,
+    taskExecutor: async () => ({ ok: false, errorCode: 'FIXTURE_STOP', retryable: false }),
+  });
+  const [first, second] = await Promise.all([stopAfterStart(), stopAfterStart()]);
+  assert.notEqual(first.runId, second.runId);
+  assert.match(first.runId, /^run_[a-f0-9]{32}$/);
+  assert.match(second.runId, /^run_[a-f0-9]{32}$/);
+});
 
 test('executes compiled game production DAG deterministically with verified ProductionRunJournal replay', async () => {
   const compiled = compileGameProductionRequest({
