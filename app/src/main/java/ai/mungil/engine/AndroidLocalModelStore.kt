@@ -44,6 +44,21 @@ class AndroidLocalModelStore(context: Context) {
     suspend fun findModel(modelId: String): LocalModelRecord? = store.findModel(modelId)
     suspend fun verifyModel(modelId: String): Boolean = store.verifyModel(modelId)
     suspend fun verifiedModelFile(modelId: String): File? = store.verifiedModelFile(modelId)
+
+    fun createInProcessBackend(
+        modelId: String,
+        contextTokens: Int = 1_024,
+        threads: Int = 2
+    ): LlamaCppJniBackend = LlamaCppJniBackend(this, modelId, contextTokens, threads)
+
+    fun createInProcessCoordinator(
+        modelId: String,
+        contextTokens: Int = 1_024,
+        threads: Int = 2
+    ): LocalLlmCoordinator = LocalLlmCoordinator(
+        createInProcessBackend(modelId, contextTokens, threads),
+        modelId
+    )
     suspend fun deleteModel(modelId: String): Boolean = store.deleteModel(modelId)
 
     private val contextResolver = context.applicationContext.contentResolver
