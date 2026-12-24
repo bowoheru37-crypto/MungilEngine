@@ -3,11 +3,15 @@
 #include "llama.h"
 
 #include <algorithm>
+#include <cmath>
+#include <climits>
 #include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <stdexcept>
+#include <utility>
 #include <unordered_map>
 #include <vector>
 
@@ -58,6 +62,10 @@ bool read_bytes(JNIEnv * env, jbyteArray value, size_t max_bytes, std::string & 
     std::vector<jbyte> bytes(static_cast<size_t>(length));
     if (length > 0) env->GetByteArrayRegion(value, 0, length, bytes.data());
     if (env->ExceptionCheck()) return false;
+    if (bytes.empty()) {
+        output.clear();
+        return true;
+    }
     output.assign(reinterpret_cast<const char *>(bytes.data()), bytes.size());
     return output.find('\0') == std::string::npos;
 }
@@ -70,6 +78,11 @@ bool abort_requested(void * user_data) {
 
 bool model_load_progress(float, void * user_data) {
     return !abort_requested(user_data);
+}
+
+void add_sampler_or_throw(llama_sampler * chain, llama_sampler * sampler) {
+    if (sampler == nullptr) throw std::runtime_error("Unable to allocate a local sampler stage.");
+    llama_sampler_chain_add(chain, sampler);
 }
 
 std::string make_chat_prompt(const llama_model * model, const std::string & system,
@@ -293,12 +306,12 @@ Java_ai_mungil_engine_LlamaCppNative_nativeGenerate(JNIEnv * env, jobject, jlong
         } sampler_guard{sampler};
 
         if (temperature <= 0.001F) {
-            llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+            add_sampler_or_throw(sampler, llama_sampler_init_greedy());
         } else {
-            llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
-            llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90F, 1));
-            llama_sampler_chain_add(sampler, llama_sampler_init_temp(temperature));
-            llama_sampler_chain_add(sampler, llama_sampler_init_dist(static_cast<uint32_t>(seed)));
+            add_sampler_or_throw(sampler, llama_sampler_init_top_k(40));
+            add_sampler_or_throw(sampler, llama_sampler_init_top_p(0.90F, 1));
+            add_sampler_or_throw(sampler, llama_sampler_init_temp(temperature));
+            add_sampler_or_throw(sampler, llama_sampler_init_dist(static_cast<uint32_t>(seed)));
         }
 
         std::string output;
