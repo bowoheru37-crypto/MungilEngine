@@ -1,0 +1,47 @@
+name: Regenerate and audit Bun lockfile (temporary recovery)
+
+on:
+  push:
+    branches:
+      - fix/regenerate-bun-lockfile-2026-12-24
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout recovery branch
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      - name: Set up pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Regenerate, install and audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(bun --version)" = "1.4.5"
+          bun install --lockfile-only
+          git diff --check
+          bun install --frozen-lockfile --ignore-scripts
+          bun audit
+
+      - name: Commit only manifest and lockfile, remove temporary workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/regenerate-bun-lockfile.yml
+          git add package.json bun.lock
+          git diff --cached --check
+          git diff --cached --stat
+          git commit -m "fix(deps): patch vulnerable grpc-js dependency"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
