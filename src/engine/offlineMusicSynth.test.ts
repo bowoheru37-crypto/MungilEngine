@@ -9,6 +9,7 @@ import {
   OFFLINE_MUSIC_MODEL_ID,
   evaluateBytebeatSample,
   extractImageMusicalMood,
+  inferRetroSfxPreset,
   planOfflineMusicComposition,
   synthesizeBytebeatWav,
   synthesizeOfflineMusicWav,
@@ -191,5 +192,18 @@ test('GenQ arcade SFX presets are deterministic, seed-sensitive and valid WAV as
     assert.ok(decoded);
     assert.ok(decoded.samples.some((sample) => sample !== 0));
   }
+});
+
+
+test('offline SFX prompt classification preserves event-specific responsibilities', () => {
+  assert.equal(inferRetroSfxPreset('SFX energy_pickup: short bright energy chime'), 'coin');
+  assert.equal(inferRetroSfxPreset('SFX jump: a soft mechanical jump cue'), 'jump');
+  assert.equal(inferRetroSfxPreset('Laser blaster projectile shot'), 'laser');
+  assert.equal(inferRetroSfxPreset('Repair station upgrade power-up confirmation'), 'powerup');
+  assert.equal(inferRetroSfxPreset('Boss defeated victory fanfare'), 'fanfare');
+  assert.equal(inferRetroSfxPreset('A bomb explosion blast'), 'explosion');
+  assert.equal(inferRetroSfxPreset('Menu button click select'), 'select');
+  assert.equal(inferRetroSfxPreset('Sword strike impact attack'), 'hit');
+  assert.equal(inferRetroSfxPreset('generic impact effect'), 'hit');
 });
 
