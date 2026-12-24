@@ -1,3 +1,4 @@
+import { ART_STYLE_TO_ENGINE } from './artStyles.ts';
 import { countCodePoints, isPlainRecord, truncateCodePoints } from './runtime/core.ts';
 import type {
   ArtStyle,
@@ -17,20 +18,14 @@ export const CAMERA_PERSPECTIVES = [
   'orthographic_2_5d',
 ] as const satisfies readonly CameraPerspective[];
 
-export const ART_STYLES = [
-  'pixel_art',
-  'retro_8bit',
-  'anime_cel',
-  'clay_pastel',
-  'cyberpunk_neon',
-  'dark_gothic',
-  'flat_vector',
-  'watercolor_hand',
-  'isometric_tactical',
-  'lowpoly_3d',
-  'semi_realistic_pbr',
-  'retro_raycast',
-] as const satisfies readonly ArtStyle[];
+/**
+ * Public generation styles are derived from the canonical renderer mapping.
+ * Keep the renderer IDs/palettes in artStyles.ts; this list is only the public
+ * GenerationContext vocabulary accepted by prompt and provider contracts.
+ */
+export const ART_STYLES: readonly ArtStyle[] = Object.freeze(
+  Object.keys(ART_STYLE_TO_ENGINE) as ArtStyle[],
+);
 
 export const SKILL_MOVEMENTS = [
   'idle_guard',
@@ -65,7 +60,6 @@ const STRING_LIMITS: Record<string, number> = {
 };
 
 const ALLOWED_KEYS = new Set(Object.keys(STRING_LIMITS));
-
 
 function boundedString(value: unknown, fallback: string, maxLength: number): string {
   if (typeof value !== 'string') return fallback;

@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ART_STYLE_TO_ENGINE } from './artStyles.js';
 import {
+  ART_STYLES,
   sanitizeGenerationContext,
   validateGenerationContextInput,
 } from './generationContext.js';
+
+test('GenerationContext art-style vocabulary is derived from the canonical renderer map', () => {
+  assert.deepEqual(ART_STYLES, Object.keys(ART_STYLE_TO_ENGINE));
+  assert.equal(Object.isFrozen(ART_STYLES), true);
+});
 
 test('canonical GenerationContext sanitizer applies typed defaults and bounded strings', () => {
   assert.deepEqual(sanitizeGenerationContext({}), {
