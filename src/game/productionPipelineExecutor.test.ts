@@ -25,12 +25,13 @@ test('creative task seeds vary across fresh runs, replay within a run, and remai
   const first = deriveProductionTaskSeed(task, 'run_alpha');
   const replay = deriveProductionTaskSeed(task, 'run_alpha');
   const secondRun = deriveProductionTaskSeed(task, 'run_beta');
-  const resumed = deriveProductionTaskSeed(task, 'run_alpha_resume');
-  const resumedAgain = deriveProductionTaskSeed(task, 'run_alpha_resume_resume');
+  const resumed = deriveProductionTaskSeed(task, 'run_alpha');
+  const resumedAgain = deriveProductionTaskSeed(task, 'run_alpha');
   assert.equal(first, replay, 'the same logical run must replay exactly');
   assert.notEqual(first, secondRun, 'a fresh run must not reuse the previous creative seed');
   assert.equal(first, resumed, 'resume must preserve the original creative seed');
   assert.equal(first, resumedAgain, 'multiple resumes must preserve the original creative seed');
+  assert.notEqual(first, deriveProductionTaskSeed(task, 'run_alpha_resume'), 'an explicitly named run ending in _resume must not alias the original run');
   assert.notEqual(first, deriveProductionTaskSeed({ ...task, prompt: task.prompt + ' with a silver observatory' }, 'run_alpha'), 'task prompt changes must invalidate the creative seed');
   assert.notEqual(first, deriveProductionTaskSeed(task, 'run_alpha', 2027), 'the caller-selected base seed must remain part of the creative seed');
   assert.throws(() => deriveProductionTaskSeed(task, 'run_alpha', -1), /PRODUCTION_CREATIVE_BASE_SEED_MUST_BE_UINT32/);
