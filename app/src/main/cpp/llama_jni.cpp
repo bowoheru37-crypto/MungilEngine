@@ -22,6 +22,9 @@ constexpr size_t kMaxSystemBytes = 8192;
 constexpr size_t kMaxPromptBytes = 32768;
 constexpr size_t kMaxOutputBytes = 65536;
 
+// Declared before Session because its destructor updates the resident-session guard.
+std::atomic<int> g_active_sessions{0};
+
 struct Session {
     std::mutex operation_mutex;
     std::atomic<bool> cancelled{false};
@@ -42,7 +45,6 @@ struct Session {
 };
 
 std::mutex g_sessions_mutex;
-std::atomic<int> g_active_sessions{0};
 std::unordered_map<jlong, std::shared_ptr<Session>> g_sessions;
 std::atomic<jlong> g_next_session{1};
 std::once_flag g_backend_init_once;
