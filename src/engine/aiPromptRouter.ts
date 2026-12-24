@@ -351,7 +351,6 @@ export function resolveSafeOllamaBaseUrl(rawUrl: string | undefined, vercelFlag?
   }
 }
 
-const readBoundedResponse = readBoundedResponseText;
 
 function buildOpenAiAttempt(
   provider: TextAiProviderId,
@@ -827,7 +826,7 @@ export async function generateStructuredPromptDetailed(
         recordAttempt(classifyHttpFailure(response.status), attempt.model, false, response.status);
         continue;
       }
-      const responseText = await readBoundedResponse(response, 256 * 1024);
+      const responseText = await readBoundedResponseText(response, 256 * 1024);
       if (responseText === null) {
         recordAttempt('oversized', attempt.model, false);
         continue;
@@ -861,7 +860,7 @@ export async function generateStructuredPromptDetailed(
           totalRepairAttempts += 1;
           const repairRes = await sendRequest(JSON.stringify(attempt.buildBody(buildRepairMessage(input, text, issues))));
           if (repairRes.ok) {
-            const repairRaw = await readBoundedResponse(repairRes, 256 * 1024);
+            const repairRaw = await readBoundedResponseText(repairRes, 256 * 1024);
             if (repairRaw !== null) {
               try {
                 const repairPayload = JSON.parse(repairRaw) as unknown;
