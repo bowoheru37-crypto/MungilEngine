@@ -1,5 +1,5 @@
 import { ensureGlbBinaryFileReaderSupport } from "./gltfExportSupport.ts";
-import { base64ToUint8 } from './runtime/core.ts';
+import { base64ToUint8, clamp } from './runtime/core.ts';
 import { preflightGltf } from "./gltfPreflight.ts";
 import {
   buildConstructiveDrawingPlan,
@@ -102,8 +102,6 @@ export interface SceneArtifact {
   readonly verificationStatus: "artifact-validated";
 }
 const MAX_SCENE_PIXELS = 589_824;
-const clamp = (v: number, lo: number, hi: number) =>
-  Math.max(lo, Math.min(hi, v));
 const hash = (seed: number, n: number) => {
   let x = (seed ^ Math.imul(n + 1, 0x9e3779b1)) >>> 0;
   x ^= x >>> 16;
