@@ -37,6 +37,92 @@ export type SpriteAtlasResult =
   | Readonly<{ ok: true; atlas: SpriteAtlas }>
   | Readonly<{ ok: false; error: string }>;
 
+export type PixiSpritesheetFrame = Readonly<{
+  frame: Readonly<{ x: number; y: number; w: number; h: number }>;
+  rotated: false;
+  trimmed: false;
+  spriteSourceSize: Readonly<{ x: 0; y: 0; w: number; h: number }>;
+  sourceSize: Readonly<{ w: number; h: number }>;
+}>;
+
+export type PixiSpritesheetManifest = Readonly<{
+  frames: Readonly<Record<string, PixiSpritesheetFrame>>;
+  meta: Readonly<{
+    app: 'MungilEngine';
+    version: '1.0';
+    image: string;
+    format: 'RGBA8888';
+    size: Readonly<{ w: number; h: number }>;
+    scale: '1';
+  }>;
+}>;
+
+export type PixiSpritesheetManifestResult =
+  | Readonly<{ ok: true; manifest: PixiSpritesheetManifest }>
+  | Readonly<{ ok: false; error: string }>;
+
+/**
+ * Adapt the canonical packed atlas into PixiJS metadata without introducing a
+ * second grid packer or recomputing frame coordinates. The atlas remains the
+ * single source of truth for page layout, padding and frame bounds.
+ */
+export function buildPixiSpritesheetManifest(
+  atlas: SpriteAtlas,
+  pageIndex: number,
+  image: string,
+): PixiSpritesheetManifestResult {
+  if (!atlas || atlas.schemaVersion !== 1 || !Array.isArray(atlas.pages) || !Array.isArray(atlas.frames)) {
+    return { ok: false, error: 'INVALID_SPRITE_ATLAS' };
+  }
+  if (!Number.isSafeInteger(pageIndex) || pageIndex < 0) {
+    return { ok: false, error: 'INVALID_ATLAS_PAGE_INDEX' };
+  }
+  if (typeof image !== 'string' || !image.trim() || image.length > 256 || /[\u0000-\u001f]/.test(image)) {
+    return { ok: false, error: 'INVALID_SPRITESHEET_IMAGE_NAME' };
+  }
+  const page = atlas.pages[pageIndex];
+  if (!page || !Number.isSafeInteger(page.width) || !Number.isSafeInteger(page.height) || page.width < 1 || page.height < 1) {
+    return { ok: false, error: 'ATLAS_PAGE_NOT_FOUND' };
+  }
+  const frames: Record<string, PixiSpritesheetFrame> = Object.create(null) as Record<string, PixiSpritesheetFrame>;
+  for (const source of atlas.frames) {
+    if (source.page !== pageIndex) continue;
+    if (!ID_PATTERN.test(source.id) ||
+        !Number.isSafeInteger(source.x) || !Number.isSafeInteger(source.y) ||
+        !Number.isSafeInteger(source.width) || !Number.isSafeInteger(source.height) ||
+        source.x < 0 || source.y < 0 || source.width < 1 || source.height < 1 ||
+        source.x + source.width > page.width || source.y + source.height > page.height) {
+      return { ok: false, error: 'INVALID_ATLAS_FRAME_BOUNDS' };
+    }
+    const key = source.id + '.png';
+    if (Object.prototype.hasOwnProperty.call(frames, key)) {
+      return { ok: false, error: 'DUPLICATE_ATLAS_FRAME_ID' };
+    }
+    frames[key] = Object.freeze({
+      frame: Object.freeze({ x: source.x, y: source.y, w: source.width, h: source.height }),
+      rotated: false,
+      trimmed: false,
+      spriteSourceSize: Object.freeze({ x: 0, y: 0, w: source.width, h: source.height }),
+      sourceSize: Object.freeze({ w: source.width, h: source.height }),
+    });
+  }
+  if (Object.keys(frames).length === 0) return { ok: false, error: 'ATLAS_PAGE_EMPTY' };
+  return {
+    ok: true,
+    manifest: Object.freeze({
+      frames: Object.freeze(frames),
+      meta: Object.freeze({
+        app: 'MungilEngine',
+        version: '1.0',
+        image: image.trim(),
+        format: 'RGBA8888',
+        size: Object.freeze({ w: page.width, h: page.height }),
+        scale: '1',
+      }),
+    }),
+  };
+}
+
 const ID_PATTERN = /^[A-Za-z0-9_.-]{1,80}$/;
 const MAX_SOURCES = 8192;
 const MAX_ATLAS_SIZE = 4096;
