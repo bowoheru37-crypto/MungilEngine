@@ -1126,7 +1126,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             kind: imageKind,
             styleId: activeStyleId,
             transparentBg,
-            seed,
+            seed: nextSeed,
             salt: nextSalt,
           })
         : cleanPrompt || activeRaster.prompt;
@@ -1140,7 +1140,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           aspectRatio,
           imageSize: imageModel === 'gemini-nano-banana-3' && geminiSize === '512' ? '1K' : geminiSize,
           transparentBackground: imageKind === 'sprite' ? (transparentBg || mode === 'remove_bg') : mode === 'remove_bg',
-          seed,
+          seed: nextSeed,
           variationSalt: nextSalt,
           camera, lens, focalLengthMm, aperture,
           ...(sourceImageBase64 ? { sourceImageBase64, sourceMimeType: 'image/png' } : {}),
