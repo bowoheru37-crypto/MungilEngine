@@ -407,7 +407,6 @@ export function computeOptimalSlotImageBounds(
   };
 }
 
-
 /**
  * Extracts a readable primary/secondary accent hex pair from an RGBA pixel buffer
  * so uploaded HUD or VFX images automatically drive matching live UI and particle tints.
