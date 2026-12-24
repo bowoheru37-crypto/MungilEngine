@@ -68,6 +68,12 @@ Per-session credentials are not written to localStorage, project records, API re
 
 Generator Studio may optionally send `promptProfile` with one of `image`, `sprite`, or `texture`. The server applies the matching shared prompt template before provider dispatch. If omitted, the original prompt is preserved unchanged. Reference-image editing/background removal through the Gemini image route use separate source-preserving prompt profiles.
 
+## Production DAG integration
+
+The canonical production executor can route `image`, `sprite` and `vfx` tasks through this provider registry when server-side `MUNGIL_IMAGE_ONLINE_GENERATION=true`. It selects the shared `image`, `sprite` or `texture` prompt profile from the compiled task, forwards the task's positive/negative prompt, effective run-scoped seed and cancellation signal, and accepts only PNG/WebP output. Returned bytes are independently verified by the production pipeline before persistence. Provider failures remain visible task failures; the pipeline does not silently replace a failed online request with a procedural image.
+
+When the flag is false or absent, the production DAG retains its explicit deterministic offline fallback. The fallback is a low-resolution procedural blockout, not an image diffusion model. Scene raster generation uses its separate `MUNGIL_SCENE_ONLINE_GENERATION` opt-in.
+
 ## Parameter contract
 
 The canonical request fields sent by Generator Studio are:

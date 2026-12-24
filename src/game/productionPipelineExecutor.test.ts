@@ -578,6 +578,135 @@ test("scene production task executes the configured online image provider and em
   }
 });
 
+test("image, sprite and texture production tasks use the opt-in provider path and independently verify returned bytes", async () => {
+  const originalFetch = globalThis.fetch;
+  const original = {
+    enabled: process.env.MUNGIL_IMAGE_ONLINE_GENERATION,
+    sceneEnabled: process.env.MUNGIL_SCENE_ONLINE_GENERATION,
+    provider: process.env.IMAGE_GENERATION_PROVIDER,
+    endpoint: process.env.STABLE_DIFFUSION_WEBUI_URL,
+  };
+  let requestBody: Record<string, unknown> | undefined;
+  let fetchCount = 0;
+  try {
+    process.env.MUNGIL_IMAGE_ONLINE_GENERATION = 'true';
+    process.env.MUNGIL_SCENE_ONLINE_GENERATION = 'false';
+    process.env.IMAGE_GENERATION_PROVIDER = 'stable-diffusion-webui';
+    process.env.STABLE_DIFFUSION_WEBUI_URL = 'http://127.0.0.1:7860';
+    globalThis.fetch = (async (_input, init) => {
+      fetchCount += 1;
+      requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      const square = requestBody.width === 1024 && requestBody.height === 1024;
+      const width = square ? 1024 : 1024;
+      const height = square ? 1024 : 576;
+      const providerPng = encodeRgbaToPngBytes(width, height, new Uint8Array(width * height * 4).fill(193));
+      return new Response(JSON.stringify({ images: [Buffer.from(providerPng).toString('base64')] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+
+    const prompt = '2D side-scrolling adventure with a masked forest ranger, layered misty forest, readable HUD and collectible crystal props';
+    const director = buildPromptDirectorPackageFallback(prompt, {
+      DimensionMode: '2D',
+      CameraPerspective: 'side_scrolling',
+      ArtStyle: 'watercolor_hand',
+      SkillMovement: 'aerial_leap',
+      BehavioralStyle: 'heroic_guardian',
+      DressStyle: 'weathered ranger coat with practical leather gear',
+      HairStyle: 'short dark hair',
+      ColorMood: 'moss green, amber and cool mist',
+    });
+    const compiled = compileGameProductionRequest({
+      prompt,
+      seed: 8812,
+      platform: 'web',
+      promptDirector: director,
+    });
+    const rasterTask = compiled.promptTasks.find(task =>
+      task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx',
+    );
+    assert.ok(rasterTask, 'Prompt Director must compile at least one raster asset task');
+
+    const report = await executeProductionPipeline({
+      ...compiled,
+      promptTasks: [{ ...rasterTask, dependsOn: [] }],
+    }, { runId: 'run_provider_backed_raster_test', maxAttempts: 1 });
+    assert.equal(report.ok, true, JSON.stringify(report.records));
+    assert.equal(fetchCount, 1, 'the selected raster task must execute one configured provider request');
+    assert.equal(requestBody?.seed !== undefined, true);
+    assert.match(String(requestBody?.prompt ?? ''), /CREATIVE VARIATION DIRECTION/);
+    const expectsSquareOutput = rasterTask.kind === 'sprite' || /texture/i.test(rasterTask.target);
+    assert.equal(requestBody?.width, 1024);
+    assert.equal(requestBody?.height, expectsSquareOutput ? 1024 : 576);
+    const record = report.records.find(item => item.taskId === rasterTask.id);
+    assert.equal(record?.status, 'succeeded');
+    assert.match(record?.summary ?? '', /Generated provider-backed PNG via stable-diffusion-webui/);
+    assert.ok(record?.verifiedArtifacts.some(artifact => artifact.format === 'png' && /^[a-f0-9]{64}$/.test(artifact.sha256)));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (original.enabled === undefined) delete process.env.MUNGIL_IMAGE_ONLINE_GENERATION;
+    else process.env.MUNGIL_IMAGE_ONLINE_GENERATION = original.enabled;
+    if (original.sceneEnabled === undefined) delete process.env.MUNGIL_SCENE_ONLINE_GENERATION;
+    else process.env.MUNGIL_SCENE_ONLINE_GENERATION = original.sceneEnabled;
+    if (original.provider === undefined) delete process.env.IMAGE_GENERATION_PROVIDER;
+    else process.env.IMAGE_GENERATION_PROVIDER = original.provider;
+    if (original.endpoint === undefined) delete process.env.STABLE_DIFFUSION_WEBUI_URL;
+    else process.env.STABLE_DIFFUSION_WEBUI_URL = original.endpoint;
+  }
+});
+
+test("explicit online raster generation fails closed instead of silently substituting the offline forge", async () => {
+  const originalFetch = globalThis.fetch;
+  const original = {
+    enabled: process.env.MUNGIL_IMAGE_ONLINE_GENERATION,
+    provider: process.env.IMAGE_GENERATION_PROVIDER,
+    endpoint: process.env.STABLE_DIFFUSION_WEBUI_URL,
+  };
+  try {
+    process.env.MUNGIL_IMAGE_ONLINE_GENERATION = 'true';
+    process.env.IMAGE_GENERATION_PROVIDER = 'stable-diffusion-webui';
+    process.env.STABLE_DIFFUSION_WEBUI_URL = 'http://127.0.0.1:7860';
+    globalThis.fetch = (async () => new Response('provider unavailable', {
+      status: 503,
+      headers: { 'content-type': 'text/plain' },
+    })) as typeof fetch;
+    const prompt = 'A hand-painted crystal compass game prop';
+    const director = buildPromptDirectorPackageFallback(prompt, {
+      DimensionMode: '2D',
+      CameraPerspective: 'side_scrolling',
+      ArtStyle: 'watercolor_hand',
+      SkillMovement: 'aerial_leap',
+      BehavioralStyle: 'heroic_guardian',
+      DressStyle: 'not applicable',
+      HairStyle: 'not applicable',
+      ColorMood: 'indigo and warm brass',
+    });
+    const compiled = compileGameProductionRequest({ prompt, seed: 91, platform: 'web', promptDirector: director });
+    const rasterTask = compiled.promptTasks.find(task =>
+      task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx',
+    );
+    assert.ok(rasterTask);
+    const report = await executeProductionPipeline({
+      ...compiled,
+      promptTasks: [{ ...rasterTask, dependsOn: [] }],
+    }, { runId: 'run_provider_failure_must_not_fallback', maxAttempts: 1 });
+    assert.equal(report.ok, false);
+    const record = report.records.find(item => item.taskId === rasterTask.id);
+    assert.equal(record?.status, 'failed');
+    assert.match(record?.lastErrorCode ?? '', /HTTP|PROVIDER|IMAGE/i);
+    assert.doesNotMatch(record?.summary ?? '', /Synthesized deterministic|Fast Forge/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (original.enabled === undefined) delete process.env.MUNGIL_IMAGE_ONLINE_GENERATION;
+    else process.env.MUNGIL_IMAGE_ONLINE_GENERATION = original.enabled;
+    if (original.provider === undefined) delete process.env.IMAGE_GENERATION_PROVIDER;
+    else process.env.IMAGE_GENERATION_PROVIDER = original.provider;
+    if (original.endpoint === undefined) delete process.env.STABLE_DIFFUSION_WEBUI_URL;
+    else process.env.STABLE_DIFFUSION_WEBUI_URL = original.endpoint;
+  }
+});
+
 test("scene comparison executes explicit provider/model candidates and persists each verified image", async () => {
   const originalFetch = globalThis.fetch;
   const keys = [

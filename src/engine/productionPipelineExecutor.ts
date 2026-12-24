@@ -28,6 +28,7 @@ import {
   type GenerationArtifactModalityMetrics,
   type GenerationMaturityLevel,
 } from './generationContracts.ts';
+import { buildCreativeVariationPlan, formatCreativeVariationBrief } from './creativeVariation.ts';
 import { createForgedImageFromPrompt } from './imageForge.ts';
 import { compileMungilSource } from './mungilLang.ts';
 import { synthesizeOfflineMusicWav } from './offlineMusicSynth.ts';
@@ -791,10 +792,80 @@ async function defaultOfflineTaskExecutor(
   }
 
   if (task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx') {
+    const onlineImageGeneration = process.env.MUNGIL_IMAGE_ONLINE_GENERATION?.trim().toLowerCase() === 'true';
+    if (onlineImageGeneration) {
+      try {
+        const { generateImageWithProvider } = await import('./imageGenerationProviders.ts');
+        const promptProfile = task.kind === 'sprite'
+          ? 'sprite'
+          : /texture/i.test(task.target)
+            ? 'texture'
+            : 'image';
+        const squareOutput = promptProfile === 'sprite' || promptProfile === 'texture';
+        const creativePlan = buildCreativeVariationPlan({
+          prompt: task.prompt,
+          seed: seed >>> 0,
+          variationIndex: 0,
+        });
+        const variationAppendix = '\n\nCREATIVE VARIATION DIRECTION: ' + formatCreativeVariationBrief(creativePlan, { compact: true, includeConstraints: false });
+        const providerPrompt = task.prompt.length + variationAppendix.length <= 8_192
+          ? task.prompt + variationAppendix
+          : task.prompt;
+        const generated = await generateImageWithProvider({
+          provider: (process.env.IMAGE_GENERATION_PROVIDER || 'auto') as import('./imageGenerationProviders.ts').ImageProviderId,
+          prompt: providerPrompt,
+          negativePrompt: task.negativePrompt,
+          seed: seed >>> 0,
+          variationSalt: 0,
+          width: 1024,
+          height: squareOutput ? 1024 : 576,
+          aspectRatio: squareOutput ? '1:1' : '16:9',
+          signal: context.signal,
+        }, process.env);
+        if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
+        const format: EngineArtifactFormat | null = generated.mimeType === 'image/png'
+          ? 'png'
+          : generated.mimeType === 'image/webp'
+            ? 'webp'
+            : null;
+        if (!format) return { ok: false, errorCode: 'IMAGE_PROVIDER_OUTPUT_FORMAT_UNSUPPORTED', retryable: false };
+        const b64Part = generated.dataUrl.split(',')[1] ?? '';
+        const bytes = base64ToUint8(b64Part);
+        if (bytes.byteLength !== generated.byteLength || bytes.byteLength < 1 ||
+            bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
+          return { ok: false, errorCode: 'IMAGE_PROVIDER_OUTPUT_LENGTH_INVALID', retryable: false };
+        }
+        const actualSha256 = await computeBytesSha256Hex(bytes);
+        if (!actualSha256 || (generated.sha256 && generated.sha256 !== actualSha256)) {
+          return { ok: false, errorCode: 'IMAGE_PROVIDER_SHA256_MISMATCH', retryable: false };
+        }
+        const ref = sanitizeJournalToken(
+          'asset:provider:' + task.kind + ':' + task.id + ':' + actualSha256.slice(0, 16),
+          'asset:provider:' + task.id,
+          160,
+        );
+        return {
+          ok: true,
+          artifactRefs: [ref],
+          rawArtifactBytes: [{ artifactRef: ref, format, bytes }],
+          summary: 'Generated provider-backed ' + format.toUpperCase() + ' via ' +
+            generated.provider + '/' + generated.model + ' (' + bytes.byteLength + 'B, SHA-256 ' +
+            actualSha256 + ', seed ' + generated.seed + ').',
+        };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'ONLINE_IMAGE_PROVIDER_FAILED';
+        return {
+          ok: false,
+          errorCode: sanitizeJournalToken(reason, 'ONLINE_IMAGE_PROVIDER_FAILED', PRODUCTION_RUN_JOURNAL_LIMITS.maxErrorCodeLength),
+          retryable: false,
+        };
+      }
+    }
+
     const forged = createForgedImageFromPrompt({
       prompt: task.prompt,
       seed,
-      salt: context.attempt * 37 + 13,
+      salt: 0,
       size: 64,
     });
     const b64Part = forged.dataUrl.split(',')[1] ?? '';
