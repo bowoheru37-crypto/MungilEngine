@@ -49,9 +49,8 @@ export function deriveProductionTaskSeed(task: ProductionPromptTask, runId: stri
   if (!Number.isSafeInteger(baseSeed) || baseSeed < 0 || baseSeed > 0xffff_ffff) {
     throw new RangeError('PRODUCTION_CREATIVE_BASE_SEED_MUST_BE_UINT32');
   }
-  const logicalRunId = runId.replace(/(?:_resume)+$/, '');
   const digest = computeChecksum(
-    [baseSeed >>> 0, logicalRunId, task.id, task.target, computeChecksum(task.prompt)].join('|'),
+    [baseSeed >>> 0, runId, task.id, task.target, computeChecksum(task.prompt)].join('|'),
   );
   return Number.parseInt(digest, 16) >>> 0;
 }
@@ -368,12 +367,13 @@ async function defaultOfflineTaskExecutor(
     attempt: number;
     idempotencyKey: string;
     generationSeed: number;
+    generationRunId: string;
     signal?: AbortSignal;
     sceneProvider?: SceneProviderTaskExecutorFn;
     sceneProviderCompare?: boolean;
   }
 ): Promise<ProductionTaskAttemptOutcome> {
-  const seed = deriveProductionTaskSeed(task, context.runId, context.generationSeed);
+  const seed = deriveProductionTaskSeed(task, context.generationRunId, context.generationSeed);
 
   if (task.kind === 'scene' && task.target === 'scene_environment') {
     if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
@@ -1141,6 +1141,7 @@ export async function executeProductionPipeline(
     defaultOfflineTaskExecutor(t, {
       ...ctx,
       generationSeed: compiled.request.seed,
+      generationRunId: options.previousReport?.runId ?? runId,
       sceneProvider: options.sceneProvider,
       sceneProviderCompare: options.sceneProviderCompare,
     })
