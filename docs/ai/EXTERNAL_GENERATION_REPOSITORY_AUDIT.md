@@ -148,3 +148,25 @@ The integration policy is therefore **copy, adapt and merge GenQ-owned implement
 
 The new audio code must pass exact-head Web/TypeScript CI and targeted WAV fixtures before merge. Header tests establish container structure, not perceptual spatial fidelity or playback support on every device. 5.1 playback depends on the target output route; binaural mixing is a lightweight ITD/room-tap approximation, not an HRTF renderer. Real mobile memory/CPU profiling and device playback tests remain required.
 
+
+
+## GenQ owner authorization and selective source integration — 25 December 2026
+
+The user explicitly confirmed that GenQ is their own project and authorized direct copying, adaptation, consolidation and merging of its source code into the canonical MungilEngine repository. This authorization supersedes the earlier no-transplant restriction **for source the user owns**. The absence of a GenQ root `LICENSE` is therefore not treated as a prohibition on the owner's own source. It does not grant rights to third-party dependencies, copied snippets, model weights, training data, reference images, fonts, audio or other bundled assets; those remain separately subject to provenance and license checks.
+
+**Current inspected GenQ source:** `nakutaradanang-hash/GenQ`, `main` at `67ce51abe7958827ab47ca881dece2febefe2be1` (25 December 2026).  
+**Canonical MungilEngine integration base:** `main` at `426eb213de6f20b71a777761f4159b414db09c4a` (25 December 2026; includes the immediately preceding GenQ audio integration).  
+**Integration policy:** merge unique behavior into existing owners; do not transplant GenQ's standalone app shell, package manifest, Bun lockfile, Firebase setup, persistence layer or duplicate engine modules. In particular, do not introduce a second local AI brain, semantic index, prompt router, memory database, generator pipeline, renderer, ZIP layer, WAV writer or FBX implementation.
+
+| GenQ capability | Canonical MungilEngine owner | Integration rule |
+|---|---|---|
+| `localAiMemory.ts` prompt counters, feedback and output fingerprints | `knowledgeBase.ts`, `creativeVariation.ts`, `entropy.ts`, generation/run journals | Reuse the canonical memory and entropy owners. Learn only from explicit feedback or validated outcomes; never self-train on unverified provider output. |
+| `localAiBrain.ts` and `semanticSearch.ts` | `promptDirector.ts`, `aiPromptRouter.ts`, `aiProviderRegistry.ts`, `knowledgeBase.ts` | Transfer task/evaluation fixtures and any missing ranking behavior only after proving a gap; no parallel router or vector store. |
+| `localGenerators.ts` | `generators.ts`, `imageForge.ts`, `sceneCompositor.ts`, `offlineMusicSynth.ts`, `gameProductionCompiler.ts` | Keep the existing multimodal task graph and modality-specific generators. Adapt only distinct, tested construction algorithms. |
+| `loomisDrawingEngine.ts` PixiJS metadata export | `spriteAtlas.ts` | Adapted `buildPixiSpritesheetManifest` to consume the canonical packed `SpriteAtlas`; frame coordinates are not recalculated and no second atlas packer is introduced. |
+| GenQ repeated-prompt variation controls | `creativeVariation.ts`, `entropy.ts`, `productionPipelineExecutor.ts` | The production image task now derives its variation index/salt from the deterministic run-and-task seed for both online provider prompts and offline image forge. Same logical run/resume remains reproducible; fresh run IDs receive new creative seeds. |
+| `scene3DEngine.ts`, `videoEngine.ts`, `wavEncoder.ts`, `offlineDb.ts`, `webZip.ts`, `fbxExporter.ts` | Existing scene, media, audio, storage, archive and asset I/O owners | Port only an independently verified missing behavior. Existing canonical owners remain authoritative. |
+
+GenQ's `package.json` and lockfile are not merged. Its dependency tree includes libraries and framework versions that are not automatically compatible with MungilEngine; no Zod or LM Studio SDK dependency is added by this integration. Model metadata and declared RAM figures are not treated as proof of a downloaded model or actual neural inference. The GenQ local worker path that calls procedural `createLocalProject()` remains distinct from the native `LocalLlmBackend` inference path.
+
+The source-level changes are staged on `feat/genq-creative-integration-2026-12-25`. They require exact-head TypeScript tests, production build, and CI before merge. This section records an integration in progress, not a claim that all GenQ source has been merged or that the overall product is production-ready.

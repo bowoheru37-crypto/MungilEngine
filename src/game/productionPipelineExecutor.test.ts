@@ -651,6 +651,8 @@ test("image, sprite and texture production tasks use the opt-in provider path an
     const record = report.records.find(item => item.taskId === rasterTask.id);
     assert.equal(record?.status, 'succeeded');
     assert.match(record?.summary ?? '', /Generated provider-backed PNG via stable-diffusion-webui/);
+    assert.match(record?.summary ?? '', /variation salt [1-9][0-9]*/,
+      'online generation must receive a run-derived non-zero variation salt instead of a pinned zero salt');
     assert.ok(record?.verifiedArtifacts.some(artifact => artifact.format === 'png' && /^[a-f0-9]{64}$/.test(artifact.sha256)));
   } finally {
     globalThis.fetch = originalFetch;

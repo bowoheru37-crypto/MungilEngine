@@ -7,6 +7,7 @@ import {
 } from './constructiveDrawing.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 import { buildCreativeVariationPlan } from './creativeVariation.ts';
+import { buildPixiSpritesheetManifest, buildSpriteAtlas, type PixiSpritesheetFrame } from './spriteAtlas.ts';
 
 test('classifies all supported constructive drawing families', () => {
   const cases = [
@@ -272,4 +273,31 @@ test('photoreal humanoid planner exposes detailed facial landmarks and honest ei
   assert.deepEqual(profile.cameraSystem.orbitElevationDeg, [10, 25, 45]);
   assert.deepEqual(profile.cameraSystem.supportedProjectionModes, ['perspective', 'orthographic']);
   assert.equal(profile.cameraSystem.lockSubjectScaleAcrossDirections, true);
+});
+
+
+test('PixiJS export metadata reuses canonical atlas frame coordinates and rejects invalid pages', () => {
+  const packed = buildSpriteAtlas([
+    { id: 'hero_front', width: 32, height: 48 },
+    { id: 'hero_right', width: 32, height: 48 },
+    { id: 'hero_back', width: 32, height: 48 },
+  ], { maxSize: 128, maxPages: 1, padding: 2 });
+  assert.equal(packed.ok, true);
+  if (!packed.ok) return;
+  const exported = buildPixiSpritesheetManifest(packed.atlas, 0, 'hero-atlas.png');
+  assert.equal(exported.ok, true);
+  if (!exported.ok) return;
+  assert.equal(exported.manifest.meta.app, 'MungilEngine');
+  assert.equal(exported.manifest.meta.image, 'hero-atlas.png');
+  assert.deepEqual(Object.keys(exported.manifest.frames).sort(), [
+    'hero_back.png', 'hero_front.png', 'hero_right.png',
+  ]);
+  for (const source of packed.atlas.frames) {
+    const frame: PixiSpritesheetFrame | undefined = exported.manifest.frames[source.id + '.png'];
+    assert.deepEqual(frame?.frame, { x: source.x, y: source.y, w: source.width, h: source.height });
+  }
+  assert.deepEqual(buildPixiSpritesheetManifest(packed.atlas, 4, 'hero.png'), {
+    ok: false, error: 'ATLAS_PAGE_NOT_FOUND',
+  });
+  assert.equal(buildPixiSpritesheetManifest(packed.atlas, 0, 'bad\nname.png').ok, false);
 });
