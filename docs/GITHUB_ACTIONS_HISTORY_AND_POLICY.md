@@ -1,22 +1,25 @@
 # Current audit checkpoint — 24 December 2026
 
-**Canonical main:** `35d670ab8e85eff8f4c45212f7d506678f824678`.
+**Canonical main:** `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`.
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Android CI | [51396794585](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794585) | PASS |
-| Web & TypeScript CI | [51396794559](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794559) | FAIL — frozen Bun lockfile does not match current package.json overrides |
-| Cloud Run image smoke | [51396794573](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794573) | FAIL — same lockfile mismatch during Docker build |
-| GitHub Pages | [51396792145](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792145) | PASS |
-| Gradle dependency submission | [51396792906](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792906) | PASS |
+| Web & TypeScript CI | [51534441868](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441868) | FAIL — Bun 1.4.5 frozen install on Node 22/24/26 |
+| Cloud Run image build/smoke | [51534441895](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441895) | FAIL — same lockfile mismatch during Docker build |
+| Android CI | [51534441916](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441916) | Workflow success; Android build, instrumentation and API 21 jobs skipped by path classifier |
+| GitHub Pages | [51534439979](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439979) | PASS |
+| Gradle dependency submission | [51534439724](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439724) | PASS |
 
-The Web job log for job `158805399070` and Cloud Run job log for `158805399012` both identify Bun 1.4.5 frozen install failure: `overrides in package.json changed since bun.lock was saved`. The active override is `glob: 14.0.9`. Web test/type-check/build steps and container startup/HTTP smoke did not run after dependency installation failed. CodeQL and Dependency Review passed; do not describe those passes as a green Web workflow.
+The current `package.json` removed `@lmstudio/sdk`, but the root dependency list in `bun.lock` still includes it. The manifest also pins `glob: 14.0.9`; Bun 1.4.5 reports that overrides changed since the lockfile was generated. Unit tests, type-check, production build and Cloud Run HTTP smoke do not execute after dependency installation fails. Regenerate the lockfile with pinned Bun 1.4.5; never weaken frozen-lockfile enforcement or re-add a retired SDK to make CI pass.
 
-Open PRs: #677 (draft, semantic scan/full current checks outstanding) and #679 (draft, exact-head checks outstanding). Open issues: 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670. Production remains HOLD.
+## PR exact-head workflow checkpoint
 
-Next corrective action: regenerate `bun.lock` using pinned Bun 1.4.5 against the exact current manifest, inspect the dependency diff, then run frozen install, tests, type-check, production build and Cloud Run image smoke. Keep frozen-lockfile enforcement. No dependency or source change was made during this audit checkpoint.
+- **#679 head `5bd1a7c00b82916bec6a8c6728be9ec0f50fb424`:** Web [51537505039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537505039) and Cloud Run [51537504975](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537504975) fail at frozen-lockfile install. Android scope [51537505000](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537505000) succeeds; Android build/instrumentation/API 21 are skipped because no Android paths changed. CodeQL and Dependency Review pass.
+- **#680 head `970737e196f70d00b53d0f42fa17bb189c7aaddd`:** Web run [51537993825](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993825) was queued; Android workflow [51537993842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993842) completed successfully, subject to scope-based skips.
+- **#677 head `07235c0722d1449b94910e6a940e9fbf78f24fb2`:** only Gradle dependency submission is recorded as a successful exact-head check. Web/TypeScript, current Android and Cloud Run validation remain outstanding.
 
----
+Open PRs: #677, #679 and #680; all remain Draft. Open issues: 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670. Production remains HOLD.
+
 
 # GitHub Actions Development History and Canonical Workflow Policy
 
