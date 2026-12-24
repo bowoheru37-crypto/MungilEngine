@@ -31,7 +31,9 @@ test('ART_STYLE_TO_ENGINE maps every studio art style cleanly to a valid engine 
   assert.equal(ART_STYLE_TO_ENGINE.anime_cel, 'anime');
   assert.equal(ART_STYLE_TO_ENGINE.watercolor_hand, 'watercolor');
   assert.equal(ART_STYLE_TO_ENGINE.semi_realistic_pbr, 'realistis');
-  assert.equal(ART_STYLE_TO_ENGINE.lowpoly_3d, 'realistis');
+  assert.equal(ART_STYLE_TO_ENGINE.lowpoly_3d, 'lowpoly');
+  assert.equal(ENGINE_TO_ART_STYLE.lowpoly, 'lowpoly_3d');
+  assert.match(getArtStylePromptDirective('lowpoly'), /low-poly 3D game art/i);
 });
 
 test('buildTypedImagePrompt separates Scene environment framing from Sprite cutout framing', () => {
