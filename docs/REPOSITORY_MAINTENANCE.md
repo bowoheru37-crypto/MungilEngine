@@ -64,6 +64,17 @@ These are retained because they occupy distinct Android/browser/PWA resource rol
 
 A jscpd 4.0.5 scan was run on a working-tree snapshot based on `cd9299cb2ecee44c0a2b1986326cb2c713598d4b`, with the additional helper refactors applied locally. It covered 529 source/config files and 136,477 lines, reporting 65 clone pairs overall (748 duplicated lines; 0.55%). Filtering out test/spec paths left 32 candidate pairs; these are syntactic candidates, not confirmed semantic duplicates. The PR branch advanced after this scan, so these numbers are not an exact-current-head residual count. A fresh full scan and semantic classification on the latest PR head remain required. Do not claim that all source duplication has been eliminated, and do not merge platform-specific implementations merely because their code looks similar.
 
+### Exact-blob inventory — canonical main `1ae55f27c35845600f2c24ede68416104b40bb69` (24 December 2026)
+
+A non-truncated recursive Git tree contained 931 entries. Exact Git blob comparison found four duplicate-content groups:
+
+- `favicon.ico`, `public/favicon.ico`, and `dist/favicon.ico` (287,321 bytes each). The root-level `favicon.ico` had no tracked source/config reference; `index.html` explicitly links `/icons/mungil-192.png`, while `public/favicon.ico` remains available as the conventional static fallback and `dist/favicon.ico` is the generated Vite copy served from `DIST_DIR`. The unreferenced root-level copy is removed by the cleanup PR; retain the public source and generated distribution copy.
+- `app/src/main/res/drawable/img_hero_stage.jpg` and `public/assets/img_hero_stage.jpg` — retain both platform-specific packaged assets.
+- `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` — retain both Android resource IDs because `AndroidManifest.xml` references them separately as `android:icon` and `android:roundIcon`.
+- `public/apple-touch-icon.png` and `public/icons/mungil-192.png` — retain both paths because `index.html` and `public/sw.js` reference their distinct Apple-touch/PWA shell roles.
+
+This hash inventory proves byte identity only. It does not prove semantic source duplication, unused constructors, variable redundancy, licensing equivalence or safe platform replacement. No other binary, source or test file is deleted by this change. A fresh current-head AST/jscpd semantic scan is still required before claiming repository-wide source deduplication.
+
 ## 3. Safe branch retirement policy
 
 A branch may be deleted only when all conditions hold:
