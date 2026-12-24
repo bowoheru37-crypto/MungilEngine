@@ -75,6 +75,17 @@ A non-truncated recursive Git tree contained 931 entries. Exact Git blob compari
 
 This hash inventory proves byte identity only. It does not prove semantic source duplication, unused constructors, variable redundancy, licensing equivalence or safe platform replacement. No other binary, source or test file is deleted by this change. A fresh current-head AST/jscpd semantic scan is still required before claiming repository-wide source deduplication.
 
+### Current exact-blob inventory — canonical main `887fc672f06d5430f151b3b605204dc728fba6e1` (25 December 2026)
+
+A fresh, non-truncated recursive Git tree contains 936 entries (829 tracked blobs). Exact blob-hash comparison finds only two byte-identical groups:
+
+- `app/src/main/res/drawable/img_hero_stage.jpg` and `public/assets/img_hero_stage.jpg` (858,973 bytes). Keep both until Android and browser packaging are routed through one tested asset source; the current copies serve distinct platform paths.
+- `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml` (273 bytes). Keep both names because `AndroidManifest.xml` binds `android:icon` and `android:roundIcon` to distinct resource IDs, even though their adaptive-icon XML is currently identical.
+
+The generated `dist/favicon.ico` copy has been removed and `/dist/` is now ignored by Git. The canonical source `public/favicon.ico` remains; Vite and the Cloud Run Docker build regenerate the distribution output from source. The current Git tree contains no tracked `dist/` files.
+
+No other source, test, documentation, manifest or asset blobs are byte-identical in this tree snapshot. This is an exact-content result, not an AST or semantic duplication result: it does not prove that similarly implemented constructors or functions are redundant. Keep the remaining platform-specific assets until their references and build ownership are migrated and tested. A language-aware semantic clone scan is still required before claiming all source-level duplication has been eliminated.
+
 ## 3. Safe branch retirement policy
 
 A branch may be deleted only when all conditions hold:
