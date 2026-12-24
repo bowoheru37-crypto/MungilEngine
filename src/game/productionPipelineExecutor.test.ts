@@ -566,7 +566,7 @@ test('offline audio executor separates SFX, ambience, BGM and voice cue specific
   assert.equal(sfxReport.ok, true, JSON.stringify(sfxReport.records));
   assert.equal(sfxReport.records[0]?.verifiedArtifacts[0]?.format, 'wav');
   assert.match(sfxReport.records[0]?.summary ?? '', /coin SFX WAV/);
-  assert.ok((sfxReport.records[0]?.verifiedArtifacts[0]?.metrics.durationSec ?? Infinity) <= 0.72);
+  assert.ok((sfxReport.records[0]?.verifiedArtifacts[0]?.metrics?.durationSec ?? Infinity) <= 0.72);
 
   const bgmReport = await executeOne(bgmTask!, 'run_audio_bgm_routing');
   assert.equal(bgmReport.ok, true, JSON.stringify(bgmReport.records));
