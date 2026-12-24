@@ -3750,40 +3750,24 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 </label>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090d16]/80">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                    <span>Intent: <strong className="uppercase">{conceptPlanPreview.concept.intent}</strong></span>
-                    <span>Tasks: <strong>{conceptPlanPreview.promptTasks.length}</strong></span>
-                    <span>Graph: <strong>{conceptPlanPreview.assetGraph.nodes.length}n/{conceptPlanPreview.assetGraph.edges.length}e</strong></span>
-                    {conceptPipelineReport && (
-                      <span className={conceptPipelineReport.replayVerified ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}>
-                        Journal: {conceptPipelineReport.completedCount}/{conceptPipelineReport.records.length} ({conceptPipelineReport.replayVerified ? 'replay OK' : 'unverified'})
-                      </span>
-                    )}
-                  </div>
-                  {conceptPipelineBusy ? (
-                    <button
-                      type="button"
-                      onClick={() => conceptPipelineAbortRef.current?.abort()}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-[11px] font-bold text-white hover:bg-rose-500 cursor-pointer"
-                    >
-                      <Square className="h-3 w-3 fill-current" /> Cancel Pipeline
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleRunConceptPipeline()}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Run Pipeline DAG
-                    </button>
-                  )}
-                </div>
-                {conceptPlanPreview.assumptions.length > 0 && (
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    {conceptPlanPreview.assumptions[0]}
-                  </p>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {conceptPipelineBusy ? (
+                  <button
+                    type="button"
+                    onClick={() => conceptPipelineAbortRef.current?.abort()}
+                    aria-label="Cancel build"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-500 cursor-pointer"
+                  >
+                    <Square className="h-3 w-3 fill-current" /> Cancel
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleRunConceptPipeline()}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Prepare
+                  </button>
                 )}
               </div>
 
@@ -3791,13 +3775,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between">
                   <div className="min-w-0 text-xs">
                     <span className="font-semibold text-slate-900 dark:text-white">Engine Mode</span>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {gameGenEngine === 'ai_custom'
-                        ? 'Generates a unique playable HTML5 game via AI (auto-falls back offline).'
-                        : gameGenEngine === 'offline_genre'
-                          ? 'Instant 100% offline HTML5 generator matching prompt genre (Fighting, Racing, Shooter, Puzzle, Platformer).'
-                          : 'Offline built-in engine (Lantern Guardian / 3D Island Sandbox).'}
-                    </p>
+                    <p className="sr-only">Choose a game creation mode.</p>
                   </div>
                   <div className="inline-flex shrink-0 flex-wrap self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#101725] sm:self-auto" role="group" aria-label="Game generation engine mode">
                     <button
@@ -3886,7 +3864,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-200"
                 >
                   <p className="font-semibold">AI game generation could not complete</p>
-                  <p className="mt-1 text-[11px] opacity-90">{aiGenError}</p>
+                  <p className="mt-1 text-[11px] opacity-90">Please try again or choose another creation mode.</p>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -3916,23 +3894,12 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               {conceptFeedback && !aiGenError && !(conceptBusy && aiGenProgress) && (
                 <p role="status" aria-live="polite" className="text-[11px] text-slate-500 dark:text-slate-400">{conceptFeedback}</p>
               )}
-              {conceptPipelineReport?.records
-                .filter((record) => record.kind === 'model' && record.target === '3d_humanoid')
-                .map((record) => (
-                  <div key={record.taskId} className="min-w-0 rounded-lg border border-slate-200 bg-white/70 px-3 py-2 text-[11px] dark:border-slate-800 dark:bg-[#101725]/70" aria-live="polite">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                      <strong className={record.status === 'succeeded' ? 'text-emerald-600 dark:text-emerald-400' : record.status === 'failed' ? 'text-rose-500' : 'text-slate-600 dark:text-slate-300'}>
-                        Humanoid GLB · {record.status}
-                      </strong>
-                      {record.verifiedArtifacts.map((artifact) => (
-                        <span key={artifact.sha256} className="min-w-0 break-all font-mono text-slate-500 dark:text-slate-400">
-                          {artifact.format.toUpperCase()} · {(artifact.byteLength / 1024).toFixed(1)} KiB · SHA-256 {artifact.sha256.slice(0, 16)} · {artifact.artifactRef}
-                        </span>
-                      ))}
-                    </div>
-                    {record.summary && <p className="mt-1 break-words text-slate-500 dark:text-slate-400">{record.summary}</p>}
-                  </div>
-                ))}
+              {conceptPipelineReport?.records.some((record) => record.kind === 'model' && record.target === '3d_humanoid' && record.status === 'succeeded') && (
+                <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400">
+                  <span className="h-2 w-2 rounded-full bg-current" />
+                  Character model ready
+                </div>
+              )}
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
