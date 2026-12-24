@@ -32,15 +32,17 @@ function corruptPngDeflateChecksum(source: Uint8Array): Uint8Array {
 
 test('variation salt changes the actual sampler seed while exact replay remains deterministic', async () => {
   const seeds: number[] = [];
+  const prompts: string[] = [];
   const fetchMock: typeof fetch = async (_input, init) => {
-    const body = JSON.parse(String(init?.body)) as { seed: number };
+    const body = JSON.parse(String(init?.body)) as { seed: number; prompt: string };
     seeds.push(body.seed);
+    prompts.push(body.prompt);
     return new Response(JSON.stringify({ images: [Buffer.from(pngForSeed(body.seed)).toString('base64')] }), {
       status: 200, headers: { 'content-type': 'application/json' },
     });
   };
   const env = { STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860' };
-  const base = { provider: 'stable-diffusion-webui' as const, prompt: 'A unique lantern guardian', seed: 42, width: 512, height: 512 };
+  const base = { provider: 'stable-diffusion-webui' as const, promptProfile: 'image' as const, prompt: 'A unique lantern guardian', seed: 42, width: 512, height: 512 };
   const first = await generateImageWithProvider({ ...base, variationSalt: 1 }, env, fetchMock);
   const replay = await generateImageWithProvider({ ...base, variationSalt: 1 }, env, fetchMock);
   const remix = await generateImageWithProvider({ ...base, variationSalt: 2 }, env, fetchMock);
@@ -50,8 +52,32 @@ test('variation salt changes the actual sampler seed while exact replay remains 
   assert.equal(seeds[1], replay.seed);
   assert.equal(seeds[2], remix.seed);
   assert.equal(first.dataUrl, replay.dataUrl);
+  assert.notEqual(prompts[0], prompts[2], 'variation salt must reach the compiled creative direction, not only the sampler seed');
+  assert.match(prompts[0] ?? '', /CREATIVE VARIATION DIRECTION/);
   // The mock returns a fixed valid PNG; sampler-seed variation is asserted above.
   assert.notEqual(deriveImageVariationSeed(42, 1), deriveImageVariationSeed(42, 2));
+});
+
+test('omitted image variation salts are cryptographically fresh while explicit salts remain replayable', async () => {
+  const seeds: number[] = [];
+  const fetchMock: typeof fetch = async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as { seed: number };
+    seeds.push(body.seed);
+    return new Response(JSON.stringify({ images: [Buffer.from(png).toString('base64')] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  const env = { STABLE_DIFFUSION_WEBUI_URL: 'http://127.0.0.1:7860' };
+  const request = { provider: 'stable-diffusion-webui' as const, promptProfile: 'image' as const, prompt: 'A glass observatory above a coral sea', seed: 42, width: 512, height: 512 };
+  const first = await generateImageWithProvider(request, env, fetchMock);
+  const second = await generateImageWithProvider(request, env, fetchMock);
+  assert.notEqual(first.variationSalt, second.variationSalt);
+  assert.notEqual(first.seed, second.seed);
+  const replay = await generateImageWithProvider({ ...request, variationSalt: first.variationSalt }, env, fetchMock);
+  assert.equal(replay.seed, first.seed);
+  assert.equal(seeds[0], first.seed);
+  assert.equal(seeds[1], second.seed);
+  assert.equal(seeds[2], first.seed);
 });
 
 test('Stable Diffusion WebUI receives real prompt, negative prompt, dimensions and sampler controls', async () => {
