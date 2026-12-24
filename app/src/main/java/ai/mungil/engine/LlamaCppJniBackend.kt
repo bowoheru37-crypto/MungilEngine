@@ -6,7 +6,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,6 +68,7 @@ class LlamaCppJniBackend(
         if (handle.get() != 0L) return@withLock true
 
         val modelFile = store.verifiedModelFile(modelId) ?: return@withLock false
+        if (!store.hasSafeMemoryBudget(modelFile)) return@withLock false
         val nativeHandle = try {
             LlamaCppNative.nativeCreate()
         } catch (_: LinkageError) {
