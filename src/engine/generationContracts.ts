@@ -766,7 +766,7 @@ export function inspectAudioContainerBytes(
     return { ok: true, format: 'midi', byteLength: bytes.byteLength };
   }
   if (cleanMime === 'audio/flac') {
-    if (bytes.byteLength < 42 || ascii(0, 4) !== 'fLaC') {
+    if (bytes.byteLength < 42 || readAscii(bytes, 0, 4) !== 'fLaC') {
       return { ok: false, details: 'FLAC bytes missing valid fLaC header.' };
     }
     return { ok: true, format: 'flac', byteLength: bytes.byteLength };
