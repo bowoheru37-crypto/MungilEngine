@@ -155,7 +155,7 @@ The new audio code must pass exact-head Web/TypeScript CI and targeted WAV fixtu
 The user explicitly confirmed that GenQ is their own project and authorized direct copying, adaptation, consolidation and merging of its source code into the canonical MungilEngine repository. This authorization supersedes the earlier no-transplant restriction **for source the user owns**. The absence of a GenQ root `LICENSE` is therefore not treated as a prohibition on the owner's own source. It does not grant rights to third-party dependencies, copied snippets, model weights, training data, reference images, fonts, audio or other bundled assets; those remain separately subject to provenance and license checks.
 
 **Current inspected GenQ source:** `nakutaradanang-hash/GenQ`, `main` at `67ce51abe7958827ab47ca881dece2febefe2be1` (25 December 2026).  
-**Canonical MungilEngine integration base:** `main` at `97955617952c3d88aae932c6ebeb8e1537ecc59d` (25 December 2026).  
+**Canonical MungilEngine integration base:** `main` at `426eb213de6f20b71a777761f4159b414db09c4a` (25 December 2026; includes the immediately preceding GenQ audio integration).  
 **Integration policy:** merge unique behavior into existing owners; do not transplant GenQ's standalone app shell, package manifest, Bun lockfile, Firebase setup, persistence layer or duplicate engine modules. In particular, do not introduce a second local AI brain, semantic index, prompt router, memory database, generator pipeline, renderer, ZIP layer, WAV writer or FBX implementation.
 
 | GenQ capability | Canonical MungilEngine owner | Integration rule |
