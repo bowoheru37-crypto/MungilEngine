@@ -1,4 +1,5 @@
-import { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
+import { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE, getStyleSpec, mapArtStyleToEngineId } from './artStyles.ts';
+export { mapArtStyleToEngineId } from './artStyles.ts';
 import { buildCreativeVariationPlan, type CreativeVariationPlan } from './creativeVariation.ts';
 import { buildConstructiveDrawingPlan, type ConstructiveDrawingPlan } from './constructiveDrawing.ts';
 import { buildMungilProceduralKernel, type ProceduralKernelArtifact } from './proceduralKernel.ts';
@@ -146,10 +147,6 @@ const SKILL_TO_POSE: Record<SkillMovement, CharacterAnimState> = {
   heavy_slam: 'attack',
   ranged_volley: 'walk',
 };
-
-export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
-  return ART_STYLE_TO_ENGINE[style] ?? 'pixel';
-}
 
 function mixU32(x: number): number {
   let z = (x >>> 0) + 0x9e3779b9;
