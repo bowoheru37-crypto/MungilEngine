@@ -18,7 +18,7 @@
 ## Repository inventory and release
 
 - Open PRs: **0**. Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- Branch inventory: **731** across eight API pages; no branch deletion is approved by this inventory alone.
+- Branch inventory: **734** across eight API pages (seven pages of 100 and a final page of 34); no branch deletion is approved by this inventory alone.
 - Production: **HOLD**. Issue #110 remains the security/release blocker.
 - A workflow-level PASS does not mean every child job ran. Skipped Android jobs and unavailable live deployments must never be reported as passing.
 - GitHub Actions run pages remain the source of truth for job logs, timestamps and artifacts.
