@@ -30,6 +30,7 @@ struct Session {
     llama_context * context = nullptr;
     llama_batch_ext * batch = nullptr;
     const llama_vocab * vocab = nullptr;
+    std::string loaded_path;
     bool counted_as_active = false;
 
     ~Session() {
@@ -195,7 +196,11 @@ Java_ai_mungil_engine_LlamaCppNative_nativeLoad(JNIEnv * env, jobject, jlong han
     std::lock_guard<std::mutex> operation(session->operation_mutex);
     if (session->closing.load(std::memory_order_relaxed) ||
         session->cancelled.load(std::memory_order_relaxed)) return JNI_FALSE;
-    if (session->model != nullptr) return JNI_TRUE;
+    if (session->model != nullptr) {
+        if (session->loaded_path == path) return JNI_TRUE;
+        throw_java(env, "java/lang/IllegalStateException", "A different model is already resident in this native session.");
+        return JNI_FALSE;
+    }
 
     try {
         llama_model_params model_params = llama_model_default_params();
@@ -208,6 +213,7 @@ Java_ai_mungil_engine_LlamaCppNative_nativeLoad(JNIEnv * env, jobject, jlong han
             if (abort_requested(session.get())) return JNI_FALSE;
             throw std::runtime_error("llama.cpp could not load the verified GGUF model.");
         }
+        session->loaded_path = path;
         if (abort_requested(session.get())) return JNI_FALSE;
 
         llama_context_params context_params = llama_context_default_params();
