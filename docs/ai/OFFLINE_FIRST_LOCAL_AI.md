@@ -4,6 +4,13 @@
 **Status:** Architecture decision and implementation acceptance plan  
 **Scope:** Existing MungilEngine Android app, web app/PWA, and desktop development workflow.
 
+
+## Implementation update — 25 December 2026
+
+Phase 1 model storage/import and resumable downloads are merged in PRs #672 and #673. A Phase 2 Android native-runtime candidate is being implemented on `feat/android-llama-cpp-jni-runtime-2026-12-25`: llama.cpp is pinned to `8d72c26b8e9099e8e009ca94dad708e149171c0a`, built as a CPU-only JNI library for `arm64-v8a` and `x86_64`, with the application minimum still API 21. The candidate adds verified model-file access, a single-resident-model guard, available-memory headroom checks, bounded context/thread/output, chat-template formatting, seeded sampling, native cancellation and explicit unload.
+
+This is not yet an accepted runtime. Native CMake/NDK compilation, x86_64 instrumentation, API-21 install/launch, real-GGUF inference, airplane-mode behavior and physical low-memory profiling must pass before merge. No model weights are bundled. Issue #670 remains open.
+
 ## Decision
 
 Adopt a model-file-first, offline-first architecture. A user installs the MungilEngine runner, downloads or imports one compatible model artifact while online, and can then use local inference without an account, API key, cloud provider, or network connection. The model file is not bundled into the APK, repository, or web deployment.
@@ -129,14 +136,14 @@ The resumable downloader is now merged in PR #673. It stages partial transfers p
 
 1. Model storage/import and resumable HTTPS downloader: implemented on main; physical API-21 storage-exhaustion validation remains open.
 2. Mungil Language typed host-call contract: specify and conformance-test compatible versioned imports across existing Typed IR/C99/MBIN2/WASM owners without changing world ABI v1.
-3. Android native runtime: pin llama.cpp only after API-21 CPU-only NDK proof; implement the thin JNI backend, model lifecycle, cancellation, bounded memory/context/output, and cleanup.
+3. Android native runtime: validate the pinned CPU-only JNI candidate against API-21 build/install and instrumentation; retain the single model lifecycle, cancellation, bounded memory/context/output, and cleanup contract. The candidate branch is not accepted until exact-head checks pass.
 4. Studio model UI and lifecycle integration using the existing app owners.
 5. End-to-end offline prompt → validated GameSpec → existing asset/blueprint pipeline → preview/playtest, with network audit.
 6. Browser/PWA and desktop only after Android runtime and game-generation acceptance pass.
 
 Production remains HOLD until physical API-21 device acceptance, airplane-mode inference, and validated offline GameSpec/playtest gates pass.
 
-## Upstream API-floor verification gate (23 December 2026)
+## Pinned native-runtime candidate and API-floor verification gate (25 December 2026)
 
 The upstream llama.cpp Android guidance currently available for this integration is **not evidence of API-21 compatibility**:
 
@@ -149,6 +156,6 @@ References checked:
 - https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md
 - https://github.com/ggml-org/llama.cpp/blob/master/examples/llama.android/lib/build.gradle.kts
 
-**Required decision before pinning/vendor integration:** build a minimal CPU-only NDK target with the intended pinned llama.cpp revision and `ANDROID_PLATFORM=21`, then verify its transitive native dependencies and exported symbols against the NDK/API-21 runtime. Do not infer support from a successful compile against a newer API level. If the chosen upstream revision cannot pass API 21, isolate the incompatibility and evaluate a reviewed compatible revision or a documented fallback; do not silently raise the app minSdk.
+**Current candidate:** llama.cpp is pinned at `8d72c26b8e9099e8e009ca94dad708e149171c0a` and wired through one CPU-only JNI library. The Gradle native build targets API 21 and CI installs the pinned NDK/CMake versions. This is only a candidate: exact-head native build, Android packaging, instrumentation and API-21 install/launch must pass. Do not infer support from a successful compile against a newer API level. If the chosen revision cannot pass API 21, isolate the incompatibility and evaluate a reviewed compatible revision or a documented fallback; do not silently raise the app minSdk.
 
 The first integration target should remain a single JNI library with CPU-only inference, no OpenMP, no OpenSSL dependency, no global architecture-specific compiler flags, and runtime-safe CPU feature dispatch. Optional acceleration must be separate and capability-gated. This is a compatibility gate, not an implementation claim: no JNI runtime is considered delivered until exact-revision native build, Android packaging, instrumentation, and API-21 device evidence pass.
