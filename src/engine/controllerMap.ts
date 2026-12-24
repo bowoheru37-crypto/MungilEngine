@@ -3,6 +3,8 @@
  * The standard Gamepad API layout is kept consistent with runtime/deviceInput:
  * south/A = jump, east/B = dash, west/X = attack, north/Y = heal.
  */
+import { normalizeAxisDeadZone } from './runtime/core.ts';
+
 export type InputDevice = 'touch' | 'keyboard' | 'gamepad';
 export type InputBinding = Readonly<{ device: InputDevice; code: string; scale?: number }>;
 export type ActionBinding = Readonly<{ action: string; bindings: readonly InputBinding[] }>;
@@ -65,9 +67,7 @@ export function remapAction(
 
 export function normalizeAxis(value: number, deadzone: number): number {
   if (!Number.isFinite(value) || !Number.isFinite(deadzone) || deadzone < 0 || deadzone > 0.5) return 0;
-  const clamped = Math.max(-1, Math.min(1, value));
-  const magnitude = Math.abs(clamped);
-  return magnitude <= deadzone ? 0 : Math.sign(clamped) * ((magnitude - deadzone) / (1 - deadzone));
+  return normalizeAxisDeadZone(value, deadzone);
 }
 
 /**
