@@ -1,31 +1,31 @@
 # Current audit checkpoint — 24 December 2026
 
-**Canonical main:** `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`.
+**Canonical main:** `1ae55f27c35845600f2c24ede68416104b40bb69`.
 
 | Workflow / PR | Run | Result |
 |---|---:|---|
-| Main Cloud Run image + smoke | [51542170241](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170241) | PASS |
-| Main Android CI | [51542170409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170409) | Workflow pass; path scope determines Android build/instrumentation/API21 |
-| Main Web/TypeScript | [51542170302](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170302) | In progress at checkpoint |
-| PR #681 exact head | [51540332769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51540332769) | PASS — Node 22/24/26, tests, type-check, lint, build, audit and security scans |
+| Main Cloud Run image + smoke | [51543223959](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223959) | PASS |
+| Main Android CI | [51543223966](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223966) | PASS at workflow level; platform subjobs are path-scoped |
+| Main Web/TypeScript | [51543224015](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543224015) | In progress at checkpoint |
+| PR #681 exact head | [51540332769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51540332769) | PASS — Web Node 22/24/26, tests, type-check, lint, build, audit, security scans |
 | PR #681 Cloud Run | [51540332820](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51540332820) | PASS — image and HTTP smoke |
-| PR #679 exact head | [51541338020](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541338020) | PASS — Node 22/24/26 and CodeQL |
+| PR #679 exact head | [51541338020](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541338020) | PASS — Web Node 22/24/26 and CodeQL |
 | PR #679 Cloud Run | [51541338022](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541338022) | PASS — image and HTTP smoke |
-| PR #680 pre-refresh Web | [51542308732](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542308732) | PASS — Node 22/24/26 |
-| PR #680 pre-refresh Android | [51542308747](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542308747) | PASS at workflow level; docs-only path scope |
-| PR #677 previous head Web | [51541948364](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541948364) | FAIL — type-check found stale FLAC ASCII reader reference, fixed on newer head |
-| PR #677 previous head Cloud Run | [51541948425](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541948425) | PASS after duplicate UI import fix |
+| PR #677 final head Web | [51542639311](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542639311) | PASS — Node 22/24/26; 1,133 passed, 6 skipped; type-check/build/static analysis pass |
+| PR #677 final head Cloud Run | [51542639297](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542639297) | PASS — image and HTTP smoke |
+| PR #677 CodeQL / Dependency Review | [51542639311](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542639311) | PASS — all CodeQL child analyzers and Dependency Review |
+| PR #680 pre-final refresh | [51542960606](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542960606) | Web checks started/pending; refreshed final head still needs exact-head result |
 
-## Dependency/lockfile repair
+## Dependency/security repair
 
-PR #681 merged as `efffab09a99a2274bb1f8ab1a92e37c1eab9aafa`. Bun 1.4.5 frozen install and `bun audit` passed. The stale `@lmstudio/sdk` dependency was not restored. `@grpc/grpc-js` is pinned to `1.14.7`; exact-head Dependency Review passed.
+PR #681 merged as `efffab09a99a2274bb1f8ab1a92e37c1eab9aafa`. Bun 1.4.5 frozen install and `bun audit` passed. Stale `@lmstudio/sdk` was not restored. `@grpc/grpc-js` is pinned to `1.14.7`; exact-head Dependency Review passed.
 
-## PR inventory
+## Merge inventory
 
-- Merged: #681 dependency/lockfile security; #679 ComfyUI accepted-job cancellation.
-- Open: #677 code consolidation; #680 documentation status synchronization.
+- Merged: #681 dependency/lockfile security; #679 ComfyUI accepted-job cancellation; #677 runtime/shared-helper consolidation.
+- Open: #680 documentation status synchronization.
 - Open issues: 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- Production remains HOLD until #677 and #110 acceptance gates are complete.
+- Production remains HOLD until issue #110 and the remaining acceptance gates are closed.
 
 # GitHub Actions Development History and Canonical Workflow Policy
 
