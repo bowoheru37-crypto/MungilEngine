@@ -1,3 +1,4 @@
+import { clamp } from './runtime/core.ts';
 import type { CollisionShapeKind, EntityPhysicsConfig, PhysicsPresetId } from './types.ts';
 
 /**
@@ -242,10 +243,6 @@ export function groupHierarchyEntities<T extends HierarchyNodeLike>(
   return { ok: true, container };
 }
 
-function clampVal(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
-
 function satAxisSeparated(
   ax: number,
   ay: number,
@@ -336,8 +333,8 @@ export function checkEntityOverlap<T extends HierarchyNodeLike>(
     const dy = circleY - boxY;
     const localX = dx * cos + dy * sin;
     const localY = -dx * sin + dy * cos;
-    const nx = clampVal(localX, -hw, hw);
-    const ny = clampVal(localY, -hh, hh);
+    const nx = clamp(localX, -hw, hw);
+    const ny = clamp(localY, -hh, hh);
     const ox = localX - nx;
     const oy = localY - ny;
     return ox * ox + oy * oy <= circleR * circleR;

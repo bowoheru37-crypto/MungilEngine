@@ -1,4 +1,5 @@
 import { LoopOnce, LoopRepeat } from 'three';
+import { clamp } from './runtime/core.ts';
 /** Universal, renderer-independent movement/combat FSM plus a structural Three.js AnimationMixer adapter. */
 export type GameGenrePreset = 'action_rpg'|'open_world_survival'|'shooter_tps_fps'|'platformer_3d'|'fighting_arena'|'racing_vehicle'|'strategy_rts_sim'|'stealth_adventure';
 export type UniversalStateName =
@@ -28,7 +29,7 @@ export interface MovementStepResult { activeClip:string; normalizedTime:number; 
 export const MOVEMENT_MAX_STEP_SEC=.1, MOVEMENT_GRAVITY=18, MOVEMENT_JUMP_SPEED=7.2, MOVEMENT_BASE_SPEED=4.2;
 const COMBOS:readonly UniversalStateName[]=['attack_light_1','attack_light_2','attack_light_3'];
 const LOCOMOTION=new Set<UniversalStateName>(['idle','walk','run','sprint','crouch_walk','swim','fly_soar','vehicle_drive','vehicle_drift','mount_gallop']);
-const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+
 const inside=(t:number,w?:readonly [number,number])=>!!w&&t>=w[0]&&t<=w[1];
 function valid(c:EntityRuntimeController):boolean{return !!c&&typeof c.entityId==='string'&&!!c.entityId&&Object.hasOwn(UNIVERSAL_STATE_TABLE,c.currentState)&&Number.isFinite(c.stateElapsedSec)&&Number.isFinite(c.stateDurationSec)&&c.stateDurationSec>0&&Number.isFinite(c.yawRad)&&c.position?.length===3&&c.position.every(Number.isFinite)&&c.velocity?.length===3&&c.velocity.every(Number.isFinite)&&Number.isFinite(c.hp)&&Number.isFinite(c.maxHp)&&c.maxHp>0&&Number.isFinite(c.stamina)&&Number.isFinite(c.mana)&&Number.isInteger(c.comboStep)&&c.comboStep>=0;}
 export function createEntityRuntimeController(entityId:string,genre:GameGenrePreset,overrides:Partial<Omit<EntityRuntimeController,'entityId'|'genre'>>={}):EntityRuntimeController{
