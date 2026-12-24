@@ -835,8 +835,12 @@ async function defaultOfflineTaskExecutor(
             bytes.byteLength > ENGINE_GENERATION_LIMITS.maxArtifactBytes) {
           return { ok: false, errorCode: 'IMAGE_PROVIDER_OUTPUT_LENGTH_INVALID', retryable: false };
         }
+        const actualSha256 = await computeBytesSha256Hex(bytes);
+        if (!actualSha256 || (generated.sha256 && generated.sha256 !== actualSha256)) {
+          return { ok: false, errorCode: 'IMAGE_PROVIDER_SHA256_MISMATCH', retryable: false };
+        }
         const ref = sanitizeJournalToken(
-          'asset:provider:' + task.kind + ':' + task.id + ':' + generated.sha256.slice(0, 16),
+          'asset:provider:' + task.kind + ':' + task.id + ':' + actualSha256.slice(0, 16),
           'asset:provider:' + task.id,
           160,
         );
@@ -846,7 +850,7 @@ async function defaultOfflineTaskExecutor(
           rawArtifactBytes: [{ artifactRef: ref, format, bytes }],
           summary: 'Generated provider-backed ' + format.toUpperCase() + ' via ' +
             generated.provider + '/' + generated.model + ' (' + bytes.byteLength + 'B, SHA-256 ' +
-            generated.sha256 + ', seed ' + generated.seed + ').',
+            actualSha256 + ', seed ' + generated.seed + ').',
         };
       } catch (error) {
         const reason = error instanceof Error ? error.message : 'ONLINE_IMAGE_PROVIDER_FAILED';
