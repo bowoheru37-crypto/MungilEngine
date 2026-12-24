@@ -109,6 +109,8 @@ Do not load the entire repository into the model context. Retrieve only the rele
 
 Persist only stable, useful knowledge with provenance: approved design patterns, schema versions, benchmark corpus definitions, test outcomes and architecture decisions. Local learning is bounded retrieval memory, not automatic model training. Raw model output must not be silently promoted into trusted knowledge.
 
+The Studio's local generator memory follows this rule: only a successful production report can be offered for saving, and the user must explicitly choose **Save learning locally**. The snapshot stores bounded task/style/format/verification summaries and an artifact SHA-256 evidence reference, not raw prompts, image/audio/video bytes, credentials or unreviewed model output. The next matching compile retrieves at most three user-approved pattern entries as supporting context; explicit prompt, identity, camera, style, format and gameplay constraints always take precedence. Storage is browser-local and bounded; invalid/unavailable snapshots fail closed to curated knowledge.
+
 ## 8. Evaluation and continuous improvement
 
 Evaluate prompt workflow changes on a representative, versioned golden corpus. Include:
