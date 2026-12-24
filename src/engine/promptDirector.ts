@@ -231,7 +231,6 @@ export interface PromptDirectorPackage {
   openQuestions: string[];
 }
 
-const isRecord = isPlainRecord;
 
 function isText(value: unknown, max = 4_000): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= max;
@@ -261,13 +260,13 @@ export function validatePromptDirectorPackageDetailed(value: unknown): PromptDir
     if (issues.length < MAX_VALIDATION_ISSUES) issues.push(issue);
   };
 
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return { ok: false, issues: ['root: expected JSON object'] };
   }
-  if (!isRecord(value.gameplay)) push('gameplay: expected object');
-  if (!isRecord(value.recommendedSettings)) push('recommendedSettings: expected object');
-  if (!isRecord(value.visual)) push('visual: expected object');
-  if (!isRecord(value.audio)) push('audio: expected object');
+  if (!isPlainRecord(value.gameplay)) push('gameplay: expected object');
+  if (!isPlainRecord(value.recommendedSettings)) push('recommendedSettings: expected object');
+  if (!isPlainRecord(value.visual)) push('visual: expected object');
+  if (!isPlainRecord(value.audio)) push('audio: expected object');
   if (issues.length > 0) return { ok: false, issues };
 
   const settings = value.recommendedSettings as Record<string, unknown>;
@@ -312,7 +311,7 @@ export function validatePromptDirectorPackageDetailed(value: unknown): PromptDir
     push('visual.assetPrompts: expected 3..12 items');
   } else {
     visual.assetPrompts.forEach((asset, index) => {
-      if (!isRecord(asset) || !isText(asset.name, 120) || !ASSET_TYPES.has(String(asset.assetType)) ||
+      if (!isPlainRecord(asset) || !isText(asset.name, 120) || !ASSET_TYPES.has(String(asset.assetType)) ||
           !isText(asset.purpose, 500) || !isText(asset.positivePrompt) ||
           !isText(asset.negativePrompt) || !isText(asset.exportTarget, 240)) {
         push(`visual.assetPrompts[${index}]: invalid asset prompt contract`);
@@ -330,7 +329,7 @@ export function validatePromptDirectorPackageDetailed(value: unknown): PromptDir
     push('audio.soundEffects: expected 3..10 sound effect entries');
   } else {
     audio.soundEffects.forEach((effect, index) => {
-      if (!isRecord(effect) || !isText(effect.event, 120) || !isText(effect.prompt) ||
+      if (!isPlainRecord(effect) || !isText(effect.event, 120) || !isText(effect.prompt) ||
           !PRIORITIES.has(String(effect.priority))) {
         push(`audio.soundEffects[${index}]: invalid sound effect entry`);
       }
@@ -341,7 +340,7 @@ export function validatePromptDirectorPackageDetailed(value: unknown): PromptDir
     push('scenes: expected 2..8 scenes');
   } else {
     value.scenes.forEach((scene, index) => {
-      if (!isRecord(scene) || !isText(scene.name, 120) || !isText(scene.narrativePurpose, 500) ||
+      if (!isPlainRecord(scene) || !isText(scene.name, 120) || !isText(scene.narrativePurpose, 500) ||
           !isStringList(scene.gameplayBeats, 2, 5, 500) || !isText(scene.visualPrompt) ||
           !isText(scene.lighting, 500) || !isStringList(scene.audioCues, 1, 4, 300)) {
         push(`scenes[${index}]: invalid scene entry`);
@@ -368,14 +367,14 @@ export function validatePromptDirectorPackage(value: unknown): value is PromptDi
 }
 
 export function extractMetaResponseText(payload: unknown): string {
-  if (!isRecord(payload)) return '';
+  if (!isPlainRecord(payload)) return '';
   if (typeof payload.output_text === 'string' && payload.output_text.trim()) return payload.output_text.trim();
   if (!Array.isArray(payload.output)) return '';
   const chunks: string[] = [];
   for (const item of payload.output) {
-    if (!isRecord(item) || !Array.isArray(item.content)) continue;
+    if (!isPlainRecord(item) || !Array.isArray(item.content)) continue;
     for (const part of item.content) {
-      if (isRecord(part) && part.type === 'output_text' &&
+      if (isPlainRecord(part) && part.type === 'output_text' &&
           typeof part.text === 'string' && part.text.trim()) chunks.push(part.text.trim());
     }
   }
