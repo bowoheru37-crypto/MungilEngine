@@ -505,7 +505,8 @@ function inferStyleFromText(text: string): ArtStyleId {
   if (/(gothic|dark|dungeon|shadow|crypt|horror)/.test(lower)) return 'dark';
   if (/(anime|cel|manga|jrpg|visual novel|renpy)/.test(lower)) return 'anime';
   if (/(clay|pastel|cozy|farm|village)/.test(lower)) return 'clay';
-  if (/(lowpoly|low-poly|3d|unreal|unity|godot 3d)/.test(lower)) return 'realistis';
+  if (/(lowpoly|low-poly|faceted|polygonal)/.test(lower)) return 'lowpoly';
+  if (/(3d|unreal|unity|godot 3d|pbr|photoreal)/.test(lower)) return 'realistis';
   if (/(vector|flat|geometric)/.test(lower)) return 'vector';
   return 'pixel';
 }
