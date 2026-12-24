@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { convertObjToGlb } from '../engine/objToGlb';
+import * as THREE from 'three';
+import { convertObjToGlb, exportObjectToObjAscii, exportObjectToStlBinary, MUNGIL_MESH_EXPORT_LIMITS } from '../engine/objToGlb';
 import { preflightGltf } from '../engine/gltfPreflight';
 
 const TRIANGLE_OBJ = `o Triangle
@@ -107,4 +108,70 @@ test('reuses the canonical finite clamp for malformed MTL material channels', ()
     materials: Array<{ pbrMetallicRoughness: { baseColorFactor: number[] } }>;
   };
   assert.deepEqual(document.materials[0]!.pbrMetallicRoughness.baseColorFactor, [0.85, 0.85, 0, 1]);
+});
+
+test('exports transformed world-space scene geometry to bounded OBJ and binary STL', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0,
+    1, 0, 0,
+    0, 1, 0,
+  ], 3));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+  mesh.name = 'Hero Body';
+  mesh.position.set(2, 3, 4);
+  root.add(mesh);
+
+  const obj = exportObjectToObjAscii(root, 'Hero Scene');
+  assert.match(obj, /^# Hero_Scene — MungilEngine OBJ Export/m);
+  assert.match(obj, /^o Hero_Body$/m);
+  assert.match(obj, /^v 2\\.000000 3\\.000000 4\\.000000$/m);
+  assert.match(obj, /^vn 0\\.000000 0\\.000000 1\\.000000$/m);
+  assert.match(obj, /^f 1\\/\\/1 2\\/\\/1 3\\/\\/1$/m);
+
+  const stl = exportObjectToStlBinary(root);
+  assert.equal(stl.byteLength, 84 + 50);
+  const view = new DataView(stl.buffer, stl.byteOffset, stl.byteLength);
+  assert.equal(view.getUint32(80, true), 1);
+  assert.equal(view.getFloat32(92, true), 1);
+  assert.equal(view.getFloat32(96, true), 2);
+  assert.equal(view.getFloat32(100, true), 3);
+  assert.equal(view.getFloat32(104, true), 4);
+  geometry.dispose();
+  mesh.material.dispose();
+});
+
+test('OBJ and STL export reject non-finite geometry and degenerate triangles', () => {
+  const root = new THREE.Group();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0,
+    Number.NaN, 0, 0,
+    0, 1, 0,
+  ], 3));
+  root.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial()));
+  assert.throws(() => exportObjectToObjAscii(root), /MESH_EXPORT_VERTEX_NON_FINITE/);
+  assert.throws(() => exportObjectToStlBinary(root), /MESH_EXPORT_VERTEX_NON_FINITE/);
+  geometry.dispose();
+
+  const flatRoot = new THREE.Group();
+  const flatGeometry = new THREE.BufferGeometry();
+  flatGeometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0,
+    1, 0, 0,
+    2, 0, 0,
+  ], 3));
+  flatRoot.add(new THREE.Mesh(flatGeometry, new THREE.MeshBasicMaterial()));
+  assert.throws(() => exportObjectToObjAscii(flatRoot), /MESH_EXPORT_DEGENERATE_TRIANGLE/);
+  assert.throws(() => exportObjectToStlBinary(flatRoot), /MESH_EXPORT_DEGENERATE_TRIANGLE/);
+  flatGeometry.dispose();
+});
+
+test('mesh export limits are explicit and invalid empty roots fail closed', () => {
+  assert.equal(MUNGIL_MESH_EXPORT_LIMITS.maxVertices, 250_000);
+  assert.equal(MUNGIL_MESH_EXPORT_LIMITS.maxTriangles, 200_000);
+  assert.equal(MUNGIL_MESH_EXPORT_LIMITS.maxObjChars, 16 * 1024 * 1024);
+  assert.throws(() => exportObjectToObjAscii(new THREE.Group()), /MESH_EXPORT_GEOMETRY_MISSING/);
+  assert.throws(() => exportObjectToStlBinary(new THREE.Group()), /MESH_EXPORT_GEOMETRY_MISSING/);
 });
