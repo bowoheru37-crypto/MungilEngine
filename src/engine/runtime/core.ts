@@ -727,7 +727,7 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-/** Normalize a signed input axis using a radial dead-zone remap. */
+/** Normalize one signed input axis using a scalar dead-zone remap. */
 export function normalizeAxisDeadZone(value: number, deadZone: number): number {
   if (!Number.isFinite(value) || !Number.isFinite(deadZone) || deadZone < 0 || deadZone >= 1) return 0;
   const clamped = clamp(value, -1, 1);
