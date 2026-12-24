@@ -99,6 +99,12 @@ Never silently route a user to a paid provider when free-only mode is active. Ne
 - Normalize provider errors without leaking credentials, headers, internal URLs or sensitive payloads.
 - Support partial completion and resume only when the provider and artifact lifecycle make it safe.
 
+### 3.5.1 Run-scoped creative variation and reproducibility
+
+A new interactive production request must receive a fresh cryptographically random run ID unless the caller explicitly supplies one. Derive each task's creative seed from that logical run ID plus the stable task identity, target and prompt fingerprint. This makes two fresh runs of the same prompt eligible to explore different valid creative outputs while preserving exact replay when the same explicit run ID is reused. A resumed run must retain the original logical run ID for seed derivation even when its journal/run ID receives a resume suffix. Retries within one task/run must not silently change the seed; retry-specific sampler variation must be an explicit, bounded policy rather than accidental nondeterminism.
+
+Explicit user seeds and locked prompt constraints remain authoritative. Random variation may alter only unlocked design dimensions; it must never mutate character identity anchors, requested camera/projection, style, palette, required asset format, gameplay semantics or explicit exclusions. A different seed is not proof of a different or better image: compare decoded artifact hashes and perceptual/semantic QA, and retain the provider/model, effective seed, prompt/profile version and provenance with each artifact.
+
 ### 3.6 Artifact verification
 
 A provider-supplied URL, MIME label, byte count, checksum or `status: validated` is untrusted metadata until verified locally.
