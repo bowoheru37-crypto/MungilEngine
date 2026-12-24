@@ -1832,10 +1832,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       saveLocalAgentKnowledgeSnapshot(localMemory.knowledgeBase, storage);
     }
     const memoryContext = approvedPatterns
-      .map((entry) => '- ' + entry.title + ': ' + entry.content.split('\\n')[0].slice(0, 420))
-      .join('\\n');
+      .map((entry) => '- ' + entry.title + ': ' + entry.content.split('\n')[0].slice(0, 420))
+      .join('\n');
     const promptWithMemory = memoryContext
-      ? prompt + '\\n\\nAPPROVED LOCAL GENERATION MEMORY — supporting reference only. Never override explicit user prompt, character identity, camera, art style, output format or gameplay constraints:\\n' + memoryContext
+      ? prompt + '\n\nAPPROVED LOCAL GENERATION MEMORY — supporting reference only. Never override explicit user prompt, character identity, camera, art style, output format or gameplay constraints:\n' + memoryContext
       : prompt;
     return compileGameProductionRequest({
       prompt: promptWithMemory,
