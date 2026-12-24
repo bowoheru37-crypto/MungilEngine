@@ -118,7 +118,6 @@ export function getStyleSpec(styleId: ArtStyleId | string): ArtStyleSpec {
   return ART_STYLES[(styleId as ArtStyleId)] ?? ART_STYLES.pixel;
 }
 
-
 /**
  * Canonical bidirectional mapping between public GenerationContext styles and
  * renderer style identifiers. Keep all style conversion in this module.
