@@ -1,7 +1,7 @@
 import type { ArtStyleId } from './types.ts';
 import { ART_STYLES } from './artStyles.ts';
 import { isPromptClauseNegatedAt } from './conceptIntelligence.ts';
-import { fnv1a32Text, truncateCodePoints } from './runtime/core.ts';
+import { fnv1a32Text, splitMix32, truncateCodePoints } from './runtime/core.ts';
 
 export type ArtCameraPreset = 'portrait' | 'full-body' | 'three-quarter' | 'isometric' | 'orthographic' | 'wide-cinematic' | 'macro-detail';
 export type ArtPaletteDirection = 'warm-analogous' | 'cool-analogous' | 'complementary' | 'earth-muted' | 'high-key-pastel' | 'low-key-dramatic' | 'limited-accent' | 'naturalistic';
@@ -204,12 +204,7 @@ function fingerprint64(value: string): string {
 }
 
 /** Bijective 32-bit SplitMix finalizer for decorrelated, orthogonal axis selection. */
-function splitMix32(x: number): number {
-  let z = ((x >>> 0) + 0x9e3779b9) >>> 0;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
+
 
 /**
  * Selects an option from `values` using an independent cycle-seeded Fisher-Yates
