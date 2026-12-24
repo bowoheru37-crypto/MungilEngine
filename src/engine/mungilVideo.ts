@@ -594,3 +594,102 @@ export function parseMungilVideoSubtitles(content: string): MungilVideoSubtitleP
   }
   return { ok: true, cues: Object.freeze(cues) };
 }
+
+export interface MungilVideoEdlShot {
+  readonly id: string;
+  readonly durationMs: number;
+  readonly caption?: string;
+}
+
+export const MUNGIL_VIDEO_EDL_LIMITS = Object.freeze({
+  maxShots: 128,
+  maxTitleChars: 160,
+  maxOutputChars: 64 * 1024,
+  maxFps: 120,
+});
+
+/** Format frame counts as SMPTE non-drop-frame timecode. */
+function formatMungilSmpteTimecode(totalFrames: number, fps: number): string {
+  if (!Number.isSafeInteger(totalFrames) || totalFrames < 0 ||
+      !Number.isSafeInteger(fps) || fps < 1 || fps > MUNGIL_VIDEO_EDL_LIMITS.maxFps) {
+    throw new RangeError('VIDEO_EDL_TIMECODE_INVALID');
+  }
+  const totalSeconds = Math.floor(totalFrames / fps);
+  const frames = totalFrames % fps;
+  const hours = Math.floor(totalSeconds / 3_600);
+  const minutes = Math.floor(totalSeconds / 60) % 60;
+  const seconds = totalSeconds % 60;
+  return String(hours).padStart(2, '0') + ':' +
+    String(minutes).padStart(2, '0') + ':' +
+    String(seconds).padStart(2, '0') + ':' +
+    String(frames).padStart(2, '0');
+}
+
+/**
+ * Export a bounded linear shot list to CMX-style EDL interchange.
+ * Durations are stored as integer milliseconds and converted to non-drop-frame
+ * timecodes; captions are single-line comments and never affect edit timing.
+ */
+export function buildMungilVideoEdlText(
+  title: string,
+  shots: readonly MungilVideoEdlShot[],
+  fps = 30,
+): string {
+  if (typeof title !== 'string' || !title.trim() ||
+      title.length > MUNGIL_VIDEO_EDL_LIMITS.maxTitleChars ||
+      /[\u0000-\u001f\u007f]/.test(title)) {
+    throw new TypeError('VIDEO_EDL_TITLE_INVALID');
+  }
+  if (!Number.isSafeInteger(fps) || fps < 1 || fps > MUNGIL_VIDEO_EDL_LIMITS.maxFps) {
+    throw new RangeError('VIDEO_EDL_FPS_OUT_OF_RANGE');
+  }
+  if (!Array.isArray(shots) || shots.length < 1 || shots.length > MUNGIL_VIDEO_EDL_LIMITS.maxShots) {
+    throw new RangeError('VIDEO_EDL_SHOT_COUNT_OUT_OF_RANGE');
+  }
+
+  const lines = ['TITLE: ' + title.trim().toUpperCase(), 'FCM: NON-DROP FRAME', ''];
+  let cursorFrames = 0;
+  for (let index = 0; index < shots.length; index += 1) {
+    const shot = shots[index]!;
+    if (!shot || typeof shot.id !== 'string' || !shot.id.trim() ||
+        shot.id.length > 64 || /[\u0000-\u001f\u007f]/.test(shot.id)) {
+      throw new TypeError('VIDEO_EDL_SHOT_ID_INVALID');
+    }
+    if (!Number.isSafeInteger(shot.durationMs) ||
+        shot.durationMs < 500 || shot.durationMs > MUNGIL_VIDEO_MAX_SUBTITLE_DURATION_MS) {
+      throw new RangeError('VIDEO_EDL_SHOT_DURATION_INVALID');
+    }
+    if (shot.caption !== undefined &&
+        (typeof shot.caption !== 'string' || shot.caption.length > MUNGIL_VIDEO_MAX_SUBTITLE_TEXT_CHARS ||
+         /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(shot.caption.replace(/[\r\n\t]/g, ' ')))) {
+      throw new TypeError('VIDEO_EDL_CAPTION_INVALID');
+    }
+
+    const durationFrames = Math.max(1, Math.round((shot.durationMs * fps) / 1_000));
+    const startFrames = cursorFrames;
+    const endFrames = startFrames + durationFrames;
+    if (!Number.isSafeInteger(endFrames) ||
+        endFrames > Math.floor((MUNGIL_VIDEO_MAX_SUBTITLE_DURATION_MS * fps) / 1_000)) {
+      throw new RangeError('VIDEO_EDL_TOTAL_DURATION_EXCEEDED');
+    }
+    const event = String(index + 1).padStart(3, '0');
+    const clipName = shot.id.trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_.-]/gu, '_');
+    lines.push(
+      event + '  AX       V     C        ' +
+      formatMungilSmpteTimecode(0, fps) + ' ' +
+      formatMungilSmpteTimecode(durationFrames, fps) + ' ' +
+      formatMungilSmpteTimecode(startFrames, fps) + ' ' +
+      formatMungilSmpteTimecode(endFrames, fps),
+    );
+    lines.push('* FROM CLIP NAME: ' + clipName);
+    const caption = (shot.caption ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (caption) lines.push('* COMMENT: ' + caption);
+    cursorFrames = endFrames;
+  }
+
+  const output = lines.join('\n') + '\n';
+  if (output.length > MUNGIL_VIDEO_EDL_LIMITS.maxOutputChars) {
+    throw new RangeError('VIDEO_EDL_OUTPUT_TOO_LARGE');
+  }
+  return output;
+}
