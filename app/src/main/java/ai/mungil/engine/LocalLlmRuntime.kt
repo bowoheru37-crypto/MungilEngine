@@ -102,9 +102,13 @@ class LocalLlmCoordinator(
     suspend fun warmUpAndBenchmark(): LocalLlmBenchmark {
         stateRef.set(LocalLlmState.PROBING)
         try {
-            if (!backend.probe()) {
+            val available = withTimeoutOrNull(MAX_MODEL_LOAD_MS) { backend.probe() } ?: false
+            if (!available) {
                 stateRef.set(LocalLlmState.DISABLED)
-                return LocalLlmBenchmark(modelId, 0, 0, 0.0, false, "Local runtime/model is unavailable.")
+                return LocalLlmBenchmark(
+                    modelId, MAX_MODEL_LOAD_MS, 0, 0.0, false,
+                    "Local runtime/model is unavailable or model loading exceeded the deadline."
+                )
             }
             stateRef.set(LocalLlmState.NEEDS_BENCHMARK)
             val start = System.nanoTime()
@@ -176,6 +180,7 @@ class LocalLlmCoordinator(
     }
 
     companion object {
+        const val MAX_MODEL_LOAD_MS = 120_000L
         const val MAX_WARMUP_MS = 45_000L
         const val MAX_OUTPUT_CHARS = 16_384
     }
