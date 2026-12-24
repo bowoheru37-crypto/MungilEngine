@@ -265,6 +265,13 @@ export function stripUnsafeKeysDeep<T>(value: T, depth = 0): T {
   return out as T;
 }
 
+/** Extract a normalized extension from a slash-separated asset or archive path. */
+export function getFileExtension(path: string): string {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
 export function sanitizeAssetPath(rawPath: string): { valid: boolean; normalized: string; reason?: string } {
   if (typeof rawPath !== 'string') {
     return { valid: false, normalized: '', reason: 'Path must be a string' };
@@ -647,6 +654,11 @@ function parseHexNibble(code: number): number {
   return n >= 0 ? (n << 4) | n : -1;
 }
 
+/** Format RGB channel values as a clamped six-digit CSS hex color. */
+export function rgbToHex(r: number, g: number, b: number): string {
+  return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
+}
+
 export function parseHexRgb(
   hex: string,
   fallback: readonly [number, number, number] = [255, 167, 38]
@@ -712,7 +724,7 @@ export function writeHexRgbNorm(
 }
 
 export function clamp(value: number, min: number, max: number): number {
-  return value < min ? min : value > max ? max : value;
+  return Math.max(min, Math.min(max, value));
 }
 
 export function clampByte(value: number): number {
@@ -732,6 +744,13 @@ export function clampFinite(value: unknown, min: number, max: number, fallback: 
 export function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : fallback;
   return n < min ? min : n > max ? max : n;
+}
+
+/** Validate a shared printable ASCII secret without exposing or logging its value. */
+export function isValidPrintableAsciiSecret(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const normalized = value.trim();
+  return normalized.length >= 16 && normalized.length <= 512 && /^[!-~]+$/.test(normalized);
 }
 
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -754,20 +773,16 @@ export function isInt32(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) >= -0x8000_0000 && (value as number) <= 0x7fff_ffff;
 }
 
-export function readU32BE(bytes: Uint8Array, offset: number): number {
-  return (
-    ((bytes[offset]! << 24) |
-      (bytes[offset + 1]! << 16) |
-      (bytes[offset + 2]! << 8) |
-      bytes[offset + 3]!) >>>
-    0
-  );
-}
-
+/** Read unsigned 16-bit values with explicit byte order. */
 export function readU16LE(bytes: Uint8Array, offset: number): number {
   return (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8);
 }
 
+export function readU16BE(bytes: Uint8Array, offset: number): number {
+  return ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
+}
+
+/** Read an unsigned 32-bit little-endian value without signed overflow. */
 export function readU32LE(bytes: Uint8Array, offset: number): number {
   return (
     ((bytes[offset] ?? 0) |
@@ -778,13 +793,23 @@ export function readU32LE(bytes: Uint8Array, offset: number): number {
   );
 }
 
-export function readAscii(bytes: Uint8Array, offset: number, len: number): string {
-  let out = '';
-  const end = Math.min(bytes.length, offset + len);
-  for (let i = Math.max(0, offset); i < end; i += 1) {
-    out += String.fromCharCode(bytes[i]!);
-  }
-  return out;
+/** Read a bounded ASCII byte range. */
+export function readAscii(bytes: Uint8Array, offset: number, length: number): string {
+  if (!Number.isInteger(offset) || !Number.isInteger(length) || offset < 0 || length < 0) return '';
+  let result = '';
+  const end = Math.min(bytes.length, offset + length);
+  for (let index = offset; index < end; index += 1) result += String.fromCharCode(bytes[index]!);
+  return result;
+}
+
+export function readU32BE(bytes: Uint8Array, offset: number): number {
+  return (
+    ((bytes[offset]! << 24) |
+      (bytes[offset + 1]! << 16) |
+      (bytes[offset + 2]! << 8) |
+      bytes[offset + 3]!) >>>
+    0
+  );
 }
 
 export function hasUniqueStrings(values: readonly string[]): boolean {
@@ -801,6 +826,20 @@ export function isValidBase64(value: string): boolean {
   return value.length - padding > 0;
 }
 
+/** Decode base64 in Node and browser runtimes without duplicating conversion logic. */
+export function base64ToUint8(base64: string): Uint8Array {
+  // Buffer.from is intentionally permissive; enforce the same bounded alphabet/padding
+  // contract in Node and browsers before selecting the runtime-specific decoder.
+  if (base64 !== '' && !isValidBase64(base64)) {
+    throw new TypeError('Invalid base64 input.');
+  }
+  if (typeof Buffer !== 'undefined') return Uint8Array.from(Buffer.from(base64, 'base64'));
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
 export function uint8ToBase64(bytes: Uint8Array): string {
   if (typeof Buffer !== 'undefined') {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
@@ -813,19 +852,6 @@ export function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export function base64ToUint8(base64: string): Uint8Array {
-  if (typeof Buffer !== 'undefined') {
-    const buf = Buffer.from(base64, 'base64');
-    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength).slice();
-  }
-  const bin = atob(base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    out[i] = bin.charCodeAt(i);
-  }
-  return out;
-}
-
 export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -834,6 +860,12 @@ export function createAbortError(message = 'Operation aborted.'): Error {
   const err = new Error(message);
   err.name = 'AbortError';
   return err;
+}
+
+/** Encode UTF-8 text as base64 consistently in Node and older browser runtimes. */
+export function utf8ToBase64(value: string): string {
+  if (typeof Buffer !== 'undefined') return Buffer.from(value, 'utf8').toString('base64');
+  return btoa(unescape(encodeURIComponent(value)));
 }
 
 export function truncateCodePoints(value: string, maxCodePoints: number): string {

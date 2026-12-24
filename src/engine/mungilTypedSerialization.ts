@@ -10,6 +10,7 @@
  */
 
 import { computeChecksum } from './bytecode.ts';
+import { base64ToUint8, uint8ToBase64 } from './runtime/core.ts';
 import {
   decodeCompactProgramMGC1,
   encodeCompactProgramMGC1,
@@ -89,45 +90,23 @@ export interface TypedBundleRoundTripReport {
   readonly restoredExec: MungilIrExecutionResult | null;
 }
 
-const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
+/** Compatibility API backed by the shared runtime's canonical base64 encoder. */
 export function encodeBytesBase64(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i] ?? 0;
-    const b1 = i + 1 < bytes.length ? bytes[i + 1]! : 0;
-    const b2 = i + 2 < bytes.length ? bytes[i + 2]! : 0;
-    const triple = (b0 << 16) | (b1 << 8) | b2;
-    out += BASE64_ALPHABET[(triple >>> 18) & 0x3f];
-    out += BASE64_ALPHABET[(triple >>> 12) & 0x3f];
-    out += i + 1 < bytes.length ? BASE64_ALPHABET[(triple >>> 6) & 0x3f] : '=';
-    out += i + 2 < bytes.length ? BASE64_ALPHABET[triple & 0x3f] : '=';
-  }
-  return out;
+  return uint8ToBase64(bytes);
 }
 
+/**
+ * Preserve this bundle API's whitespace-tolerant, null-on-invalid contract while
+ * delegating byte conversion to the shared runtime implementation.
+ */
 export function decodeBytesBase64(input: string): Uint8Array | null {
   const clean = input.replace(/\s+/g, '');
-  if (clean.length === 0 || clean.length % 4 !== 0) return null;
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) return null;
-  let padding = 0;
-  if (clean.endsWith('==')) padding = 2;
-  else if (clean.endsWith('=')) padding = 1;
-  const outLen = (clean.length / 4) * 3 - padding;
-  const out = new Uint8Array(outLen);
-  let cursor = 0;
-  for (let i = 0; i < clean.length; i += 4) {
-    const c0 = BASE64_ALPHABET.indexOf(clean[i]!);
-    const c1 = BASE64_ALPHABET.indexOf(clean[i + 1]!);
-    const c2 = clean[i + 2] === '=' ? 0 : BASE64_ALPHABET.indexOf(clean[i + 2]!);
-    const c3 = clean[i + 3] === '=' ? 0 : BASE64_ALPHABET.indexOf(clean[i + 3]!);
-    if (c0 < 0 || c1 < 0 || c2 < 0 || c3 < 0) return null;
-    const triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
-    if (cursor < outLen) out[cursor++] = (triple >>> 16) & 0xff;
-    if (cursor < outLen) out[cursor++] = (triple >>> 8) & 0xff;
-    if (cursor < outLen) out[cursor++] = triple & 0xff;
+  if (clean.length === 0) return null;
+  try {
+    return base64ToUint8(clean);
+  } catch {
+    return null;
   }
-  return out;
 }
 
 function hasForbiddenKeysOrExcessDepth(value: unknown, depth = 0): string | null {

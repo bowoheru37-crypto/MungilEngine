@@ -1,5 +1,5 @@
 import { computeChecksum } from '../engine/bytecode';
-import { safeJsonStorageRead, safeJsonStorageWrite } from '../engine/runtime/core';
+import { clamp, safeJsonStorageRead, safeJsonStorageWrite } from '../engine/runtime/core';
 import { createInitialNpcState, evaluateWorldQuestState, stepNpcController } from './npcAi';
 import type {
   CraftingRecipe,
@@ -652,9 +652,9 @@ export function restoreSandboxWorldFromSlot(
   world.player.z = slot.player.z;
   world.player.yaw = slot.player.yaw;
   world.player.pitch = slot.player.pitch;
-  world.player.health = Math.max(1, Math.min(100, slot.player.health));
-  world.player.stamina = Math.max(0, Math.min(100, slot.player.stamina));
-  world.player.food = Math.max(0, Math.min(100, slot.player.food));
+  world.player.health = clamp(slot.player.health, 1, 100);
+  world.player.stamina = clamp(slot.player.stamina, 0, 100);
+  world.player.food = clamp(slot.player.food, 0, 100);
   world.player.biome = getRegionAt(world.player.x, world.player.z);
 
   world.inventory = { ...createEmptyInventory(), ...slot.inventory };

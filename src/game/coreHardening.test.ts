@@ -64,16 +64,26 @@ import {
   clampInt,
   fnv1a32BytesHex,
   fnv1a32Text,
+  getFileExtension,
   isPlainRecord,
+  isValidPrintableAsciiSecret,
   isValidBase64,
   parseHexRgb,
   parseHexRgba,
+  rgbToHex,
+  base64ToUint8,
+  readAscii,
+  readU16BE,
+  readU16LE,
+  readU32LE,
+  readU32BE,
   readBoundedResponseBytes,
   readBoundedResponseText,
   sanitizeAssetPath,
   stripUnsafeKeysDeep,
   truncateCodePoints,
   uint8ToBase64,
+  utf8ToBase64,
   writeHexRgbNorm,
 } from '../engine/runtime/core';
 import { formatBytes } from '../engine/runtime/domUtils';
@@ -555,6 +565,26 @@ test('disassembler fails closed for malformed register bytecode', () => {
   assert.ok(result.errors.some((error) => error.includes('reserved operand bits')));
 });
 
+test('shared binary readers decode bounded ASCII and little-/big-endian integers consistently', () => {
+  const bytes = new Uint8Array([0x34, 0x12, 0x78, 0x56, 0x34, 0x12, 0x41, 0x42]);
+  assert.equal(readU16LE(bytes, 0), 0x1234);
+  assert.equal(readU16BE(bytes, 0), 0x3412);
+  assert.equal(readU32LE(bytes, 2), 0x12345678);
+  assert.equal(readU32BE(bytes, 2), 0x78563412);
+  assert.equal(readAscii(bytes, 6, 4), 'AB');
+  assert.equal(readAscii(bytes, -1, 2), '');
+  assert.equal(readAscii(bytes, 0, -1), '');
+  assert.equal(readAscii(bytes, bytes.length, 1), '');
+});
+
+test('shared file-extension extraction is consistent for asset and archive paths', () => {
+  assert.equal(getFileExtension('sprites/hero.PNG'), 'png');
+  assert.equal(getFileExtension('models/hero.glb'), 'glb');
+  assert.equal(getFileExtension('README'), '');
+  assert.equal(getFileExtension('.gitignore'), '');
+  assert.equal(getFileExtension('folder.with.dot/file'), '');
+});
+
 test('Stage 1 hardening guards traversal, prototype keys, SVG/HTML obfuscation, and mesh OOM counts', () => {
   // Double-encoded path traversal must be rejected
   assert.equal(sanitizeAssetPath('%252e%252e/secret.txt').valid, false);
@@ -650,6 +680,8 @@ test('Stage 2 MungilAudioBus guards post-dispose calls, oversized audio payloads
 test('Stage 3 unified hex color helpers, FNV-1a helper, and heap-free crowd steering permutation invariance', () => {
   assert.deepEqual(parseHexRgb('#38bdf8'), [56, 189, 248]);
   assert.deepEqual(parseHexRgb('#fa2'), [255, 170, 34]);
+  assert.equal(rgbToHex(255, 128, 0), '#ff8000');
+  assert.equal(rgbToHex(-1, 300, 15.9), '#00ff0f');
   assert.deepEqual(parseHexRgba('#0f0', 180), [0, 255, 0, 180]);
   assert.deepEqual(parseHexRgb('not-hex'), [255, 167, 38]);
 
@@ -725,6 +757,9 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
   assert.equal(clamp(-5, 0, 10), 0);
   assert.equal(clamp(15, 0, 10), 10);
   assert.equal(clamp(4.5, 0, 10), 4.5);
+  assert.equal(clamp(5, 10, 0), 10);
+  assert.equal(clamp(Infinity, 0, 1), 1);
+  assert.equal(clamp(-Infinity, 0, 1), 0);
 
   assert.equal(clampByte(-3), 0);
   assert.equal(clampByte(300), 255);
@@ -734,8 +769,12 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
   assert.equal(clampFinite('4' as unknown as number, 1, 5, 3), 3);
   assert.equal(clampFinite(9, 1, 5, 3), 5);
   assert.equal(clampFinite(2.5, 1, 5, 3), 2.5);
+  assert.equal(clampFinite(Infinity, 0, 1, 0), 0);
 
   assert.equal(clampInt(4.9, 1, 10, 2), 4);
+  assert.equal(clampInt(999, 0, 254, 10), 254);
+  assert.equal(clampInt(Infinity, 16, 1280, 320), 320);
+  assert.equal(clampInt(2000, 16, 1280, 320), 1280);
   assert.equal(clampInt(Infinity, 1, 10, 2), 2);
   assert.equal(clampInt(-8, 1, 10, 2), 1);
 
@@ -753,6 +792,11 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
 
   const bytes = new Uint8Array([77, 117, 110, 103, 105, 108]);
   assert.equal(uint8ToBase64(bytes), 'TXVuZ2ls');
+  assert.equal(Buffer.from(utf8ToBase64('Mungil ✓'), 'base64').toString('utf8'), 'Mungil ✓');
+  assert.equal(utf8ToBase64(''), '');
+  assert.deepEqual(base64ToUint8('TXVuZ2ls'), bytes);
+  assert.deepEqual(Array.from(base64ToUint8('AAECA/8=')), [0, 1, 2, 3, 255]);
+  assert.deepEqual(base64ToUint8(''), new Uint8Array(0));
   assert.equal(fnv1a32BytesHex(bytes), 'a8dde9b1');
   assert.equal(fnv1a32Text('Mungil').toString(16).padStart(8, '0'), 'a8dde9b1');
   assert.notEqual(fnv1a32Text('Mungil'), fnv1a32Text('mungil'));
@@ -818,3 +862,15 @@ test('consolidated runtime/core utilities, bounded HTTP stream readers, domUtils
 
 
 
+
+
+test('shared printable ASCII secret validator enforces canonical length and character boundaries', () => {
+  assert.equal(isValidPrintableAsciiSecret(' 0123456789abcdef0123456789abcdef '), true);
+  assert.equal(isValidPrintableAsciiSecret('x'.repeat(15)), false);
+  assert.equal(isValidPrintableAsciiSecret('x'.repeat(16)), true);
+  assert.equal(isValidPrintableAsciiSecret('x'.repeat(512)), true);
+  assert.equal(isValidPrintableAsciiSecret('x'.repeat(513)), false);
+  assert.equal(isValidPrintableAsciiSecret('0123456789abcdef with space'), false);
+  assert.equal(isValidPrintableAsciiSecret('0123456789abcdef\nInjected: true'), false);
+  assert.equal(isValidPrintableAsciiSecret(undefined), false);
+});

@@ -17,7 +17,7 @@ import {
   type MungilCompiledImagePackage,
   type MungilImageAssetRole,
 } from './mungilImageCompiler.ts';
-import { clampByte, readU32BE } from './runtime/core.ts';
+import { base64ToUint8, clampByte, parseHexRgb, readU32BE, rgbToHex, uint8ToBase64 } from './runtime/core.ts';
 import {
   decodeBmpToRgba,
   inspectAndDecodeGifBytes,
@@ -100,15 +100,9 @@ export interface AutoCharacterSpriteSheetResult {
   compiledPackage: MungilCompiledImagePackage | null;
 }
 
-function toHexColor(r: number, g: number, b: number): string {
-  return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
-}
-
 function parseHexColor(hex: string): [number, number, number] | null {
-  const m = /^#([0-9a-fA-F]{6})$/.exec(hex.trim());
-  if (!m) return null;
-  const v = parseInt(m[1]!, 16);
-  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  const normalized = hex.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(normalized) ? parseHexRgb(normalized) : null;
 }
 
 function writeU32BE(buf: Uint8Array, offset: number, val: number): void {
@@ -224,17 +218,7 @@ export function encodeRgbaToPngDataUrl(
   rgba: Uint8Array | Uint8ClampedArray
 ): string {
   const png = encodeRgbaToPngBytes(width, height, rgba);
-  let base64: string;
-  if (typeof Buffer !== 'undefined') {
-    base64 = Buffer.from(png).toString('base64');
-  } else {
-    let bin = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < png.length; i += chunk) {
-      bin += String.fromCharCode(...png.subarray(i, i + chunk));
-    }
-    base64 = btoa(bin);
-  }
+  const base64 = uint8ToBase64(png);
   return `data:image/png;base64,${base64}`;
 }
 
@@ -245,15 +229,7 @@ export function decodeBase64DataUrlToBytes(
   if (!match) return null;
   const mime = match[1]!.toLowerCase();
   const b64 = match[2]!;
-  if (typeof Buffer !== 'undefined') {
-    return { mime, bytes: new Uint8Array(Buffer.from(b64, 'base64')) };
-  }
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i += 1) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return { mime, bytes };
+  return { mime, bytes: base64ToUint8(b64) };
 }
 
 async function inflateZlibStream(compressed: Uint8Array): Promise<Uint8Array | null> {
@@ -1090,7 +1066,7 @@ export function removeImageBackgroundRgba(
     removedPixelCount,
     foregroundPixelCount,
     foregroundRatio: Number((foregroundPixelCount / (w * h)).toFixed(4)),
-    backgroundColorHex: toHexColor(bgR, bgG, bgB),
+    backgroundColorHex: rgbToHex(bgR, bgG, bgB),
   };
 }
 
@@ -1226,7 +1202,7 @@ export function segmentImageObjects(
       pixelCount: reg.pixels.length,
       areaRatio,
       centroid: { x: cx, y: cy },
-      dominantColorHex: toHexColor(
+      dominantColorHex: rgbToHex(
         reg.sumR / reg.pixels.length,
         reg.sumG / reg.pixels.length,
         reg.sumB / reg.pixels.length

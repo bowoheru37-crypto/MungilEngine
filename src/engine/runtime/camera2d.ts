@@ -3,6 +3,8 @@
  * Camera x/y are the world-space top-left coordinates consumed by Canvas2D adapters.
  */
 
+import { clamp } from './core.ts';
+
 export interface Camera2DState {
   x: number;
   y: number;
@@ -44,7 +46,7 @@ function clampCameraAxis(
   if (max <= min) return min;
   const worldSize = max - min;
   if (viewportWorldSize >= worldSize) return min - (viewportWorldSize - worldSize) * 0.5;
-  return Math.max(min, Math.min(max - viewportWorldSize, position));
+  return clamp(position, min, max - viewportWorldSize);
 }
 
 /**
@@ -61,7 +63,7 @@ export function updateCamera2D(
   const viewportHeight = Math.max(1, finite(options.viewportHeight, 1));
   const minZoom = Math.max(0.05, finite(options.minZoom ?? 0.25, 0.25));
   const maxZoom = Math.max(minZoom, finite(options.maxZoom ?? 4, 4));
-  const zoom = Math.max(minZoom, Math.min(maxZoom, finite(current.zoom, 1)));
+  const zoom = clamp(finite(current.zoom, 1), minZoom, maxZoom);
   const x = finite(current.x, 0);
   const y = finite(current.y, 0);
   const targetX = finite(target.x, x + viewportWidth / (2 * zoom));
@@ -72,10 +74,10 @@ export function updateCamera2D(
     right: viewportWidth * 0.65,
     bottom: viewportHeight * 0.65,
   };
-  const left = Math.max(0, Math.min(viewportWidth, finite(deadZone.left, 0)));
-  const top = Math.max(0, Math.min(viewportHeight, finite(deadZone.top, 0)));
-  const right = Math.max(left, Math.min(viewportWidth, finite(deadZone.right, viewportWidth)));
-  const bottom = Math.max(top, Math.min(viewportHeight, finite(deadZone.bottom, viewportHeight)));
+  const left = clamp(finite(deadZone.left, 0), 0, viewportWidth);
+  const top = clamp(finite(deadZone.top, 0), 0, viewportHeight);
+  const right = clamp(finite(deadZone.right, viewportWidth), left, viewportWidth);
+  const bottom = clamp(finite(deadZone.bottom, viewportHeight), top, viewportHeight);
 
   const screenTargetX = (targetX - x) * zoom;
   const screenTargetY = (targetY - y) * zoom;
@@ -87,7 +89,7 @@ export function updateCamera2D(
   else if (screenTargetY > bottom) desiredY = targetY - bottom / zoom;
 
   const maxDelta = Math.max(0, finite(options.maxDeltaSeconds ?? 0.25, 0.25));
-  const dt = Math.max(0, Math.min(maxDelta, finite(deltaSeconds, 0)));
+  const dt = clamp(finite(deltaSeconds, 0), 0, maxDelta);
   const speed = Math.max(0, finite(options.smoothingSpeed ?? 12, 12));
   const alpha = speed === 0 ? 1 : 1 - Math.exp(-speed * dt);
   let nextX = x + (desiredX - x) * alpha;

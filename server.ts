@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { handleBase44Gateway } from './src/engine/base44Gateway.ts';
+import { readAscii } from './src/engine/runtime/core.ts';
 import express, { type ErrorRequestHandler, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { BoundedSlidingWindowRateLimitStore } from './src/engine/boundedRateLimitStore.ts';
@@ -364,7 +365,7 @@ function imageMatchesDeclaredMime(base64: string, mimeType: string): boolean {
     return prefix.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   }
   if (mimeType === 'image/jpeg') return prefix[0] === 0xff && prefix[1] === 0xd8 && prefix[2] === 0xff;
-  if (mimeType === 'image/webp') return prefix.toString('ascii', 0, 4) === 'RIFF' && prefix.toString('ascii', 8, 12) === 'WEBP';
+  if (mimeType === 'image/webp') return readAscii(prefix, 0, 4) === 'RIFF' && readAscii(prefix, 8, 4) === 'WEBP';
   return false;
 }
 

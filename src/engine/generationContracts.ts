@@ -2,7 +2,7 @@ import { isAdtsAacBytes, isMidiBytes } from './audio.ts';
 import { preflightGltf } from './gltfPreflight.ts';
 import { compileMungilSource } from './mungilLang.ts';
 import { buildEngineGenerationSystemPrompt } from './promptTemplates.ts';
-import { countCodePoints, isStrictOwnDataRecord as isRecord } from './runtime/core.ts';
+import { countCodePoints, isStrictOwnDataRecord as isRecord, readAscii } from './runtime/core.ts';
 
 /**
  * Canonical, provider-neutral request contract for the Mungil generation pipeline.
@@ -298,8 +298,6 @@ export type EngineArtifactByteVerification =
   | { ok: false; error: string };
 
 function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): boolean {
-  const ascii = (start: number, length: number): string =>
-    String.fromCharCode(...bytes.subarray(start, start + length));
   switch (format) {
     case 'json': {
       try {
@@ -308,10 +306,10 @@ function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): 
       } catch { return false; }
     }
     case 'png':
-      return bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === 'PNG' &&
+      return bytes.length >= 8 && bytes[0] === 0x89 && readAscii(bytes, 1, 3) === 'PNG' &&
         bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a;
     case 'webp':
-      return bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP';
+      return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WEBP';
     case 'svg': {
       try {
         const svg = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -325,7 +323,7 @@ function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): 
     case 'glb': {
       // A GLB header alone is not a valid container. Require a complete first JSON
       // chunk and validate every chunk boundary before accepting the container.
-      if (bytes.length < 24 || ascii(0, 4) !== 'glTF') return false;
+      if (bytes.length < 24 || readAscii(bytes, 0, 4) !== 'glTF') return false;
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       if (view.getUint32(4, true) !== 2 || view.getUint32(8, true) !== bytes.byteLength) return false;
       let offset = 12;
@@ -355,9 +353,9 @@ function hasArtifactSignature(format: EngineArtifactFormat, bytes: Uint8Array): 
       return offset === bytes.byteLength && chunkIndex >= 1 && jsonChunkValid;
     }
     case 'wav':
-      return bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE';
+      return bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WAVE';
     case 'ogg':
-      return bytes.length >= 4 && ascii(0, 4) === 'OggS';
+      return bytes.length >= 4 && readAscii(bytes, 0, 4) === 'OggS';
     case 'mg': {
       try {
         const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -726,8 +724,6 @@ export function inspectAudioContainerBytes(
     return { ok: false, details: 'Audio buffer empty or out of bounds.' };
   }
   const cleanMime = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
-  const ascii = (start: number, length: number): string =>
-    String.fromCharCode(...bytes.subarray(start, start + length));
 
   if (cleanMime === 'audio/wav' || cleanMime === 'audio/wave' || cleanMime === 'audio/x-wav') {
     const inspected = inspectGenerationArtifactStructureSync('wav', bytes);
@@ -742,7 +738,7 @@ export function inspectAudioContainerBytes(
       : { ok: false, details: inspected.details ?? 'Invalid Ogg container.' };
   }
   if (cleanMime === 'audio/mpeg' || cleanMime === 'audio/mp3') {
-    const hasId3 = ascii(0, 3) === 'ID3';
+    const hasId3 = readAscii(bytes, 0, 3) === 'ID3';
     const hasMpegSync = bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0;
     if (!hasId3 && !hasMpegSync) {
       return { ok: false, details: 'MP3 bytes missing ID3 tag or MPEG frame sync.' };
@@ -750,7 +746,7 @@ export function inspectAudioContainerBytes(
     return { ok: true, format: 'mp3', byteLength: bytes.byteLength };
   }
   if (cleanMime === 'audio/mp4' || cleanMime === 'audio/aac') {
-    const isFtyp = ascii(4, 4) === 'ftyp';
+    const isFtyp = readAscii(bytes, 4, 4) === 'ftyp';
     const isAdts = isAdtsAacBytes(bytes);
     if (!isFtyp && !isAdts) {
       return { ok: false, details: 'AAC/MP4 bytes missing ftyp box or ADTS sync.' };
@@ -770,7 +766,7 @@ export function inspectAudioContainerBytes(
     return { ok: true, format: 'midi', byteLength: bytes.byteLength };
   }
   if (cleanMime === 'audio/flac') {
-    if (bytes.byteLength < 42 || ascii(0, 4) !== 'fLaC') {
+    if (bytes.byteLength < 42 || readAscii(bytes, 0, 4) !== 'fLaC') {
       return { ok: false, details: 'FLAC bytes missing valid fLaC header.' };
     }
     return { ok: true, format: 'flac', byteLength: bytes.byteLength };
@@ -787,11 +783,9 @@ export function inspectVideoContainerBytes(
     return { ok: false, details: 'Video buffer empty or out of bounds.' };
   }
   const cleanMime = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
-  const ascii = (start: number, length: number): string =>
-    String.fromCharCode(...bytes.subarray(start, start + length));
 
   if (cleanMime === 'video/mp4') {
-    if (ascii(4, 4) !== 'ftyp') {
+    if (readAscii(bytes, 4, 4) !== 'ftyp') {
       return { ok: false, details: 'MP4 video bytes missing ISO-BMFF ftyp box.' };
     }
     return { ok: true, format: 'mp4', byteLength: bytes.byteLength };

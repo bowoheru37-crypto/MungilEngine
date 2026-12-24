@@ -33,6 +33,49 @@ function align4(value: number): number {
   return (value + 3) & ~3;
 }
 
+function accumulateTriangleNormals(
+  normals: Float32Array,
+  positions: ArrayLike<number>,
+  indices: ArrayLike<number>,
+): void {
+  for (let i = 0; i + 2 < indices.length; i += 3) {
+    const ia = indices[i]!;
+    const ib = indices[i + 1]!;
+    const ic = indices[i + 2]!;
+    const ax = positions[ia * 3]!, ay = positions[ia * 3 + 1]!, az = positions[ia * 3 + 2]!;
+    const bx = positions[ib * 3]!, by = positions[ib * 3 + 1]!, bz = positions[ib * 3 + 2]!;
+    const cx = positions[ic * 3]!, cy = positions[ic * 3 + 1]!, cz = positions[ic * 3 + 2]!;
+    const abx = bx - ax, aby = by - ay, abz = bz - az;
+    const acx = cx - ax, acy = cy - ay, acz = cz - az;
+    const nx = aby * acz - abz * acy;
+    const ny = abz * acx - abx * acz;
+    const nz = abx * acy - aby * acx;
+    normals[ia * 3] += nx;
+    normals[ia * 3 + 1] += ny;
+    normals[ia * 3 + 2] += nz;
+    normals[ib * 3] += nx;
+    normals[ib * 3 + 1] += ny;
+    normals[ib * 3 + 2] += nz;
+    normals[ic * 3] += nx;
+    normals[ic * 3 + 1] += ny;
+    normals[ic * 3 + 2] += nz;
+  }
+}
+
+function normalizeVertexNormals(normals: Float32Array, vertexCount: number): void {
+  for (let i = 0; i < vertexCount; i++) {
+    const offset = i * 3;
+    const length = Math.hypot(normals[offset]!, normals[offset + 1]!, normals[offset + 2]!);
+    if (length > 1e-8) {
+      normals[offset] /= length;
+      normals[offset + 1] /= length;
+      normals[offset + 2] /= length;
+    } else {
+      normals[offset + 1] = 1;
+    }
+  }
+}
+
 function encodeGlb(json: Record<string, unknown>, binary: Uint8Array): Uint8Array {
   const jsonBytes = new TextEncoder().encode(JSON.stringify(json));
   const jsonLength = align4(jsonBytes.byteLength);
@@ -322,36 +365,9 @@ function parseRichObjWithMaterials(
   const vertexCount = outPos.length / 3;
   const normals = new Float32Array(vertexCount * 3);
   for (const bucket of groupIndices.values()) {
-    for (let i = 0; i < bucket.length; i += 3) {
-      const ia = bucket[i]!;
-      const ib = bucket[i + 1]!;
-      const ic = bucket[i + 2]!;
-      const ax = outPos[ia * 3]!, ay = outPos[ia * 3 + 1]!, az = outPos[ia * 3 + 2]!;
-      const bx = outPos[ib * 3]!, by = outPos[ib * 3 + 1]!, bz = outPos[ib * 3 + 2]!;
-      const cx = outPos[ic * 3]!, cy = outPos[ic * 3 + 1]!, cz = outPos[ic * 3 + 2]!;
-      const abx = bx - ax, aby = by - ay, abz = bz - az;
-      const acx = cx - ax, acy = cy - ay, acz = cz - az;
-      const nx = aby * acz - abz * acy;
-      const ny = abz * acx - abx * acz;
-      const nz = abx * acy - aby * acx;
-      for (const index of [ia, ib, ic]) {
-        normals[index * 3] += nx;
-        normals[index * 3 + 1] += ny;
-        normals[index * 3 + 2] += nz;
-      }
-    }
+    accumulateTriangleNormals(normals, outPos, bucket);
   }
-  for (let i = 0; i < vertexCount; i++) {
-    const offset = i * 3;
-    const len = Math.hypot(normals[offset]!, normals[offset + 1]!, normals[offset + 2]!);
-    if (len > 1e-8) {
-      normals[offset] /= len;
-      normals[offset + 1] /= len;
-      normals[offset + 2] /= len;
-    } else {
-      normals[offset + 1] = 1;
-    }
-  }
+  normalizeVertexNormals(normals, vertexCount);
 
   return {
     positions: new Float32Array(outPos),
@@ -567,35 +583,8 @@ export function convertObjToGlb(
   }
 
   const normals = new Float32Array(mesh.vertexCount * 3);
-  for (let i = 0; i < mesh.triangleCount; i++) {
-    const ia = mesh.triangles[i * 3]!;
-    const ib = mesh.triangles[i * 3 + 1]!;
-    const ic = mesh.triangles[i * 3 + 2]!;
-    const ax = mesh.vertices[ia * 3]!, ay = mesh.vertices[ia * 3 + 1]!, az = mesh.vertices[ia * 3 + 2]!;
-    const bx = mesh.vertices[ib * 3]!, by = mesh.vertices[ib * 3 + 1]!, bz = mesh.vertices[ib * 3 + 2]!;
-    const cx = mesh.vertices[ic * 3]!, cy = mesh.vertices[ic * 3 + 1]!, cz = mesh.vertices[ic * 3 + 2]!;
-    const abx = bx - ax, aby = by - ay, abz = bz - az;
-    const acx = cx - ax, acy = cy - ay, acz = cz - az;
-    const nx = aby * acz - abz * acy;
-    const ny = abz * acx - abx * acz;
-    const nz = abx * acy - aby * acx;
-    for (const index of [ia, ib, ic]) {
-      normals[index * 3] += nx;
-      normals[index * 3 + 1] += ny;
-      normals[index * 3 + 2] += nz;
-    }
-  }
-  for (let i = 0; i < mesh.vertexCount; i++) {
-    const offset = i * 3;
-    const length = Math.hypot(normals[offset]!, normals[offset + 1]!, normals[offset + 2]!);
-    if (length > 1e-8) {
-      normals[offset] /= length;
-      normals[offset + 1] /= length;
-      normals[offset + 2] /= length;
-    } else {
-      normals[offset + 1] = 1;
-    }
-  }
+  accumulateTriangleNormals(normals, mesh.vertices, mesh.triangles);
+  normalizeVertexNormals(normals, mesh.vertexCount);
 
   const useUint32 = mesh.vertexCount > 65_535;
   const indices = useUint32 ? new Uint32Array(mesh.triangles) : new Uint16Array(mesh.triangles);

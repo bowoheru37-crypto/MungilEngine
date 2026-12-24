@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { getFreePort, waitForReady } from './helpers/local-http-server.mjs';
 import {
   fetchWithBackendFailover,
   getBackendFailoverState,
@@ -13,38 +13,6 @@ import {
 } from '../src/engine/backendConfig.ts';
 import { validateRuntimeHealthContract } from '../src/engine/canonicalContracts.ts';
 import { startMockUpstashRestServer } from './helpers/mock-upstash-rest.mjs';
-
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      const port = typeof addr === 'object' && addr ? addr.port : 0;
-      server.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
-}
-
-async function waitForReady(baseUrl, child, getLogs, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`Cloud Run backup server exited early (${child.exitCode}).\n${getLogs()}`);
-    }
-    try {
-      const res = await fetch(`${baseUrl}/api/health/ready`, { cache: 'no-store' });
-      if (res.status === 200) {
-        return;
-      }
-    } catch {
-      // Server still booting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error(`Timed out waiting for ${baseUrl}/api/health/ready.\n${getLogs()}`);
-}
 
 async function main() {
   resetBackendFailoverState();
@@ -135,7 +103,7 @@ async function main() {
   });
 
   try {
-    await waitForReady(backupUrl, backupChild, () => logs);
+    await waitForReady(backupUrl, backupChild, () => logs, 15_000, 'Cloud Run backup server exited early');
 
     // 1. Validate Cloud Run readiness contract directly.
     const directReady = await fetch(`${backupUrl}/api/health/ready`, { cache: 'no-store' });

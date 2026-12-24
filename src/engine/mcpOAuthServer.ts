@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { readBoundedResponseText } from './runtime/core.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 export const OAUTH_CODE_TTL_MS = 120 * 1000; // 2 minutes (OAuth 2.1 short-lived single-use auth code)
@@ -1180,9 +1181,7 @@ end
 return {1, raw}
 `;
 
-export interface UpstashMcpOAuthStoreOptions {
-  url: string;
-  token: string;
+export interface UpstashMcpOAuthStoreOptions extends UpstashRestConnectionOptions {
   encryptionKey: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -1199,19 +1198,13 @@ export class UpstashMcpOAuthStore implements McpOAuthStore {
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: UpstashMcpOAuthStoreOptions) {
-    const parsed = new URL(options.url);
-    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
-      throw new TypeError('OAuth Redis REST URL must be HTTPS without credentials, query or fragment.');
-    }
-    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
-      throw new TypeError('OAuth Redis REST token is invalid.');
-    }
+    const connection = resolveUpstashRestConnection(options, 'OAuth Redis REST');
     this.timeoutMs = options.timeoutMs ?? 1_500;
     if (!Number.isSafeInteger(this.timeoutMs) || this.timeoutMs < 100 || this.timeoutMs > 10_000) {
       throw new RangeError('OAuth Redis timeout must be between 100 and 10000ms.');
     }
-    this.url = parsed.toString().replace(/\/$/, '');
-    this.token = options.token.trim();
+    this.url = connection.url;
+    this.token = connection.token;
     this.encryptionKey = decodeOAuthEncryptionKey(options.encryptionKey);
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
@@ -1229,13 +1222,7 @@ export class UpstashMcpOAuthStore implements McpOAuthStore {
       if (Buffer.byteLength(serialized, 'utf8') > MAX_REDIS_RECORD_BYTES * 2) {
         throw new Error('Command payload exceeded limit');
       }
-      const response = await this.fetchImpl(this.url, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
-        body: serialized,
-        signal: AbortSignal.timeout(this.timeoutMs),
-        cache: 'no-store',
-      });
+      const response = await this.fetchImpl(this.url, createUpstashRestRequest(serialized, this.token, this.timeoutMs));
       if (!response.ok) throw new Error('Redis HTTP failure');
       const raw =
         (await readBoundedResponseText(response, MAX_REDIS_RESPONSE_BYTES, {

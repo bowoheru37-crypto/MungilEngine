@@ -1,4 +1,5 @@
 import type { GameBlueprint, SceneEntityNode } from '../engine/types';
+import { clampFinite } from '../engine/runtime/core.ts';
 import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -10,7 +11,7 @@ import {
 } from './bowoSim';
 
 const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
+  clampFinite(value, min, max, min);
 
 function sanitizePhysicsProfile(physics: SceneEntityNode['physics']): SceneEntityNode['physics'] {
   return {

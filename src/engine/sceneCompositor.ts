@@ -1,4 +1,5 @@
 import { ensureGlbBinaryFileReaderSupport } from "./gltfExportSupport.ts";
+import { base64ToUint8 } from './runtime/core.ts';
 import { preflightGltf } from "./gltfPreflight.ts";
 import {
   buildConstructiveDrawingPlan,
@@ -762,11 +763,7 @@ export async function compileSceneArtifact(
   if (comma < 0) throw new Error("SCENE_ENCODER_DATA_URL_INVALID");
   const format = dataUrl.startsWith("data:image/png") ? "png" : "svg",
     encoded = dataUrl.slice(comma + 1);
-  const binary =
-    typeof Buffer !== "undefined"
-      ? Buffer.from(encoded, "base64")
-      : Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-  const bytes = new Uint8Array(binary),
+  const bytes = base64ToUint8(encoded),
     sha256 = await computeBytesSha256Hex(bytes);
   if (!sha256) throw new Error("SCENE_ARTIFACT_HASH_UNAVAILABLE");
   const inspection = inspectGenerationArtifactStructureSync(

@@ -1,3 +1,5 @@
+export { base64ToUint8 } from './core.ts';
+
 /**
  * Shared safe DOM export/download helpers (browser-guarded).
  */

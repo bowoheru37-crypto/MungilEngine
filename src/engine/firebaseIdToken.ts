@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify, type JsonWebKey, type KeyObject } from 'node:crypto';
 import { isPlainRecord, readBoundedResponseText, stripUnsafeKeysDeep } from './runtime/core.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 /**
  * Server-side Firebase ID Token verifier (SecureToken RS256 JWKS + session revocation watermarks).
@@ -167,12 +168,10 @@ export class InMemoryFirebaseRevocationStore implements FirebaseRevocationWaterm
   }
 }
 
-function validateUpstashHttpsUrl(raw: string): string {
-  const parsed = new URL(raw);
-  if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
-  }
-  return parsed.toString().replace(/\/$/, '');
+export interface UpstashFirebaseRevocationStoreOptions extends UpstashRestConnectionOptions {
+  prefix?: string;
+  timeoutMs?: number;
+  ttlSeconds?: number;
 }
 
 /**
@@ -185,18 +184,10 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
   private readonly timeoutMs: number;
   private readonly ttlSeconds: number;
 
-  constructor(options: {
-    url: string;
-    token: string;
-    prefix?: string;
-    timeoutMs?: number;
-    ttlSeconds?: number;
-  }) {
-    this.url = validateUpstashHttpsUrl(options.url);
-    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
-      throw new TypeError('Upstash Redis REST token is invalid.');
-    }
-    this.token = options.token.trim();
+  constructor(options: UpstashFirebaseRevocationStoreOptions) {
+    const connection = resolveUpstashRestConnection(options);
+    this.url = connection.url;
+    this.token = connection.token;
     this.prefix = (options.prefix ?? 'mungil:fb-revoked').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64) || 'mungil:fb-revoked';
     this.timeoutMs = Math.max(100, Math.min(10_000, Math.floor(options.timeoutMs ?? 1_500)));
     // Retain revocation watermarks beyond standard Firebase refresh lifetime (14 days default)
@@ -211,17 +202,7 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
   private async execCommand<T>(command: unknown[]): Promise<T> {
     let response: Response;
     try {
-      response = await fetch(this.url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(command),
-        redirect: 'error',
-        signal: AbortSignal.timeout(this.timeoutMs),
-        cache: 'no-store',
-      });
+      response = await fetch(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
     } catch {
       throw new FirebaseTokenVerificationError(
         'FIREBASE_REVOCATION_UNAVAILABLE',
