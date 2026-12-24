@@ -4,7 +4,7 @@
  * (30s clip) and `lyria-3-pro-preview` (full track).
  */
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
-import { isPlainRecord, isValidBase64 } from './runtime/core.ts';
+import { base64ToUint8, isPlainRecord, isValidBase64 } from './runtime/core.ts';
 
 export const MUNGIL_MUSIC_MODELS = [
   'lyria-3-clip-preview',
@@ -54,19 +54,6 @@ const IMAGE_MIME_SET = new Set<MungilMusicImageMimeType>([
   'image/jpeg',
   'image/webp',
 ]);
-
-function decodeBase64ToBytes(base64: string): Uint8Array {
-  if (typeof Buffer !== 'undefined') {
-    const buf = Buffer.from(base64, 'base64');
-    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-  }
-  const binary = atob(base64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
-  }
-  return out;
-}
 
 export function normalizeMungilMusicRequest(input: unknown): MungilMusicValidation {
   if (!isPlainRecord(input)) {
@@ -263,7 +250,7 @@ export async function collectLyriaStreamResult(
         if (typeof rawData === 'string') {
           if (!rawData.trim()) continue;
           try {
-            bytes = decodeBase64ToBytes(rawData.trim());
+            bytes = base64ToUint8(rawData.trim());
           } catch {
             return {
               ok: false,

@@ -13,6 +13,7 @@
  */
 
 import { computeChecksum } from './bytecode.ts';
+import { base64ToUint8, clampInt } from './runtime/core.ts';
 import {
   computeProductionSchedule,
   type GameProductionCompileResult,
@@ -217,11 +218,6 @@ function isDeterministicFailureCode(code: string): boolean {
   return NON_RETRYABLE_ERROR_PREFIXES.some((prefix) => upper.startsWith(prefix) || upper === prefix);
 }
 
-function clampFiniteInt(value: number | undefined, fallback: number, min: number, max: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  return Math.max(min, Math.min(max, Math.floor(value)));
-}
-
 function hasConsistentVerifiedArtifacts(record: ProductionTaskExecutionRecord): boolean {
   if (!Array.isArray(record.verifiedArtifacts)) return false;
   if (record.verifiedArtifacts.length === 0) return record.totalVerifiedBytes === 0;
@@ -247,18 +243,6 @@ function sanitizeJournalToken(raw: string, fallback: string, maxLen: number): st
   const cleaned = raw.replace(/[^A-Za-z0-9._:-]/g, '_').replace(/^[^A-Za-z0-9]+/, '');
   const value = cleaned.length > 0 ? cleaned : fallback;
   return value.slice(0, maxLen);
-}
-
-function decodeBase64Universal(b64: string): Uint8Array {
-  if (typeof Buffer !== 'undefined') {
-    return Uint8Array.from(Buffer.from(b64, 'base64'));
-  }
-  const binary = atob(b64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
 }
 
 /**
@@ -510,7 +494,7 @@ async function defaultOfflineTaskExecutor(
           }
           const comma = generated.dataUrl.indexOf(',');
           if (comma < 0) return { ok: false, errorCode: 'SCENE_PROVIDER_DATA_URL_INVALID', retryable: false };
-          const bytes = decodeBase64Universal(generated.dataUrl.slice(comma + 1));
+          const bytes = base64ToUint8(generated.dataUrl.slice(comma + 1));
           const format: EngineArtifactFormat = generated.mimeType === 'image/png'
             ? 'png'
             : generated.mimeType === 'image/webp'
@@ -800,7 +784,7 @@ async function defaultOfflineTaskExecutor(
     });
     const b64Part = forged.dataUrl.split(',')[1] ?? '';
     const format: EngineArtifactFormat = forged.dataUrl.startsWith('data:image/svg+xml') ? 'svg' : 'png';
-    const bytes = decodeBase64Universal(b64Part);
+    const bytes = base64ToUint8(b64Part);
     const ref = sanitizeJournalToken(`asset:raster:${task.kind}:${forged.id}`, `asset:raster:${task.id}`, 160);
     return {
       ok: true,
@@ -1126,16 +1110,16 @@ export async function executeProductionPipeline(
     };
   }
 
-  const maxAttempts = clampFiniteInt(options.maxAttempts, 2, 1, 5);
-  const maxRepairAttemptsPerTask = clampFiniteInt(options.maxRepairAttemptsPerTask, 1, 0, 2);
-  const maxTotalArtifactBytes = clampFiniteInt(
+  const maxAttempts = clampInt(options.maxAttempts, 1, 5, 2);
+  const maxRepairAttemptsPerTask = clampInt(options.maxRepairAttemptsPerTask, 0, 2, 1);
+  const maxTotalArtifactBytes = clampInt(
     options.maxTotalArtifactBytes,
-    ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes,
     1024,
+    ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes,
     ENGINE_GENERATION_LIMITS.maxTotalArtifactBytes
   );
   const maxDurationMs = options.maxDurationMs !== undefined
-    ? clampFiniteInt(options.maxDurationMs, 1, 1, 600_000)
+    ? clampInt(options.maxDurationMs, 1, 600_000, 1)
     : undefined;
   const nowFn = options.nowMs ?? (() => Date.now());
   const executor: ProductionTaskExecutorFn = options.taskExecutor ?? ((t, ctx) =>

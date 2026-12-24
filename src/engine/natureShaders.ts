@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import { clamp } from './runtime/core.ts';
 
 export interface TerrainShaderOptions {
   /** Ambient crevice/cavity occlusion strength [0..1] (default 0.28). */
@@ -53,8 +54,8 @@ export function applyPhotorealisticTerrainShader(
   uniforms: NatureShaderUniforms,
   options: TerrainShaderOptions = {}
 ): void {
-  const cavityStrength = Math.max(0, Math.min(0.65, options.cavityStrength ?? 0.28));
-  const mossStrength = Math.max(0, Math.min(0.85, options.mossStrength ?? 0.46));
+  const cavityStrength = clamp(options.cavityStrength ?? 0.28, 0, 0.65);
+  const mossStrength = clamp(options.mossStrength ?? 0.46, 0, 0.85);
   const cacheKey = `mungil-nature-terrain-v2-${cavityStrength.toFixed(2)}-${mossStrength.toFixed(2)}`;
   material.customProgramCacheKey = () => cacheKey;
   material.onBeforeCompile = (shader) => {

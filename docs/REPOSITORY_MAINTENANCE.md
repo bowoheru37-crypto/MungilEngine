@@ -32,7 +32,39 @@ Several similarly named MungilLang math documents are intentionally separate: AB
 
 **Cleanup boundary:** no source, test, runtime asset, manifest, lockfile, workflow or contract version was deleted in this pass. Three redirect-only audit stubs with no unique historical facts were removed after redirecting their only live reference; their prior contents remain recoverable in Git history. No code-level duplicate constructor/variable cleanup is claimed; that requires language-aware reference and symbol analysis plus tests, not a filename/hash heuristic.
 
-## 2. Safe branch retirement policy
+## 2. Source and file redundancy audit — 23 December 2026
+
+The focused semantic consolidation is tracked in [PR #677](https://github.com/bowoheru37-crypto/MungilEngine/pull/677). Its current scope centralizes the proven duplicate runtime owners and shared helpers without deleting compatibility entry points:
+
+- SoA ECS and prepared MBIN2 VM now have canonical implementations; `runtime/zeroGc.ts` remains a compatibility re-export.
+- Google media redirect validation has one owner; the legacy module remains a compatibility re-export.
+- Base64 byte encoding and decoding now have one Node/browser-compatible `runtime/core.ts` owner used by media, music, scene, pipeline, Studio, asset staging and typed-bundle serialization (with a compatibility re-export from `runtime/domUtils.ts`); PNG data URLs, external-image cache decoding and SVG export also use the shared byte/UTF-8 encoders. The shared `utf8ToBase64` handles Node and older browser runtimes; typed-bundle's public whitespace-tolerant/null-on-invalid decoder contract is preserved. Byte formatting, RGB-to-hex formatting, file-extension extraction, Upstash REST URL/token format validation shared by the connection resolver and `serverSafety.ts` environment audit across quota, Provider Vault, production-run journal, Firebase revocation and MCP OAuth stores, binary integer readers and bounded ASCII extraction across storage/media, asset intake/staging, generation contracts, adaptive asset sniffing and server media signatures use shared utility owners; plain-record validation and numeric clamping also use shared owners. Gemini API keys and Upstash bearer tokens now share one printable-ASCII secret validator in `runtime/core.ts`. Camera2D, blueprint runtime adaptation, inspector grid/UI, archive progress, animation time, input buffering, nature shader options, tilemap opacity, sprite-atlas bounds, offline-video progress/dimensions, offline-music calculations, asset prefetch limits, level-editor brush radius, shard combo bounds and sandbox save restoration reuse the canonical `clamp`/`clampFinite`/`clampInt` primitives. `productionPipelineExecutor` now reuses `clampInt`; all four fallback values are within their bounds, preserving its prior flooring and fallback behavior. Keep `mungilStdMath.clamp` separate because its portable MungilLang ABI returns `null` for invalid inputs and is deliberately dependency-free. Per-pixel image/sprite loops and hot simulation loops retain inline clamps where a function call could regress low-end performance. `humanoidAnatomy.ts` now reuses the shared `isPlainRecord` and `clamp` instead of keeping local copies.
+- Android/Web platform adapters and domain-specific validation remain separate where their contracts or execution environments differ.
+- Cloud-save gameplay/settings updates now share one commit-and-persist owner while keeping their distinct sanitized record inputs.
+- Archive asset collection uses one progress reporter for accepted and rejected assets without changing skip reasons or progress text.
+- BMP bitfield mask validation, 3D scene-node transform writes, compiled-image persistence records, and canonical-envelope reference extraction each have one shared helper owner.
+- These are source-level deduplication changes; they do not collapse format-specific DIB offsets, structural versus relational contract validation, or IndexedDB/custom persistence boundaries.
+- RuntimeKernel normal and fault teardown now share one reverse-order resource-release owner while preserving the distinct final states.
+- OBJ-to-GLB paths now share triangle-normal accumulation and vertex-normal normalization for grouped and flat mesh inputs; the grouped material index traversal remains distinct.
+- Media decoder RGB hex parsing now reuses the canonical color parser rather than maintaining a duplicate parser.
+- Prompt builders share one priority/guardrail header constructor; prompt text and prioritized prompt IR retain their separate assembly paths.
+- Low/high shelf EQ coefficients share one parameterized biquad implementation with opposite shelf signs; the acoustic formulas remain mathematically distinct.
+- Bounded crowd-neighbor insertion now uses one in-place sorted insertion path for both initial fill and replacement, retaining the fixed scratch arrays and tie-breaking.
+- Local provider-vault save and clear operations share one auth-generation-aware status/error handler; the server-backed clear flow remains separate.
+- Cloud Run validation and failover smoke scripts share local port allocation and readiness polling through `scripts/helpers/local-http-server.mjs`, with their different early-exit messages preserved.
+- Upstash quota, Provider Vault, production-run journal and MCP OAuth stores now share the same bounded, non-redirecting POST request construction helper while retaining independent response bounds, transport injection and domain-specific error mapping. MCP OAuth can pass its already size-checked serialized payload without serializing twice.
+
+A fresh recursive Git tree inventory of canonical main at `1cff6d26d14fdc22bce57ae2aa71bb652bbebba4` contained 915 entries and was not truncated. Exact blob-hash comparison found three duplicate-content groups:
+
+- `app/src/main/res/drawable/img_hero_stage.jpg` and `public/assets/img_hero_stage.jpg`.
+- `app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml` and `ic_launcher_round.xml`.
+- `public/apple-touch-icon.png` and `public/icons/mungil-192.png`.
+
+These are retained because they occupy distinct Android/browser/PWA resource roles; identical bytes alone do not establish that their references, packaging or lifecycle can be unified safely. Git does not track empty directories, so folder-level review must use the tracked tree and references rather than assuming a physical empty-folder inventory.
+
+A jscpd 4.0.5 scan was run on a working-tree snapshot based on `cd9299cb2ecee44c0a2b1986326cb2c713598d4b`, with the additional helper refactors applied locally. It covered 529 source/config files and 136,477 lines, reporting 65 clone pairs overall (748 duplicated lines; 0.55%). Filtering out test/spec paths left 32 candidate pairs; these are syntactic candidates, not confirmed semantic duplicates. The PR branch advanced after this scan, so these numbers are not an exact-current-head residual count. A fresh full scan and semantic classification on the latest PR head remain required. Do not claim that all source duplication has been eliminated, and do not merge platform-specific implementations merely because their code looks similar.
+
+## 3. Safe branch retirement policy
 
 A branch may be deleted only when all conditions hold:
 
@@ -47,7 +79,7 @@ An open PR's head and base branches must be preserved even if their base commit 
 
 Never delete branches based on naming similarity, age, inactivity, or an assumption that a PR was merged. Protect all current open PR head/base refs.
 
-## 3. Guarded pruning helper
+## 4. Guarded pruning helper
 
 The repository helper `scripts/prune-merged-branches.sh` is dry-run by default. It checks direct commit ancestry and exact head-SHA matches from merged PRs targeting main, while protecting open PR head/base references. It refreshes main and branch refs and repeats the open-PR check before deletion.
 
@@ -70,7 +102,7 @@ bash scripts/prune-merged-branches.sh --include-backups --delete
 
 The helper does not force-delete divergent branches and cannot decide whether unique unmerged work should be discarded. Review its dry-run output before using `--delete`.
 
-## 4. Historical cleanup record
+## 5. Historical cleanup record
 
 The prior cleanup recorded 213 branch refs at its start, deleting 38 ancestor-merged refs and 47 exact squash-merged PR head refs, leaving 128 refs at that time. Seven PRs were open at that historical checkpoint. These counts are historical and must not be represented as current.
 
@@ -78,7 +110,7 @@ The earlier cleanup preserved divergent branches and backup refs not proven inte
 
 The previous maintenance report recorded `main` as unprotected. This maintenance process does not change branch protection or required checks.
 
-## 5. Historical audit snapshot — 7 December 2026, 16:56 WIB
+## 6. Historical audit snapshot — 7 December 2026, 16:56 WIB
 
 > Historical evidence only. Do not use these counts, branches, PRs or SHAs as current repository state. The live status is maintained in [Roadmap and Status](ROADMAP_AND_STATUS.md).
 
@@ -98,7 +130,7 @@ The previous maintenance report recorded `main` as unprotected. This maintenance
 - GitHub reports `main.protected=false`; this was not changed.
 - Release blockers separate from branch cleanup: PWA/Workbox resolves vulnerable/unsupported `glob@11.1.0` and an affected minimatch range; `bun.lock` is out of sync with `package.json`, and Web CI currently uses lockless npm installation with audit disabled. Issue #110's browser-origin authentication gap, PR #164's unverified Base44 auth/PAT contract and missing physical-device/production evidence remain. See `docs/ROADMAP_AND_STATUS.md`.
 
-## 6. File and asset deletion rules
+## 7. File and asset deletion rules
 
 - Preserve active source, tests, manifests, lockfiles, workflows and referenced public assets.
 - Preserve JSONL evaluation fixtures and model catalogs; they are data inputs, not duplicate narrative documents.
@@ -107,7 +139,7 @@ The previous maintenance report recorded `main` as unprotected. This maintenance
 - Do not treat identical hashes as proof that provenance, licensing or runtime ownership is identical.
 - Delete stale docs only after their unique decisions and technical facts are migrated into the canonical category files.
 
-## 7. Source-document migration map
+## 8. Source-document migration map
 
 | Prior material | Canonical destination |
 |---|---|

@@ -754,13 +754,26 @@ export class UserProviderKeyVaultManager {
 
   private async persistCurrentVault(): Promise<{ ok: boolean; error?: string }> {
     if (!this.user || !this.transport) return { ok: true };
-    const gen = this.authGeneration;
     const uid = this.user.uid;
+    const transport = this.transport;
     const snapshotToSave = sanitizeUserProviderVaultData(this.data);
+    return this.runLocalVaultMutation(
+      uid,
+      () => transport.saveVault(uid, snapshotToSave),
+      'Failed to save account API keys.',
+    );
+  }
+
+  private async runLocalVaultMutation(
+    uid: string,
+    operation: () => Promise<void>,
+    fallbackError: string,
+  ): Promise<{ ok: boolean; error?: string }> {
+    const gen = this.authGeneration;
     this.status = 'saving';
     this.emit();
     try {
-      await this.transport.saveVault(uid, snapshotToSave);
+      await operation();
       if (gen === this.authGeneration) {
         this.status = 'synced';
         this.lastSyncedAtIso = new Date().toISOString();
@@ -769,13 +782,13 @@ export class UserProviderKeyVaultManager {
       }
       return { ok: true };
     } catch (error) {
-      const msg = error instanceof Error ? error.message.slice(0, 240) : 'Failed to save account API keys.';
+      const message = error instanceof Error ? error.message.slice(0, 240) : fallbackError;
       if (gen === this.authGeneration) {
         this.status = 'error';
-        this.lastError = msg;
+        this.lastError = message;
         this.emit();
       }
-      return { ok: false, error: msg };
+      return { ok: false, error: message };
     }
   }
 
@@ -806,27 +819,13 @@ export class UserProviderKeyVaultManager {
     this.lastError = null;
     this.emit();
     if (!this.user || !this.transport) return { ok: true };
-    const gen = this.authGeneration;
-    this.status = 'saving';
-    this.emit();
-    try {
-      await this.transport.clearVault(this.user.uid);
-      if (gen === this.authGeneration) {
-        this.status = 'synced';
-        this.lastSyncedAtIso = new Date().toISOString();
-        this.lastError = null;
-        this.emit();
-      }
-      return { ok: true };
-    } catch (error) {
-      const msg = error instanceof Error ? error.message.slice(0, 240) : 'Failed to clear account API keys.';
-      if (gen === this.authGeneration) {
-        this.status = 'error';
-        this.lastError = msg;
-        this.emit();
-      }
-      return { ok: false, error: msg };
-    }
+    const uid = this.user.uid;
+    const transport = this.transport;
+    return this.runLocalVaultMutation(
+      uid,
+      () => transport.clearVault(uid),
+      'Failed to clear account API keys.',
+    );
   }
 
   /**
