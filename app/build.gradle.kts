@@ -6,6 +6,7 @@ plugins {
 }
 
 android {
+    ndkVersion = "29.0.14206865"
     sourceSets {
         getByName("test").resources.srcDir("../portable-core/tests")
         getByName("test").resources.srcDir("../contracts/canonical/v1/fixtures")
@@ -23,6 +24,15 @@ android {
         versionName = "7.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++17")
+                arguments += listOf("-DANDROID_STL=c++_shared")
+            }
+        }
     }
 
     buildTypes {
@@ -54,6 +64,13 @@ android {
                 "META-INF/versions/**",
                 "DebugProbesKt.bin"
             )
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
         }
     }
 
