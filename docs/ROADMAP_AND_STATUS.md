@@ -2,18 +2,21 @@
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Canonical main SHA:** `4620b1353f0810aaf1e981906745d2b017ebb085`  
-**Latest main commit:** `fix(audio): separate offline music, SFX, ambience and voice tasks` (24 December 2026, 21:46:47 UTC).  
+**Canonical main SHA:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb`  
+**Latest main commit:** `docs: synchronize live audit and repository status` (PR #737 squash merge).  
 **Authority:** this opening section owns live PR/issue/CI/release state. All dated sections below are historical evidence and must not override this inventory. Product direction and durable work-package acceptance remain in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
 
 ## Current GitHub inventory — verified 25 December 2026
 
-- **Audited main snapshot: 0 open PRs.** GitHub REST `GET /pulls?state=open` returned an empty collection before this documentation refresh was opened. This documentation-only synchronization is now tracked by [PR #737](https://github.com/bowoheru37-crypto/MungilEngine/pull/737); it is not a runtime/code PR. The previous #680-only snapshot is obsolete.
+- **Open PRs: 0.** GitHub REST `GET /pulls?state=open` returned an empty collection after PR #737 was merged. The previous #680-only snapshot is obsolete.
 - **Open issues: 13** — [#106](https://github.com/bowoheru37-crypto/MungilEngine/issues/106), [#110](https://github.com/bowoheru37-crypto/MungilEngine/issues/110), [#113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113), [#114](https://github.com/bowoheru37-crypto/MungilEngine/issues/114), [#121](https://github.com/bowoheru37-crypto/MungilEngine/issues/121), [#134](https://github.com/bowoheru37-crypto/MungilEngine/issues/134), [#183](https://github.com/bowoheru37-crypto/MungilEngine/issues/183), [#265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265), [#328](https://github.com/bowoheru37-crypto/MungilEngine/issues/328), [#353](https://github.com/bowoheru37-crypto/MungilEngine/issues/353), [#382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382), [#445](https://github.com/bowoheru37-crypto/MungilEngine/issues/445), [#670](https://github.com/bowoheru37-crypto/MungilEngine/issues/670).
 - The recent implementation stream on the audited main includes merged PRs through #736, including GenQ selective integrations, provider-backed generation, creative variation, Loomis constructive drawing, Pixi atlas export, spatial audio, offline model/JNI work, 3D OBJ/STL export, subtitle/EDL interchange, browser-safety fixes, build splitting and offline audio task routing. Merge/close status must be read from GitHub, not inferred from a branch name.
 - Repository metadata confirms default branch `main`, public visibility, and connected GitHub access with admin/push permission.
+- **Branches: 731** across eight GitHub REST pages. This is inventory debt, not a deletion list. No branch has been deleted: branch reachability, unique commits, open-PR references, backup purpose and diff impact must be checked before pruning.
 
-## Mainline CI and package evidence — exact SHA
+## Mainline CI and package evidence — audited main SHA
+
+Post-merge run [51676820990](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676820990) (Web/TypeScript) was still running at this checkpoint. Android workflow [51676821055](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676821055) completed successfully at workflow level; its Android build, instrumentation and API 21 jobs were path-skipped. Pages deployment [51676819665](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676819665) completed successfully. Do not transfer PR-head checks to the merge SHA.
 
 | Workflow | Run | Result | Important boundary |
 |---|---:|---|---|
@@ -27,11 +30,11 @@ Do not collapse workflow-level PASS into every child job passing. A skipped depl
 ## Current issue and release disposition
 
 - **#110 — SECURITY / RELEASE BLOCKER.** Production identity and authorization, cross-tenant negative tests, abuse/rate/billing controls, CSRF/edge behavior, multi-instance OAuth/Redis lifecycle, real secret/runtime injection and authenticated production health still require issue-level evidence. A CI pass or Redis PING is not proof of deployed multi-instance security.
-- **#670 — LOCAL AI ACCEPTANCE OPEN.** The mainline has since received GGUF/model-store, llama.cpp/JNI and offline generation work (including merged PRs #672 and #717 and subsequent follow-ups). The issue's acceptance checklist still requires reconciliation against current source, airplane-mode/no-network tests, API 21+ physical low-end device measurements, memory/thermal/OOM behavior and lifecycle evidence. Do not repeat implemented code; close only with verified acceptance evidence.
+- **#670 — LOCAL AI ACCEPTANCE OPEN.** PR #717 is merged and the single JNI backend is on main; however, post-merge Android build/instrumentation/API 21 jobs were skipped, so native mainline and device acceptance are still unproven. The mainline has since received GGUF/model-store, llama.cpp/JNI and offline generation work (including merged PRs #672 and #717 and subsequent follow-ups). The issue's acceptance checklist still requires reconciliation against current source, airplane-mode/no-network tests, API 21+ physical low-end device measurements, memory/thermal/OOM behavior and lifecycle evidence. Do not repeat implemented code; close only with verified acceptance evidence.
 - **#382 — PROMPT/GENERATION ACCEPTANCE OPEN.** Provider-backed task routing, GenQ creative variation and modality work have advanced through subsequent merged PRs. Reconcile the full production DAG, provider artifact verification, real credential-backed model comparisons, cancellation/failure recovery, playable output and visual-quality criteria against current main before marking complete.
-- **#445 — AI STUDIO PROVENANCE AUDIT OPEN.** Its previous 20 December/174-commit review is stale. Reconcile all mainline commits since its recorded baseline, including the recent GenQ integrations and exact file ownership/license boundaries. This checkpoint is not a claim that the entire delta received a file-by-file security review.
+- **#445 — AI STUDIO PROVENANCE AUDIT OPEN.** The 25 December continuation comment records that direct Google AI Studio workspace push/history records were not available; file-by-file provenance remains partial. Its previous 20 December/174-commit review is stale. Reconcile all mainline commits since its recorded baseline, including the recent GenQ integrations and exact file ownership/license boundaries. This checkpoint is not a claim that the entire delta received a file-by-file security review.
 - **#106, #113, #114, #121, #134, #183, #265, #328 and #353** remain open under their own acceptance criteria. Their descriptions contain older SHAs and historical states; update each only after mapping criteria to current code/tests, not by copying old status text.
-- **Branch inventory is incomplete.** The first branches API page returned 100 entries and included numerous historical/backup branches. No branch count, orphan count or safe-to-delete determination is claimed; inspect every page and compare each candidate to main/open work before pruning.
+- **Branch inventory: 731 across eight pages.** It includes many historical, feature, audit and backup branches. No branch count is treated as a stale-branch count; no branch is safe to delete until reachability, unique commits, PR references, backup intent and diff impact are reviewed.
 
 ## Consolidation and documentation ownership
 
