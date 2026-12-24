@@ -44,7 +44,6 @@ import {
   type ImageAssetKind,
 } from '../engine/studioImagePipeline';
 import type { ArtStyleId } from '../engine/types';
-import { base64ToUint8, formatBytes } from '../engine/runtime/domUtils';
 
 export interface GeneratedAssetsInspectorProps {
   conceptPrompt: string;
