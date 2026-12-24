@@ -886,8 +886,19 @@ async function defaultOfflineTaskExecutor(
       }
     }
 
-    const forged = createForgedImageFromPrompt({
+    // Offline generation must consume the same creative-direction contract as online
+    // providers. Keep the user prompt authoritative and append only secondary art direction.
+    const offlineCreativePlan = buildCreativeVariationPlan({
       prompt: task.prompt,
+      seed: seed >>> 0,
+      variationIndex: variationSalt,
+    });
+    const offlineVariationPrompt = task.prompt.length + 1_024 <= 16_384
+      ? task.prompt + '\n\nCREATIVE VARIATION DIRECTION: ' +
+        formatCreativeVariationBrief(offlineCreativePlan, { compact: true })
+      : task.prompt;
+    const forged = createForgedImageFromPrompt({
+      prompt: offlineVariationPrompt,
       seed,
       salt: variationSalt,
       size: 64,
