@@ -1,0 +1,51 @@
+name: Regenerate Bun lockfile (temporary recovery)
+
+on:
+  push:
+    branches:
+      - fix/regenerate-bun-lockfile-2026-12-24
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout recovery branch
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: true
+
+      - name: Set up pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Regenerate and verify lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun --version
+          bun install --lockfile-only
+          git diff --check
+          git diff --exit-code -- package.json
+          if git diff --quiet -- bun.lock; then
+            echo "Expected bun.lock to change after manifest reconciliation." >&2
+            exit 1
+          fi
+          bun install --frozen-lockfile --ignore-scripts
+
+      - name: Commit only bun.lock and remove temporary workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/regenerate-bun-lockfile.yml
+          git add bun.lock
+          git diff --cached --check
+          git diff --cached --stat
+          git commit -m "fix(deps): synchronize bun lockfile with package manifest"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
