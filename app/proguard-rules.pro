@@ -9,3 +9,6 @@
     @androidx.annotation.Keep *;
 }
 
+
+# JNI symbol names are resolved by the pinned native llama.cpp bridge.
+-keep class ai.mungil.engine.LlamaCppNative { *; }
