@@ -222,3 +222,61 @@ test('identical prompts with different salts yield unique prompts, signatures, a
   assert.notEqual(t1.variationSignature, t2.variationSignature);
   assert.notEqual(t1.dataUrl, t2.dataUrl);
 });
+
+test('all 13 art styles strictly override prompt keywords and produce distinct outputs for identical prompt and seed', async () => {
+  const { ALL_ART_STYLE_IDS } = await import('./artStyleFilter.ts');
+  const { generateProceduralIllustrationAsset } = await import('./studioImagePipeline.ts');
+  assert.equal(ALL_ART_STYLE_IDS.length, 13);
+
+  const prompt = 'Dramatic erupting volcano caldera at crimson sunset, thick oil';
+  const illSignatures = new Set<string>();
+  const sceneBytes = new Set<string>();
+  const texBytes = new Set<string>();
+
+  for (const styleId of ALL_ART_STYLE_IDS) {
+    const ill = generateProceduralIllustrationAsset({
+      prompt,
+      styleId,
+      seed: 2026,
+      salt: 1,
+      aspectRatio: '16:9',
+    });
+    assert.equal(
+      ill.renderingMode,
+      styleId === 'pixel' ? 'pixel-grid' : 'continuous',
+      `unexpected renderingMode for ${styleId}`,
+    );
+    illSignatures.add(`${ill.illustrationStyle}|${ill.rgba[0]},${ill.rgba[1]},${ill.rgba[2]}|${ill.rgba[Math.floor(ill.rgba.length / 2)]}`);
+
+    const scene = generateProceduralSceneAsset({
+      prompt: 'Ancient temple beside misty mountains',
+      styleId,
+      seed: 2026,
+      salt: 1,
+      aspectRatio: '16:9',
+      width: 128,
+      height: 72,
+    });
+    sceneBytes.add(`${scene.renderingMode}|${scene.rgba.slice(0, 64).join(',')}`);
+
+    const tex = generateProceduralTextureAsset({
+      prompt: 'Mossy ancient stone temple floor tiles',
+      styleId,
+      seed: 2026,
+      salt: 1,
+      size: 64,
+    });
+    texBytes.add(`${tex.renderingMode}|${tex.rgba.slice(0, 64).join(',')}`);
+  }
+
+  assert.equal(illSignatures.size, ALL_ART_STYLE_IDS.length, 'every engine art style must produce a distinct illustration');
+  assert.ok(sceneBytes.size >= 11, `expected distinct scene outputs across 13 styles, got ${sceneBytes.size}`);
+  assert.ok(texBytes.size >= 11, `expected distinct texture outputs across 13 styles, got ${texBytes.size}`);
+
+  // Specifically verify pixel, anime, realistis, clay, and lowpoly honor the chosen style even on an "oil" prompt.
+  assert.equal(generateProceduralIllustrationAsset({ prompt, styleId: 'pixel', seed: 42, salt: 1 }).illustrationStyle, 'pixel_art');
+  assert.equal(generateProceduralIllustrationAsset({ prompt, styleId: 'anime', seed: 42, salt: 1 }).illustrationStyle, 'anime_cel');
+  assert.equal(generateProceduralIllustrationAsset({ prompt, styleId: 'realistis', seed: 42, salt: 1 }).illustrationStyle, 'pbr_atmospheric');
+  assert.equal(generateProceduralIllustrationAsset({ prompt, styleId: 'clay', seed: 42, salt: 1 }).illustrationStyle, 'clay_diorama');
+  assert.equal(generateProceduralIllustrationAsset({ prompt, styleId: 'lowpoly', seed: 42, salt: 1 }).illustrationStyle, 'lowpoly_facet');
+});

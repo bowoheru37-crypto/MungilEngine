@@ -122,7 +122,7 @@ export const ART_STYLES: Record<ArtStyleId, ArtStyleSpec> = {
 };
 
 export function getStyleSpec(styleId: ArtStyleId | string): ArtStyleSpec {
-  return ART_STYLES[(styleId as ArtStyleId)] ?? ART_STYLES.pixel;
+  return ART_STYLES[(styleId as ArtStyleId)] ?? ART_STYLES.anime;
 }
 
 /**
@@ -161,5 +161,5 @@ export const ENGINE_TO_ART_STYLE: Readonly<Record<ArtStyleId, ArtStyle>> = Objec
 });
 
 export function mapArtStyleToEngineId(style: ArtStyle): ArtStyleId {
-  return ART_STYLE_TO_ENGINE[style] ?? 'pixel';
+  return ART_STYLE_TO_ENGINE[style] ?? 'anime';
 }

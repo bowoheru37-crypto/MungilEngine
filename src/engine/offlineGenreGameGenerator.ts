@@ -39,6 +39,7 @@ export interface OfflineGenreGameInput {
   artStyle?: string;
   seed?: number;
   variationSalt?: number;
+  genreOverride?: SupportedBlueprintGenre;
 }
 
 interface GenrePalette {
@@ -75,30 +76,38 @@ function derivePalette(div: ConceptDiversificationPackage, artStyle: string): Ge
     ocean_horizon: ['#0b192c', '#164e63', '#2dd4bf', '#172554', '#38bdf8'],
   };
   const sky = skyMap[div.weatherAtmosphere.backdropMotif] ?? skyMap.mountain_ridges!;
-  const isRetro = artStyle === 'retro_8bit' || artStyle === 'pixel_art';
+  const isRetro = artStyle === 'retro_8bit' || artStyle === 'pixel_art' || artStyle === 'retro_raycast';
   const primary = div.boundaries.lockedColorRgb
     ? `rgb(${div.boundaries.lockedColorRgb[0]},${div.boundaries.lockedColorRgb[1]},${div.boundaries.lockedColorRgb[2]})`
     : div.hudStyle.primaryHex;
   const hudBg =
-    div.hudStyle.frameStyle === 'brushed_gold'
-      ? 'rgba(30,22,12,0.88)'
-      : div.hudStyle.frameStyle === 'scroll_border'
-        ? 'rgba(28,18,16,0.9)'
-        : div.hudStyle.frameStyle === 'scanline_wire'
-          ? 'rgba(6,16,28,0.86)'
-          : 'rgba(10,15,28,0.82)';
+    artStyle === 'watercolor_hand'
+      ? 'rgba(46,38,34,0.82)'
+      : artStyle === 'clay_pastel'
+        ? 'rgba(42,36,56,0.86)'
+        : artStyle === 'dark_gothic'
+          ? 'rgba(12,10,16,0.92)'
+          : artStyle === 'cyberpunk_neon'
+            ? 'rgba(8,10,28,0.88)'
+            : div.hudStyle.frameStyle === 'brushed_gold'
+              ? 'rgba(30,22,12,0.88)'
+              : div.hudStyle.frameStyle === 'scroll_border'
+                ? 'rgba(28,18,16,0.9)'
+                : div.hudStyle.frameStyle === 'scanline_wire'
+                  ? 'rgba(6,16,28,0.86)'
+                  : 'rgba(10,15,28,0.82)';
   return {
-    skyTop: isRetro ? '#0a0d1a' : sky[0],
-    skyMid: sky[1],
-    skyBot: sky[2],
-    ground: sky[3],
-    groundEdge: sky[4],
+    skyTop: isRetro ? '#0a0d1a' : artStyle === 'clay_pastel' ? '#2c2540' : artStyle === 'dark_gothic' ? '#09090d' : artStyle === 'watercolor_hand' ? '#243044' : sky[0],
+    skyMid: artStyle === 'cyberpunk_neon' ? '#1e1b4b' : artStyle === 'clay_pastel' ? '#5c5470' : sky[1],
+    skyBot: artStyle === 'cyberpunk_neon' ? '#0891b2' : artStyle === 'clay_pastel' ? '#f4a261' : artStyle === 'dark_gothic' ? '#7c2d12' : artStyle === 'watercolor_hand' ? '#f5cac3' : sky[2],
+    ground: artStyle === 'dark_gothic' ? '#14141c' : artStyle === 'clay_pastel' ? '#3d3448' : sky[3],
+    groundEdge: artStyle === 'cyberpunk_neon' ? '#22d3ee' : artStyle === 'lowpoly_3d' ? '#34d399' : sky[4],
     accent: div.harmonicTriad.glowHex,
     primary,
     secondary: div.hudStyle.secondaryHex,
     hudBg,
-    hudText: '#f8fafc',
-    hudBorder: div.hudStyle.primaryHex,
+    hudText: artStyle === 'watercolor_hand' ? '#faf4ec' : '#f8fafc',
+    hudBorder: artStyle === 'cyberpunk_neon' ? '#22d3ee' : div.hudStyle.primaryHex,
     particle: div.weatherAtmosphere.particleKind === 'ember_sparks'
       ? '#fb923c'
       : div.weatherAtmosphere.particleKind === 'drifting_petals'
@@ -128,13 +137,30 @@ function isIndonesianPrompt(prompt: string): boolean {
 }
 
 function sharedCss(pal: GenrePalette, artStyle: string, hudFrame: string): string {
-  const radius = hudFrame === 'pixel_bevel' ? '0px' : hudFrame === 'chamfered' ? '4px' : '12px';
-  const pixelated = artStyle === 'pixel_art' || artStyle === 'retro_8bit' ? 'image-rendering:pixelated;' : '';
+  const radius =
+    (artStyle === 'pixel_art' || artStyle === 'retro_8bit' || hudFrame === 'pixel_bevel')
+      ? '0px'
+      : (artStyle === 'lowpoly_3d' || artStyle === 'isometric_tactical' || hudFrame === 'chamfered')
+        ? '4px'
+        : artStyle === 'clay_pastel'
+          ? '18px'
+          : '12px';
+  const pixelated = artStyle === 'pixel_art' || artStyle === 'retro_8bit' || artStyle === 'retro_raycast' ? 'image-rendering:pixelated;' : '';
+  const canvasFilter =
+    artStyle === 'watercolor_hand'
+      ? 'saturate(0.92) contrast(0.96);'
+      : artStyle === 'dark_gothic'
+        ? 'contrast(1.12) brightness(0.94);'
+        : artStyle === 'cyberpunk_neon'
+          ? 'saturate(1.22) contrast(1.08);'
+          : artStyle === 'clay_pastel'
+            ? 'saturate(0.95) brightness(1.04);'
+            : '';
   return `
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;width:100%;max-width:100vw;height:100%;overflow:hidden;touch-action:none;user-select:none;background:#070b14;color:${pal.hudText};font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 #wrap{position:relative;width:100%;height:100%;display:flex;flex-direction:column}
-canvas{display:block;width:100%;height:100%;${pixelated}}
+canvas{display:block;width:100%;height:100%;${pixelated}${canvasFilter ? `filter:${canvasFilter}` : ''}}
 .topbar{position:absolute;top:0;left:0;right:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;pointer-events:none;max-width:100%}
 .topbar button{pointer-events:auto;min-height:36px;min-width:36px;padding:4px 10px;border:1px solid ${pal.hudBorder};border-radius:${radius};background:${pal.hudBg};color:${pal.hudText};font-weight:700;font-size:12px;cursor:pointer}
 .badge{padding:4px 9px;border:1px solid ${pal.hudBorder};border-radius:${radius};background:${pal.hudBg};font-size:11px;font-weight:800;letter-spacing:.04em}
@@ -1511,7 +1537,7 @@ export function generateOfflineGenreGamePackage(input: OfflineGenreGameInput): A
       ? (input.variationSalt >>> 0)
       : allocateNonRepeatingEntropy('offline-game');
 
-  const genre = inferGenreFromPrompt(prompt);
+  const genre = input.genreOverride ?? inferGenreFromPrompt(prompt);
   const div = diversifyConceptPrompt({
     prompt,
     seed: baseSeed,

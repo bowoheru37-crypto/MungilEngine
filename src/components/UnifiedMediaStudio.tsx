@@ -37,7 +37,7 @@ import { ART_STYLES } from '../engine/artStyles';
 import { buildAllArtStyleFilterPreviews, synthesizeSceneThumbnailRgba } from '../engine/artStyleFilter';
 import { backendFetch, backendFetchOnce } from '../engine/backendConfig';
 const AccountAiKeysCard = React.lazy(() => import('./AccountAiKeysCard').then((m) => ({ default: m.AccountAiKeysCard })));
-import { base64ToUint8, uint8ToBase64 } from '../engine/runtime/core';
+import { base64ToUint8, fnv1a32Text, uint8ToBase64 } from '../engine/runtime/core';
 import { createMungilVideoSdk, MUNGIL_VIDEO_MAX_REFERENCE_IMAGES, MUNGIL_VIDEO_MAX_SOURCE_IMAGES_BASE64_CHARS, type MungilVideoRequest, type MungilVideoResolution } from '../engine/mungilVideo';
 import type { MungilMusicMode, MungilMusicModel } from '../engine/mungilMusic';
 import { OFFLINE_MUSIC_MODEL_ID, synthesizeOfflineMusicWav } from '../engine/offlineMusicSynth';
@@ -74,6 +74,8 @@ import {
   DEFAULT_GENERATION_CONTEXT,
   allocateVariationSalt,
   generateCompleteGameBlueprint,
+  inferGenreFromPrompt,
+  type SupportedBlueprintGenre,
 } from '../engine/generators';
 import {
   createForgedImageFromPrompt,
@@ -122,6 +124,33 @@ type ImageModelChoice = 'local-fast-raster' | 'gemini-3.1-flash-lite-image' | 'g
 type MusicModelChoice = typeof OFFLINE_MUSIC_MODEL_ID | MungilMusicModel;
 type VideoEngineChoice = typeof OFFLINE_VIDEO_MODEL_ID | 'gemini-omni-flash';
 type VideoContentKind = 'prompt' | 'blog_post' | 'script' | 'product_desc' | 'game_trailer';
+
+const GAME_GENRE_LABELS: Readonly<Record<SupportedBlueprintGenre, string>> = Object.freeze({
+  fighting: 'Fighting 1v1',
+  racing: 'Racing Circuit',
+  arcade_shooter: 'Arcade Shooter',
+  puzzle: 'Match-3 Puzzle',
+  platformer: 'Platformer',
+  action_rpg: 'Action RPG',
+  rhythm: 'Rhythm Beat',
+  tower_defense: 'Tower Defense',
+  stealth: 'Stealth Action',
+  tactical_isometric: 'Tactical Grid',
+  '3d_action_arena': 'Action Arena',
+});
+
+const GAME_GENRE_OPTIONS: ReadonlyArray<{ id: SupportedBlueprintGenre; label: string }> = [
+  { id: 'action_rpg', label: GAME_GENRE_LABELS.action_rpg },
+  { id: 'platformer', label: GAME_GENRE_LABELS.platformer },
+  { id: 'fighting', label: GAME_GENRE_LABELS.fighting },
+  { id: 'racing', label: GAME_GENRE_LABELS.racing },
+  { id: 'arcade_shooter', label: GAME_GENRE_LABELS.arcade_shooter },
+  { id: 'puzzle', label: GAME_GENRE_LABELS.puzzle },
+  { id: 'rhythm', label: GAME_GENRE_LABELS.rhythm },
+  { id: 'tower_defense', label: GAME_GENRE_LABELS.tower_defense },
+  { id: 'stealth', label: GAME_GENRE_LABELS.stealth },
+  { id: 'tactical_isometric', label: GAME_GENRE_LABELS.tactical_isometric },
+];
 
 const CAMERA_OPTIONS = [
   { label: 'Modular 8K Digital', value: 'modular 8K digital cinema camera' },
@@ -531,11 +560,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [carouselSource, setCarouselSource] = useState<'scene' | 'raster'>('scene');
   const carouselRef = useRef<HTMLDivElement | null>(null);
 
-  // --- Image Studio State (strictly separated Scene vs Sprite vs Illustration generators) ---
-  const [imageKind, setImageKind] = useState<ImageAssetKind>('sprite');
+  // --- Image Studio State (strictly separated Illustration vs Scene vs Sprite generators) ---
+  const [imageKind, setImageKind] = useState<ImageAssetKind>('illustration');
   const [illustrationStyle, setIllustrationStyle] = useState<'auto' | IllustrationStyleId>('auto');
   const [wildMode, setWildMode] = useState(true);
-  const [imagePrompt, setImagePrompt] = useState(SPRITE_PRESETS[0]!.prompt);
+  const [imagePrompt, setImagePrompt] = useState(ILLUSTRATION_PRESETS[0]!.prompt);
   const [imageModel, setImageModel] = useState<ImageModelChoice>('local-fast-raster');
   const [imageReferenceImages, setImageReferenceImages] = useState<AttachedMediaImage[]>([]);
   const imageReferenceUploadRef = useRef<HTMLInputElement | null>(null);
@@ -543,11 +572,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [lens, setLens] = useState<string>(LENS_OPTIONS[4].value);
   const [focalLengthMm, setFocalLengthMm] = useState<number>(35);
   const [aperture, setAperture] = useState<string>('f/1.4');
-  const [aspectRatio, setAspectRatio] = useState<'1:1' | '16:9' | '9:16' | '4:3' | '3:4'>('1:1');
+  const [aspectRatio, setAspectRatio] = useState<'1:1' | '16:9' | '9:16' | '4:3' | '3:4'>(ILLUSTRATION_PRESETS[0]!.aspect);
   const [geminiSize, setGeminiSize] = useState<'512' | '1K' | '2K' | '4K'>('1K');
   const [localSize, setLocalSize] = useState<64 | 128 | 256>(256);
-  const [transparentBg, setTransparentBg] = useState(true);
-  const [targetSlot, setTargetSlot] = useState<LiveGameplaySlotId>('2d_hero');
+  const [transparentBg, setTransparentBg] = useState(ILLUSTRATION_PRESETS[0]!.transparent);
+  const [targetSlot, setTargetSlot] = useState<LiveGameplaySlotId>(ILLUSTRATION_PRESETS[0]!.slot);
   const [seed, setSeed] = useState(() => allocateNonRepeatingEntropy('image-seed'));
   const [salt, setSalt] = useState(() => nextForgeSalt());
   const [imageBusy, setImageBusy] = useState(false);
@@ -555,25 +584,24 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeRaster, setActiveRaster] = useState<ActiveRasterState>(() => {
-    const initial = generateProceduralSpriteAsset({
-      prompt: SPRITE_PRESETS[0]!.prompt,
+    const initial = generateProceduralIllustrationAsset({
+      prompt: ILLUSTRATION_PRESETS[0]!.prompt,
       styleId: activeStyleId,
       seed,
       salt,
-      size: isPixelArtStyleId(activeStyleId) ? 64 : 256,
+      aspectRatio: ILLUSTRATION_PRESETS[0]!.aspect,
     });
     return {
       id: initial.id,
-      label: initial.forgedAsset.variantSignature || 'Hero Sprite',
+      label: initial.variationDirection || ILLUSTRATION_PRESETS[0]!.label,
       prompt: initial.prompt,
       width: initial.width,
       height: initial.height,
       rgba: initial.rgba,
       dataUrl: initial.dataUrl,
       sourceLabel: initial.sourceLabel,
-      kind: 'sprite',
+      kind: 'illustration',
       renderingMode: initial.renderingMode,
-      forgedAsset: initial.forgedAsset,
     };
   });
 
@@ -738,7 +766,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
   // --- Game Concept Studio State ---
   const [conceptPrompt, setConceptPrompt] = useState('Lantern Guardian defending misty bamboo sanctum');
-  const [conceptStyle, setConceptStyle] = useState<ArtStyle>(() => ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art');
+  const [conceptGenre, setConceptGenre] = useState<'auto' | SupportedBlueprintGenre>('auto');
+  const [conceptStyle, setConceptStyle] = useState<ArtStyle>(() => ENGINE_TO_ART_STYLE[activeStyleId] ?? 'anime_cel');
   const [conceptDim, setConceptDim] = useState<'2D' | '2.5D' | '3D'>(preferredDimension);
   const [conceptSeed, setConceptSeed] = useState(() => allocateNonRepeatingEntropy('concept-seed'));
   const [conceptSalt, setConceptSalt] = useState(() => allocateVariationSalt());
@@ -752,6 +781,9 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const [autoGenerateAssetsSignal, setAutoGenerateAssetsSignal] = useState(0);
   const lastRenderedStyleRef = useRef<ArtStyleId>(activeStyleId);
 
+  const detectedGenre = useMemo(() => inferGenreFromPrompt(conceptPrompt), [conceptPrompt]);
+  const effectiveGenre: SupportedBlueprintGenre = conceptGenre === 'auto' ? detectedGenre : conceptGenre;
+
   useEffect(() => {
     return () => {
       aiGenAbortRef.current?.abort();
@@ -759,7 +791,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   }, []);
 
   useEffect(() => {
-    setConceptStyle(ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art');
+    setConceptStyle(ENGINE_TO_ART_STYLE[activeStyleId] ?? 'anime_cel');
   }, [activeStyleId]);
 
   useEffect(() => {
@@ -773,7 +805,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const contextForStyle = useMemo<GenerationContext>(
     () => ({
       ...DEFAULT_GENERATION_CONTEXT,
-      ArtStyle: ENGINE_TO_ART_STYLE[activeStyleId] ?? 'pixel_art',
+      ArtStyle: ENGINE_TO_ART_STYLE[activeStyleId] ?? 'anime_cel',
       DimensionMode: preferredDimension,
     }),
     [activeStyleId, preferredDimension]
@@ -936,13 +968,15 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
   const handleSelectStyleFilter = (styleId: ArtStyleId, label: string) => {
     lastRenderedStyleRef.current = styleId;
     onSelectStyle?.(styleId);
-    setConceptStyle(ENGINE_TO_ART_STYLE[styleId] ?? 'pixel_art');
+    setConceptStyle(ENGINE_TO_ART_STYLE[styleId] ?? 'anime_cel');
+    // Reset explicit illustration medium override so clicking any style filter switches output immediately.
+    setIllustrationStyle('auto');
     if (section === 'images' && imageModel === 'local-fast-raster') {
       const nextSeed = wildMode ? allocateNonRepeatingEntropy('image-seed') : seed;
       const nextSalt = nextForgeSalt();
       setSeed(nextSeed);
       setSalt(nextSalt);
-      const rendered = renderLocalAssetForKind(imageKind, imagePrompt, styleId, nextSalt, aspectRatio, undefined, targetSlot, transparentBg, nextSeed);
+      const rendered = renderLocalAssetForKind(imageKind, imagePrompt, styleId, nextSalt, aspectRatio, undefined, targetSlot, transparentBg, nextSeed, 'auto');
       setImageNotice({
         tone: 'ok',
         text: `Style: ${label} · ${rendered.renderingMode === 'pixel-grid' ? 'pixel-grid' : 'smooth continuous'} (${rendered.width}x${rendered.height})`,
@@ -965,7 +999,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     if (!isLocalSource) return;
     const nextSalt = nextForgeSalt();
     setSalt(nextSalt);
-    renderLocalAssetForKind(imageKind, imagePrompt, activeStyleId, nextSalt, aspectRatio);
+    setIllustrationStyle('auto');
+    renderLocalAssetForKind(imageKind, imagePrompt, activeStyleId, nextSalt, aspectRatio, undefined, targetSlot, transparentBg, seed, 'auto');
   }, [activeStyleId]);
 
   // Animate Auto-Character Sprite Sheet preview cleanly at ~8fps without React state churn
@@ -1823,6 +1858,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         artStyle: conceptStyle,
         seed: gameSeed,
         variationSalt: gameSalt,
+        genreOverride: conceptGenre === 'auto' ? undefined : conceptGenre,
       });
       setSavedAiGames(saveAiGameToLibrary(game));
       setAiGenError(null);
@@ -1866,8 +1902,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
         elapsedMs: 0,
       });
       try {
+        const aiPrompt = conceptGenre === 'auto'
+          ? prompt
+          : `[Genre: ${GAME_GENRE_LABELS[effectiveGenre]}] ${prompt}`;
         const game = await requestAiGeneratedGame({
-          prompt,
+          prompt: aiPrompt,
           dimension: conceptDim,
           artStyle: conceptStyle,
           signal: controller.signal,
@@ -1934,11 +1973,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       // and used only as bounded design metadata for the local runtime blueprint.
       // Derive a reproducible world seed from the user's full brief, chosen seed,
       // and variation salt. Different ideas therefore generate different 3D islands.
-      let generatedSeed = (conceptSeed ^ nextSalt) >>> 0;
-      for (let index = 0; index < prompt.length; index++) {
-        generatedSeed = Math.imul(generatedSeed ^ prompt.charCodeAt(index), 16_777_619) >>> 0;
-      }
-      if (generatedSeed === 0) generatedSeed = 1;
+      const generatedSeed = fnv1a32Text(prompt, (conceptSeed ^ nextSalt) >>> 0) || 1;
 
       let bp: GameBlueprint;
       let playableWorld: BowoWorldState | undefined;
@@ -2237,7 +2272,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <Palette className="h-4 w-4 shrink-0 text-amber-500" />
               <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                12 Style Filters
+                {styleFilterPreviews.length} Style Filters
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -3684,7 +3719,24 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 <span className="mt-1 block text-right text-[10px] text-slate-400">{conceptPrompt.length}/4000 characters</span>
               </label>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="block text-xs text-slate-600 dark:text-slate-400">
+                  <span className="mb-1 block font-medium">Genre</span>
+                  <select
+                    aria-label="Game genre"
+                    value={conceptGenre}
+                    onChange={(e) => setConceptGenre(e.target.value as 'auto' | SupportedBlueprintGenre)}
+                    className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
+                  >
+                    <option value="auto">Auto ({GAME_GENRE_LABELS[detectedGenre]})</option>
+                    {GAME_GENRE_OPTIONS.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
                 <label className="block text-xs text-slate-600 dark:text-slate-400">
                   <span className="mb-1 block font-medium">Art style</span>
                   <select
@@ -3709,13 +3761,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 <label className="block text-xs text-slate-600 dark:text-slate-400">
                   <span className="mb-1 block font-medium">Dimension</span>
                   <select
+                    aria-label="Dimension"
                     value={conceptDim}
                     onChange={(e) => setConceptDim(e.target.value as '2D' | '2.5D' | '3D')}
                     className="min-h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 dark:border-slate-800 dark:bg-[#090d16] dark:text-white"
                   >
                     <option value="2.5D">2.5D Parallax</option>
-                    <option value="2D">2D Action</option>
-                    <option value="3D">3D Sanctum</option>
+                    <option value="2D">2D</option>
+                    <option value="3D">3D</option>
                   </select>
                 </label>
 
@@ -3762,8 +3815,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
 
               <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090d16]/80">
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between">
-                  <span className="min-w-0 text-xs font-semibold text-slate-900 dark:text-white">Mode</span>
-                  <div className="inline-flex shrink-0 flex-wrap self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#101725] sm:self-auto" role="group" aria-label="Game generation engine mode">
+                  <span className="min-w-0 text-xs font-semibold text-slate-900 dark:text-white">Generator</span>
+                  <div className="inline-flex shrink-0 flex-wrap self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#101725] sm:self-auto" role="group" aria-label="Game generator">
                     <button
                       type="button"
                       data-testid="engine-mode-ai"
@@ -3790,7 +3843,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       }`}
                     >
                       <Wand2 className="h-3.5 w-3.5" />
-                      Local Genre
+                      Offline Genre
                     </button>
                     <button
                       type="button"
@@ -3804,7 +3857,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       }`}
                     >
                       <Gamepad2 className="h-3.5 w-3.5" />
-                      Classic Engine
+                      Classic
                     </button>
                   </div>
                 </div>
@@ -3966,6 +4019,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
             seed={conceptSeed}
             autoGenerateSignal={autoGenerateAssetsSignal}
             onAssetApplied={onAssetApplied}
+            onSelectStyle={onSelectStyle}
             onOpenSlotInStudio={(slotId, kind) => {
               setSection('images');
               handleSwitchImageKind(kind, slotId);

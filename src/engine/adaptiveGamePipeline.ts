@@ -221,7 +221,7 @@ export function createAdaptiveGamePlan(rawPrompt: string, options: AdaptiveGameO
     dimension.dimension === '3D' ? 'third_person' : 'top_down'
   );
   const projection: Projection = camera === 'isometric' ? 'isometric' : camera === 'first_person' || camera === 'third_person' ? 'perspective' : camera === 'side_scrolling' || camera === 'top_down' ? 'orthographic' : 'oblique';
-  const artStyle = options.preferredArtStyle || analysis.signals.visualStyle[0]?.id || (dimension.dimension === '3D' ? 'stylized_3d' : 'pixel_art');
+  const artStyle = options.preferredArtStyle || analysis.signals.visualStyle[0]?.id || (dimension.dimension === '3D' ? 'stylized_3d' : 'semi_realistic_pbr');
   const mentionsIos = /\bios\b|\biphone\b|\bipad\b/i.test(p);
   const requestedPlatforms = [
     ...(/\bandroid\b/i.test(p) || (!mentionsIos && /\bmobile\b|\bphone\b/i.test(p)) ? ['android'] : []),

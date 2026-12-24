@@ -20,7 +20,7 @@ import {
   isMidiMime,
   type MungilAudioBus,
 } from '../engine/audio';
-import { getStyleSpec } from '../engine/artStyles';
+import { ART_STYLES, getStyleSpec } from '../engine/artStyles';
 import { encodeRgbaToPngBytes } from '../engine/browserMediaDecoder';
 import {
   LIVE_GAMEPLAY_SLOTS,
@@ -53,6 +53,7 @@ export interface GeneratedAssetsInspectorProps {
   autoGenerateSignal?: number;
   onAssetApplied?: (slotId: LiveGameplaySlotId) => void;
   onOpenSlotInStudio?: (slotId: LiveGameplaySlotId, kind: ImageAssetKind) => void;
+  onSelectStyle?: (styleId: ArtStyleId) => void;
   compact?: boolean;
 }
 
@@ -109,6 +110,7 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
   autoGenerateSignal = 0,
   onAssetApplied,
   onOpenSlotInStudio,
+  onSelectStyle,
   compact = false,
 }) => {
   const [bindings, setBindings] = useState<Partial<Record<LiveGameplaySlotId, LiveSlotBinding>>>(() =>
@@ -603,7 +605,7 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Layers className="h-4 w-4 shrink-0 text-amber-500" />
             <h2 className="text-sm font-bold text-slate-950 dark:text-white">
               Game Assets
@@ -611,6 +613,24 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
             <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
               {boundCount}/{visibleSlots.length}
             </span>
+            {onSelectStyle ? (
+              <select
+                aria-label="Game asset art style"
+                value={activeStyleId}
+                onChange={(e) => onSelectStyle(e.target.value as ArtStyleId)}
+                className="min-h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-slate-800 dark:border-slate-700 dark:bg-[#090d16] dark:text-slate-200"
+              >
+                {Object.values(ART_STYLES).map((spec) => (
+                  <option key={spec.id} value={spec.id}>
+                    {spec.label}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {getStyleSpec(activeStyleId).label}
+              </span>
+            )}
           </div>
         </div>
 

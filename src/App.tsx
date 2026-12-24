@@ -71,7 +71,7 @@ export function App() {
     prompt: string;
     dimension: '2D' | '2.5D' | '3D';
   } | null>(null);
-  const [styleId, setStyleId] = useState<ArtStyleId>('pixel');
+  const [styleId, setStyleId] = useState<ArtStyleId>('anime');
   const [preferredDimension, setPreferredDimension] = useState<'2D' | '2.5D' | '3D'>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === '3d' ? '3D' : '2.5D'
   );
@@ -116,7 +116,7 @@ export function App() {
   const worldRef = useRef<BowoWorldState>(
     createInitialBowoWorld({
       title: 'Bowo: Penjaga Cahaya',
-      styleId: 'pixel',
+      styleId: 'anime',
       status: autoStart ? 'playing' : 'title',
     })
   );

@@ -9,6 +9,7 @@ import {
   searchAssetReferences,
   synthesizeReferenceAssetBytes,
 } from '../engine/assetReferences.ts';
+import { getStyleSpec } from '../engine/artStyles.ts';
 import { diversifyConceptPrompt } from '../engine/conceptDiversifier.ts';
 import {
   generateCompleteGameBlueprint,
@@ -429,4 +430,28 @@ test('all 9 offline genre generators propagate unique CFG.seed and drop unseeded
     assert.ok(validateGeneratedGameHtml(a.html).ok);
     assert.ok(validateGeneratedGameHtml(b.html).ok);
   }
+});
+
+test('explicit genreOverride strictly selects the target offline genre and artStyles fallback is non-pixel', () => {
+  const forcedRacing = generateOfflineGenreGamePackage({
+    prompt: 'Lantern Guardian defending misty bamboo sanctum',
+    genreOverride: 'racing',
+    artStyle: 'anime_cel',
+    seed: 77,
+    variationSalt: 1,
+  });
+  assert.match(forcedRacing.genre, /racing/i);
+  assert.ok(validateGeneratedGameHtml(forcedRacing.html).ok);
+
+  const forcedPuzzle = generateOfflineGenreGamePackage({
+    prompt: 'Lantern Guardian defending misty bamboo sanctum',
+    genreOverride: 'puzzle',
+    artStyle: 'watercolor_hand',
+    seed: 77,
+    variationSalt: 2,
+  });
+  assert.match(forcedPuzzle.genre, /puzzle/i);
+  assert.ok(validateGeneratedGameHtml(forcedPuzzle.html).ok);
+
+  assert.equal(getStyleSpec('unknown_future_style').id, 'anime');
 });

@@ -123,7 +123,7 @@ export function resampleRgbaBuffer(
 }
 
 /**
- * Applies a deterministic, low-CPU procedural art style filter matching each of the 12 ART_STYLES.
+ * Applies a deterministic, low-CPU procedural art style filter matching each of the 13 ART_STYLES.
  */
 export function applyProceduralArtStyleFilter(
   width: number,
@@ -282,6 +282,23 @@ export function applyProceduralArtStyleFilter(
         r = clampByte((r * 0.5 + snap[0] * 0.5) * fog * vertBar);
         g = clampByte((g * 0.5 + snap[1] * 0.5) * fog * vertBar + (1 - fog) * accent[1] * 0.25);
         b = clampByte((b * 0.5 + snap[2] * 0.5) * fog * vertBar + (1 - fog) * accent[2] * 0.22);
+      } else if (styleId === 'lowpoly') {
+        // Low-poly planar facet quantization with subtle triangular seam crease
+        const cell = Math.max(6, Math.min(18, Math.floor(Math.min(w, h) / 24)));
+        const gx = Math.floor(x / cell);
+        const gy = Math.floor(y / cell);
+        const lx = (x % cell) / cell;
+        const ly = (y % cell) / cell;
+        const upperTri = lx + ly < 1;
+        const sx = Math.min(w - 1, gx * cell + Math.floor(cell * (upperTri ? 0.25 : 0.75)));
+        const sy = Math.min(h - 1, gy * cell + Math.floor(cell * (upperTri ? 0.25 : 0.75)));
+        const [fr, fg, fb] = getPx(sx, sy);
+        const snap = nearestPaletteColor(fr, fg, fb, pal);
+        const facetTilt = upperTri ? 1.08 : 0.91;
+        const onDiag = Math.abs(lx + ly - 1) < 0.08 ? 0.88 : 1;
+        r = clampByte((fr * 0.58 + snap[0] * 0.42) * facetTilt * onDiag);
+        g = clampByte((fg * 0.58 + snap[1] * 0.42) * facetTilt * onDiag);
+        b = clampByte((fb * 0.58 + snap[2] * 0.42) * facetTilt * onDiag);
       } else {
         // realistis (Mobile PBR-Lite filmic S-curve + warm ambient lift)
         const sCurve = (v: number): number => {

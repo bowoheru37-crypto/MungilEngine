@@ -609,7 +609,7 @@ export function buildPromptDirectorPackageFallback(
       ? (context!.ArtStyle as GenerationContext['ArtStyle'])
       : (ART_STYLES as readonly string[]).includes(plan.decisions.art.style)
         ? (plan.decisions.art.style as GenerationContext['ArtStyle'])
-        : 'pixel_art';
+        : 'anime_cel';
   const skillMovement: GenerationContext['SkillMovement'] =
     (SKILL_MOVEMENTS as readonly string[]).includes(context?.SkillMovement ?? '')
       ? (context!.SkillMovement as GenerationContext['SkillMovement'])

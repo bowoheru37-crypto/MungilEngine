@@ -364,21 +364,54 @@ function inferStyleFromPrompt(prompt: string, fallback: IllustrationStyleId): Il
   return fallback;
 }
 
+function blendPalette(base: PaletteSet, mood: PaletteSet, t: number): PaletteSet {
+  const c = clamp(t, 0, 1);
+  const mix = (a: RGB, b: RGB): RGB => [
+    Math.round(lerp(a[0], b[0], c)),
+    Math.round(lerp(a[1], b[1], c)),
+    Math.round(lerp(a[2], b[2], c)),
+  ];
+  return {
+    name: `${base.name} · ${mood.name}`,
+    skyTop: mix(base.skyTop, mood.skyTop),
+    skyMid: mix(base.skyMid, mood.skyMid),
+    skyLow: mix(base.skyLow, mood.skyLow),
+    sun: mix(base.sun, mood.sun),
+    far: mix(base.far, mood.far),
+    mid: mix(base.mid, mood.mid),
+    near: mix(base.near, mood.near),
+    accent: mix(base.accent, mood.accent),
+    glow: mix(base.glow, mood.glow),
+    ink: mix(base.ink, mood.ink),
+    hex: base.hex.map((h, i) => (i % 2 === 1 ? mood.hex[i] ?? h : h)),
+  };
+}
+
 function selectPalette(prompt: string, style: IllustrationStyleId, biome: IllustrationBiome, seed: number): PaletteSet {
   if (style === 'sumi_ink' || style === 'charcoal_sketch') return PALETTE_SETS[6]!;
   if (style === 'synthwave_grid') return PALETTE_SETS[10]!;
   if (style === 'cyberpunk_neon' || style === 'holo_wireframe') return PALETTE_SETS[3]!;
   if (style === 'clay_diorama') return PALETTE_SETS[11]!;
-  if (biome === 'volcano_lava') return PALETTE_SETS[5]!;
-  if (biome === 'desert_dunes') return PALETTE_SETS[8]!;
-  if (biome === 'snow_glacier') return PALETTE_SETS[7]!;
-  if (biome === 'forest_mist') return PALETTE_SETS[2]!;
-  if (biome === 'ocean_coast' || biome === 'underwater_reef') return PALETTE_SETS[1]!;
-  if (biome === 'cyber_city') return PALETTE_SETS[3]!;
-  const p = (prompt || '').toLowerCase();
-  if (/\b(sakura|cherry|pink|pastel)\b/.test(p)) return PALETTE_SETS[4]!;
-  if (/\b(gold|emas|emerald|zamrud|royal)\b/.test(p)) return PALETTE_SETS[9]!;
-  return PALETTE_SETS[splitMix32(seed + 17) % PALETTE_SETS.length]!;
+  const biomePal = biome === 'volcano_lava' ? PALETTE_SETS[5]!
+    : biome === 'desert_dunes' ? PALETTE_SETS[8]!
+      : biome === 'snow_glacier' ? PALETTE_SETS[7]!
+        : biome === 'forest_mist' ? PALETTE_SETS[2]!
+          : (biome === 'ocean_coast' || biome === 'underwater_reef') ? PALETTE_SETS[1]!
+            : biome === 'cyber_city' ? PALETTE_SETS[3]!
+              : /\b(sakura|cherry|pink|pastel)\b/i.test(prompt) ? PALETTE_SETS[4]!
+                : /\b(gold|emas|emerald|zamrud|royal)\b/i.test(prompt) ? PALETTE_SETS[9]!
+                  : PALETTE_SETS[splitMix32(seed + 17) % PALETTE_SETS.length]!;
+  // Blend biome identity with the chosen style mood so every art style looks distinctly crafted.
+  if (style === 'dark_gothic') return blendPalette(biomePal, PALETTE_SETS[6]!, 0.48);
+  if (style === 'watercolor_wet') return blendPalette(biomePal, PALETTE_SETS[4]!, 0.34);
+  if (style === 'anime_cel') return blendPalette(biomePal, PALETTE_SETS[1]!, 0.22);
+  if (style === 'isometric_arch') return blendPalette(biomePal, PALETTE_SETS[7]!, 0.28);
+  if (style === 'lowpoly_facet') return blendPalette(biomePal, PALETTE_SETS[2]!, 0.26);
+  if (style === 'pbr_atmospheric') return blendPalette(biomePal, PALETTE_SETS[0]!, 0.22);
+  if (style === 'flat_vector' || style === 'comic_halftone') return blendPalette(biomePal, PALETTE_SETS[9]!, 0.24);
+  if (style === 'oil_impasto' || style === 'gouache_storybook') return blendPalette(biomePal, PALETTE_SETS[8]!, 0.2);
+  if (style === 'stained_glass') return blendPalette(biomePal, PALETTE_SETS[10]!, 0.3);
+  return biomePal;
 }
 
 function blendPixel(buf: Uint8ClampedArray, w: number, h: number, x: number, y: number, col: RGB, alpha: number): void {
@@ -629,7 +662,8 @@ function paintMountainsAndGround(
 
 function paintSubjectFocal(
   buf: Uint8ClampedArray, w: number, h: number, subject: IllustrationSubject,
-  pal: PaletteSet, style: IllustrationStyleId, seed: number, horizonY: number
+  pal: PaletteSet, style: IllustrationStyleId, seed: number, horizonY: number,
+  biome: IllustrationBiome
 ): void {
   const cx = w * (0.44 + ((splitMix32(seed + 41) % 100) / 100) * 0.12);
   const cy = horizonY * 0.88;
@@ -782,15 +816,89 @@ function paintSubjectFocal(
     // Glowing rim / visor / energy blade
     drawLine(buf, w, h, cx + s * 0.04, footY - s * 0.18, cx + s * 0.22, footY - s * 0.3, pal.glow, 0.95, 3);
     drawFilledCircle(buf, w, h, cx + s * 0.022, footY - s * 0.275, s * 0.008, pal.sun, 1);
-  } else {
-    // Foreground pine/sakura/palm silhouette + floating lanterns for rich landscape storytelling
-    const baseY = horizonY * 1.15;
-    for (let t = 0; t < 2; t += 1) {
-      const tx = t === 0 ? w * 0.14 : w * 0.86;
-      drawLine(buf, w, h, tx, baseY + h * 0.12, tx + (t === 0 ? 12 : -12), baseY - s * 0.26, pal.ink, 0.92, s * 0.024);
-      drawFilledCircle(buf, w, h, tx + (t === 0 ? 18 : -18), baseY - s * 0.25, s * 0.11, pal.near, 0.88);
-      drawFilledCircle(buf, w, h, tx + (t === 0 ? 4 : -4), baseY - s * 0.32, s * 0.085, pal.accent, 0.55);
+  } else if (biome === 'volcano_lava') {
+    // Dramatic erupting volcano caldera with molten rim, lava channels & billowing plume
+    const baseY = horizonY * 1.18;
+    const peakY = horizonY * 0.56;
+    const peakX = w * (0.46 + ((splitMix32(seed + 19) % 100) / 100) * 0.08);
+    const craterW = s * 0.14;
+    // Ash plume & caldera glow
+    drawSoftGlow(buf, w, h, peakX, peakY - s * 0.06, s * 0.34, pal.accent, 0.58);
+    drawSoftGlow(buf, w, h, peakX, peakY - s * 0.24, s * 0.28, pal.near, 0.45);
+    drawSoftGlow(buf, w, h, peakX, peakY + s * 0.01, s * 0.16, pal.sun, 0.72);
+    // Main volcanic cone silhouette
+    const cone: [number, number][] = [
+      [peakX - s * 0.62, baseY + h * 0.22],
+      [peakX - craterW * 1.35, peakY + s * 0.05],
+      [peakX - craterW * 0.68, peakY],
+      [peakX + craterW * 0.68, peakY],
+      [peakX + craterW * 1.4, peakY + s * 0.06],
+      [peakX + s * 0.64, baseY + h * 0.22],
+    ];
+    fillPolygon(buf, w, h, cone, pal.ink, 0.98);
+    // Molten crater rim highlight
+    drawLine(buf, w, h, peakX - craterW * 0.66, peakY + 1, peakX + craterW * 0.66, peakY + 1, pal.sun, 0.92, s * 0.016);
+    // Winding lava streams cascading down the slope
+    for (let st = -1; st <= 1; st += 1) {
+      let lx = peakX + st * craterW * 0.32;
+      let ly = peakY + s * 0.02;
+      const steps = 10;
+      for (let k = 1; k <= steps; k += 1) {
+        const t = k / steps;
+        const nx = peakX + st * (craterW * 0.35 + t * s * 0.24) + Math.sin(t * 9 + seed + st * 2) * s * 0.028;
+        const ny = lerp(peakY + s * 0.02, baseY + h * 0.18, t);
+        const width = lerp(s * 0.018, s * 0.008, t);
+        drawLine(buf, w, h, lx, ly, nx, ny, k % 2 === 0 ? pal.accent : pal.glow, 0.9, width);
+        lx = nx;
+        ly = ny;
+      }
     }
+    // Basalt foreground ridges framing the sides
+    const leftRock: [number, number][] = [
+      [0, baseY + h * 0.2], [0, baseY - s * 0.08], [w * 0.2, baseY + s * 0.04], [w * 0.34, baseY + h * 0.2],
+    ];
+    const rightRock: [number, number][] = [
+      [w, baseY + h * 0.2], [w, baseY - s * 0.12], [w * 0.78, baseY + s * 0.05], [w * 0.66, baseY + h * 0.2],
+    ];
+    fillPolygon(buf, w, h, leftRock, pal.near, 0.92);
+    fillPolygon(buf, w, h, rightRock, pal.near, 0.92);
+  } else if (biome === 'forest_mist' || biome === 'mountain_sunset') {
+    // Layered tapered pine silhouettes framing the sides without obscuring the sky
+    const baseY = horizonY * 1.18;
+    for (let t = 0; t < 4; t += 1) {
+      const side = t < 2 ? -1 : 1;
+      const offset = t % 2 === 0 ? 0.07 : 0.15;
+      const tx = side < 0 ? w * offset : w * (1 - offset);
+      const treeH = s * (t % 2 === 0 ? 0.42 : 0.3);
+      drawLine(buf, w, h, tx, baseY + h * 0.18, tx, baseY - treeH * 0.55, pal.ink, 0.95, s * 0.014);
+      for (let tier = 0; tier < 3; tier += 1) {
+        const yBot = baseY - treeH * (0.14 + tier * 0.24);
+        const yTop = yBot - treeH * (0.34 - tier * 0.05);
+        const halfW = s * (0.075 - tier * 0.016) * (t % 2 === 0 ? 1 : 0.8);
+        fillPolygon(
+          buf, w, h,
+          [[tx - halfW, yBot], [tx, yTop], [tx + halfW, yBot]],
+          tier === 2 ? pal.mid : pal.near,
+          0.92
+        );
+      }
+    }
+  } else if (biome === 'snow_glacier' || biome === 'sky_islands') {
+    // Crystalline floating shard / jagged glacial spire silhouette
+    const baseY = horizonY * 1.12;
+    const peak: [number, number][] = [
+      [cx - s * 0.22, baseY + h * 0.12],
+      [cx - s * 0.04, horizonY * 0.54],
+      [cx + s * 0.06, horizonY * 0.68],
+      [cx + s * 0.24, baseY + h * 0.12],
+    ];
+    fillPolygon(buf, w, h, peak, pal.near, 0.92);
+    fillPolygon(
+      buf, w, h,
+      [[cx - s * 0.04, horizonY * 0.54], [cx + s * 0.02, horizonY * 0.78], [cx + s * 0.24, baseY + h * 0.12]],
+      pal.sun,
+      0.24
+    );
   }
 }
 
@@ -992,9 +1100,10 @@ export function generateProceduralIllustration(input: ProceduralIllustrationInpu
   const width = Math.max(96, Math.min(640, Math.floor(input.width ?? 512)));
   const height = Math.max(96, Math.min(640, Math.floor(input.height ?? 320)));
 
-  const fallbackStyle: IllustrationStyleId = input.style
-    ?? (input.engineStyleId ? ENGINE_TO_ILLUST[input.engineStyleId] : ALL_ILLUSTRATION_STYLES[seed % (ALL_ILLUSTRATION_STYLES.length - 1)]!);
-  const style: IllustrationStyleId = input.style ?? inferStyleFromPrompt(prompt, fallbackStyle);
+  const style: IllustrationStyleId = input.style
+    ?? (input.engineStyleId
+      ? ENGINE_TO_ILLUST[input.engineStyleId]
+      : inferStyleFromPrompt(prompt, ALL_ILLUSTRATION_STYLES[seed % (ALL_ILLUSTRATION_STYLES.length - 1)]!));
   const subject = classifyIllustrationSubject(prompt);
   const biome = classifyBiome(prompt, seed);
   const pal = selectPalette(prompt, style, biome, seed);
@@ -1014,7 +1123,7 @@ export function generateProceduralIllustration(input: ProceduralIllustrationInpu
   const rgba = new Uint8ClampedArray(width * height * 4);
   const { horizonY } = paintSkyAndAtmosphere(rgba, width, height, finalPal, biome, style, seed);
   paintMountainsAndGround(rgba, width, height, finalPal, biome, style, seed, horizonY);
-  paintSubjectFocal(rgba, width, height, subject, finalPal, style, seed, horizonY);
+  paintSubjectFocal(rgba, width, height, subject, finalPal, style, seed, horizonY, biome);
   applyAtmosphericParticles(rgba, width, height, finalPal, style, seed);
   applyArtMediumPass(rgba, width, height, style, finalPal, seed);
 

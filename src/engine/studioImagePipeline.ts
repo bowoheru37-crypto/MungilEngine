@@ -1,4 +1,5 @@
-import { ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
+import { applyProceduralArtStyleFilter } from './artStyleFilter.ts';
+import { BAYER_4X4, ENGINE_TO_ART_STYLE, getStyleSpec } from './artStyles.ts';
 export { ART_STYLE_TO_ENGINE, ENGINE_TO_ART_STYLE } from './artStyles.ts';
 import {
   buildCreativeVariationPlan,
@@ -8,7 +9,7 @@ import {
 import { createForgedImageFromPrompt, encodeRgbaToCrispDataUrl, type ForgedImageAsset } from './imageForge.ts';
 import { DEFAULT_GENERATION_CONTEXT } from './generators.ts';
 import { createProceduralPbrSurfaceMaps, type ProceduralSurfaceProfile } from './proceduralSurfaceMaterials.ts';
-import { clamp, clampByte, parseHexRgb } from './runtime/core.ts';
+import { clamp, clampByte, parseHexRgb, rec709Luma } from './runtime/core.ts';
 import { composeProceduralScene, type SceneCompositionOptions } from './sceneCompositor.ts';
 import {
   ALL_ILLUSTRATION_STYLES,
@@ -221,14 +222,24 @@ export function generateProceduralSceneAsset(input: {
     ? `${basePrompt}, ${buildAtmosphereHintPhrase(creativePlan)}, ${creativePlan.elementTwist.replace(/-/g, ' ')}`
     : basePrompt;
 
-  const scene = composeProceduralScene({
+  const composed = composeProceduralScene({
     prompt: scenePrompt,
     seed: effectiveSeed,
     width,
     height,
     artStyle: artStyle as SceneCompositionOptions['artStyle'],
   });
-  const dataUrl = encodeRgbaToCrispDataUrl(scene.width, scene.height, scene.rgba, renderingMode);
+  // Ensure every one of the 13 ArtStyleIds imparts a genuinely distinct visual signature.
+  const styledRgba = applyProceduralArtStyleFilter(composed.width, composed.height, composed.rgba, input.styleId);
+  const blendWeight = (renderingMode === 'pixel-grid' || input.styleId === 'flat' || input.styleId === 'lowpoly') ? 0.88 : 0.62;
+  const finalRgba = new Uint8ClampedArray(composed.rgba.length);
+  for (let i = 0; i < finalRgba.length; i += 4) {
+    finalRgba[i] = clampByte(composed.rgba[i]! * (1 - blendWeight) + styledRgba[i]! * blendWeight);
+    finalRgba[i + 1] = clampByte(composed.rgba[i + 1]! * (1 - blendWeight) + styledRgba[i + 1]! * blendWeight);
+    finalRgba[i + 2] = clampByte(composed.rgba[i + 2]! * (1 - blendWeight) + styledRgba[i + 2]! * blendWeight);
+    finalRgba[i + 3] = composed.rgba[i + 3]!;
+  }
+  const dataUrl = encodeRgbaToCrispDataUrl(composed.width, composed.height, finalRgba, renderingMode);
   const styleSpec = getStyleSpec(input.styleId);
 
   return {
@@ -238,18 +249,18 @@ export function generateProceduralSceneAsset(input: {
     styleId: input.styleId,
     artStyle,
     renderingMode,
-    width: scene.width,
-    height: scene.height,
-    rgba: scene.rgba,
+    width: composed.width,
+    height: composed.height,
+    rgba: finalRgba,
     dataUrl,
     seed: effectiveSeed,
     salt: input.salt,
-    objectCount: scene.objects.length,
-    layers: scene.layers,
+    objectCount: composed.objects.length,
+    layers: composed.layers,
     paletteHex: styleSpec.palette.slice(0, 6),
     sourceLabel: renderingMode === 'pixel-grid'
-      ? `Scene Compositor · Pixel (${scene.width}x${scene.height}) · ${creativePlan.variantSignature}`
-      : `Scene Compositor · ${styleSpec.label} (${scene.width}x${scene.height}) · ${creativePlan.variantSignature}`,
+      ? `Scene Compositor · Pixel (${composed.width}x${composed.height}) · ${creativePlan.variantSignature}`
+      : `Scene Compositor · ${styleSpec.label} (${composed.width}x${composed.height}) · ${creativePlan.variantSignature}`,
     variationSignature: creativePlan.variantSignature,
     variationDirection: formatCreativeVariationBrief(creativePlan, { compact: true }),
   };
@@ -388,9 +399,32 @@ export function generateProceduralTextureAsset(input: {
   });
   const styleSpec = getStyleSpec(input.styleId);
   const { profile, baseHex, midHex, highlightHex } = inferGroundProfileAndColors(input.prompt, styleSpec);
-  const baseRgb = parseHexRgb(baseHex);
-  const midRgb = parseHexRgb(midHex);
-  const hiRgb = parseHexRgb(highlightHex);
+  const rawBaseRgb = parseHexRgb(baseHex);
+  const rawMidRgb = parseHexRgb(midHex);
+  const rawHiRgb = parseHexRgb(highlightHex);
+  const styleLowRgb = parseHexRgb(styleSpec.palette[1] ?? baseHex);
+  const styleMidRgb = parseHexRgb(styleSpec.palette[3] ?? midHex);
+  const styleAccRgb = parseHexRgb(styleSpec.lightColor);
+  const palBlend = input.styleId === 'cyberpunk' ? 0.34
+    : input.styleId === 'dark' ? 0.32
+      : input.styleId === 'clay' ? 0.28
+        : input.styleId === 'realistis' ? 0.14
+          : 0.22;
+  const baseRgb = [
+    rawBaseRgb[0] * (1 - palBlend) + styleLowRgb[0] * palBlend,
+    rawBaseRgb[1] * (1 - palBlend) + styleLowRgb[1] * palBlend,
+    rawBaseRgb[2] * (1 - palBlend) + styleLowRgb[2] * palBlend,
+  ] as const;
+  const midRgb = [
+    rawMidRgb[0] * (1 - palBlend) + styleMidRgb[0] * palBlend,
+    rawMidRgb[1] * (1 - palBlend) + styleMidRgb[1] * palBlend,
+    rawMidRgb[2] * (1 - palBlend) + styleMidRgb[2] * palBlend,
+  ] as const;
+  const hiRgb = [
+    rawHiRgb[0] * (1 - palBlend * 0.7) + styleAccRgb[0] * (palBlend * 0.7),
+    rawHiRgb[1] * (1 - palBlend * 0.7) + styleAccRgb[1] * (palBlend * 0.7),
+    rawHiRgb[2] * (1 - palBlend * 0.7) + styleAccRgb[2] * (palBlend * 0.7),
+  ] as const;
   const lower = input.prompt.toLowerCase();
   const isStoneGrid = /stone|cobble|tile|brick|temple|ruin|dungeon|sanctum|cyber|grid/.test(lower);
   const reliefBase = isStoneGrid ? 0.28 : 0.2;
@@ -423,39 +457,79 @@ export function generateProceduralTextureAsset(input: {
     for (let y = 0; y < mapSize; y++) {
       for (let x = 0; x < mapSize; x++) {
         const idx = (y * mapSize + x) * 4;
-        const lum = ((baseData[idx]! * 0.299 + baseData[idx + 1]! * 0.587 + baseData[idx + 2]! * 0.114) / 255 - 0.88) / 0.12;
+        const lum = (rec709Luma(baseData[idx]!, baseData[idx + 1]!, baseData[idx + 2]!) / 255 - 0.88) / 0.12;
         const t = clamp(lum, 0, 1);
         const ao = 0.58 + 0.42 * (aoData[idx]! / 255);
         const nx = (normalData[idx]! / 255) * 2 - 1;
         const ny = (normalData[idx + 1]! / 255) * 2 - 1;
         const nz = (normalData[idx + 2]! / 255) * 2 - 1;
-        const ndotl = Math.max(0.5, Math.min(1.25, 0.78 + (nx * lightX + ny * lightY + nz * lightZ) * 0.42));
+        const rawNdotL = nx * lightX + ny * lightY + nz * lightZ;
+        const ndotl = Math.max(0.5, Math.min(1.25, 0.78 + rawNdotL * 0.42));
 
         // Optional seamless stone/tile grout bevel for architectural/sanctum ground prompts.
         let groutMask = 1;
+        let isGrout = false;
         if (isStoneGrid) {
           const u = ((x / mapSize) * tileCount) % 1;
           const row = Math.floor((y / mapSize) * tileCount);
           const uOff = (u + (row % 2) * 0.5) % 1;
           const v = ((y / mapSize) * tileCount) % 1;
           const edge = Math.min(uOff, 1 - uOff, v, 1 - v);
-          if (edge < 0.045) groutMask = 0.56 + (edge / 0.045) * 0.44;
-          else if (edge < 0.085) groutMask = 1.07;
+          if (edge < 0.045) {
+            groutMask = 0.56 + (edge / 0.045) * 0.44;
+            isGrout = true;
+          } else if (edge < 0.085) groutMask = 1.07;
         }
 
-        // Quantize tonal bands only in pixel-grid mode to respect selected art style.
-        const tone = pixelStyle ? Math.round(t * 4) / 4 : t;
-        const rBase = tone < 0.5
+        // Apply distinct per-style tonal quantization & micro-texture finish.
+        const bayerOffset = input.styleId === 'retro' ? (BAYER_4X4[(y & 3) * 4 + (x & 3)]! / 15 - 0.5) * 0.18 : 0;
+        const tone = pixelStyle
+          ? clamp(Math.round((t + bayerOffset) * 4) / 4, 0, 1)
+          : (input.styleId === 'anime' || input.styleId === 'vector')
+            ? Math.round(t * 3) / 3
+            : input.styleId === 'flat'
+              ? Math.round(t * 2) / 2
+              : input.styleId === 'lowpoly'
+                ? clamp(Math.round((((Math.floor(x / 8) * 7 + Math.floor(y / 8) * 13) % 5) * 0.1 + t * 0.5) * 4) / 4, 0, 1)
+                : t;
+        let rBase = tone < 0.5
           ? baseRgb[0] + (midRgb[0] - baseRgb[0]) * (tone * 2)
           : midRgb[0] + (hiRgb[0] - midRgb[0]) * ((tone - 0.5) * 2);
-        const gBase = tone < 0.5
+        let gBase = tone < 0.5
           ? baseRgb[1] + (midRgb[1] - baseRgb[1]) * (tone * 2)
           : midRgb[1] + (hiRgb[1] - midRgb[1]) * ((tone - 0.5) * 2);
-        const bBase = tone < 0.5
+        let bBase = tone < 0.5
           ? baseRgb[2] + (midRgb[2] - baseRgb[2]) * (tone * 2)
           : midRgb[2] + (hiRgb[2] - midRgb[2]) * ((tone - 0.5) * 2);
 
-        const shade = ao * ndotl * groutMask;
+        let shade = ao * ndotl * groutMask;
+        if (input.styleId === 'clay') {
+          rBase = rBase * 0.8 + 240 * 0.2;
+          gBase = gBase * 0.8 + 225 * 0.2;
+          bBase = bBase * 0.8 + 215 * 0.2;
+          shade = 0.84 + 0.18 * ndotl * groutMask;
+        } else if (input.styleId === 'watercolor') {
+          const grain = (((x * 13 + y * 29) % 11) - 5) * 1.4;
+          rBase = rBase * 0.84 + 244 * 0.16 + grain;
+          gBase = gBase * 0.84 + 236 * 0.16 + grain;
+          bBase = bBase * 0.84 + 224 * 0.16 + grain;
+        } else if (input.styleId === 'cyberpunk' && (isGrout || ((x % 16 === 0 || y % 16 === 0) && t > 0.45))) {
+          rBase = rBase * 0.35 + styleAccRgb[0] * 0.65;
+          gBase = gBase * 0.35 + styleAccRgb[1] * 0.65;
+          bBase = bBase * 0.35 + styleAccRgb[2] * 0.65;
+          shade = 1.15;
+        } else if (input.styleId === 'dark') {
+          shade = Math.pow(Math.max(0.2, shade), 1.32);
+        } else if (input.styleId === 'isometric' && ((x + y) % 16 === 0 || (x - y + mapSize) % 16 === 0)) {
+          shade *= 0.84;
+        } else if (input.styleId === 'realistis') {
+          // Subtle Blinn-Phong PBR specular glint on raised micro-normals
+          const spec = Math.pow(Math.max(0, rawNdotL), 10) * 0.28;
+          rBase += spec * 255;
+          gBase += spec * 245;
+          bBase += spec * 228;
+        }
+
         out[idx] = clampByte(rBase * shade * tempR);
         out[idx + 1] = clampByte(gBase * shade * tempG);
         out[idx + 2] = clampByte(bBase * shade * tempB);
