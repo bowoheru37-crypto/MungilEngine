@@ -12,6 +12,7 @@ import {
   planOfflineMusicComposition,
   synthesizeBytebeatWav,
   synthesizeOfflineMusicWav,
+  synthesizeRetroSfxWav,
 } from './offlineMusicSynth.ts';
 
 test('offline music synthesizer produces valid deterministic PCM WAV accepted by audio bus & asset storage', () => {
@@ -173,5 +174,22 @@ test('GenQ spatial upmixer produces deterministic stereo, binaural and 5.1 outpu
   }
   assert.throws(() => encodePcm16WavChannels([left, new Float32Array(2)]), /PCM_CHANNEL_LENGTH_MISMATCH/);
   assert.throws(() => buildSpatialPcm16Wav(left, new Float32Array(2), 22050, 'stereo'), /INVALID_SPATIAL_AUDIO_INPUT/);
+});
+
+test('GenQ arcade SFX presets are deterministic, seed-sensitive and valid WAV assets', () => {
+  const presets = ['coin', 'laser', 'jump', 'explosion', 'powerup', 'hit', 'select', 'fanfare'] as const;
+  for (const preset of presets) {
+    const first = synthesizeRetroSfxWav(preset, 101);
+    const replay = synthesizeRetroSfxWav(preset, 101);
+    const alternate = synthesizeRetroSfxWav(preset, 102);
+    assert.deepEqual(first.audioBytes, replay.audioBytes);
+    assert.notDeepEqual(first.audioBytes, alternate.audioBytes);
+    assert.equal(first.mimeType, 'audio/wav');
+    assert.ok(first.audioBytes.byteLength <= OFFLINE_MUSIC_MAX_BYTES);
+    assert.ok(first.audioDataUrl.startsWith('data:audio/wav;base64,'));
+    const decoded = parseWavPcm(first.audioBytes);
+    assert.ok(decoded);
+    assert.ok(decoded.samples.some((sample) => sample !== 0));
+  }
 });
 
