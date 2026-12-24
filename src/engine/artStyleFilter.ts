@@ -3,21 +3,9 @@ import { encodeRgbaToCrispDataUrl } from './imageForge.ts';
 import { clamp, clampByte, parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
-export const ALL_ART_STYLE_IDS: readonly ArtStyleId[] = [
-  'pixel',
-  'retro',
-  'anime',
-  'clay',
-  'cyberpunk',
-  'dark',
-  'flat',
-  'vector',
-  'watercolor',
-  'isometric',
-  'raycast',
-  'realistis',
-  'lowpoly',
-] as const;
+export const ALL_ART_STYLE_IDS: readonly ArtStyleId[] = Object.freeze(
+  Object.keys(ART_STYLES) as ArtStyleId[],
+);
 
 export interface ArtStyleFilterPreview {
   styleId: ArtStyleId;

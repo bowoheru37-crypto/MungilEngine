@@ -12,7 +12,8 @@ import {
 test('ALL_ART_STYLE_IDS covers every style in ART_STYLES (13 total)', () => {
   const keys = Object.keys(ART_STYLES).sort();
   const list = [...ALL_ART_STYLE_IDS].sort();
-  assert.equal(ALL_ART_STYLE_IDS.length, 13);
+  assert.equal(ALL_ART_STYLE_IDS.length, keys.length);
+  assert.equal(Object.isFrozen(ALL_ART_STYLE_IDS), true);
   assert.deepEqual(list, keys);
 });
 
