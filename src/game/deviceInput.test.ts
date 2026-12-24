@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readGamepadActions, DEFAULT_CONTROLLER_MAP } from '../engine/controllerMap.ts';
+import { readGamepadActions, DEFAULT_CONTROLLER_MAP, normalizeAxis } from '../engine/controllerMap.ts';
 import { readStandardGamepadInput, type GamepadLike } from '../engine/runtime/deviceInput.ts';
 
 function makePad(
@@ -119,4 +119,13 @@ test('readStandardGamepadInput handles null, undefined, and ArrayLike gamepad co
   assert.equal(snap.connected, true);
   assert.equal(snap.jumpPressed, true);
   assert.ok(snap.moveX > 0.7);
+});
+
+test('controller-map and runtime gamepad axes share one dead-zone algorithm while retaining their bounds', () => {
+  assert.equal(normalizeAxis(0.5, 0.5), 0);
+  assert.equal(normalizeAxis(0.75, 0.5), 0.5);
+  assert.equal(normalizeAxis(0.75, 0.6), 0);
+  const highDeadZone = readStandardGamepadInput([makePad([0.95, 1])], [], 0.95);
+  assert.equal(highDeadZone.moveX, 0);
+  assert.equal(highDeadZone.moveY, 1);
 });
