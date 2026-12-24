@@ -43,6 +43,7 @@ class AndroidLocalModelStore(context: Context) {
     suspend fun listModels(): List<LocalModelRecord> = store.listModels()
     suspend fun findModel(modelId: String): LocalModelRecord? = store.findModel(modelId)
     suspend fun verifyModel(modelId: String): Boolean = store.verifyModel(modelId)
+    suspend fun verifiedModelFile(modelId: String): File? = store.verifiedModelFile(modelId)
     suspend fun deleteModel(modelId: String): Boolean = store.deleteModel(modelId)
 
     private val contextResolver = context.applicationContext.contentResolver
