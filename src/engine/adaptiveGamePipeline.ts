@@ -154,7 +154,7 @@ function buildAssetRequests(prompt: string, dimension: GameDimension, mode: Game
   add('music', 'audio', 'Adaptive background music with loop points and state transitions', 'audio_bgm', ['ogg','opus','mp3','wav','webm'], 'ogg', 'audio_generation');
   add('sfx', 'audio', 'Event-bound UI, movement, interaction, combat and reward sound effects', 'audio_sfx', ['ogg','opus','wav','mp3'], 'ogg', 'audio_generation');
   if (/voice|dialogue|dialog|narration|narrator|speech|subtitle|cerita|percakapan/i.test(prompt)) {
-    add('voice', 'audio', 'Localized dialogue and narration with speaker identity, language, emotion and subtitle timing', 'audio_sfx', ['ogg','opus','wav','mp3'], 'ogg', 'audio_generation', ['speaker metadata','locale metadata','timed transcript','consent and usage rights']);
+    add('voice', 'audio', 'Localized dialogue and narration with speaker identity, language, emotion and subtitle timing', 'audio_voice', ['ogg','opus','wav','mp3'], 'ogg', 'audio_generation', ['speaker metadata','locale metadata','timed transcript','consent and usage rights']);
   }
   return requests;
 }
