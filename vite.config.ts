@@ -62,6 +62,11 @@ const DEV_ALLOWED_HOSTS = resolveDevAllowedHosts();
 
 export default defineConfig({
   plugins: [wabtBrowserFsStubPlugin(), react(), tailwindcss()],
+  worker: {
+    // Vite worker builds use their own plugin pipeline; create a fresh instance
+    // so WABT's CommonJS Node-only fs branch is handled in the actual worker bundle.
+    plugins: () => [wabtBrowserFsStubPlugin()],
+  },
   resolve: {
     alias: [
       { find: /^react$/, replacement: path.resolve(ROOT_DIR, 'node_modules/react/index.js') },
