@@ -5,11 +5,11 @@
  * procedural renderer remains a separate explicit fallback, never masquerading
  * as a diffusion model. Variation salt changes the actual sampler seed.
  */
-import { createHash, randomBytes } from 'node:crypto';
-import { inspectGenerationArtifactStructureSync, inspectJpegDimensions } from './generationContracts.ts';
+import { allocateNonRepeatingEntropy } from './entropy.ts';
+import { computeBytesSha256Hex, inspectGenerationArtifactStructureSync, inspectJpegDimensions } from './generationContracts.ts';
 import { decodeImageBytesToRgba } from './browserMediaDecoder.ts';
 import { buildMungilProductionPrompt } from './promptTemplates.ts';
-import { clampFinite, clampInt, isPublicHttpsOriginUrl, readBoundedResponseBytes } from './runtime/core.ts';
+import { clampFinite, clampInt, isPublicHttpsOriginUrl, readBoundedResponseBytes, splitMix32 } from './runtime/core.ts';
 
 export type ImageProviderId =
   | 'auto'
@@ -93,8 +93,16 @@ function normalizeSeed(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? (Math.floor(value) >>> 0) : 2026;
 }
 export function deriveImageVariationSeed(baseSeed: number, variationSalt: number): number {
-  const digest = createHash('sha256').update(String(baseSeed >>> 0)).update(':').update(String(variationSalt >>> 0)).digest();
-  return (digest.readUInt32BE(0) >>> 0) || 1;
+  // The sampler accepts a uint32 seed. Use the shared avalanche mixer rather than
+  // importing Node crypto into a browser-shared module; artifact integrity still
+  // uses the full SHA-256 digest through Web Crypto below.
+  const seed = normalizeSeed(baseSeed);
+  const salt = normalizeSeed(variationSalt);
+  const mixed = (
+    Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) +
+    Math.imul(salt ^ 0xc2b2ae35, 0x27d4eb2f)
+  ) >>> 0;
+  return splitMix32(mixed) || 1;
 }
 const isPublicHttpsImageEndpoint = isPublicHttpsOriginUrl;
 const CLOUDFLARE_SUPPORTED_IMAGE_MODELS = new Set([
@@ -150,7 +158,8 @@ async function verifyAndInspectImageBytes(
   if (!/^image\/(png|jpeg|webp)$/.test(mime)) {
     throw new Error('IMAGE_OUTPUT_MIME_UNSUPPORTED');
   }
-  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const sha256 = await computeBytesSha256Hex(bytes);
+  if (!sha256) throw new Error('IMAGE_OUTPUT_HASH_FAILED');
   if (mime === 'image/png' || mime === 'image/webp') {
     const format = mime === 'image/png' ? 'png' : 'webp';
     const inspected = inspectGenerationArtifactStructureSync(format, bytes, sha256);
@@ -300,7 +309,7 @@ async function readImageResponse(response: Response, provider: ImageGenerationRe
 function buildNormalized(input: ImageGenerationOptions) {
   if (typeof input.prompt !== 'string' || !input.prompt.trim() || input.prompt.length > 8_192) throw new Error('IMAGE_PROMPT_INVALID');
   const baseSeed = normalizeSeed(input.seed);
-  const salt = input.variationSalt === undefined ? (randomBytes(4).readUInt32BE(0) || 1) : normalizeSeed(input.variationSalt);
+  const salt = input.variationSalt === undefined ? allocateNonRepeatingEntropy('image-provider-variation') : normalizeSeed(input.variationSalt);
   const seed = deriveImageVariationSeed(baseSeed, salt);
   const width = clampInt(input.width, 256, 2048, 1024);
   const height = clampInt(input.height, 256, 2048, 1024);
@@ -964,9 +973,11 @@ export async function compareImageGenerationResults(
       if (comma < 0)
         throw new Error("IMAGE_PROVIDER_COMPARISON_DATA_URL_INVALID");
       const bytes = Buffer.from(result.dataUrl.slice(comma + 1), "base64");
+      const actualSha256 = await computeBytesSha256Hex(bytes);
       if (
         bytes.byteLength !== result.byteLength ||
-        createHash("sha256").update(bytes).digest("hex") !== result.sha256
+        !actualSha256 ||
+        actualSha256 !== result.sha256
       ) {
         throw new Error("IMAGE_PROVIDER_COMPARISON_BYTE_HASH_MISMATCH");
       }
