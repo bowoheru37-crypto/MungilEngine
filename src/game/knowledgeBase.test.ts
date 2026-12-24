@@ -219,7 +219,7 @@ test('skill reliability learns only verified successes or observed failures and 
   });
   assert.equal(success.ok, true);
   if (!success.ok || !success.recorded) return;
-  assert.match(success.value.content, /score=0\\.6000; observations=1; last=success/);
+  assert.match(success.value.content, /score=0\.6000; observations=1; last=success/);
 
   const failure = recordVerifiedSkillOutcome(kb, {
     skillId: 'image_provider',
@@ -229,7 +229,7 @@ test('skill reliability learns only verified successes or observed failures and 
   });
   assert.equal(failure.ok, true);
   if (!failure.ok || !failure.recorded) return;
-  assert.match(failure.value.content, /score=0\\.4800; observations=2; last=failure/);
+  assert.match(failure.value.content, /score=0\.4800; observations=2; last=failure/);
 
   const restored = new AgentKnowledgeBase();
   assert.equal(restored.importSnapshot(kb.exportSnapshot()).ok, true);
