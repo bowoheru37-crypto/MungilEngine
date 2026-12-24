@@ -68,11 +68,17 @@ export function allocateNonRepeatingEntropy(scope = 'global'): number {
 
 /**
  * Returns a fresh unique seed for non-deterministic creative runs.
- * If `lockedSeed` is provided as a positive finite integer, returns it unchanged.
+ * An explicit uint32 seed is preserved exactly, including zero, for reproducible runs.
+ * Invalid or out-of-range values fall back to a fresh non-repeating seed.
  */
 export function resolveCreativeSeed(lockedSeed?: number, scope = 'seed'): number {
-  if (lockedSeed !== undefined && Number.isFinite(lockedSeed) && lockedSeed >= 0) {
-    return (Math.floor(lockedSeed) >>> 0) || 1;
+  if (
+    lockedSeed !== undefined &&
+    Number.isInteger(lockedSeed) &&
+    lockedSeed >= 0 &&
+    lockedSeed <= 0xffff_ffff
+  ) {
+    return lockedSeed >>> 0;
   }
   return allocateNonRepeatingEntropy(scope);
 }
