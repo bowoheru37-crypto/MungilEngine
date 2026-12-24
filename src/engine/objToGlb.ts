@@ -1,4 +1,5 @@
 import { clampFinite } from './runtime/core.ts';
+import type { Mesh, Object3D } from 'three';
 import { parseObjMesh } from './gltfPreflight.ts';
 
 const MAX_OBJ_VERTICES = 200_000;
@@ -616,4 +617,215 @@ export function convertObjToGlb(
     ],
   };
   return encodeGlb(gltf, binary);
+}
+
+export const MUNGIL_MESH_EXPORT_LIMITS = Object.freeze({
+  maxVertices: 250_000,
+  maxTriangles: 200_000,
+  maxObjChars: 16 * 1024 * 1024,
+});
+
+interface ExportMeshBatch {
+  readonly name: string;
+  readonly positions: Float32Array;
+  readonly indices: Uint32Array;
+}
+
+function sanitizeMeshExportName(value: string, fallback: string): string {
+  const safe = value
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .trim()
+    .replace(/\s+/g, '_')
+    .replace(/[^\p{L}\p{N}_.-]/gu, '_')
+    .slice(0, 80);
+  return safe || fallback;
+}
+
+function collectExportMeshBatches(root: Object3D): ExportMeshBatch[] {
+  if (!root || typeof root.traverse !== 'function' || typeof root.updateMatrixWorld !== 'function') {
+    throw new TypeError('MESH_EXPORT_ROOT_INVALID');
+  }
+  root.updateMatrixWorld(true);
+  const batches: ExportMeshBatch[] = [];
+  let totalVertices = 0;
+  let totalTriangles = 0;
+
+  root.traverse((object) => {
+    const mesh = object as Mesh;
+    if (!mesh.isMesh || !mesh.geometry) return;
+    const sourcePositions = mesh.geometry.getAttribute('position');
+    if (!sourcePositions || !Number.isSafeInteger(sourcePositions.count) || sourcePositions.count < 3) return;
+    if (sourcePositions.count > MUNGIL_MESH_EXPORT_LIMITS.maxVertices - totalVertices) {
+      throw new RangeError('MESH_EXPORT_VERTEX_LIMIT_EXCEEDED');
+    }
+
+    const sourceIndex = mesh.geometry.getIndex();
+    const elementCount = sourceIndex ? sourceIndex.count : sourcePositions.count;
+    if (!Number.isSafeInteger(elementCount) || elementCount < 3 || elementCount % 3 !== 0) {
+      throw new Error('MESH_EXPORT_TRIANGLE_INDEX_COUNT_INVALID');
+    }
+    const triangleCount = elementCount / 3;
+    if (triangleCount > MUNGIL_MESH_EXPORT_LIMITS.maxTriangles - totalTriangles) {
+      throw new RangeError('MESH_EXPORT_TRIANGLE_LIMIT_EXCEEDED');
+    }
+
+    const elements = mesh.matrixWorld.elements;
+    if (!elements || elements.length !== 16 || Array.from(elements).some((value) => !Number.isFinite(value))) {
+      throw new Error('MESH_EXPORT_WORLD_MATRIX_INVALID');
+    }
+
+    const positions = new Float32Array(sourcePositions.count * 3);
+    for (let index = 0; index < sourcePositions.count; index += 1) {
+      const x = sourcePositions.getX(index);
+      const y = sourcePositions.getY(index);
+      const z = sourcePositions.getZ(index);
+      if (![x, y, z].every(Number.isFinite)) throw new Error('MESH_EXPORT_VERTEX_NON_FINITE');
+
+      const w = elements[3]! * x + elements[7]! * y + elements[11]! * z + elements[15]!;
+      if (!Number.isFinite(w) || Math.abs(w) < 1e-12) throw new Error('MESH_EXPORT_VERTEX_TRANSFORM_INVALID');
+      const inverseW = 1 / w;
+      const worldX = (elements[0]! * x + elements[4]! * y + elements[8]! * z + elements[12]!) * inverseW;
+      const worldY = (elements[1]! * x + elements[5]! * y + elements[9]! * z + elements[13]!) * inverseW;
+      const worldZ = (elements[2]! * x + elements[6]! * y + elements[10]! * z + elements[14]!) * inverseW;
+      if (![worldX, worldY, worldZ].every((value) =>
+        Number.isFinite(value) && Math.abs(value) <= 3.402823466e38)) {
+        throw new Error('MESH_EXPORT_VERTEX_TRANSFORM_INVALID');
+      }
+      const offset = index * 3;
+      positions[offset] = worldX;
+      positions[offset + 1] = worldY;
+      positions[offset + 2] = worldZ;
+    }
+
+    const indices = new Uint32Array(elementCount);
+    for (let index = 0; index < elementCount; index += 1) {
+      const vertexIndex = sourceIndex ? sourceIndex.getX(index) : index;
+      if (!Number.isSafeInteger(vertexIndex) || vertexIndex < 0 || vertexIndex >= sourcePositions.count) {
+        throw new Error('MESH_EXPORT_INDEX_OUT_OF_RANGE');
+      }
+      indices[index] = vertexIndex;
+    }
+
+    batches.push({
+      name: sanitizeMeshExportName(mesh.name, 'Mesh_' + String(batches.length + 1)),
+      positions,
+      indices,
+    });
+    totalVertices += sourcePositions.count;
+    totalTriangles += triangleCount;
+  });
+
+  if (batches.length === 0 || totalTriangles === 0) throw new Error('MESH_EXPORT_GEOMETRY_MISSING');
+  return batches;
+}
+
+function readExportTriangle(
+  batch: ExportMeshBatch,
+  triangleIndex: number,
+): readonly [number, number, number, number, number, number, number, number, number] {
+  const offset = triangleIndex * 3;
+  const a = batch.indices[offset]!;
+  const b = batch.indices[offset + 1]!;
+  const c = batch.indices[offset + 2]!;
+  const ax = batch.positions[a * 3]!, ay = batch.positions[a * 3 + 1]!, az = batch.positions[a * 3 + 2]!;
+  const bx = batch.positions[b * 3]!, by = batch.positions[b * 3 + 1]!, bz = batch.positions[b * 3 + 2]!;
+  const cx = batch.positions[c * 3]!, cy = batch.positions[c * 3 + 1]!, cz = batch.positions[c * 3 + 2]!;
+  return [ax, ay, az, bx, by, bz, cx, cy, cz];
+}
+
+function computeExportTriangleNormal(
+  triangle: readonly [number, number, number, number, number, number, number, number, number],
+): readonly [number, number, number] {
+  const abx = triangle[3] - triangle[0], aby = triangle[4] - triangle[1], abz = triangle[5] - triangle[2];
+  const acx = triangle[6] - triangle[0], acy = triangle[7] - triangle[1], acz = triangle[8] - triangle[2];
+  const nx = aby * acz - abz * acy;
+  const ny = abz * acx - abx * acz;
+  const nz = abx * acy - aby * acx;
+  const length = Math.hypot(nx, ny, nz);
+  if (!Number.isFinite(length) || length <= 1e-12) throw new Error('MESH_EXPORT_DEGENERATE_TRIANGLE');
+  return [nx / length, ny / length, nz / length];
+}
+
+function formatObjFloat(value: number): string {
+  const fixed = value.toFixed(6);
+  return fixed === '-0.000000' ? '0.000000' : fixed;
+}
+
+/**
+ * Exports transformed world-space geometry to OBJ with one flat normal per face.
+ * The exporter is bounded and dependency-light; it does not duplicate the GLB importer.
+ */
+export function exportObjectToObjAscii(root: Object3D, sceneName = 'MungilScene'): string {
+  const batches = collectExportMeshBatches(root);
+  const lines: string[] = [];
+  let charCount = 0;
+  const addLine = (line: string): void => {
+    charCount += line.length + 1;
+    if (charCount > MUNGIL_MESH_EXPORT_LIMITS.maxObjChars) {
+      throw new RangeError('MESH_EXPORT_OBJ_SIZE_LIMIT_EXCEEDED');
+    }
+    lines.push(line);
+  };
+
+  addLine('# ' + sanitizeMeshExportName(sceneName, 'MungilScene') + ' — MungilEngine OBJ Export');
+  let vertexOffset = 1;
+  let normalOffset = 1;
+  for (const batch of batches) {
+    addLine('o ' + batch.name);
+    for (let vertex = 0; vertex < batch.positions.length / 3; vertex += 1) {
+      const offset = vertex * 3;
+      addLine('v ' + formatObjFloat(batch.positions[offset]!) + ' ' +
+        formatObjFloat(batch.positions[offset + 1]!) + ' ' +
+        formatObjFloat(batch.positions[offset + 2]!));
+    }
+    for (let triangle = 0; triangle < batch.indices.length / 3; triangle += 1) {
+      const face = readExportTriangle(batch, triangle);
+      const normal = computeExportTriangleNormal(face);
+      addLine('vn ' + formatObjFloat(normal[0]) + ' ' +
+        formatObjFloat(normal[1]) + ' ' + formatObjFloat(normal[2]));
+      const a = batch.indices[triangle * 3]! + vertexOffset;
+      const b = batch.indices[triangle * 3 + 1]! + vertexOffset;
+      const c = batch.indices[triangle * 3 + 2]! + vertexOffset;
+      const n = normalOffset + triangle;
+      addLine('f ' + a + '//' + n + ' ' + b + '//' + n + ' ' + c + '//' + n);
+    }
+    vertexOffset += batch.positions.length / 3;
+    normalOffset += batch.indices.length / 3;
+  }
+  return lines.join('\n') + '\n';
+}
+
+/** Exports bounded world-space triangles to a little-endian binary STL file. */
+export function exportObjectToStlBinary(root: Object3D): Uint8Array {
+  const batches = collectExportMeshBatches(root);
+  const triangleCount = batches.reduce((total, batch) => total + batch.indices.length / 3, 0);
+  if (!Number.isSafeInteger(triangleCount) || triangleCount < 1 ||
+      triangleCount > MUNGIL_MESH_EXPORT_LIMITS.maxTriangles) {
+    throw new RangeError('MESH_EXPORT_TRIANGLE_LIMIT_EXCEEDED');
+  }
+
+  const output = new Uint8Array(84 + triangleCount * 50);
+  const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
+  const header = 'MungilEngine Binary STL';
+  for (let index = 0; index < header.length; index += 1) view.setUint8(index, header.charCodeAt(index));
+  view.setUint32(80, triangleCount, true);
+
+  let cursor = 84;
+  for (const batch of batches) {
+    for (let triangle = 0; triangle < batch.indices.length / 3; triangle += 1) {
+      const face = readExportTriangle(batch, triangle);
+      const normal = computeExportTriangleNormal(face);
+      for (const value of normal) {
+        view.setFloat32(cursor, value, true);
+        cursor += 4;
+      }
+      for (const value of face) {
+        view.setFloat32(cursor, value, true);
+        cursor += 4;
+      }
+      view.setUint16(cursor, 0, true);
+      cursor += 2;
+    }
+  }
+  return output;
 }
