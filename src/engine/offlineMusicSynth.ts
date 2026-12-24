@@ -1250,3 +1250,120 @@ export function buildSpatialPcm16Wav(
   return encodePcm16WavChannels([frontLeft, frontRight, center, lfe, backLeft, backRight], sampleRate);
 }
 
+export type RetroSfxPreset = 'coin' | 'laser' | 'jump' | 'explosion' | 'powerup' | 'hit' | 'select' | 'fanfare';
+
+export interface RetroSfxWavResult {
+  readonly preset: RetroSfxPreset;
+  readonly mimeType: 'audio/wav';
+  readonly audioBytes: Uint8Array;
+  readonly audioDataUrl: string;
+  readonly sampleRate: number;
+  readonly durationSec: number;
+}
+
+/** Deterministic lightweight arcade SFX synthesis adapted from GenQ's WAV engine. */
+export function synthesizeRetroSfxWav(
+  preset: RetroSfxPreset,
+  seed = 42,
+  requestedSampleRate = OFFLINE_MUSIC_SAMPLE_RATE,
+): RetroSfxWavResult {
+  const durations: Record<RetroSfxPreset, number> = {
+    coin: 0.34, laser: 0.28, jump: 0.26, explosion: 0.56,
+    powerup: 0.48, hit: 0.18, select: 0.12, fanfare: 0.72,
+  };
+  const sampleRate = normalizeAudioSampleRate(requestedSampleRate);
+  const durationSec = durations[preset];
+  const maxFrames = Math.floor((OFFLINE_MUSIC_MAX_BYTES - 44) / 2);
+  const frameCount = Math.max(1, Math.min(maxFrames, Math.floor(sampleRate * durationSec)));
+  const samples = new Float32Array(frameCount);
+  const random = mulberry32(seed >>> 0);
+  const pitchJitter = 0.92 + random() * 0.18;
+  let phase = 0;
+
+  for (let i = 0; i < frameCount; i += 1) {
+    const time = i / sampleRate;
+    const progress = i / frameCount;
+    let frequency = 440;
+    let envelope = 1;
+    let wave = 0;
+    switch (preset) {
+      case 'coin':
+        frequency = (progress < 0.28 ? 987 : 1318) * pitchJitter;
+        envelope = progress < 0.02 ? progress / 0.02 : Math.pow(1 - progress, 1.5);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.sin(phase) > 0 ? 0.55 : -0.55;
+        break;
+      case 'laser':
+        frequency = 1320 * Math.pow(0.12, progress) * pitchJitter;
+        envelope = Math.pow(1 - progress, 1.25);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = ((phase / Math.PI) % 2) - 1;
+        break;
+      case 'jump':
+        frequency = (240 + 520 * Math.pow(progress, 0.7)) * pitchJitter;
+        envelope = Math.sin(Math.min(1, progress * 1.1) * Math.PI * 0.5) * Math.pow(1 - progress, 0.85);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.sin(phase) > 0 ? 0.52 : -0.52;
+        break;
+      case 'explosion': {
+        frequency = 120 * Math.pow(0.18, progress);
+        envelope = Math.pow(1 - progress, 1.7);
+        const noise = random() * 2 - 1;
+        const hold = i % Math.max(1, Math.floor(1 + progress * 8)) === 0 ? noise : (samples[i - 1] ?? 0);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = hold * 0.78 + Math.sin(phase) * 0.28;
+        break;
+      }
+      case 'powerup': {
+        const notes = [523, 659, 784, 1046, 1318];
+        const noteIndex = Math.min(notes.length - 1, Math.floor(progress * notes.length));
+        frequency = notes[noteIndex]! * pitchJitter * (1 + Math.sin(time * 48) * 0.02);
+        envelope = Math.pow(1 - progress, 0.65);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.asin(Math.sin(phase)) * (2 / Math.PI) * 0.78;
+        break;
+      }
+      case 'hit':
+        frequency = 180 * (1 - progress * 0.65) * pitchJitter;
+        envelope = Math.pow(1 - progress, 2.1);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = (random() * 2 - 1) * 0.45 + (Math.sin(phase) > 0 ? 0.55 : -0.55);
+        break;
+      case 'select':
+        frequency = (660 + (progress > 0.4 ? 220 : 0)) * pitchJitter;
+        envelope = Math.pow(1 - progress, 1.2);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = Math.sin(phase) > 0 ? 0.42 : -0.42;
+        break;
+      case 'fanfare': {
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const noteIndex = Math.min(notes.length - 1, Math.floor(progress * notes.length));
+        const localProgress = (progress * notes.length) % 1;
+        frequency = notes[noteIndex]! * pitchJitter * (1 + Math.sin(time * 28) * 0.012);
+        envelope = (noteIndex === notes.length - 1
+          ? Math.pow(1 - localProgress, 0.8)
+          : 0.92 - localProgress * 0.25) * Math.min(1, progress * 20);
+        phase += (2 * Math.PI * frequency) / sampleRate;
+        wave = (Math.sin(phase) > 0 ? 0.45 : -0.45) + Math.sin(phase * 0.5) * 0.22;
+        break;
+      }
+    }
+    samples[i] = Math.max(-1, Math.min(1, wave * envelope * 0.78));
+  }
+
+  const pcm = new Int16Array(frameCount);
+  for (let i = 0; i < frameCount; i += 1) {
+    const sample = Number.isFinite(samples[i]) ? samples[i]! : 0;
+    pcm[i] = Math.round(Math.max(-1, Math.min(1, sample)) * 32767);
+  }
+  const audioBytes = encodeMonoPcm16Wav(pcm, sampleRate);
+  return {
+    preset,
+    mimeType: 'audio/wav',
+    audioBytes,
+    audioDataUrl: `data:audio/wav;base64,${uint8ToBase64(audioBytes)}`,
+    sampleRate,
+    durationSec: Number((frameCount / sampleRate).toFixed(3)),
+  };
+}
+
