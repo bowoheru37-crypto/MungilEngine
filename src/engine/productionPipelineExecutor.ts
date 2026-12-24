@@ -361,6 +361,12 @@ function inferHumanoidArtStyle(prompt: string): 'stylized' | 'anime' | 'lowpoly'
   return 'stylized';
 }
 
+export function resolveProductionPipelineEnvironment(
+  runtimeProcess: { readonly env?: Readonly<Record<string, string | undefined>> } | undefined,
+): Record<string, string | undefined> {
+  return runtimeProcess?.env ? { ...runtimeProcess.env } : {};
+}
+
 async function defaultOfflineTaskExecutor(
   task: ProductionPromptTask,
   context: {
@@ -374,6 +380,7 @@ async function defaultOfflineTaskExecutor(
     sceneProviderCompare?: boolean;
   }
 ): Promise<ProductionTaskAttemptOutcome> {
+  const runtimeEnv = resolveProductionPipelineEnvironment(typeof process === 'undefined' ? undefined : process);
   const seed = deriveProductionTaskSeed(task, context.generationRunId, context.generationSeed);
 
   if (task.kind === 'scene' && task.target === 'scene_environment') {
@@ -390,8 +397,8 @@ async function defaultOfflineTaskExecutor(
         return { ok: false, errorCode: 'SCENE_GLB_BYTE_BUDGET_EXCEEDED', retryable: false };
       }
 
-      const onlineGeneration = process.env.MUNGIL_SCENE_ONLINE_GENERATION?.trim().toLowerCase() === 'true';
-      const comparisonConfig = process.env.MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON?.trim() || '';
+      const onlineGeneration = runtimeEnv.MUNGIL_SCENE_ONLINE_GENERATION?.trim().toLowerCase() === 'true';
+      const comparisonConfig = runtimeEnv.MUNGIL_SCENE_COMPARISON_CANDIDATES_JSON?.trim() || '';
       if (comparisonConfig && !onlineGeneration) {
         return { ok: false, errorCode: 'SCENE_COMPARISON_REQUIRES_ONLINE_GENERATION', retryable: false };
       }
@@ -423,7 +430,7 @@ async function defaultOfflineTaskExecutor(
             'stable-diffusion-webui', 'comfyui', 'cloudflare-workers-ai',
             'stability-ai', 'huggingface', 'pollinations-ai',
           ] as const;
-          const freeOnly = process.env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
+          const freeOnly = runtimeEnv.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
           const seenCandidates = new Set<string>();
           for (const candidateValue of parsed) {
             if (!candidateValue || typeof candidateValue !== 'object' || Array.isArray(candidateValue)) {
@@ -455,7 +462,7 @@ async function defaultOfflineTaskExecutor(
           }
         } else {
           candidates.push({
-            provider: (process.env.IMAGE_GENERATION_PROVIDER || 'auto') as SceneProviderCandidate['provider'],
+            provider: (runtimeEnv.IMAGE_GENERATION_PROVIDER || 'auto') as SceneProviderCandidate['provider'],
           });
         }
 
@@ -476,7 +483,7 @@ async function defaultOfflineTaskExecutor(
         let generatedResults: Awaited<ReturnType<typeof generateImageWithProvider>>[];
         try {
           generatedResults = await Promise.all(
-            generationOptions.map(options => generateImageWithProvider(options, process.env)),
+            generationOptions.map(options => generateImageWithProvider(options, runtimeEnv)),
           );
         } catch (providerError) {
           const reason = providerError instanceof Error ? providerError.message : 'ONLINE_SCENE_PROVIDER_FAILED';
@@ -792,7 +799,7 @@ async function defaultOfflineTaskExecutor(
   }
 
   if (task.kind === 'image' || task.kind === 'sprite' || task.kind === 'vfx') {
-    const onlineImageGeneration = process.env.MUNGIL_IMAGE_ONLINE_GENERATION?.trim().toLowerCase() === 'true';
+    const onlineImageGeneration = runtimeEnv.MUNGIL_IMAGE_ONLINE_GENERATION?.trim().toLowerCase() === 'true';
     if (onlineImageGeneration) {
       try {
         const { generateImageWithProvider } = await import('./imageGenerationProviders.ts');
@@ -812,7 +819,7 @@ async function defaultOfflineTaskExecutor(
           ? task.prompt + variationAppendix
           : task.prompt;
         const generated = await generateImageWithProvider({
-          provider: (process.env.IMAGE_GENERATION_PROVIDER || 'auto') as import('./imageGenerationProviders.ts').ImageProviderId,
+          provider: (runtimeEnv.IMAGE_GENERATION_PROVIDER || 'auto') as import('./imageGenerationProviders.ts').ImageProviderId,
           prompt: providerPrompt,
           negativePrompt: task.negativePrompt,
           seed: seed >>> 0,
@@ -821,7 +828,7 @@ async function defaultOfflineTaskExecutor(
           height: squareOutput ? 1024 : 576,
           aspectRatio: squareOutput ? '1:1' : '16:9',
           signal: context.signal,
-        }, process.env);
+        }, runtimeEnv);
         if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
         const format: EngineArtifactFormat | null = generated.mimeType === 'image/png'
           ? 'png'

@@ -10,6 +10,7 @@ import { encodeRgbaToPngBytes } from '../engine/browserMediaDecoder.ts';
 import {
   deriveProductionTaskSeed,
   executeProductionPipeline,
+  resolveProductionPipelineEnvironment,
   recoverProductionPipelineFromEvents,
 } from '../engine/productionPipelineExecutor.ts';
 import type { ProductionRunJournalEvent } from '../engine/productionRunJournal.ts';
@@ -36,6 +37,14 @@ test('creative task seeds vary across fresh runs, replay within a run, and remai
   assert.notEqual(first, deriveProductionTaskSeed(task, 'run_alpha', 2027), 'the caller-selected base seed must remain part of the creative seed');
   assert.throws(() => deriveProductionTaskSeed(task, 'run_alpha', -1), /PRODUCTION_CREATIVE_BASE_SEED_MUST_BE_UINT32/);
   assert.ok(Number.isInteger(first) && first >= 0 && first <= 0xffff_ffff);
+});
+
+test('production pipeline environment resolution is safe when browser process globals are absent', () => {
+  assert.deepEqual(resolveProductionPipelineEnvironment(undefined), {});
+  assert.deepEqual(
+    resolveProductionPipelineEnvironment({ env: { MUNGIL_IMAGE_ONLINE_GENERATION: 'true', IMAGE_GENERATION_PROVIDER: 'auto' } }),
+    { MUNGIL_IMAGE_ONLINE_GENERATION: 'true', IMAGE_GENERATION_PROVIDER: 'auto' },
+  );
 });
 
 test('fresh interactive pipeline executions receive distinct run identities by default', async () => {
