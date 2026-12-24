@@ -148,13 +148,6 @@ const SKILL_TO_POSE: Record<SkillMovement, CharacterAnimState> = {
   ranged_volley: 'walk',
 };
 
-function mixU32(x: number): number {
-  let z = (x >>> 0) + 0x9e3779b9;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
-
 /**
  * Injects randomized seed+salt-based stylistic parameters (camera angle, lighting bias,
  * brush technique, mood modulation) directly into a fresh GenerationContext clone.
@@ -181,10 +174,10 @@ export function injectSeededStylisticContext(
   }
 
   const promptHash = parseInt(computeChecksum(opts.basePrompt || baseContext.DressStyle || 'mungil'), 16) >>> 0;
-  const rootMix = mixU32((seed >>> 0) ^ promptHash ^ Math.imul(salt, 0x9e3779b1));
-  const hCam = mixU32(rootMix ^ 0x114477aa);
-  const hLight = mixU32(rootMix ^ 0x336699cc);
-  const hBrush = mixU32(rootMix ^ 0x5588bbee);
+  const rootMix = splitMix32((seed >>> 0) ^ promptHash ^ Math.imul(salt, 0x9e3779b1));
+  const hCam = splitMix32(rootMix ^ 0x114477aa);
+  const hLight = splitMix32(rootMix ^ 0x336699cc);
+  const hBrush = splitMix32(rootMix ^ 0x5588bbee);
 
   const angleSpec = CAMERA_ANGLE_OPTIONS[(hCam + salt) % CAMERA_ANGLE_OPTIONS.length]!;
   const lightSpec = LIGHTING_BIAS_OPTIONS[(hLight + salt * 3) % LIGHTING_BIAS_OPTIONS.length]!;
