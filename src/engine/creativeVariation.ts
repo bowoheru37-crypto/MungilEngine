@@ -361,7 +361,9 @@ function validateAxis<T extends string>(
 
 export function buildCreativeVariationPlan(input: CreativeVariationInput): CreativeVariationPlan {
   if (!input || typeof input.prompt !== 'string') throw new TypeError('CREATIVE_PROMPT_MUST_BE_A_STRING');
-  if (!Number.isSafeInteger(input.seed)) throw new RangeError('CREATIVE_SEED_MUST_BE_A_SAFE_INTEGER');
+  if (!Number.isInteger(input.seed) || input.seed < 0 || input.seed > 0xffff_ffff) {
+    throw new RangeError('CREATIVE_SEED_MUST_BE_UINT32');
+  }
   if (!Number.isSafeInteger(input.variationIndex) || input.variationIndex < 0) throw new RangeError('CREATIVE_VARIATION_INDEX_MUST_BE_A_NON_NEGATIVE_SAFE_INTEGER');
   // NFC makes canonically equivalent Unicode prompts resolve to the same plan.
   // Lowercase is deliberately locale-independent for reproducible Node/browser output.
