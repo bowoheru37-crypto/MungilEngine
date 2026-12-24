@@ -59,6 +59,7 @@ import {
 import { WebGL2PbrMeshRenderer } from '../engine/webgl2Backend';
 import {
   clamp,
+  lerp,
   smoothstep,
   splitMix32,
   clampByte,
@@ -894,4 +895,12 @@ test('canonical runtime smoothstep preserves clamping, cubic easing, and minimum
   assert.equal(smoothstep(0, 1, 2), 1);
   assert.equal(smoothstep(2, 2, 2), 0);
   assert.ok(Number.isNaN(smoothstep(0, 1, Number.NaN)));
+});
+
+test('canonical runtime lerp preserves linear interpolation and extrapolation semantics', () => {
+  assert.equal(lerp(2, 4, 0), 2);
+  assert.equal(lerp(2, 4, 0.5), 3);
+  assert.equal(lerp(2, 4, 1), 4);
+  assert.equal(lerp(2, 4, 1.5), 5);
+  assert.ok(Number.isNaN(lerp(2, 4, Number.NaN)));
 });
