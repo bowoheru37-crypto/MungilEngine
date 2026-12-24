@@ -41,7 +41,7 @@ export type PixiSpritesheetFrame = Readonly<{
   frame: Readonly<{ x: number; y: number; w: number; h: number }>;
   rotated: false;
   trimmed: false;
-  spriteSourceSize: Readonly<{ x: 0; y: 0; w: number; h: number }>;
+  spriteSourceSize: Readonly<{ x: number; y: number; w: number; h: number }>;
   sourceSize: Readonly<{ w: number; h: number }>;
 }>;
 
