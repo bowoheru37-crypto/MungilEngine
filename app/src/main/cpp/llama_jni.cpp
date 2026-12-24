@@ -18,8 +18,8 @@
 namespace {
 
 constexpr size_t kMaxPathBytes = 4096;
-constexpr size_t kMaxSystemBytes = 2048;
-constexpr size_t kMaxPromptBytes = 16384;
+constexpr size_t kMaxSystemBytes = 8192;
+constexpr size_t kMaxPromptBytes = 32768;
 constexpr size_t kMaxOutputBytes = 65536;
 
 struct Session {
