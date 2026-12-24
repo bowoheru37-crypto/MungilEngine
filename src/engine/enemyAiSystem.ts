@@ -1,3 +1,4 @@
+import { clamp } from './runtime/core.ts';
 /**
  * Deterministic, role-driven AI state machine shared by arena enemies and NPCs.
  * Decision making is deliberately renderer-independent so it can be replayed and tested.
@@ -67,7 +68,7 @@ export const ENEMY_AI_TUNING: Readonly<Record<EnemyAiRole, EnemyAiTuning>> = {
   companion: { aggroRadius: 16, leashRadius: 22, attackRange: 2.2, moveSpeed: 3.8, telegraphSec: 0.32, attackDurationSec: 0.38, strikeAtSec: 0.16, recoverySec: 0.36, cooldownSec: 0.9, damage: 7, lungeSpeed: 0 },
 };
 
-const clampDt = (dt: number): number => Math.min(0.1, Math.max(0, dt));
+const clampDt = (dt: number): number => clamp(dt, 0, 0.1);
 const finite = (n: number): boolean => Number.isFinite(n);
 const TIMER_EPSILON = 1e-8;
 const transition = (agent: EnemyAiAgent, state: EnemyAiState, timer = 0): boolean => {

@@ -10,20 +10,17 @@ import {
   type BowoWorldState,
 } from './bowoSim';
 
-const clamp = (value: number, min: number, max: number): number =>
-  clampFinite(value, min, max, min);
-
 function sanitizePhysicsProfile(physics: SceneEntityNode['physics']): SceneEntityNode['physics'] {
   return {
     ...physics,
-    mass: clamp(physics.mass, 0.1, 100),
-    restitution: clamp(physics.restitution, 0, 1),
-    friction: clamp(physics.friction, 0, 1),
-    gravityScale: clamp(physics.gravityScale, 0, 4),
-    linearDamping: clamp(physics.linearDamping, 0, 1),
-    width: clamp(physics.width, 8, 512),
-    height: clamp(physics.height, 8, 512),
-    radius: clamp(physics.radius, 4, 256),
+    mass: clampFinite(physics.mass, 0.1, 100, 0.1),
+    restitution: clampFinite(physics.restitution, 0, 1, 0),
+    friction: clampFinite(physics.friction, 0, 1, 0),
+    gravityScale: clampFinite(physics.gravityScale, 0, 4, 0),
+    linearDamping: clampFinite(physics.linearDamping, 0, 1, 0),
+    width: clampFinite(physics.width, 8, 512, 8),
+    height: clampFinite(physics.height, 8, 512, 8),
+    radius: clampFinite(physics.radius, 4, 256, 4),
   };
 }
 
@@ -45,8 +42,8 @@ function enemyFromPrefab(prefab: SceneEntityNode, index: number): BowoEnemy {
     id: index + 1,
     name: prefab.name.trim().slice(0, 80) || (isBoss ? 'Guardian Boss' : `Generated Enemy ${index + 1}`),
     kind: isBoss ? 'sentinel' : isBouncy ? 'slime' : 'wisp',
-    x: clamp(prefab.x, 48, WORLD_WIDTH - 48),
-    y: clamp(prefab.y, 48, WORLD_HEIGHT - 48),
+    x: clampFinite(prefab.x, 48, WORLD_WIDTH - 48, 48),
+    y: clampFinite(prefab.y, 48, WORLD_HEIGHT - 48, 48),
     vx: isBouncy ? (index % 2 === 0 ? 64 : -64) : 0,
     vy: isBouncy ? 42 : 0,
     hp: maxHp,
@@ -61,13 +58,13 @@ function enemyFromPrefab(prefab: SceneEntityNode, index: number): BowoEnemy {
 
 function zoneFromPrefab(prefab: SceneEntityNode, index: number): BowoHazardZone {
   const safePhysics = sanitizePhysicsProfile(prefab.physics);
-  const width = clamp(safePhysics.width, 48, 320);
-  const height = clamp(safePhysics.height, 28, 180);
+  const width = clampFinite(safePhysics.width, 48, 320, 48);
+  const height = clampFinite(safePhysics.height, 28, 180, 28);
   return {
     id: `generated_zone_${index + 1}`,
     name: prefab.name.trim().slice(0, 80) || `Generated Terrain ${index + 1}`,
-    x: clamp(prefab.x - width / 2, 32, WORLD_WIDTH - width - 32),
-    y: clamp(prefab.y - height / 2, 32, WORLD_HEIGHT - height - 32),
+    x: clampFinite(prefab.x - width / 2, 32, WORLD_WIDTH - width - 32, 32),
+    y: clampFinite(prefab.y - height / 2, 32, WORLD_HEIGHT - height - 32, 32),
     w: width,
     h: height,
     physics: safePhysics,
@@ -79,7 +76,7 @@ function buildGeneratedPickups(blueprint: GameBlueprint): { shards: BowoShard[];
   const questCount = blueprint.levelQuests?.length ?? 0;
   const layout = blueprint.conceptDiversification?.levelLayout;
   const layoutShardHint = layout?.shardCount ?? 4;
-  const target = clamp(Math.max(4, layoutShardHint, successCriteriaCount, questCount + 2), 4, 9);
+  const target = clampFinite(Math.max(4, layoutShardHint, successCriteriaCount, questCount + 2), 4, 9, 4);
   const seed = blueprint.seed >>> 0;
   const shards: BowoShard[] = [];
   const layoutId = layout?.id ?? 'terrace_ascent';
@@ -109,8 +106,8 @@ function buildGeneratedPickups(blueprint: GameBlueprint): { shards: BowoShard[];
     }
     shards.push({
       id: index + 1,
-      x: clamp(x, 76, WORLD_WIDTH - 76),
-      y: clamp(y, 64, WORLD_HEIGHT - 64),
+      x: clampFinite(x, 76, WORLD_WIDTH - 76, 76),
+      y: clampFinite(y, 64, WORLD_HEIGHT - 64, 64),
       kind: 'shard',
       collected: false,
     });
@@ -118,8 +115,8 @@ function buildGeneratedPickups(blueprint: GameBlueprint): { shards: BowoShard[];
 
   shards.push({
     id: target + 1,
-    x: clamp(WORLD_WIDTH * 0.52 + stableRandom(seed, 91) * 180 - 90, 80, WORLD_WIDTH - 80),
-    y: clamp(WORLD_HEIGHT * 0.5 + stableRandom(seed, 92) * 120 - 60, 60, WORLD_HEIGHT - 60),
+    x: clampFinite(WORLD_WIDTH * 0.52 + stableRandom(seed, 91) * 180 - 90, 80, WORLD_WIDTH - 80, 80),
+    y: clampFinite(WORLD_HEIGHT * 0.5 + stableRandom(seed, 92) * 120 - 60, 60, WORLD_HEIGHT - 60, 60),
     kind: 'potion',
     collected: false,
   });
@@ -144,8 +141,8 @@ export function createPlayableWorldFromBlueprint(blueprint: GameBlueprint): Bowo
 
   const playerPrefab = blueprint.prefabs.find((item) => item.kind === 'player' && item.visible);
   if (playerPrefab) {
-    world.player.x = clamp(playerPrefab.x, 42, WORLD_WIDTH - 42);
-    world.player.y = clamp(playerPrefab.y, 42, WORLD_HEIGHT - 42);
+    world.player.x = clampFinite(playerPrefab.x, 42, WORLD_WIDTH - 42, 42);
+    world.player.y = clampFinite(playerPrefab.y, 42, WORLD_HEIGHT - 42, 42);
     world.player.physics = sanitizePhysicsProfile(playerPrefab.physics);
   }
 

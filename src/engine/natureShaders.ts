@@ -391,7 +391,7 @@ export function createDriftingCloudDeck(seed: number, count = 18): DriftingCloud
   instancedMesh.instanceMatrix.needsUpdate = true;
 
   const step = (dtSec: number) => {
-    const dt = Math.min(0.1, Math.max(0, dtSec));
+    const dt = clamp(dtSec, 0, 0.1);
     for (let i = 0; i < safeCount; i++) {
       let x = basePositions[i * 3]! + speeds[i]! * dt;
       if (x > 95) x = -95;

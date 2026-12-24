@@ -457,10 +457,10 @@ export const ExploreDashboardPanel: React.FC<ExploreDashboardPanelProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800/80">
             <div>
               <h2 id="connectors-heading" className="text-sm font-extrabold text-slate-950 dark:text-white">
-                Google AI Studio &amp; Free Connectors
+                Connectors
               </h2>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                Live readiness reported by this browser and server endpoint ({readyCount}/{connectorRows.length} ready).
+              <p className="mt-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                {readyCount}/{connectorRows.length} ready
               </p>
             </div>
             <button

@@ -337,7 +337,7 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             {isPermissionDeniedError(snap.lastError)
-              ? 'Sinkronisasi cloud Firestore menunggu deploy firestore.rules pada project Firebase; key yang Anda masukkan tetap dipakai otomatis pada sesi ini.'
+              ? 'Sinkronisasi cloud tertunda; key tetap aktif di sesi ini.'
               : snap.lastError}
           </span>
         </div>
@@ -507,8 +507,8 @@ export const AccountAiKeysCard: React.FC<AccountAiKeysCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
               {snap.serverVaultActive
-                ? 'Kunci terenkripsi AES-256-GCM per UID di server (tidak disimpan di localStorage atau browser).'
-                : 'Disimpan terpisah per UID Google pada Firestore (tidak pernah masuk ke localStorage).'}
+                ? 'Tersimpan aman di akun Anda.'
+                : 'Tersimpan di akun Google Anda.'}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <button

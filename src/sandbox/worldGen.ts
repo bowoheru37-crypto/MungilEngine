@@ -1,4 +1,4 @@
-import { fnv1a32Text, mulberry32 } from '../engine/runtime/core.ts';
+import { fnv1a32Text, mulberry32, smoothstep } from '../engine/runtime/core.ts';
 import type {
   BiomeId,
   IslandWorldData,
@@ -88,10 +88,7 @@ function valueNoise2D(seed: number, x: number, z: number): number {
   return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
 }
 
-export function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
+export { smoothstep };
 
 /**
  * Spatial layout of the 3 playable island regions:

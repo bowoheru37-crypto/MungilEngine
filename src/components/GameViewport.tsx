@@ -1567,11 +1567,11 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             <div className="mt-3 sm:mt-4 grid grid-cols-2 gap-1.5 sm:gap-2 text-left">
               {(
                 [
-                  { id: 'story', title: 'Story 3-Chapter', sub: 'Playable 2D Action-RPG' },
-                  { id: 'arena3d', title: '3D Sanctum Arena', sub: 'Playable Three.js WebGL' },
-                  { id: 'coplay', title: 'AI Co-Play', sub: 'Fight beside Qolbu AI' },
-                  { id: 'vs', title: 'VS Adaptive Boss', sub: 'Boss learns your moves' },
-                  { id: 'solo', title: 'Watch AI Solo', sub: 'Coach Utility AI' },
+                  { id: 'story', title: 'Story', sub: '3-Chapter Adventure' },
+                  { id: 'arena3d', title: '3D Arena', sub: 'Explore & Battle' },
+                  { id: 'coplay', title: 'Co-Play', sub: 'Ally Companion' },
+                  { id: 'vs', title: 'VS Boss', sub: 'Adaptive Duel' },
+                  { id: 'solo', title: 'Auto-Play', sub: 'Watch Mode' },
                 ] as const
               ).map((m) => (
                 <button

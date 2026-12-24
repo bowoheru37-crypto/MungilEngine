@@ -8,6 +8,7 @@
 
 import { LIVE_DIRECTIONAL_SPRITE_ORDER } from './liveAssetBridge.ts';
 import type { HumanoidAsset } from './humanoidGenerator.ts';
+import { rec709Luma } from './runtime/core.ts';
 
 export type MultiViewDirection = typeof LIVE_DIRECTIONAL_SPRITE_ORDER[number];
 
@@ -121,7 +122,7 @@ function computeFrameStats(
       const r = rgba[i] ?? 0;
       const g = rgba[i + 1] ?? 0;
       const b = rgba[i + 2] ?? 0;
-      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const lum = rec709Luma(r, g, b);
       opaquePixels++;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;

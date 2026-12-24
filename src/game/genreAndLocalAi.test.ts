@@ -402,3 +402,31 @@ test('new asset references synthesize valid SVG, GLB, and WAV assets', () => {
   }
 });
 
+test('all 9 offline genre generators propagate unique CFG.seed and drop unseeded Math.random spawns', () => {
+  const prompts = [
+    'Buat game fighting seperti mugen dengan jurus super',
+    'Buat game racing drift balap mobil di sirkuit',
+    'Arcade shooter bullet laser space',
+    'Game puzzle match-3 teka-teki permata',
+    'Petualangan platformer lompat kuil',
+    'Game ritme musik beat tap 4 lane',
+    'Tower defense pertahanan menara gelombang musuh',
+    'Game stealth menyelinap ninja bayangan',
+    'Game strategi taktis giliran grid squad',
+  ];
+  for (const prompt of prompts) {
+    const a = generateOfflineGenreGamePackage({ prompt, seed: 100, variationSalt: 1 });
+    const b = generateOfflineGenreGamePackage({ prompt, seed: 100, variationSalt: 2 });
+    assert.ok(/"seed":\d+/.test(a.html), `Expected numeric CFG.seed in ${a.genre}`);
+    assert.ok(/"seed":\d+/.test(b.html), `Expected numeric CFG.seed in ${b.genre}`);
+    assert.notEqual(
+      a.html.match(/"seed":(\d+)/)?.[1],
+      b.html.match(/"seed":(\d+)/)?.[1],
+      `Expected distinct CFG.seed for ${a.genre}`,
+    );
+    assert.ok(!/function rc\(\)\{return Math\.floor\(Math\.random/.test(a.html));
+    assert.ok(!/spawnSpark.*Math\.random/.test(a.html));
+    assert.ok(validateGeneratedGameHtml(a.html).ok);
+    assert.ok(validateGeneratedGameHtml(b.html).ok);
+  }
+});

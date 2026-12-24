@@ -261,7 +261,7 @@ export class BoundedParticlePool {
     anchorZ: number,
     drag = 0.95
   ): void {
-    const dt = Math.min(0.1, Math.max(0, dtSec));
+    const dt = clamp(dtSec, 0, 0.1);
     if (dt === 0) return;
 
     const damp = Math.pow(Math.max(0.5, Math.min(0.999, drag)), dt * 60);
@@ -510,7 +510,7 @@ export class ConfigurableParticleEmitter {
     config: ParticleEmitterConfig,
     tierMaxCap: number
   ): void {
-    const dt = Math.min(0.1, Math.max(0, dtSec));
+    const dt = clamp(dtSec, 0, 0.1);
     const effectiveMax = Math.max(8, Math.min(pool.capacity, config.maxParticles, tierMaxCap));
 
     if (config.enabled && config.ratePerSec > 0 && dt > 0) {

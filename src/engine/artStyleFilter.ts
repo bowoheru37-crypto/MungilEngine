@@ -1,6 +1,6 @@
 import { ART_STYLES, BAYER_4X4, getStyleSpec, type ArtStyleSpec } from './artStyles.ts';
 import { encodeRgbaToCrispDataUrl } from './imageForge.ts';
-import { clamp, clampByte, parseHexRgb } from './runtime/core.ts';
+import { clamp, clampByte, parseHexRgb, rec709Luma } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export const ALL_ART_STYLE_IDS: readonly ArtStyleId[] = Object.freeze(
@@ -19,9 +19,7 @@ export interface ArtStyleFilterPreview {
   dataUrl: string;
 }
 
-function luma(r: number, g: number, b: number): number {
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
+const luma = rec709Luma;
 
 function parsePaletteRgbs(palette: readonly string[]): Array<[number, number, number]> {
   return palette.map((hex) => parseHexRgb(hex));

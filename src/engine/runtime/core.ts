@@ -659,6 +659,11 @@ export function rgbToHex(r: number, g: number, b: number): string {
   return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
 }
 
+/** Rec. 709 relative luminance for RGB channels in matching units ([0..255] or [0..1]). */
+export function rec709Luma(r: number, g: number, b: number): number {
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
 export function parseHexRgb(
   hex: string,
   fallback: readonly [number, number, number] = [255, 167, 38]
@@ -939,13 +944,32 @@ export function fnv1a32Text(text: string, seed = 2166136261): number {
   return h >>> 0;
 }
 
-export function fnv1a32BytesHex(bytes: Uint8Array): string {
+export function fnv1a32Bytes(
+  bytes: Uint8Array,
+  byteOffset = 0,
+  byteLength = bytes.length - byteOffset
+): number {
   let hash = 0x811c9dc5;
-  for (let i = 0; i < bytes.length; i += 1) {
+  const start = Math.max(0, byteOffset);
+  const end = Math.min(bytes.length, start + Math.max(0, byteLength));
+  for (let i = start; i < end; i += 1) {
     hash ^= bytes[i]!;
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0).toString(16).padStart(8, '0');
+  return hash >>> 0;
+}
+
+export function fnv1a32BytesHex(bytes: Uint8Array): string {
+  return fnv1a32Bytes(bytes).toString(16).padStart(8, '0');
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export interface BoundedReadOptions {

@@ -7,6 +7,8 @@
  * - Legacy 16-bit bytecode compatibility + deterministic gas/bounds traps
  */
 
+import { fnv1a32Bytes, fnv1a32Text } from './runtime/core.ts';
+
 export const MAX_CHECKSUM_INPUT_CHARS = 8 * 1024 * 1024;
 
 export function computeChecksumUint32(input: string): number {
@@ -15,12 +17,7 @@ export function computeChecksumUint32(input: string): number {
   if (!Number.isSafeInteger(inputLength) || inputLength > MAX_CHECKSUM_INPUT_CHARS) {
     throw new RangeError('Checksum input exceeds the 8 MiB character limit.');
   }
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < inputLength; i++) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
+  return fnv1a32Text(input);
 }
 
 export function computeChecksum(input: string): string {
@@ -28,13 +25,8 @@ export function computeChecksum(input: string): string {
 }
 
 export function computeBytesChecksumUint32(bytes: Uint8Array, length = bytes.length): number {
-  let hash = 0x811c9dc5;
   const cap = Math.max(0, Math.min(bytes.length, length));
-  for (let i = 0; i < cap; i++) {
-    hash ^= bytes[i]!;
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash >>> 0;
+  return fnv1a32Bytes(bytes, 0, cap);
 }
 
 export function computeWordsChecksumHex(instructions: Uint32Array): string {

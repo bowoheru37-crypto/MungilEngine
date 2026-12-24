@@ -606,15 +606,12 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
           <div className="flex items-center gap-2">
             <Layers className="h-4 w-4 shrink-0 text-amber-500" />
             <h2 className="text-sm font-bold text-slate-950 dark:text-white">
-              Game Audio &amp; Visual Assets
+              Game Assets
             </h2>
-            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300">
-              {boundCount}/{visibleSlots.length} Bound
+            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+              {boundCount}/{visibleSlots.length}
             </span>
           </div>
-          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-            Preview every Scene, Sprite, Texture, HUD, VFX, and Audio slot — replace any item by uploading a file or regenerating.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -692,14 +689,14 @@ export const GeneratedAssetsInspector: React.FC<GeneratedAssetsInspectorProps> =
                             ? formatAudioBadgeLabel(binding.mime, midiMetaBySlot[slot.id]?.noteCount)
                             : binding.mime.split('/')[1]?.toUpperCase() ?? 'DATA'
                         }`
-                      : `Not generated yet · ${slot.accepts}`}
+                      : slot.accepts}
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                  className={`shrink-0 text-[10px] font-semibold ${
                     binding
-                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
                   {binding ? 'Live' : 'Empty'}

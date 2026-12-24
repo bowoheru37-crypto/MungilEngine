@@ -614,7 +614,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
     const onContextLost = (event: Event) => {
       event.preventDefault();
       contextLost = true;
-      setPreviewError('WebGL context lost. Re-select the model.');
+      setPreviewError('Preview interrupted. Re-select the model.');
     };
 
     try {
@@ -634,7 +634,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       renderer.domElement.addEventListener('webglcontextlost', onContextLost, false);
       host.replaceChildren(renderer.domElement);
     } catch {
-      setPreviewError('WebGL unavailable on this device.');
+      setPreviewError('3D preview unavailable on this device.');
       return () => {
         disposed = true;
         renderer?.dispose();
@@ -971,17 +971,10 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
             );
             if (queueResult.ok) {
               setOfflineQueueCount(queueResult.entries.length);
-              sessionFallbackNotice = 'SESSION ONLY: IndexedDB unavailable; retry metadata is queued locally, but asset bytes remain in this session until remote sync is implemented.';
+              sessionFallbackNotice = 'Saved for this session only.';
             } else {
               setOfflineQueueCount(queueResult.entries.length);
-              const queueFailureMessage = queueResult.reason === 'QUEUE_LIMIT'
-                ? 'The offline metadata queue is full; older pending entries were preserved.'
-                : queueResult.reason === 'INVALID_ENTRY'
-                  ? 'The offline metadata queue rejected invalid asset metadata.'
-                  : queueResult.reason === 'WRITE_NOT_VERIFIED'
-                    ? 'The offline metadata queue write could not be verified.'
-                    : 'Offline metadata storage is unavailable or over quota.';
-              sessionFallbackNotice = `SESSION ONLY: ${queueFailureMessage} Asset bytes remain in memory and will be lost when this session ends.`;
+              sessionFallbackNotice = 'Storage full — saved for this session only.';
             }
           }
           const now = new Date().toISOString();
@@ -995,7 +988,7 @@ export function AssetWorkshopPanel({ active, onApplyToPlay }: AssetWorkshopPanel
       );
 
       if (commitOutcome.rolledBack) {
-        setNotice(sessionFallbackNotice || `SESSION ONLY: IndexedDB persistence failed for ${batch.stagedRecords.length} file(s); assets remain in memory for this session.`);
+        setNotice(sessionFallbackNotice || `${batch.stagedRecords.length} file(s) kept for this session only.`);
       }
 
       const accepted = batch.stagedRecords;

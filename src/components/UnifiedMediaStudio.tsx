@@ -1794,7 +1794,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     const controller = new AbortController();
     conceptPipelineAbortRef.current = controller;
     setConceptPipelineBusy(true);
-    setConceptFeedback('Running deterministic AI production pipeline journal…');
+    setConceptFeedback('Building preview…');
     try {
       const report = await executeProductionPipeline(conceptPlanPreview, {
         signal: controller.signal,
@@ -1803,8 +1803,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
       setConceptPipelineReport(report);
       setConceptFeedback(
         report.ok
-          ? `Pipeline completed: ${report.completedCount}/${report.records.length} tasks · journal replay OK (${report.events.length} journal events)`
-          : `Pipeline stopped: ${report.error ?? 'CANCELLED'}`
+          ? `Ready (${report.completedCount}/${report.records.length})`
+          : 'Build stopped.'
       );
     } finally {
       setConceptPipelineBusy(false);
@@ -2163,14 +2163,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
     <section className="h-full min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
-          <div role="tablist" aria-label="Studio workspace" className="flex max-w-full flex-nowrap overflow-x-auto gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex dark:bg-[#101725]">
+          <div role="tablist" aria-label="Studio workspace" className="grid w-full grid-cols-5 gap-1 rounded-xl bg-slate-100 p-1 sm:inline-flex sm:w-auto dark:bg-[#101725]">
             {(
               [
-                { id: 'concept', label: 'Create Game', icon: <Gamepad2 className="h-4 w-4" /> },
-                { id: 'images', label: 'Images', icon: <ImageIcon className="h-4 w-4" /> },
-                { id: 'worlds', label: 'Worlds', icon: <Globe className="h-4 w-4" /> },
-                { id: 'music', label: 'Music', icon: <Music className="h-4 w-4" /> },
-                { id: 'video', label: 'Video', icon: <Film className="h-4 w-4" /> },
+                { id: 'concept', label: 'Game', icon: <Gamepad2 className="h-4 w-4 shrink-0" /> },
+                { id: 'images', label: 'Images', icon: <ImageIcon className="h-4 w-4 shrink-0" /> },
+                { id: 'worlds', label: 'Worlds', icon: <Globe className="h-4 w-4 shrink-0" /> },
+                { id: 'music', label: 'Music', icon: <Music className="h-4 w-4 shrink-0" /> },
+                { id: 'video', label: 'Video', icon: <Film className="h-4 w-4 shrink-0" /> },
               ] as const
             ).map((tab) => {
               const active = section === tab.id;
@@ -2181,7 +2181,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSection(tab.id)}
-                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold whitespace-nowrap transition sm:gap-2 sm:px-3.5 cursor-pointer ${
+                  className={`inline-flex min-h-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 text-[10px] font-semibold whitespace-nowrap transition sm:flex-row sm:gap-2 sm:px-3.5 sm:text-xs cursor-pointer ${
                     active
                       ? 'bg-white text-slate-900 shadow-sm dark:bg-amber-500 dark:text-slate-950'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -2378,15 +2378,15 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                   type="button"
                   data-testid="toggle-wild-mode"
                   onClick={() => setWildMode((prev) => !prev)}
-                  title={wildMode ? 'Non-deterministic CSPRNG: every click creates a brand new unique output' : 'Seeded mode: outputs stay reproducible for the current seed'}
-                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold transition cursor-pointer ${
+                  title={wildMode ? 'Fresh variation on every run' : 'Keep current variation'}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold transition whitespace-nowrap cursor-pointer ${
                     wildMode
                       ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
                       : 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
                   }`}
                 >
                   <Sparkles className="h-3.5 w-3.5" />
-                  <span>{wildMode ? 'Wild (Unique)' : 'Seeded (Locked)'}</span>
+                  <span>{wildMode ? 'Unique' : 'Locked'}</span>
                 </button>
               </div>
 
@@ -2409,7 +2409,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                     }}
                     className="min-h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-800 dark:border-slate-800 dark:bg-[#090d16] dark:text-slate-100"
                   >
-                    <option value="auto">Auto (Prompt / Wild 18 Styles)</option>
+                    <option value="auto">Auto</option>
                     {ALL_ILLUSTRATION_STYLES.map((styleKey) => (
                       <option key={styleKey} value={styleKey}>
                         {ILLUSTRATION_STYLE_LABELS[styleKey]}
@@ -2569,19 +2569,10 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 </label>
               </div>
 
-              {imageModel === 'local-fast-raster' && (
-                <p role="note" className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                  Zero-cost local raster and sprite mode active — instant offline generation, no API key or payment required.{freeOnlyMode ? ' Paid and metered online models are hidden while Free Only ($0) is active.' : ' Select an online model above for diffusion artwork.'}
-                </p>
-              )}
-
               {imageModel === 'gemini-nano-banana-3' && (
                 <section aria-label="Image reference inputs" className="rounded-xl border border-violet-500/30 bg-violet-500/[0.035] p-3 dark:border-violet-500/25">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">Visual reference images</div>
-                      <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">Up to 3 images · 768px decode · combined 2.4 MB limit</p>
-                    </div>
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">Reference images</div>
                     <input
                       ref={imageReferenceUploadRef}
                       type="file"
@@ -3090,8 +3081,8 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
               ) : (
                 <div className="flex min-h-60 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center dark:border-slate-800 dark:bg-[#090d16]">
                   <Music className="h-8 w-8 text-slate-400 dark:text-slate-600" />
-                  <p className="mt-2.5 text-xs font-medium text-slate-600 dark:text-slate-400">
-                    Generated WAV or MP3 soundtracks and jingles appear here for preview or BGM binding.
+                  <p className="mt-2.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+                    Audio preview
                   </p>
                 </div>
               )}
@@ -3677,8 +3668,7 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
           <div className="mx-auto w-full max-w-3xl rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#101725]">
             <div className="mb-4">
-              <h1 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white sm:text-xl">Turn an idea into a playable game</h1>
-              <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-slate-600 dark:text-slate-400">Describe the player, world and core gameplay. MungilEngine will prepare a game blueprint that you can build, inspect and play.</p>
+              <h1 className="text-lg font-bold tracking-tight text-slate-950 dark:text-white sm:text-xl">Create a playable game</h1>
             </div>
             <div className="flex flex-col gap-3">
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -3750,25 +3740,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                 </label>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090d16]/80">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                    <span>Intent: <strong className="uppercase">{conceptPlanPreview.concept.intent}</strong></span>
-                    <span>Tasks: <strong>{conceptPlanPreview.promptTasks.length}</strong></span>
-                    <span>Graph: <strong>{conceptPlanPreview.assetGraph.nodes.length}n/{conceptPlanPreview.assetGraph.edges.length}e</strong></span>
-                    {conceptPipelineReport && (
-                      <span className={conceptPipelineReport.replayVerified ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}>
-                        Journal: {conceptPipelineReport.completedCount}/{conceptPipelineReport.records.length} ({conceptPipelineReport.replayVerified ? 'replay OK' : 'unverified'})
-                      </span>
-                    )}
-                  </div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
                   {conceptPipelineBusy ? (
                     <button
                       type="button"
                       onClick={() => conceptPipelineAbortRef.current?.abort()}
                       className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-[11px] font-bold text-white hover:bg-rose-500 cursor-pointer"
                     >
-                      <Square className="h-3 w-3 fill-current" /> Cancel Pipeline
+                      <Square className="h-3 w-3 fill-current" /> Cancel
                     </button>
                   ) : (
                     <button
@@ -3776,29 +3755,14 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                       onClick={() => void handleRunConceptPipeline()}
                       className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-[#101725] dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
                     >
-                      <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Run Pipeline DAG
+                      <Sparkles className="h-3.5 w-3.5 text-amber-500" /> Preview Plan
                     </button>
                   )}
-                </div>
-                {conceptPlanPreview.assumptions.length > 0 && (
-                  <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                    {conceptPlanPreview.assumptions[0]}
-                  </p>
-                )}
               </div>
 
               <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-[#090d16]/80">
                 <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between">
-                  <div className="min-w-0 text-xs">
-                    <span className="font-semibold text-slate-900 dark:text-white">Engine Mode</span>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {gameGenEngine === 'ai_custom'
-                        ? 'Generates a unique playable HTML5 game via AI (auto-falls back offline).'
-                        : gameGenEngine === 'offline_genre'
-                          ? 'Instant 100% offline HTML5 generator matching prompt genre (Fighting, Racing, Shooter, Puzzle, Platformer).'
-                          : 'Offline built-in engine (Lantern Guardian / 3D Island Sandbox).'}
-                    </p>
-                  </div>
+                  <span className="min-w-0 text-xs font-semibold text-slate-900 dark:text-white">Mode</span>
                   <div className="inline-flex shrink-0 flex-wrap self-start rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-[#101725] sm:self-auto" role="group" aria-label="Game generation engine mode">
                     <button
                       type="button"
@@ -3925,12 +3889,11 @@ export const UnifiedMediaStudio: React.FC<UnifiedMediaStudioProps> = ({
                         Humanoid GLB · {record.status}
                       </strong>
                       {record.verifiedArtifacts.map((artifact) => (
-                        <span key={artifact.sha256} className="min-w-0 break-all font-mono text-slate-500 dark:text-slate-400">
-                          {artifact.format.toUpperCase()} · {(artifact.byteLength / 1024).toFixed(1)} KiB · SHA-256 {artifact.sha256.slice(0, 16)} · {artifact.artifactRef}
+                        <span key={artifact.sha256} className="min-w-0 text-slate-500 dark:text-slate-400 tabular-nums">
+                          {artifact.format.toUpperCase()} · {(artifact.byteLength / 1024).toFixed(1)} KB
                         </span>
                       ))}
                     </div>
-                    {record.summary && <p className="mt-1 break-words text-slate-500 dark:text-slate-400">{record.summary}</p>}
                   </div>
                 ))}
               <div className="flex justify-end pt-2">

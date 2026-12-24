@@ -7,6 +7,7 @@
 import { preflightGltf, type GltfPreflightReport } from './gltfPreflight.ts';
 import { liveAssetBridge, type LiveGameplaySlotId } from './liveAssetBridge.ts';
 import { inspectAssetBytes, type InspectedAssetMeta } from './storage.ts';
+import { parseHexRgb } from './runtime/core.ts';
 
 export type AssetReferenceCategory = 'all' | '2d' | '3d' | 'audio';
 
@@ -999,16 +1000,8 @@ interface BoxPartSpec {
 }
 
 function hexToRgba01(hex: string): [number, number, number, number] {
-  const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2) || 'ff', 16) / 255;
-  const g = parseInt(clean.slice(2, 4) || 'ff', 16) / 255;
-  const b = parseInt(clean.slice(4, 6) || 'ff', 16) / 255;
-  return [
-    Number.isFinite(r) ? r : 1,
-    Number.isFinite(g) ? g : 1,
-    Number.isFinite(b) ? b : 1,
-    1,
-  ];
+  const [r, g, b] = parseHexRgb(hex, [255, 255, 255]);
+  return [r / 255, g / 255, b / 255, 1];
 }
 
 function appendBoxGeometry(

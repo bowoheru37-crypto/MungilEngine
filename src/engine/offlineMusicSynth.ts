@@ -8,7 +8,7 @@
 
 import { STYLE_MUSIC_THEMES, normalizeAudioSampleRate } from './audio.ts';
 import type { MungilMusicMode } from './mungilMusic.ts';
-import { clamp, fnv1a32Text, mulberry32, uint8ToBase64 } from './runtime/core.ts';
+import { clamp, fnv1a32Text, mulberry32, splitMix32, uint8ToBase64 } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export const OFFLINE_MUSIC_MODEL_ID = 'offline-studio-synth' as const;
@@ -269,12 +269,7 @@ const ALL_DRUM_GROOVES = ALL_OFFLINE_DRUM_GROOVES;
 const ALL_BASS_STYLES = ALL_OFFLINE_BASS_STYLES;
 const ALL_FORMS = ALL_OFFLINE_FORMS;
 
-function mixHash32(x: number): number {
-  let z = ((x >>> 0) + 0x9e3779b9) >>> 0;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
+const mixHash32 = splitMix32;
 
 export function planOfflineMusicComposition(input: OfflineMusicGenerationInput): OfflineMusicPlan {
   const prompt = (input.prompt || 'Mystic game adventure melody').trim();

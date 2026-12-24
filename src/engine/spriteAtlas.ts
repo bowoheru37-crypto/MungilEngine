@@ -1,3 +1,4 @@
+import { fnv1a32Bytes } from './runtime/core.ts';
 /**
  * Deterministic Bounded Shelf Texture Atlas Packer (Mungil Engine V7)
  * Packed <=1024x1024 pages with edge extrusion to prevent bilinear bleeding on Itel A70 GPUs.
@@ -259,13 +260,7 @@ export function hashRgbaTileBytes(
   ) {
     throw new RangeError('Invalid or oversized RGBA tile byte slice.');
   }
-  let hash = 0x811c9dc5;
-  const end = byteOffset + byteLength;
-  for (let i = byteOffset; i < end; i += 1) {
-    hash ^= bytes[i]!;
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
+  return fnv1a32Bytes(bytes, byteOffset, byteLength);
 }
 
 export interface SpritePixelFrameInput {

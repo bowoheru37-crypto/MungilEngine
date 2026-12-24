@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, smoothstep } from './runtime/core';
+import { clamp, mulberry32, smoothstep } from './runtime/core';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -143,16 +143,6 @@ function hashSeed(value: string, seed: number): number {
     h ^= h >>> 13;
   }
   return h >>> 0;
-}
-
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0 || 1;
-  return () => {
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    return (state >>> 0) / 0x1_0000_0000;
-  };
 }
 
 function makeBone(
@@ -1073,7 +1063,7 @@ export function generateHumanoidAsset(options: HumanoidGenerationOptions): Human
   const prompt = options.prompt.trim().slice(0, 500);
   if (!prompt) throw new Error('HUMANOID_PROMPT_REQUIRED');
   const seed = hashSeed(prompt, options.seed ?? 2026);
-  const random = seededRandom(seed);
+  const random = mulberry32(seed || 1);
   const qualityTier = options.qualityTier ?? 'hero';
   const artStyle = options.artStyle ?? 'stylized';
   const bodyType = options.bodyType ?? (

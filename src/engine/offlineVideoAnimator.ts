@@ -11,7 +11,7 @@ import type {
   MungilVideoContentKind,
   MungilVideoResolution,
 } from './mungilVideo.ts';
-import { clampByte, clampFinite, clampInt, fnv1a32Text, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
+import { clampByte, clampFinite, clampInt, fnv1a32Text, parseHexRgb, splitMix32, truncateCodePoints, uint8ToBase64 } from './runtime/core.ts';
 
 export const OFFLINE_VIDEO_MODEL_ID = 'offline-animator' as const;
 export const OFFLINE_VIDEO_FPS = 24;
@@ -195,12 +195,7 @@ const VIDEO_FRAMINGS: readonly OfflineVideoFramingStyle[] = [
   'minimal_corner',
 ];
 
-function mixVideoHash(x: number): number {
-  let z = ((x >>> 0) + 0x9e3779b9) >>> 0;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
+const mixVideoHash = splitMix32;
 
 export function computeOfflineVideoPlan(input: {
   prompt: string;
@@ -313,12 +308,6 @@ export function computeOfflineVideoPlan(input: {
     particleKind,
     framingStyle,
   };
-}
-
-function hexToRgb(hex: string): readonly [number, number, number] {
-  const clean = hex.replace('#', '');
-  const n = parseInt(clean.padEnd(6, '0').slice(0, 6), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 export interface FrameTransformMetrics {
@@ -446,10 +435,10 @@ export function renderOfflineVideoFrameRgba(
   const buf = out && out.length >= w * h * 4 ? out : new Uint8ClampedArray(w * h * 4);
   const p = clampFinite(progress, 0, 1, 0);
 
-  const topRgb = hexToRgb(plan.bgTopHex);
-  const botRgb = hexToRgb(plan.bgBottomHex);
-  const accentRgb = hexToRgb(plan.accentHex);
-  const secRgb = hexToRgb(plan.secondaryHex);
+  const topRgb = parseHexRgb(plan.bgTopHex, [0, 0, 0]);
+  const botRgb = parseHexRgb(plan.bgBottomHex, [0, 0, 0]);
+  const accentRgb = parseHexRgb(plan.accentHex, [0, 0, 0]);
+  const secRgb = parseHexRgb(plan.secondaryHex, [0, 0, 0]);
   const kin = computeFrameKinematics(plan, p);
 
   const cx = w * 0.5;

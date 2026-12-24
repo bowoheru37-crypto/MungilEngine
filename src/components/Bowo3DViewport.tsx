@@ -2027,9 +2027,6 @@ export const Bowo3DViewport: React.FC<Bowo3DViewportProps> = ({
             <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
               {gameTitle} · 3D Sanctum
             </h1>
-            <p className="mt-1.5 text-xs sm:text-sm text-slate-300">
-              Forward-Mobile Three.js WebGL Arena · Dynamic Resolution + Idle Battery Governor
-            </p>
             <div className="mt-4 sm:mt-5 flex flex-col gap-2">
               <button
                 type="button"

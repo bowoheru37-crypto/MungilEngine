@@ -129,7 +129,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     const onContextLost = (event: Event) => {
       event.preventDefault();
       contextLost = true;
-      if (mountedRef.current) setPreviewError('WebGL context lost.');
+      if (mountedRef.current) setPreviewError('Preview interrupted.');
     };
     const onContextRestored = () => {
       contextLost = false;
