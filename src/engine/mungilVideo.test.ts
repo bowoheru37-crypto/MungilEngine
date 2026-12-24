@@ -9,6 +9,8 @@ import {
   buildMungilSrtSubtitles,
   buildMungilWebVttSubtitles,
   parseMungilVideoSubtitles,
+  buildMungilVideoEdlText,
+  MUNGIL_VIDEO_EDL_LIMITS,
   MUNGIL_VIDEO_MAX_SUBTITLE_CUES,
   type MungilVideoSubtitleCue,
   type MungilVideoGeneratedAsset,
@@ -537,4 +539,43 @@ test('subtitle import bounds files and cue counts and ignores malformed individu
   assert.throws(() => buildMungilSrtSubtitles([
     { id: 'bad', startMs: 5_000, endMs: 4_000, text: 'reversed' },
   ]), /VIDEO_SUBTITLE_CUE_INVALID/);
+});
+
+test('EDL export emits sequential non-drop-frame timecodes and safe single-line clip comments', () => {
+  const edl = buildMungilVideoEdlText('GenQ demo', [
+    { id: 'opening shot', durationMs: 1_500, caption: 'Opening\nline' },
+    { id: 'scene-02', durationMs: 2_500, caption: 'Second scene' },
+  ], 30);
+  assert.match(edl, /^TITLE: GENQ DEMO$/m);
+  assert.match(edl, /^FCM: NON-DROP FRAME$/m);
+  assert.ok(edl.includes('001  AX       V     C        00:00:00:00 00:00:01:15 00:00:00:00 00:00:01:15'));
+  assert.ok(edl.includes('002  AX       V     C        00:00:00:00 00:00:02:15 00:00:01:15 00:00:04:00'));
+  assert.ok(edl.includes('* FROM CLIP NAME: opening_shot'));
+  assert.ok(edl.includes('* COMMENT: Opening line'));
+});
+
+test('EDL export validates frame rate, duration, shot count, and output text bounds', () => {
+  assert.equal(MUNGIL_VIDEO_EDL_LIMITS.maxShots, 128);
+  assert.throws(() => buildMungilVideoEdlText('bad\ntitle', [
+    { id: 'one', durationMs: 1_000 },
+  ]), /VIDEO_EDL_TITLE_INVALID/);
+  assert.throws(() => buildMungilVideoEdlText('demo', [
+    { id: 'one', durationMs: 1_000 },
+  ], 0), /VIDEO_EDL_FPS_OUT_OF_RANGE/);
+  assert.throws(() => buildMungilVideoEdlText('demo', [
+    { id: 'one', durationMs: 100 },
+  ]), /VIDEO_EDL_SHOT_DURATION_INVALID/);
+  assert.throws(() => buildMungilVideoEdlText('demo', [
+    { id: 'one', durationMs: 1_000, caption: 'bad' + String.fromCharCode(1) + 'caption' },
+  ]), /VIDEO_EDL_CAPTION_INVALID/);
+  assert.throws(() => buildMungilVideoEdlText('demo',
+    Array.from({ length: MUNGIL_VIDEO_EDL_LIMITS.maxShots + 1 }, (_, index) => ({
+      id: 'shot-' + String(index),
+      durationMs: 1_000,
+    })),
+  ), /VIDEO_EDL_SHOT_COUNT_OUT_OF_RANGE/);
+  assert.throws(() => buildMungilVideoEdlText('demo', [
+    { id: 'one', durationMs: 24 * 60 * 60 * 1_000 },
+    { id: 'two', durationMs: 1_000 },
+  ]), /VIDEO_EDL_TOTAL_DURATION_EXCEEDED/);
 });
