@@ -7,7 +7,7 @@ import {
 } from './constructiveDrawing.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 import { buildCreativeVariationPlan } from './creativeVariation.ts';
-import { buildPixiSpritesheetManifest, buildSpriteAtlas } from './spriteAtlas.ts';
+import { buildPixiSpritesheetManifest, buildSpriteAtlas, type PixiSpritesheetFrame } from './spriteAtlas.ts';
 
 test('classifies all supported constructive drawing families', () => {
   const cases = [
@@ -293,7 +293,7 @@ test('PixiJS export metadata reuses canonical atlas frame coordinates and reject
     'hero_back.png', 'hero_front.png', 'hero_right.png',
   ]);
   for (const source of packed.atlas.frames) {
-    const frame = exported.manifest.frames[source.id + '.png'];
+    const frame: PixiSpritesheetFrame | undefined = exported.manifest.frames[source.id + '.png'];
     assert.deepEqual(frame?.frame, { x: source.x, y: source.y, w: source.width, h: source.height });
   }
   assert.deepEqual(buildPixiSpritesheetManifest(packed.atlas, 4, 'hero.png'), {
