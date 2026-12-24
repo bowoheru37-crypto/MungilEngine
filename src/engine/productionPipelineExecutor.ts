@@ -45,10 +45,13 @@ import {
  * A fresh default run gets a fresh run ID; explicit run IDs remain replayable.
  * Resume suffixes are excluded so unfinished tasks keep the original run's seed.
  */
-export function deriveProductionTaskSeed(task: ProductionPromptTask, runId: string): number {
+export function deriveProductionTaskSeed(task: ProductionPromptTask, runId: string, baseSeed = 2026): number {
+  if (!Number.isSafeInteger(baseSeed) || baseSeed < 0 || baseSeed > 0xffff_ffff) {
+    throw new RangeError('PRODUCTION_CREATIVE_BASE_SEED_MUST_BE_UINT32');
+  }
   const logicalRunId = runId.replace(/(?:_resume)+$/, '');
   const digest = computeChecksum(
-    [logicalRunId, task.id, task.target, computeChecksum(task.prompt)].join('|'),
+    [baseSeed >>> 0, logicalRunId, task.id, task.target, computeChecksum(task.prompt)].join('|'),
   );
   return Number.parseInt(digest, 16) >>> 0;
 }
@@ -364,12 +367,13 @@ async function defaultOfflineTaskExecutor(
     runId: string;
     attempt: number;
     idempotencyKey: string;
+    generationSeed: number;
     signal?: AbortSignal;
     sceneProvider?: SceneProviderTaskExecutorFn;
     sceneProviderCompare?: boolean;
   }
 ): Promise<ProductionTaskAttemptOutcome> {
-  const seed = deriveProductionTaskSeed(task, context.runId);
+  const seed = deriveProductionTaskSeed(task, context.runId, context.generationSeed);
 
   if (task.kind === 'scene' && task.target === 'scene_environment') {
     if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
@@ -726,7 +730,7 @@ async function defaultOfflineTaskExecutor(
     let asset: import('./humanoidGenerator.ts').HumanoidAsset | null = null;
     try {
       const { generateHumanoidAsset, exportHumanoidGlb } = await import('./humanoidGenerator.ts');
-      const generationSeed = deriveProductionTaskSeed(task, context.runId);
+      const generationSeed = deriveProductionTaskSeed(task, context.runId, context.generationSeed);
       const generationPrompt = extractHumanoidGenerationBrief(task.prompt);
       const artStyle = inferHumanoidArtStyle(task.prompt);
       const normalizedTaskPrompt = normalizeHumanoidPrompt(task.prompt);
@@ -1136,6 +1140,7 @@ export async function executeProductionPipeline(
   const executor: ProductionTaskExecutorFn = options.taskExecutor ?? ((t, ctx) =>
     defaultOfflineTaskExecutor(t, {
       ...ctx,
+      generationSeed: compiled.request.seed,
       sceneProvider: options.sceneProvider,
       sceneProviderCompare: options.sceneProviderCompare,
     })
