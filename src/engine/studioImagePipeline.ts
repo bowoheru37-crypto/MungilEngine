@@ -42,6 +42,7 @@ const STYLE_PROMPT_DIRECTIVES: Readonly<Record<ArtStyleId, string>> = Object.fre
   isometric: 'crisp isometric tactical illustration, clean architectural perspective, readable depth planes, NO pixel grid',
   vector: 'clean geometric vector illustration, smooth Bezier contours, crisp flat shaded color blocks, NO pixel grid',
   realistis: 'semi-realistic PBR 3D game render, physically believable materials, subtle subsurface lighting, fine natural detail, NO pixel grid',
+  lowpoly: 'distinct low-poly 3D game art, intentionally reduced polygon count, large readable planar facets, triangulated silhouettes, flat-shaded geometric surfaces, baked ambient occlusion, NO smooth photorealistic surfaces, NO pixel grid',
   raycast: 'classic retro raycaster textured dungeon art, crisp indexed palette, vintage PC game aesthetic',
 });
 
