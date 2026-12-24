@@ -2,19 +2,19 @@
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Canonical main SHA:** `5fdebcd0fc45e30124a73d5f82c7f6884eadb5f6`  
-**Latest main commit:** `docs: record post-merge audit and issue reconciliation` (PR #738 squash merge).  
+**Canonical main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
+**Latest main commit:** `docs: refresh mainline CI and local AI acceptance evidence` (PR #740 squash merge).  
 **Authority:** this opening section owns live PR/issue/CI/release state. All dated sections below are historical evidence and must not override this inventory. Product direction and durable work-package acceptance remain in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
 
 ## Current GitHub inventory — verified 25 December 2026
 
-- **Open PRs: 0.** GitHub REST `GET /pulls?state=open` returned an empty collection after PR #738 was merged. The previous #680-only snapshot is obsolete.
+- **Open PRs: 0.** GitHub REST `GET /pulls?state=open` returned an empty collection after PRs #739 and #740 were merged. The previous #680-only snapshot is obsolete.
 - **Open issues: 13** — [#106](https://github.com/bowoheru37-crypto/MungilEngine/issues/106), [#110](https://github.com/bowoheru37-crypto/MungilEngine/issues/110), [#113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113), [#114](https://github.com/bowoheru37-crypto/MungilEngine/issues/114), [#121](https://github.com/bowoheru37-crypto/MungilEngine/issues/121), [#134](https://github.com/bowoheru37-crypto/MungilEngine/issues/134), [#183](https://github.com/bowoheru37-crypto/MungilEngine/issues/183), [#265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265), [#328](https://github.com/bowoheru37-crypto/MungilEngine/issues/328), [#353](https://github.com/bowoheru37-crypto/MungilEngine/issues/353), [#382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382), [#445](https://github.com/bowoheru37-crypto/MungilEngine/issues/445), [#670](https://github.com/bowoheru37-crypto/MungilEngine/issues/670).
 - The recent implementation stream on the audited main includes merged PRs through #736, including GenQ selective integrations, provider-backed generation, creative variation, Loomis constructive drawing, Pixi atlas export, spatial audio, offline model/JNI work, 3D OBJ/STL export, subtitle/EDL interchange, browser-safety fixes, build splitting and offline audio task routing. Merge/close status must be read from GitHub, not inferred from a branch name.
 - Repository metadata confirms default branch `main`, public visibility, and connected GitHub access with admin/push permission.
 - **Branches: 734** across eight GitHub REST pages (seven pages of 100 and a final page of 34). This is inventory debt, not a deletion list. No branch has been deleted: branch reachability, unique commits, open-PR references, backup purpose and diff impact must be checked before pruning.
 
-## Mainline CI and package evidence — audited main SHA `5fdebcd0`
+## Historical mainline CI and package evidence — pre-#739/#740 main SHA `5fdebcd0`
 
 Post-merge Web/TypeScript run [51677370860](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677370860) completed successfully. The run passed Node 22/24/26, dependency review, unit tests, Firebase Firestore/Storage Emulator rules, type-check, lint, production web build, failover smoke, repository security scan, cross-platform static analysis, and CodeQL JavaScript/TypeScript. GitHub Pages deployment [51677368725](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677368725) and Gradle dependency submission [51677369209](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677369209) passed.
 
@@ -28,6 +28,14 @@ Android workflow [51677370958](https://github.com/bowoheru37-crypto/MungilEngine
 | Gradle dependency submission | [51677369209](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51677369209) | **PASS** | Dependency submission completed successfully. |
 
 Separate code-level evidence: PR #717 exact-head Android run [51664375411](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51664375411) passed native CMake/NDK build, JVM tests, debug/release APK assembly, API 36 GLES3 instrumentation and API 21 debug/release install/launch. This PR-head evidence is distinct from the docs-only post-merge Android workflow above.
+
+## Latest post-merge audit — 25 December 2026
+
+- PR #739 merged as `bfafb080fa0962cc81120e9b4d094f7405fd0318`; it replaces the 1.4 MB duplicate DUNIAKU HTML with a compatibility redirect to the optimized canonical artifact. Exact-head workflows: Web [51678468985](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468985), Android [51678468962](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468962), Cloud Run [51678468993](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468993) — all workflow conclusions success. Scope-specific Android child jobs may be skipped.
+- PR #740 merged as `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`; it refreshes README, roadmap/status, Actions history and offline-first local AI evidence. Exact-head Web [51678830179](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830179) and Android [51678830246](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830246) workflows completed successfully. Android native/API 21 child jobs were skipped for docs-only scope.
+- The latest main commit has no push workflow run returned by the connected workflow lookup at this checkpoint; the Vercel status is pending. Do not transfer PR-head CI conclusions to the merge SHA.
+- GenQ integration is **partial and already present**: see `docs/ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md` for the 70-entry owner-provided archive review and selective assimilation into canonical knowledge retrieval and approved local-learning owners. The later 61-file `GenQ-main-next.zip` received design review only; its procedural worker is not evidence of neural inference. Third-party code, dependencies, weights and assets retain separate licensing/provenance requirements.
+- Issue #445 received two continuation comments correcting its baseline and GenQ provenance. Its full file-by-file audit remains open.
 
 ## Current issue and release disposition
 
