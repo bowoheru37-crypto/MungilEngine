@@ -238,8 +238,6 @@ class LocalModelStoreTest {
             // Expected.
         }
     }
-}
-
 
     @Test
     fun rejectsModelSymlinkThatEscapesPrivateStorage() = runBlocking {
@@ -263,3 +261,4 @@ class LocalModelStoreTest {
             outside.delete()
         }
     }
+}
