@@ -21,7 +21,18 @@ import {
   stepSandboxWorld,
   triggerPlayerHazardDamage,
 } from '../sandbox/sandboxSim';
-import { createSeededIsland, getRegionAt, groundHeightAt } from '../sandbox/worldGen';
+import { mulberry32 } from '../engine/runtime/core';
+import { createSeededIsland, createSeededRng, getRegionAt, groundHeightAt } from '../sandbox/worldGen';
+
+test('sandbox seeded RNG reuses the canonical runtime generator without changing seed fallback semantics', () => {
+  for (const seed of [8801, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const actual = createSeededRng(seed);
+    const expected = mulberry32(Math.floor(seed) || 4207);
+    for (let i = 0; i < 8; i += 1) {
+      assert.equal(actual(), expected());
+    }
+  }
+});
 
 function setupMockStorage(): Map<string, string> {
   const mem = new Map<string, string>();
