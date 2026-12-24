@@ -126,7 +126,7 @@ const CONTINUOUS_DEFAULT_STYLE: Readonly<Record<ArtStyleId, ArtStyleId>> = {
   pixel: 'vector', retro: 'watercolor', raycast: 'isometric',
   anime: 'anime', clay: 'clay', cyberpunk: 'cyberpunk', dark: 'dark',
   flat: 'flat', vector: 'vector', watercolor: 'watercolor',
-  isometric: 'isometric', realistis: 'realistis',
+  isometric: 'isometric', realistis: 'realistis', lowpoly: 'lowpoly',
 };
 
 const PERSPECTIVE_TO_CAMERA_LABEL: Record<CameraPerspective, string> = {
