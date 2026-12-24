@@ -920,6 +920,35 @@ export function splitMix32(value: number): number {
   return (z ^ (z >>> 16)) >>> 0;
 }
 
+/**
+ * Selects one index from a deterministic Fisher-Yates permutation for a cycle.
+ * Callers supply cycle/step salts to preserve each creative axis' established sequence.
+ */
+export function selectCyclePermutationIndex(
+  length: number,
+  index: number,
+  seed: number,
+  axisSalt: number,
+  cycleMultiplier: number,
+  stepSalt: number,
+): number {
+  if (!Number.isInteger(length) || length < 1 || !Number.isFinite(index)) return -1;
+  const normalizedIndex = Math.max(0, Math.floor(index)) >>> 0;
+  const cycle = Math.floor(normalizedIndex / length);
+  const position = normalizedIndex % length;
+  const permutation = new Array<number>(length);
+  for (let i = 0; i < length; i += 1) permutation[i] = i;
+  let state = splitMix32(((seed >>> 0) ^ (axisSalt >>> 0)) + Math.imul(cycle + 1, cycleMultiplier));
+  for (let i = length - 1; i > 0; i -= 1) {
+    state = splitMix32(state + i + stepSalt);
+    const j = state % (i + 1);
+    const temp = permutation[i]!;
+    permutation[i] = permutation[j]!;
+    permutation[j] = temp;
+  }
+  return permutation[position] ?? -1;
+}
+
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
