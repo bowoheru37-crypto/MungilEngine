@@ -16,6 +16,7 @@ export const ALL_ART_STYLE_IDS: readonly ArtStyleId[] = [
   'isometric',
   'raycast',
   'realistis',
+  'lowpoly',
 ] as const;
 
 export interface ArtStyleFilterPreview {
