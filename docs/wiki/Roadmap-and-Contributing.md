@@ -18,6 +18,7 @@ This list summarizes durable work areas. It is not a live progress dashboard.
 Do not maintain a second issue, PR or CI inventory in this Wiki. The live repository status document is authoritative and may change independently of this page. Check it immediately before describing open work, completed work, exact-main CI or release readiness.
 
 - [Live repository status](../ROADMAP_AND_STATUS.md)
+- [Latest audit evidence — 24 December 2026](../AUDIT_CHECKPOINT_2026-12-24.md)
 - [Master product roadmap](../MASTER_PRODUCT_ROADMAP.md)
 - [GitHub issues](https://github.com/bowoheru37-crypto/MungilEngine/issues)
 - [GitHub pull requests](https://github.com/bowoheru37-crypto/MungilEngine/pulls)

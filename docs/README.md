@@ -29,6 +29,7 @@ This directory contains maintained product, architecture, implementation-contrac
 | Features and asset formats | [Features and Assets](FEATURES_AND_ASSETS.md) | Product capabilities, asset workflows and format support. |
 | Development, verification and quality | [Development and Quality](DEVELOPMENT_AND_QUALITY.md) | Toolchains, CI, test classes, security and release acceptance. |
 | Current execution status (single live status owner) | [Roadmap and Status](ROADMAP_AND_STATUS.md) | The only canonical live PR/issue/CI/release status record. Dated continuation audits are historical evidence, not parallel status dashboards. |
+| Latest audit evidence | [Audit checkpoint — 24 December 2026](AUDIT_CHECKPOINT_2026-12-24.md) | Evidence and corrective actions for the latest mainline CI failures and open PR/issue inventory; does not replace the live status owner. |
 | Product and engineering priorities | [Master Product Roadmap](MASTER_PRODUCT_ROADMAP.md) | Product direction, stable work-package definitions and dependency order; links to live status instead of duplicating it. |
 | Research and provenance | [Research and Provenance](RESEARCH_AND_PROVENANCE.md) | External references, comparisons and historical design rationale. |
 | Repository maintenance | [Repository Maintenance](REPOSITORY_MAINTENANCE.md) | Documentation migration, cleanup and branch-retirement policy. |

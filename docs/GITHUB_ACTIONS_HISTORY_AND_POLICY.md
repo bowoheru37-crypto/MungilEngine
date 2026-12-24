@@ -1,3 +1,23 @@
+# Current audit checkpoint — 24 December 2026
+
+**Canonical main:** `35d670ab8e85eff8f4c45212f7d506678f824678`.
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Android CI | [51396794585](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794585) | PASS |
+| Web & TypeScript CI | [51396794559](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794559) | FAIL — frozen Bun lockfile does not match current package.json overrides |
+| Cloud Run image smoke | [51396794573](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794573) | FAIL — same lockfile mismatch during Docker build |
+| GitHub Pages | [51396792145](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792145) | PASS |
+| Gradle dependency submission | [51396792906](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792906) | PASS |
+
+The Web job log for job `158805399070` and Cloud Run job log for `158805399012` both identify Bun 1.4.5 frozen install failure: `overrides in package.json changed since bun.lock was saved`. The active override is `glob: 14.0.9`. Web test/type-check/build steps and container startup/HTTP smoke did not run after dependency installation failed. CodeQL and Dependency Review passed; do not describe those passes as a green Web workflow.
+
+Open PRs: #677 (draft, semantic scan/full current checks outstanding) and #679 (draft, exact-head checks outstanding). Open issues: 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670. Production remains HOLD.
+
+Next corrective action: regenerate `bun.lock` using pinned Bun 1.4.5 against the exact current manifest, inspect the dependency diff, then run frozen install, tests, type-check, production build and Cloud Run image smoke. Keep frozen-lockfile enforcement. No dependency or source change was made during this audit checkpoint.
+
+---
+
 # GitHub Actions Development History and Canonical Workflow Policy
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  

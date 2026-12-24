@@ -1,3 +1,53 @@
+# Live repository status — 24 December 2026 (audit checkpoint)
+
+**Canonical repository:** `bowoheru37-crypto/MungilEngine`  
+**Canonical main:** `35d670ab8e85eff8f4c45212f7d506678f824678`  
+**Authority:** this section is the latest verified live checkpoint. Historical dated checkpoints below are retained for provenance and must not override this section. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+
+## Current GitHub inventory
+
+- **Open PRs: 2** — [#677](https://github.com/bowoheru37-crypto/MungilEngine/pull/677) (draft; not merge-ready; exact-head semantic scan and current CI evidence outstanding) and [#679](https://github.com/bowoheru37-crypto/MungilEngine/pull/679) (draft; ComfyUI accepted-job cancellation; exact-head checks required).
+- **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- No PR is declared merged by this audit. Do not close or merge either PR merely to reduce the inventory.
+
+## Latest mainline CI — commit `35d670ab8e85eff8f4c45212f7d506678f824678`
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Android CI | [51396794585](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794585) | **PASS** |
+| Web & TypeScript CI | [51396794559](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794559) | **FAIL** — frozen Bun lockfile is stale relative to package.json override |
+| Cloud Run backup image | [51396794573](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396794573) | **FAIL** — same frozen Bun lockfile mismatch during Docker build |
+| GitHub Pages | [51396792145](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792145) | **PASS** |
+| Gradle dependency submission | [51396792906](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51396792906) | **PASS** |
+
+### Confirmed failure cause
+
+The Web CI job log and Cloud Run Docker build log both show Bun 1.4.5 stopping at `bun install --frozen-lockfile` with: `lockfile had changes, but lockfile is frozen`; the explicit diagnostic says the `overrides` in `package.json` changed since `bun.lock` was saved. The current package override is `glob: 14.0.9`. This is a lockfile/package-manifest consistency failure, not evidence of a source-code test failure. Web unit tests, type-check, lint/build and later security-policy steps were skipped after install failed. CodeQL language jobs and Dependency Review did pass. Cloud Run container start and HTTP health smoke were skipped because the image could not be built.
+
+**Required correction:** regenerate `bun.lock` with the repository-pinned Bun 1.4.5 from the exact current `package.json`, review the lockfile diff for unintended dependency changes, run frozen install, Web tests/type-check/build, and Cloud Run image smoke. Do not remove `--frozen-lockfile`, disable lockfile enforcement, or alter dependency overrides merely to turn CI green. This audit did not modify dependency manifests or lockfiles.
+
+## PR disposition
+
+- **#677 — HOLD / DRAFT.** The PR description itself says its prior TypeScript and 50 focused-test snapshot predates later changes; full test exited 137 under compute exhaustion; build was not completed; the jscpd scan is stale relative to the current PR head; fresh exact-head semantic/AST classification and current checks remain outstanding. Keep draft and do not merge.
+- **#679 — HOLD / DRAFT.** Adds best-effort prompt-scoped ComfyUI `POST /interrupt` and a mocked regression test. The PR explicitly makes no claim of local full test/build or live ComfyUI validation. Run exact-head CI and review before merge.
+
+## Open issue register
+
+#110 remains the production security/release blocker. #670 still lacks completed on-device llama.cpp inference and physical-device acceptance. #113/#114/#121/#265 retain engine-contract, typed-language, MCP and portability work. #328 asset I/O, #382 generator quality, #353 Android toolchain, #183 local-provider parity, #445 AI Studio provenance, and #106/#134 governance/import work remain open. See GitHub Issues for live acceptance criteria.
+
+## Documentation and Wiki policy
+
+- README, this live status document and the GitHub Actions history must point to this checkpoint.
+- `docs/wiki` is the repository-maintained Wiki source tree. The Wiki Home links to canonical specifications and this live status; it must not duplicate live PR/issue/CI inventories.
+- A separately hosted GitHub Wiki repository was not independently verified in this audit. Do not claim its pages were synchronized until that repository is checked.
+- Master product roadmap remains the durable plan; this document owns live execution status.
+
+## Release disposition
+
+**PRODUCTION: HOLD.** Mainline Web CI and Cloud Run image build are failing due to the verified lockfile mismatch. Security issue #110 and remaining runtime/platform acceptance gates also remain open. No deployment, merge, branch deletion, dependency change or production-secret change was performed by this audit.
+
+---
+
 # Live repository status — 23 December 2026 (post-PR #651, #663, #666, #669 and #672)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
