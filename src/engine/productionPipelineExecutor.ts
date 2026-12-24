@@ -32,7 +32,7 @@ import { ENGINE_TO_ART_STYLE } from './artStyles.ts';
 import { buildCreativeVariationPlan, formatCreativeVariationBrief } from './creativeVariation.ts';
 import { createForgedImageFromPrompt } from './imageForge.ts';
 import { compileMungilSource } from './mungilLang.ts';
-import { synthesizeOfflineMusicWav } from './offlineMusicSynth.ts';
+import { inferRetroSfxPreset, synthesizeOfflineMusicWav, synthesizeRetroSfxWav } from './offlineMusicSynth.ts';
 import {
   PRODUCTION_RUN_JOURNAL_LIMITS,
   PRODUCTION_RUN_JOURNAL_VERSION,
@@ -930,10 +930,58 @@ async function defaultOfflineTaskExecutor(
     };
   }
 
-  if (task.kind === 'audio' || task.kind === 'voice') {
+  if (task.kind === 'voice') {
+    // Voice direction is a specification until a compatible TTS runtime/provider is configured.
+    // Do not mislabel a music track as a spoken character voice asset.
+    const descriptor = JSON.stringify({
+      schemaVersion: '1.0',
+      taskId: task.id,
+      kind: 'voice',
+      target: task.target,
+      voiceDirection: task.prompt,
+      promptChecksum: computeChecksum(task.prompt),
+      offlineStatus: 'provider-required',
+      requiredCapability: 'audio-voice',
+    });
+    const bytes = new TextEncoder().encode(descriptor);
+    const ref = sanitizeJournalToken(
+      `asset:voice-plan:${task.id}:${computeChecksum(descriptor)}`,
+      `asset:voice-plan:${task.id}`,
+      160,
+    );
+    return {
+      ok: true,
+      artifactRefs: [ref],
+      rawArtifactBytes: [{ artifactRef: ref, format: 'json', bytes }],
+      summary: `Prepared a voice cue specification (${bytes.byteLength}B); no spoken audio was synthesized because this offline executor has no configured TTS runtime.`,
+    };
+  }
+
+  if (task.kind === 'audio' && task.target === 'audio_sfx') {
+    const preset = inferRetroSfxPreset(task.prompt);
+    const synth = synthesizeRetroSfxWav(preset, seed);
+    const sha256 = await computeBytesSha256Hex(synth.audioBytes);
+    if (!sha256) return { ok: false, errorCode: 'OFFLINE_SFX_SHA256_FAILED', retryable: false };
+    const ref = sanitizeJournalToken(
+      `asset:sfx:wav:${task.id}:${sha256.slice(0, 16)}`,
+      `asset:sfx:wav:${task.id}`,
+      160,
+    );
+    return {
+      ok: true,
+      artifactRefs: [ref],
+      rawArtifactBytes: [{ artifactRef: ref, format: 'wav', bytes: synth.audioBytes }],
+      summary: `Synthesized offline ${synth.preset} SFX WAV (${synth.audioBytes.byteLength}B, ${synth.durationSec}s, ${synth.sampleRate}Hz) for ${task.target}.`,
+    };
+  }
+
+  if (task.kind === 'audio') {
+    const mode = /ambience|ambient|soundscape|room[- ]tone|suasana(?: lingkungan)?/i.test(task.prompt)
+      ? 'ambient'
+      : 'bgm';
     const synth = synthesizeOfflineMusicWav({
       prompt: task.prompt,
-      mode: task.target === 'audio_sfx' ? 'jingle' : 'bgm',
+      mode,
       variationSeed: seed,
     });
     const ref = sanitizeJournalToken(`asset:wav:${synth.id}`, `asset:wav:${task.id}`, 160);
@@ -941,7 +989,7 @@ async function defaultOfflineTaskExecutor(
       ok: true,
       artifactRefs: [ref],
       rawArtifactBytes: [{ artifactRef: ref, format: 'wav', bytes: synth.audioBytes }],
-      summary: `Synthesized offline WAV (${synth.byteLength}B, ${synth.bpm} BPM) for ${task.target}`,
+      summary: `Synthesized offline ${mode} WAV (${synth.byteLength}B, ${synth.bpm} BPM) for ${task.target}`,
     };
   }
 
