@@ -1,13 +1,13 @@
-val generateLlamaLicenseAsset by tasks.registering(Copy::class) {
-    from(rootProject.file("licenses/llama.cpp-MIT.txt"))
-    into(layout.buildDirectory.dir("generated/llama-license-assets/licenses"))
-}
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
+}
+
+val generateLlamaLicenseAsset by tasks.registering(Copy::class) {
+    from(rootProject.file("licenses/llama.cpp-MIT.txt"))
+    into(layout.buildDirectory.dir("generated/llama-license-assets/licenses"))
 }
 
 android {
