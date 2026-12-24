@@ -50,3 +50,15 @@ add_library(mungil_llama_jni SHARED llama_jni.cpp)
 target_compile_features(mungil_llama_jni PRIVATE cxx_std_17)
 target_compile_options(mungil_llama_jni PRIVATE -fvisibility=hidden)
 target_link_libraries(mungil_llama_jni PRIVATE llama android log)
+
+# Android's Bionic libc exposes the Linux madvise(2) API but does not
+# provide the POSIX posix_madvise(3) wrapper/constants used by this pinned
+# upstream revision. Alias only inside llama's own target; this preserves
+# mmap behavior and does not affect MungilEngine JNI or other dependencies.
+if(ANDROID)
+    target_compile_definitions(llama PRIVATE
+        posix_madvise=madvise
+        POSIX_MADV_WILLNEED=MADV_WILLNEED
+        POSIX_MADV_RANDOM=MADV_RANDOM
+    )
+endif()
