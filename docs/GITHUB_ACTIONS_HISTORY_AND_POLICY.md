@@ -1,31 +1,24 @@
-# Current audit checkpoint — 24 December 2026
+# Current audit checkpoint — 25 December 2026
 
-**Canonical main:** `1ae55f27c35845600f2c24ede68416104b40bb69`.
+**Canonical main:** `4620b1353f0810aaf1e981906745d2b017ebb085`.
 
-| Workflow / PR | Run | Result |
+| Workflow | Run | Result |
 |---|---:|---|
-| Main Cloud Run image + smoke | [51543223959](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223959) | PASS |
-| Main Android CI | [51543223966](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223966) | PASS at workflow level; platform subjobs are path-scoped |
-| Main Web/TypeScript | [51543224015](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543224015) | In progress at checkpoint |
-| PR #681 exact head | [51540332769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51540332769) | PASS — Web Node 22/24/26, tests, type-check, lint, build, audit, security scans |
-| PR #681 Cloud Run | [51540332820](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51540332820) | PASS — image and HTTP smoke |
-| PR #679 exact head | [51541338020](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541338020) | PASS — Web Node 22/24/26 and CodeQL |
-| PR #679 Cloud Run | [51541338022](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51541338022) | PASS — image and HTTP smoke |
-| PR #677 final head Web | [51542639311](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542639311) | PASS — Node 22/24/26; 1,133 passed, 6 skipped; type-check/build/static analysis pass |
-| PR #677 final head Cloud Run | [51542639297](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542639297) | PASS — image and HTTP smoke |
-| PR #677 CodeQL / Dependency Review | [51542639311](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542639311) | PASS — all CodeQL child analyzers and Dependency Review |
-| PR #680 pre-final refresh | [51542960606](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542960606) | Web checks started/pending; refreshed final head still needs exact-head result |
+| Web & TypeScript | [51672685824](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685824) | PASS — Node 22/24/26, CodeQL C/C++/JS-TS/Python/Actions, Dependency Review. Firebase emulator rules tests skipped. |
+| Android CI | [51672685830](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685830) | Workflow PASS; Android scope passed; Android build, instrumentation and API 21 compatibility jobs skipped. |
+| Cloud Run backup | [51672685880](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685880) | Container image + HTTP smoke PASS; actual Cloud Run deployment skipped because configuration was unavailable. |
+| GHCR package publication | [51673396039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51673396039) | PASS — main image publication workflow completed. |
 
-## Dependency/security repair
+## Repository inventory
 
-PR #681 merged as `efffab09a99a2274bb1f8ab1a92e37c1eab9aafa`. Bun 1.4.5 frozen install and `bun audit` passed. Stale `@lmstudio/sdk` was not restored. `@grpc/grpc-js` is pinned to `1.14.7`; exact-head Dependency Review passed.
+- Open PRs: **0** (verified through GitHub REST `GET /pulls?state=open`).
+- Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- Latest main commit: offline music/SFX/ambience/voice task routing, 24 December 2026 21:46:47 UTC.
+- Production: **HOLD**. Issue #110 remains the security/release blocker.
+- Android child build/instrumentation/API 21 checks and Cloud Run deployment were skipped; these must never be reported as passing.
+- GitHub Actions run pages remain the source of truth for job logs, timestamps and artifacts. This file is the canonical narrative policy/history.
 
-## Merge inventory
-
-- Merged: #681 dependency/lockfile security; #679 ComfyUI accepted-job cancellation; #677 runtime/shared-helper consolidation.
-- Open: #680 documentation status synchronization.
-- Open issues: 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- Production remains HOLD until issue #110 and the remaining acceptance gates are closed.
+---
 
 # GitHub Actions Development History and Canonical Workflow Policy
 
