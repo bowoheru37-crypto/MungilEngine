@@ -146,3 +146,33 @@ test('knowledge retrieval ranks Unicode terms, shared prefixes and phrase bigram
   assert.equal(result[0]?.id, 'biodiversity-forest');
   assert.equal(kb.search('!!!', [], 4).length, 0);
 });
+
+test('knowledge retrieval uses BM25 term weighting and document-length normalization', () => {
+  const kb = new AgentKnowledgeBase();
+  const concise = kb.add({
+    id: 'concise-local-gguf',
+    kind: 'fact',
+    title: 'Local GGUF inference',
+    content: 'Run one quantized model offline on Android with a bounded context.',
+    tags: ['android', 'gguf', 'offline'],
+    confidence: 0.8,
+    createdAt: 10,
+    updatedAt: 10,
+  });
+  const verbose = kb.add({
+    id: 'verbose-local-runtime',
+    kind: 'fact',
+    title: 'Local runtime notes',
+    content: Array.from({ length: 48 }, () => 'local').join(' ') + ' general runtime documentation.',
+    tags: ['runtime', 'android'],
+    confidence: 0.8,
+    createdAt: 11,
+    updatedAt: 11,
+  });
+  assert.equal(concise.ok, true);
+  assert.equal(verbose.ok, true);
+
+  const ranked = kb.search('local GGUF inference offline', [], 2);
+  assert.equal(ranked[0]?.id, 'concise-local-gguf');
+  assert.equal(kb.search('local runtime', ['runtime'], 2)[0]?.id, 'verbose-local-runtime');
+});
