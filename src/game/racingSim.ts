@@ -1,3 +1,5 @@
+import { clamp } from '../engine/runtime/core';
+
 /**
  * Arcade Top-Down Circuit Racing Simulation Core (deterministic, offline-ready).
  * Implements varied closed-loop tracks, drift-boost charging, nitro reserves,
@@ -132,7 +134,7 @@ export function distanceToSegment(px: number, py: number, ax: number, ay: number
   const aby = by - ay;
   const lenSq = abx * abx + aby * aby;
   if (lenSq <= 1e-6) return Math.hypot(px - ax, py - ay);
-  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  const t = clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
   return Math.hypot(px - (ax + abx * t), py - (ay + aby * t));
 }
 
