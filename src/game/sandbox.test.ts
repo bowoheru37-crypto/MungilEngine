@@ -21,7 +21,24 @@ import {
   stepSandboxWorld,
   triggerPlayerHazardDamage,
 } from '../sandbox/sandboxSim';
-import { createSeededIsland, getRegionAt, groundHeightAt } from '../sandbox/worldGen';
+import { fnv1a32Text, mulberry32 } from '../engine/runtime/core';
+import { createSeededIsland, createSeededRng, getRegionAt, groundHeightAt, normalizeSeed } from '../sandbox/worldGen';
+
+test('sandbox seeded RNG reuses the canonical runtime generator without changing seed fallback semantics', () => {
+  for (const seed of [8801, 0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const actual = createSeededRng(seed);
+    const expected = mulberry32(Math.floor(seed) || 4207);
+    for (let i = 0; i < 8; i += 1) {
+      assert.equal(actual(), expected());
+    }
+  }
+});
+
+test('sandbox seed normalization reuses canonical FNV-1a text hashing for UTF-16 input', () => {
+  for (const value of ['Mungil', 'world-seed-2026', '山と森']) {
+    assert.equal(normalizeSeed(value), (fnv1a32Text(value) % 999999) + 1);
+  }
+});
 
 function setupMockStorage(): Map<string, string> {
   const mem = new Map<string, string>();
