@@ -11,13 +11,24 @@ const WABT_MODULE_RE = /(?:^|[\\/])node_modules[\\/]+wabt[\\/]/;
 function wabtBrowserFsStubPlugin() {
   return {
     name: 'mungil-wabt-browser-fs-stub',
-    // Resolve before Vite's browser-externalization pass sees WABT's CommonJS fs branch.
+    // Run before CommonJS conversion and browser externalization of WABT's Node-only branch.
     enforce: 'pre' as const,
     resolveId(source: string, importer?: string) {
       if ((source === 'fs' || source === 'node:fs') && importer && WABT_MODULE_RE.test(importer)) {
         return BROWSER_FS_STUB;
       }
       return null;
+    },
+    transform(code: string, id: string) {
+      if (!WABT_MODULE_RE.test(id)) return null;
+      // WABT is Emscripten output: it contains require("fs") inside its Node branch.
+      // Bind that branch to the existing fail-closed browser shim before CommonJS conversion.
+      const transformed = code.replace(/\brequire\((['"])fs\1\)/g, 'wabtBrowserFs');
+      if (transformed === code) return null;
+      return {
+        code: 'import * as wabtBrowserFs from ' + JSON.stringify(BROWSER_FS_STUB) + ';' + String.fromCharCode(10) + transformed,
+        map: null,
+      };
     },
   };
 }
