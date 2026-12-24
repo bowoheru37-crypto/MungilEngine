@@ -16,7 +16,7 @@ android {
         getByName("test").resources.srcDir("../portable-core/tests")
         getByName("test").resources.srcDir("../contracts/canonical/v1/fixtures")
         getByName("test").resources.srcDir("../contracts/canonical/v1.1/fixtures")
-        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/llama-license-assets"))
+        getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/llama-license-assets").get().asFile)
     }
 
     namespace = "com.example"
