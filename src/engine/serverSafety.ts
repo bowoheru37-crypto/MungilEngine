@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
-import { clampFinite, createAbortError, isPlainRecord } from './runtime/core.ts';
+import { clampFinite, createAbortError, isPlainRecord, isValidPrintableAsciiSecret } from './runtime/core.ts';
+import { isValidUpstashRestTokenFormat, isValidUpstashRestUrlFormat } from './upstashRest.ts';
 
 export const MAX_GENERATION_PROMPT_CHARS = 4_000;
 export const MAX_GUIDE_QUESTION_CHARS = 1_500;
@@ -756,9 +757,7 @@ function extractVaultKeyBuffersForComparison(raw: string): Buffer[] {
 }
 
 export function isValidServerGeminiApiKey(raw: string | undefined): boolean {
-  if (typeof raw !== 'string') return false;
-  const trimmed = raw.trim();
-  return trimmed.length >= 16 && trimmed.length <= 512 && /^[!-~]+$/.test(trimmed);
+  return isValidPrintableAsciiSecret(raw);
 }
 
 function fixedWidthSecretEquals(a: string, b: string): boolean {
@@ -773,26 +772,6 @@ function fixedWidthSecretEquals(a: string, b: string): boolean {
   bufB.copy(fixedB);
   const equalBytes = timingSafeEqual(fixedA, fixedB);
   return bufA.byteLength === bufB.byteLength && equalBytes;
-}
-
-function isValidUpstashRestUrlFormat(raw: string): boolean {
-  try {
-    const parsed = new URL(raw);
-    return (
-      parsed.protocol === 'https:' &&
-      Boolean(parsed.hostname) &&
-      !parsed.username &&
-      !parsed.password &&
-      !parsed.search &&
-      !parsed.hash
-    );
-  } catch {
-    return false;
-  }
-}
-
-function isValidUpstashRestTokenFormat(raw: string): boolean {
-  return raw.length >= 16 && raw.length <= 512 && /^[!-~]+$/.test(raw);
 }
 
 /**

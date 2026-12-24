@@ -2,7 +2,7 @@ import { analyzeConceptPrompt, MAX_CONCEPT_PROMPT_LENGTH, type ConceptAnalysis }
 import type { CameraPerspective } from './types.ts';
 import { searchAssetReferences, synthesizeAndApplyReferenceAsset, type AssetReferenceItem } from './assetReferences.ts';
 import type { LiveGameplaySlotId } from './liveAssetBridge.ts';
-import { isPlainRecord } from './runtime/core.ts';
+import { isPlainRecord, readAscii } from './runtime/core.ts';
 
 export type GameDimension = '2D' | '2.5D' | '3D';
 export type GameplayMode =
@@ -433,15 +433,14 @@ export interface AssetAcquisitionPolicy {
 }
 
 function sniffAssetMime(bytes: Uint8Array, _declaredMime: string): string | null {
-  const ascii = (start: number, length: number) => String.fromCharCode(...bytes.slice(start, start + length));
-  if (bytes.length >= 8 && bytes[0] === 0x89 && ascii(1, 3) === 'PNG') return 'image/png';
-  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') return 'image/webp';
+  if (bytes.length >= 8 && bytes[0] === 0x89 && readAscii(bytes, 1, 3) === 'PNG') return 'image/png';
+  if (bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WEBP') return 'image/webp';
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
   if (bytes.length >= 12 && bytes[0] === 0xab && bytes[1] === 0x4b && bytes[2] === 0x54 && bytes[3] === 0x58 && bytes[4] === 0x20 && bytes[5] === 0x32 && bytes[6] === 0x30 && bytes[7] === 0xbb) return 'image/ktx2';
-  if (bytes.length >= 4 && ascii(0, 4) === 'glTF') return 'model/gltf-binary';
-  if (bytes.length >= 4 && ascii(0, 4) === 'OggS') return 'audio/ogg';
-  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WAVE') return 'audio/wav';
-  if (bytes.length >= 3 && ascii(0, 3) === 'ID3') return 'audio/mpeg';
+  if (bytes.length >= 4 && readAscii(bytes, 0, 4) === 'glTF') return 'model/gltf-binary';
+  if (bytes.length >= 4 && readAscii(bytes, 0, 4) === 'OggS') return 'audio/ogg';
+  if (bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WAVE') return 'audio/wav';
+  if (bytes.length >= 3 && readAscii(bytes, 0, 3) === 'ID3') return 'audio/mpeg';
   if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return 'audio/mpeg';
   if (bytes.length >= 4 && bytes[0] === 0xa5 && bytes[1] === 0x1e) return 'application/x-aseprite';
   const head = new TextDecoder().decode(bytes.slice(0, Math.min(bytes.length, 2048))).trimStart();

@@ -1,26 +1,13 @@
 import { isAdtsAacBytes, isMidiBytes } from './audio.ts';
 import { MAX_GIF_FRAMES } from './mediaFormatDecoders.ts';
 import { inspectAssetBytes } from './storage.ts';
+import { getFileExtension, readAscii } from './runtime/core.ts';
 import { crc32 } from './zipArchive.ts';
 
 export type WorkshopIntakeKind = '3D' | 'Image' | 'Audio' | 'Video' | 'Other';
 export interface WorkshopIntakeClassification {
   category: WorkshopIntakeKind;
   mime: string;
-}
-
-function ascii(bytes: Uint8Array, offset: number, value: string): boolean {
-  if (offset < 0 || offset + value.length > bytes.length) return false;
-  for (let i = 0; i < value.length; i++) {
-    if (bytes[offset + i] !== value.charCodeAt(i)) return false;
-  }
-  return true;
-}
-
-function extension(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1);
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
 /** Canonical key for case- and Unicode-insensitive portable asset paths. */
@@ -62,7 +49,7 @@ function isBoundedPng(bytes: Uint8Array): boolean {
       bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47 ||
       bytes[4] !== 0x0d || bytes[5] !== 0x0a || bytes[6] !== 0x1a || bytes[7] !== 0x0a) return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (view.getUint32(8, false) !== 13 || !ascii(bytes, 12, 'IHDR')) return false;
+  if (view.getUint32(8, false) !== 13 || readAscii(bytes, 12, 4) !== 'IHDR') return false;
   const width = view.getUint32(16, false);
   const height = view.getUint32(20, false);
   const bitDepth = bytes[24]!;
@@ -101,9 +88,9 @@ function isBoundedPng(bytes: Uint8Array): boolean {
     const storedCrc = view.getUint32(chunkEnd, false);
     if (crc32(bytes.subarray(chunkStart, chunkEnd)) !== storedCrc) return false;
 
-    const isHeader = ascii(bytes, chunkStart, 'IHDR');
-    const isData = ascii(bytes, chunkStart, 'IDAT');
-    const isEnd = ascii(bytes, chunkStart, 'IEND');
+    const isHeader = readAscii(bytes, chunkStart, 4) === 'IHDR';
+    const isData = readAscii(bytes, chunkStart, 4) === 'IDAT';
+    const isEnd = readAscii(bytes, chunkStart, 4) === 'IEND';
     const type = bytes.subarray(chunkStart, dataStart);
     for (const code of type) {
       if (!((code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a))) return false;
@@ -115,7 +102,7 @@ function isBoundedPng(bytes: Uint8Array): boolean {
       return false;
     }
 
-    const isPalette = ascii(bytes, chunkStart, 'PLTE');
+    const isPalette = readAscii(bytes, chunkStart, 4) === 'PLTE';
     const isAncillary = (bytes[chunkStart]! & 0x20) !== 0;
     if (isData) {
       if (endedImageData || (colorType === 3 && !sawPalette)) return false;
@@ -146,7 +133,7 @@ function isBoundedPng(bytes: Uint8Array): boolean {
 }
 
 function isMp4(bytes: Uint8Array): boolean {
-  if (bytes.length < 12 || !ascii(bytes, 4, 'ftyp')) return false;
+  if (bytes.length < 12 || readAscii(bytes, 4, 4) !== 'ftyp') return false;
   const boxSize = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
   return boxSize >= 12 && boxSize <= bytes.byteLength;
 }
@@ -156,8 +143,17 @@ function isWebm(bytes: Uint8Array): boolean {
     bytes[2] === 0xdf && bytes[3] === 0xa3;
 }
 
+function hasValidBmpBitfieldMasks(view: DataView, bitsPerPixel: number): boolean {
+  const masks = [view.getUint32(54, true), view.getUint32(58, true), view.getUint32(62, true)];
+  const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
+  return !masks.some((mask) => mask === 0 || mask > maskLimit) &&
+    (masks[0]! & masks[1]!) === 0 &&
+    (masks[0]! & masks[2]!) === 0 &&
+    (masks[1]! & masks[2]!) === 0;
+}
+
 function isBoundedBmp(bytes: Uint8Array): boolean {
-  if (bytes.length < 54 || !ascii(bytes, 0, 'BM')) return false;
+  if (bytes.length < 54 || readAscii(bytes, 0, 2) !== 'BM') return false;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const declaredFileSize = view.getUint32(2, true);
   const pixelOffset = view.getUint32(10, true);
@@ -191,29 +187,11 @@ function isBoundedBmp(bytes: Uint8Array): boolean {
   if (compression === 3 && dibSize === 40) {
     // BITMAPINFOHEADER stores the three channel masks after the 40-byte DIB.
     if (bytes.byteLength < 66) return false;
-    const masks = [
-      view.getUint32(54, true),
-      view.getUint32(58, true),
-      view.getUint32(62, true),
-    ];
-    const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
-    if (masks.some((mask) => mask === 0 || mask > maskLimit) ||
-        (masks[0]! & masks[1]!) !== 0 ||
-        (masks[0]! & masks[2]!) !== 0 ||
-        (masks[1]! & masks[2]!) !== 0) return false;
+    if (!hasValidBmpBitfieldMasks(view, bitsPerPixel)) return false;
     minimumPixelOffset += 12;
   } else if (compression === 3) {
     // BITMAPV2/V3 headers carry their masks inside the DIB header.
-    const masks = [
-      view.getUint32(54, true),
-      view.getUint32(58, true),
-      view.getUint32(62, true),
-    ];
-    const maskLimit = bitsPerPixel === 16 ? 0xffff : 0xffffffff;
-    if (masks.some((mask) => mask === 0 || mask > maskLimit) ||
-        (masks[0]! & masks[1]!) !== 0 ||
-        (masks[0]! & masks[2]!) !== 0 ||
-        (masks[1]! & masks[2]!) !== 0) return false;
+    if (!hasValidBmpBitfieldMasks(view, bitsPerPixel)) return false;
   }
 
   const paletteEntries = colorsUsed || (bitsPerPixel <= 8 ? 1 << bitsPerPixel : 0);
@@ -250,7 +228,7 @@ function isBoundedStl(bytes: Uint8Array): boolean {
 }
 
 function isBoundedPly(bytes: Uint8Array): boolean {
-  if (bytes.length < 24 || !(ascii(bytes, 0, 'ply\n') || ascii(bytes, 0, 'ply\r\n'))) return false;
+  if (bytes.length < 24 || !(readAscii(bytes, 0, 4) === 'ply\n' || readAscii(bytes, 0, 5) === 'ply\r\n')) return false;
   const header = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, Math.min(bytes.byteLength, 8192)));
   return /\r?\nformat\s+(?:ascii|binary_little_endian|binary_big_endian)\s+1\.0\r?\n/.test(header) &&
     /\r?\nend_header\r?\n/.test(header);
@@ -262,7 +240,7 @@ const MAX_GIF_CANVAS_PIXELS = 4_194_304;
 const MAX_GIF_TOTAL_FRAME_PIXELS = 4_194_304;
 
 function isBoundedGif(bytes: Uint8Array): boolean {
-  if (bytes.length < 27 || !(ascii(bytes, 0, 'GIF87a') || ascii(bytes, 0, 'GIF89a'))) return false;
+  if (bytes.length < 27 || !(readAscii(bytes, 0, 6) === 'GIF87a' || readAscii(bytes, 0, 6) === 'GIF89a')) return false;
   const readU16 = (offset: number) => bytes[offset]! | (bytes[offset + 1]! << 8);
   const screenWidth = readU16(6);
   const screenHeight = readU16(8);
@@ -378,7 +356,7 @@ export function classifyWorkshopIntake(
       maxBytes > MAX_WORKSHOP_INTAKE_BYTES ||
       bytes.byteLength < 1 ||
       bytes.byteLength > maxBytes) return null;
-  const ext = extension(path);
+  const ext = getFileExtension(path);
   const basename = path.slice(path.lastIndexOf('/') + 1);
 
   if (ext === 'glb' || ext === 'gltf' || ext === 'obj') {
@@ -406,7 +384,7 @@ export function classifyWorkshopIntake(
       bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return { category: 'Image', mime: 'image/jpeg' };
   }
-  if (ext === 'webp' && bytes.length >= 12 && ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WEBP')) {
+  if (ext === 'webp' && bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WEBP') {
     return { category: 'Image', mime: 'image/webp' };
   }
   if (ext === 'bmp' && isBoundedBmp(bytes)) {
@@ -415,17 +393,17 @@ export function classifyWorkshopIntake(
   if (ext === 'gif' && isBoundedGif(bytes)) {
     return { category: 'Image', mime: 'image/gif' };
   }
-  if (ext === 'avif' && bytes.length >= 12 && ascii(bytes, 4, 'ftyp') &&
-      (ascii(bytes, 8, 'avif') || ascii(bytes, 8, 'avis') || ascii(bytes, 8, 'mif1'))) {
+  if (ext === 'avif' && bytes.length >= 12 && readAscii(bytes, 4, 4) === 'ftyp' &&
+      (readAscii(bytes, 8, 4) === 'avif' || readAscii(bytes, 8, 4) === 'avis' || readAscii(bytes, 8, 4) === 'mif1')) {
     return { category: 'Image', mime: 'image/avif' };
   }
-  if (ext === 'wav' && bytes.length >= 12 && ascii(bytes, 0, 'RIFF') && ascii(bytes, 8, 'WAVE')) {
+  if (ext === 'wav' && bytes.length >= 12 && readAscii(bytes, 0, 4) === 'RIFF' && readAscii(bytes, 8, 4) === 'WAVE') {
     return { category: 'Audio', mime: 'audio/wav' };
   }
-  if ((ext === 'ogg' || ext === 'oga') && bytes.length >= 4 && ascii(bytes, 0, 'OggS')) {
+  if ((ext === 'ogg' || ext === 'oga') && bytes.length >= 4 && readAscii(bytes, 0, 4) === 'OggS') {
     return { category: 'Audio', mime: 'audio/ogg' };
   }
-  if (ext === 'flac' && bytes.length >= 42 && ascii(bytes, 0, 'fLaC')) {
+  if (ext === 'flac' && bytes.length >= 42 && readAscii(bytes, 0, 4) === 'fLaC') {
     return { category: 'Audio', mime: 'audio/flac' };
   }
   if ((ext === 'mid' || ext === 'midi') && isMidi(bytes)) {
@@ -435,7 +413,7 @@ export function classifyWorkshopIntake(
     return { category: 'Audio', mime: isAdtsAacBytes(bytes) ? 'audio/aac' : 'audio/mp4' };
   }
   if (ext === 'mp3' && bytes.length >= 3 &&
-      (ascii(bytes, 0, 'ID3') || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0))) {
+      (readAscii(bytes, 0, 3) === 'ID3' || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0))) {
     return { category: 'Audio', mime: 'audio/mpeg' };
   }
   if (ext === 'm4a' && isMp4(bytes)) return { category: 'Audio', mime: 'audio/mp4' };

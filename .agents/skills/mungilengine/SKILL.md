@@ -68,6 +68,9 @@ Translate the request into a small acceptance checklist. Identify touched platfo
 ### 2. Trace before designing
 Search for existing implementations, exported APIs, owners, call sites and tests. Prefer extending the canonical owner over adding a new manager/service/registry/cache. Check if a helper is already present before introducing a dependency.
 
+#### Single Source of Truth / duplicate-prevention gate
+Before creating or editing any file, constructor, class, function, method, variable, constant, type, schema, provider, prompt template or configuration key, search the entire repository for equivalent definitions and all consumers. Reuse the existing canonical owner; if a true duplicate exists, move the canonical implementation, migrate imports/callers, preserve behavior and serialization contracts, run focused tests, then retire the old copy. Never create lettered/suffixed variants (such as `prompt-a`, `prompt-b`, `prompt-v2`) for the same responsibility. A new file or symbol is justified only by a distinct responsibility or platform boundary documented in the owning architecture/contract. Similar names, same basenames, matching hashes and repeated text are audit signals, not automatic deletion proof. Keep platform adapters separate when lifecycle/API/capability differs; do not concatenate unrelated modules into a monolithic file. Temporary re-export shims must point to one canonical owner and have a documented removal condition.
+
 ### 3. Design for mobile and bounded resources
 - No unbounded arrays, maps, caches, event queues, workers, recursion, retries or background loops.
 - Avoid allocations in measured hot paths; use typed arrays/SoA/pools only where profiling justifies them and pool exhaustion is safe.

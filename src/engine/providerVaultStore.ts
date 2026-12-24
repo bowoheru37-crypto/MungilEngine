@@ -7,7 +7,7 @@ import {
   validateEncryptedEnvelopeStructure,
   type ProviderVaultEnvelopeV1,
 } from './providerVaultCrypto.ts';
-import { validateUpstashRestUrl } from './upstashQuotaStore.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
 /**
  * Server-side persistence abstraction for encrypted Provider Vault envelopes.
@@ -115,9 +115,7 @@ export class InMemoryProviderVaultServerStore implements ProviderVaultServerStor
   }
 }
 
-export interface UpstashProviderVaultServerStoreOptions {
-  url: string;
-  token: string;
+export interface UpstashProviderVaultServerStoreOptions extends UpstashRestConnectionOptions {
   prefix?: string;
   timeoutMs?: number;
   maxResponseBytes?: number;
@@ -154,7 +152,6 @@ const PUT_ENVELOPE_CAS_SCRIPT = [
   'return 1',
 ].join('\n');
 
-
 function hashVaultOwnerKey(prefix: string, ownerId: string): string {
   const digest = createHash('sha256').update(ownerId).digest('hex');
   return `${prefix}:${digest}`;
@@ -176,10 +173,8 @@ export class UpstashProviderVaultServerStore implements ProviderVaultServerStore
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: UpstashProviderVaultServerStoreOptions) {
-    this.url = validateUpstashRestUrl(options.url);
-    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
-      throw new TypeError('Upstash Redis REST token is invalid.');
-    }
+    const connection = resolveUpstashRestConnection(options);
+    this.url = connection.url;
     const timeoutMs = options.timeoutMs ?? 2_000;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 10_000) {
       throw new RangeError('timeoutMs must be between 100 and 10000.');
@@ -188,7 +183,7 @@ export class UpstashProviderVaultServerStore implements ProviderVaultServerStore
     if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 8 * 1024 || maxResponseBytes > 512 * 1024) {
       throw new RangeError('maxResponseBytes must be between 8 KiB and 512 KiB.');
     }
-    this.token = options.token.trim();
+    this.token = connection.token;
     this.prefix = (options.prefix ?? 'mungil:vault:v1').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 48) || 'mungil:vault:v1';
     this.timeoutMs = timeoutMs;
     this.maxResponseBytes = maxResponseBytes;
@@ -198,17 +193,7 @@ export class UpstashProviderVaultServerStore implements ProviderVaultServerStore
   private async command<T>(command: unknown[]): Promise<T> {
     let response: Response;
     try {
-      response = await this.fetchImpl(this.url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(command),
-        redirect: 'error',
-        signal: AbortSignal.timeout(this.timeoutMs),
-        cache: 'no-store',
-      });
+      response = await this.fetchImpl(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
     } catch {
       throw new ProviderVaultStoreUnavailableError('Personal provider vault storage could not be reached.');
     }

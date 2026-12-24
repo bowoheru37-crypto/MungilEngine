@@ -1,10 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { ClientRateLimitInfo, Store } from 'express-rate-limit';
 import { readBoundedResponseText } from './runtime/core.ts';
+import { createUpstashRestRequest, resolveUpstashRestConnection, type UpstashRestConnectionOptions } from './upstashRest.ts';
 
-export interface UpstashQuotaStoreOptions {
-  url: string;
-  token: string;
+export interface UpstashQuotaStoreOptions extends UpstashRestConnectionOptions {
   windowMs: number;
   maxRequests: number;
   prefix?: string;
@@ -41,20 +40,6 @@ if oldestAfterInsert[2] then resetAt = tonumber(oldestAfterInsert[2]) + windowMs
 return { count + 1, math.max(0, resetAt - now) }
 `;
 
-export function validateUpstashRestUrl(raw: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(raw);
-  } catch {
-    throw new TypeError('Upstash Redis REST URL is invalid.');
-  }
-  if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
-    throw new TypeError('Upstash Redis REST URL must be HTTPS without credentials, query or fragment.');
-  }
-  return parsed.toString().replace(/\/$/, '');
-}
-
-
 function hashKey(prefix: string, key: string): string {
   const digest = createHash('sha256').update(key).digest('hex');
   return `${prefix}:${digest}`;
@@ -85,11 +70,9 @@ export class UpstashQuotaStore implements Store {
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 10_000) {
       throw new RangeError('timeoutMs must be between 100 and 10000.');
     }
-    this.url = validateUpstashRestUrl(options.url);
-    if (typeof options.token !== 'string' || options.token.trim().length < 16 || /[\r\n]/.test(options.token)) {
-      throw new TypeError('Upstash Redis REST token is invalid.');
-    }
-    this.token = options.token.trim();
+    const connection = resolveUpstashRestConnection(options);
+    this.url = connection.url;
+    this.token = connection.token;
     this.windowMs = options.windowMs;
     this.maxRequests = options.maxRequests;
     this.prefix = (options.prefix ?? 'mungil:rate').replace(/[^a-zA-Z0-9:_-]/g, '').slice(0, 64) || 'mungil:rate';
@@ -97,17 +80,7 @@ export class UpstashQuotaStore implements Store {
   }
 
   private async command<T>(command: unknown[]): Promise<T> {
-    const response = await fetch(this.url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(command),
-      redirect: 'error',
-      signal: AbortSignal.timeout(this.timeoutMs),
-      cache: 'no-store',
-    });
+    const response = await fetch(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
     if (!response.ok) throw new Error(`Shared quota backend returned HTTP ${response.status}.`);
     const rawPayload = (await readBoundedResponseText(response, 64 * 1024, {
       checkContentLength: true,

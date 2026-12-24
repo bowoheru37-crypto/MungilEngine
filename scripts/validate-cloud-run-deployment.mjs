@@ -10,9 +10,9 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { getFreePort, waitForReady } from './helpers/local-http-server.mjs';
 import { performance } from 'node:perf_hooks';
 import { startMockUpstashRestServer } from './helpers/mock-upstash-rest.mjs';
 import {
@@ -39,36 +39,6 @@ function parseArgs(argv) {
     }
   }
   return { targetUrl, probeUrl };
-}
-
-function getFreePort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const addr = server.address();
-      const port = typeof addr === 'object' && addr ? addr.port : 0;
-      server.close((err) => (err ? reject(err) : resolve(port)));
-    });
-  });
-}
-
-async function waitForReady(baseUrl, child, getLogs, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (child && child.exitCode !== null) {
-      throw new Error(`Server exited early (${child.exitCode}).\n${getLogs()}`);
-    }
-    try {
-      const res = await fetch(`${baseUrl}/api/health/ready`, { cache: 'no-store' });
-      if (res.status === 200) return;
-    } catch {
-      // booting
-    }
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  throw new Error(`Timed out waiting for ${baseUrl}/api/health/ready.\n${getLogs()}`);
 }
 
 function percentile(sorted, p) {

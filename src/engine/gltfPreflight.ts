@@ -5,6 +5,8 @@
  *   (<=1,800 tris characters / <=600 tris props + LOD0/LOD1/LOD2 generation)
  */
 
+import { isPlainRecord, readU32LE } from './runtime/core.ts';
+
 export type GltfIssue = Readonly<{
   severity: 'error' | 'warning';
   code: string;
@@ -48,12 +50,6 @@ export const MAX_OBJ_TEXT_CHARS = 16 * 1024 * 1024;
 export const MAX_OBJ_VERTICES = 250_000;
 export const MAX_OBJ_TRIANGLES = 500_000;
 
-function u32(data: Uint8Array, offset: number): number {
-  return (
-    (data[offset]! | (data[offset + 1]! << 8) | (data[offset + 2]! << 16) | (data[offset + 3]! << 24)) >>> 0
-  );
-}
-
 function issue(
   list: GltfIssue[],
   severity: GltfIssue['severity'],
@@ -62,15 +58,6 @@ function issue(
   message: string
 ): void {
   list.push(Object.freeze({ severity, code, path, message }));
-}
-
-function plainObject(value: unknown): value is Record<string, unknown> {
-  return (
-    !!value &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
-    (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
-  );
 }
 
 const SAFE_GLTF_IMAGE_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif', 'image/ktx2']);
@@ -139,7 +126,7 @@ function parseContainer(bytes: Uint8Array): {
   binBytes: number;
 } {
   if (bytes.length >= 4 && bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46) {
-    if (bytes.length < 20 || u32(bytes, 4) !== 2 || u32(bytes, 8) !== bytes.length) {
+    if (bytes.length < 20 || readU32LE(bytes, 4) !== 2 || readU32LE(bytes, 8) !== bytes.length) {
       return { format: 'glb', json: null, binBytes: 0 };
     }
     let offset = 12;
@@ -147,8 +134,8 @@ function parseContainer(bytes: Uint8Array): {
     let binBytes = 0;
     let chunks = 0;
     while (offset + 8 <= bytes.length && chunks++ < 32) {
-      const length = u32(bytes, offset);
-      const type = u32(bytes, offset + 4);
+      const length = readU32LE(bytes, offset);
+      const type = readU32LE(bytes, offset + 4);
       offset += 8;
       if (length % 4 !== 0 || length > bytes.length - offset) {
         return { format: 'glb', json: null, binBytes: 0 };
@@ -220,7 +207,7 @@ export function preflightGltf(
   } catch {
     issue(issues, 'error', 'GLTF_JSON_INVALID', '', 'JSON parsing failed.');
   }
-  if (!root || !plainObject(root) || !checkDepth(root)) {
+  if (!root || !isPlainRecord(root) || !checkDepth(root)) {
     issue(issues, 'error', 'GLTF_ROOT_INVALID', '', 'Root must be a bounded plain JSON object.');
     return Object.freeze({
       ok: false,
@@ -232,7 +219,7 @@ export function preflightGltf(
   }
 
   const gltf = root as Record<string, unknown>;
-  const asset = plainObject(gltf.asset) ? gltf.asset : null;
+  const asset = isPlainRecord(gltf.asset) ? gltf.asset : null;
   if (!asset || asset.version !== '2.0') {
     issue(issues, 'error', 'GLTF_VERSION_UNSUPPORTED', '/asset/version', 'Only glTF 2.0 assets are accepted.');
   }
@@ -256,7 +243,7 @@ export function preflightGltf(
   const bufferLengths: number[] = [];
   for (let i = 0; i < buffers.length; i++) {
     const buffer = buffers[i];
-    if (!plainObject(buffer) || !Number.isSafeInteger(buffer.byteLength) || Number(buffer.byteLength) < 0) {
+    if (!isPlainRecord(buffer) || !Number.isSafeInteger(buffer.byteLength) || Number(buffer.byteLength) < 0) {
       issue(issues, 'error', 'GLTF_BUFFER_INVALID', `/buffers/${i}`, 'Buffer byteLength must be non-negative.');
       bufferLengths.push(0);
       continue;
@@ -286,7 +273,7 @@ export function preflightGltf(
 
   for (let i = 0; i < images.length; i++) {
     const image = images[i];
-    if (!plainObject(image)) {
+    if (!isPlainRecord(image)) {
       issue(issues, 'error', 'GLTF_IMAGE_INVALID', `/images/${i}`, 'Image must be a plain object.');
       continue;
     }
@@ -323,7 +310,7 @@ export function preflightGltf(
 
   if (container.format === 'glb' && buffers.length > 0) {
     const primary = buffers[0];
-    if (plainObject(primary) && primary.uri === undefined) {
+    if (isPlainRecord(primary) && primary.uri === undefined) {
       const declared = Number(primary.byteLength);
       if (container.binBytes < declared || container.binBytes - declared > 3) {
         issue(
@@ -342,7 +329,7 @@ export function preflightGltf(
   for (let i = 0; i < views.length; i++) {
     const view = views[i];
     if (
-      !plainObject(view) ||
+      !isPlainRecord(view) ||
       !Number.isInteger(view.buffer) ||
       Number(view.buffer) < 0 ||
       Number(view.buffer) >= bufferLengths.length ||
@@ -363,7 +350,7 @@ export function preflightGltf(
   for (let i = 0; i < accessors.length; i++) {
     const accessor = accessors[i];
     if (
-      !plainObject(accessor) ||
+      !isPlainRecord(accessor) ||
       !Number.isSafeInteger(accessor.count) ||
       Number(accessor.count) < 1 ||
       ![5120, 5121, 5122, 5123, 5125, 5126].includes(Number(accessor.componentType)) ||
@@ -372,7 +359,7 @@ export function preflightGltf(
       issue(issues, 'error', 'GLTF_ACCESSOR_INVALID', `/accessors/${i}`, 'Accessor metadata invalid.');
     }
     if (
-      plainObject(accessor) &&
+      isPlainRecord(accessor) &&
       accessor.bufferView !== undefined &&
       (!Number.isInteger(accessor.bufferView) ||
         Number(accessor.bufferView) < 0 ||
@@ -386,7 +373,7 @@ export function preflightGltf(
   const nodeEdges: number[][] = Array.from({ length: nodes.length }, () => []);
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
-    if (!plainObject(node)) {
+    if (!isPlainRecord(node)) {
       issue(issues, 'error', 'GLTF_NODE_INVALID', `/nodes/${i}`, 'Node must be an object.');
       continue;
     }
@@ -450,17 +437,17 @@ export function preflightGltf(
   let estimatedTriangles = 0;
   for (let i = 0; i < meshes.length; i++) {
     const m = meshes[i];
-    if (!plainObject(m) || !Array.isArray(m.primitives)) {
+    if (!isPlainRecord(m) || !Array.isArray(m.primitives)) {
       issue(issues, 'error', 'GLTF_MESH_INVALID', `/meshes/${i}`, 'Mesh must contain a primitives array.');
       continue;
     }
     for (const prim of m.primitives) {
-      if (!plainObject(prim)) continue;
-      if (typeof prim.indices === 'number' && plainObject(accessors[prim.indices])) {
+      if (!isPlainRecord(prim)) continue;
+      if (typeof prim.indices === 'number' && isPlainRecord(accessors[prim.indices])) {
         estimatedTriangles += Math.floor(Number((accessors[prim.indices] as Record<string, unknown>).count ?? 0) / 3);
-      } else if (plainObject(prim.attributes) && typeof prim.attributes.POSITION === 'number') {
+      } else if (isPlainRecord(prim.attributes) && typeof prim.attributes.POSITION === 'number') {
         const acc = accessors[prim.attributes.POSITION];
-        if (plainObject(acc)) {
+        if (isPlainRecord(acc)) {
           estimatedTriangles += Math.floor(Number(acc.count ?? 0) / 3);
         }
       }

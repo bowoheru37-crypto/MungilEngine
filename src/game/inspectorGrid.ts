@@ -1,4 +1,5 @@
 import type { SceneEntityNode } from '../engine/types';
+import { clamp } from '../engine/runtime/core.ts';
 
 export const GRID_PRESET_SIZES = [8, 16, 32, 64] as const;
 
@@ -19,7 +20,7 @@ export type StageAlignmentAnchor =
 
 export function normalizeGridSize(gridSize: number): number {
   if (!Number.isFinite(gridSize) || gridSize <= 0) return 16;
-  return Math.max(2, Math.min(256, Math.round(gridSize)));
+  return clamp(Math.round(gridSize), 2, 256);
 }
 
 export function snapScalarToGrid(
@@ -31,7 +32,7 @@ export function snapScalarToGrid(
   const safeVal = Number.isFinite(value) ? value : min;
   const step = normalizeGridSize(gridSize);
   const snapped = Math.round(safeVal / step) * step;
-  return Math.max(min, Math.min(max, snapped));
+  return clamp(snapped, min, max);
 }
 
 export function snapEntityToGrid(
@@ -108,8 +109,8 @@ export function alignEntityToStage(
 
   return {
     ...entity,
-    x: Math.max(bounds.minX, Math.min(bounds.maxX, nextX)),
-    y: Math.max(bounds.minY, Math.min(bounds.maxY, nextY)),
+    x: clamp(nextX, bounds.minX, bounds.maxX),
+    y: clamp(nextY, bounds.minY, bounds.maxY),
   };
 }
 

@@ -10,21 +10,14 @@ export interface CanonicalV1ReferenceValidation {
   readonly errors: readonly string[];
 }
 
+import { hasUniqueStrings, isStrictOwnDataRecord } from './runtime/core.ts';
+
 type JsonRecord = Record<string, unknown>;
 
+/** Reuse the runtime's strict own-data record guard; preserve proxy-failure handling. */
 function asPlainRecord(value: unknown): JsonRecord | null {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   try {
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) return null;
-    const keys = Reflect.ownKeys(value);
-    const descriptors = Object.getOwnPropertyDescriptors(value);
-    for (const key of keys) {
-      if (typeof key !== 'string') return null;
-      const descriptor = descriptors[key];
-      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) return null;
-    }
-    return value as JsonRecord;
+    return isStrictOwnDataRecord(value) ? value : null;
   } catch {
     return null;
   }
@@ -74,7 +67,7 @@ function readStringArray(record: JsonRecord, key: string, maxItems: number): str
 }
 
 function duplicate(values: readonly string[]): boolean {
-  return new Set(values).size !== values.length;
+  return !hasUniqueStrings(values);
 }
 
 function finiteNumber(record: JsonRecord | null, key: string): number | null {
@@ -90,6 +83,40 @@ function result(errors: string[]): CanonicalV1ReferenceValidation {
   return { ok: errors.length === 0, errors };
 }
 
+type CanonicalEnvelopeReferences = {
+  project: Record<string, unknown> | null;
+  gameSpec: Record<string, unknown> | null;
+  scene: Record<string, unknown> | null;
+  simulation: Record<string, unknown> | null;
+  physics: Record<string, unknown> | null;
+  gameplay: Record<string, unknown> | null;
+  animation: Record<string, unknown> | null;
+  audio: Record<string, unknown> | null;
+  assetRegistry: Record<string, unknown> | null;
+  saveGame: Record<string, unknown> | null;
+  runtime: Record<string, unknown> | null;
+  aiTask: Record<string, unknown> | null;
+  buildManifest: Record<string, unknown> | null;
+};
+
+function readCanonicalEnvelopeReferences(envelope: Record<string, unknown>): CanonicalEnvelopeReferences {
+  return {
+    project: readRecord(envelope, 'project'),
+    gameSpec: readRecord(envelope, 'gameSpec'),
+    scene: readRecord(envelope, 'scene'),
+    simulation: readRecord(envelope, 'simulation'),
+    physics: readRecord(envelope, 'physics'),
+    gameplay: readRecord(envelope, 'gameplay'),
+    animation: readRecord(envelope, 'animation'),
+    audio: readRecord(envelope, 'audio'),
+    assetRegistry: readRecord(envelope, 'assetRegistry'),
+    saveGame: readRecord(envelope, 'saveGame'),
+    runtime: readRecord(envelope, 'runtime'),
+    aiTask: readRecord(envelope, 'aiTask'),
+    buildManifest: readRecord(envelope, 'buildManifest'),
+  };
+}
+
 /**
  * Checks relational invariants for a parsed canonical v1 envelope.
  * The caller must run the normative JSON Schema validator first.
@@ -99,19 +126,10 @@ export function validateCanonicalV1References(value: unknown): CanonicalV1Refere
   if (!envelope) return result(['ENVELOPE_NOT_PLAIN_OBJECT']);
 
   const errors: string[] = [];
-  const project = readRecord(envelope, 'project');
-  const gameSpec = readRecord(envelope, 'gameSpec');
-  const scene = readRecord(envelope, 'scene');
-  const simulation = readRecord(envelope, 'simulation');
-  const physics = readRecord(envelope, 'physics');
-  const gameplay = readRecord(envelope, 'gameplay');
-  const animation = readRecord(envelope, 'animation');
-  const audio = readRecord(envelope, 'audio');
-  const assetRegistry = readRecord(envelope, 'assetRegistry');
-  const saveGame = readRecord(envelope, 'saveGame');
-  const runtime = readRecord(envelope, 'runtime');
-  const aiTask = readRecord(envelope, 'aiTask');
-  const buildManifest = readRecord(envelope, 'buildManifest');
+  const {
+    project, gameSpec, scene, simulation, physics, gameplay, animation, audio,
+    assetRegistry, saveGame, runtime, aiTask, buildManifest,
+  } = readCanonicalEnvelopeReferences(envelope);
 
   if (!project) errors.push('PROJECT_OBJECT_REQUIRED');
   if (!gameSpec) errors.push('GAME_SPEC_OBJECT_REQUIRED');
@@ -363,19 +381,10 @@ export function validateCanonicalV1Envelope(value: unknown): CanonicalV1Referenc
   if (envelope.schemaVersion !== '1.0.0') errors.push('SCHEMA_VERSION_INVALID');
   if (envelope.engineContractVersion !== '7.1.0') errors.push('ENGINE_CONTRACT_VERSION_INVALID');
 
-  const project = readRecord(envelope, 'project');
-  const gameSpec = readRecord(envelope, 'gameSpec');
-  const scene = readRecord(envelope, 'scene');
-  const simulation = readRecord(envelope, 'simulation');
-  const physics = readRecord(envelope, 'physics');
-  const gameplay = readRecord(envelope, 'gameplay');
-  const animation = readRecord(envelope, 'animation');
-  const audio = readRecord(envelope, 'audio');
-  const assetRegistry = readRecord(envelope, 'assetRegistry');
-  const saveGame = readRecord(envelope, 'saveGame');
-  const runtime = readRecord(envelope, 'runtime');
-  const aiTask = readRecord(envelope, 'aiTask');
-  const buildManifest = readRecord(envelope, 'buildManifest');
+  const {
+    project, gameSpec, scene, simulation, physics, gameplay, animation, audio,
+    assetRegistry, saveGame, runtime, aiTask, buildManifest,
+  } = readCanonicalEnvelopeReferences(envelope);
 
   if (project) {
     checkAllowedKeys(project, ['projectId', 'name', 'gameSpecId', 'sceneIds', 'defaultSceneId', 'createdAt', 'updatedAt'], 'project', errors);

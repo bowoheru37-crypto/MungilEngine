@@ -17,7 +17,7 @@ import {
   type RenderPixelSpriteOptions,
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
-import { clampByte, clampFinite, isValidBase64, parseHexRgb } from './runtime/core.ts';
+import { base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb, rgbToHex, utf8ToBase64 } from './runtime/core.ts';
 import { inspectAssetBytes } from './storage.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
@@ -48,10 +48,6 @@ export interface ForgedImageAsset {
   variantSignature?: string;
   creativeAngle?: string;
   silhouetteLabel?: string;
-}
-
-function rgbToHex(r: number, g: number, b: number): string {
-  return `#${clampByte(r).toString(16).padStart(2, '0')}${clampByte(g).toString(16).padStart(2, '0')}${clampByte(b).toString(16).padStart(2, '0')}`;
 }
 
 /** Physical skin/material shading is reserved for the PBR style, not painterly media. */
@@ -110,10 +106,7 @@ export function encodeRgbaToCrispDataUrl(
   }
   const shapeRendering = renderingMode === 'pixel-grid' ? 'crispEdges' : 'geometricPrecision';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" shape-rendering="${shapeRendering}">${rects.join('')}</svg>`;
-  const base64 =
-    typeof Buffer !== 'undefined'
-      ? Buffer.from(svg, 'utf8').toString('base64')
-      : btoa(unescape(encodeURIComponent(svg)));
+  const base64 = utf8ToBase64(svg);
   return `data:image/svg+xml;base64,${base64}`;
 }
 
@@ -311,7 +304,7 @@ export function cacheExternalGeneratedImage(input: {
 }): string {
   const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
   if (!match || !isValidBase64(match[2]!)) throw new Error('External image data URL is invalid.');
-  const bytes = Buffer.from(match[2]!, 'base64');
+  const bytes = base64ToUint8(match[2]!);
   if (!bytes.byteLength || bytes.byteLength > 12 * 1024 * 1024) {
     throw new Error('External image exceeds the MPAK7 image cache limit.');
   }

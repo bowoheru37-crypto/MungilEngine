@@ -3,6 +3,8 @@
  * Packed <=1024x1024 pages with edge extrusion to prevent bilinear bleeding on Itel A70 GPUs.
  */
 
+import { clampInt } from './runtime/core.ts';
+
 export type SpriteSource = Readonly<{ id: string; width: number; height: number }>;
 export type SpriteAtlasFrame = Readonly<{
   id: string;
@@ -474,7 +476,7 @@ export function trimRgbaRectAlpha(
   ) {
     return null;
   }
-  const safeThreshold = Number.isFinite(alphaThreshold) ? Math.max(0, Math.min(254, Math.floor(alphaThreshold))) : 10;
+  const safeThreshold = clampInt(alphaThreshold, 0, 254, 10);
   const x0 = Math.max(0, Math.floor(rect.x));
   const y0 = Math.max(0, Math.floor(rect.y));
   const x1 = Math.min(sheetWidth, Math.floor(rect.x + rect.width));
@@ -524,15 +526,9 @@ export function detectRgbaSpriteIslands(
   ) {
     return [];
   }
-  const alphaThresh = options.alphaThreshold !== undefined && Number.isFinite(options.alphaThreshold)
-    ? Math.max(0, Math.min(254, Math.floor(options.alphaThreshold)))
-    : 10;
-  const minSize = options.minFrameSize !== undefined && Number.isFinite(options.minFrameSize)
-    ? Math.max(1, Math.min(256, Math.floor(options.minFrameSize)))
-    : 4;
-  const mergeDist = options.mergeDistance !== undefined && Number.isFinite(options.mergeDistance)
-    ? Math.max(0, Math.min(32, Math.floor(options.mergeDistance)))
-    : 1;
+  const alphaThresh = clampInt(options.alphaThreshold, 0, 254, 10);
+  const minSize = clampInt(options.minFrameSize, 1, 256, 4);
+  const mergeDist = clampInt(options.mergeDistance, 0, 32, 1);
 
   const totalPixels = width * height;
   const visited = new Uint8Array(totalPixels);

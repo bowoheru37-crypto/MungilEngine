@@ -8,7 +8,7 @@
 
 import { STYLE_MUSIC_THEMES, normalizeAudioSampleRate } from './audio.ts';
 import type { MungilMusicMode } from './mungilMusic.ts';
-import { fnv1a32Text, mulberry32, uint8ToBase64 } from './runtime/core.ts';
+import { clamp, fnv1a32Text, mulberry32, uint8ToBase64 } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export const OFFLINE_MUSIC_MODEL_ID = 'offline-studio-synth' as const;
@@ -184,10 +184,10 @@ export function extractImageMusicalMood(
   }
 
   return {
-    brightness: Math.max(0, Math.min(1, lumSum / count)),
-    saturation: Math.max(0, Math.min(1, satSum / count)),
-    warmth: Math.max(-1, Math.min(1, warmSum / count)),
-    edgeEnergy: Math.max(0, Math.min(1, (diffSum / Math.max(1, count - 1)) * 2.5)),
+    brightness: clamp(lumSum / count, 0, 1),
+    saturation: clamp(satSum / count, 0, 1),
+    warmth: clamp(warmSum / count, -1, 1),
+    edgeEnergy: clamp((diffSum / Math.max(1, count - 1)) * 2.5, 0, 1),
     pixelHash: hash >>> 0,
   };
 }
@@ -718,7 +718,7 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
   // Build 4 distinct motifs: A (verse/theme), B (answer), C (chorus lift), D (bridge reflection)
   const buildMotif = (startDeg: number, restProb: number, highBias: number, resolveRoot: boolean): number[] => {
     const out: number[] = [];
-    let cursor = Math.max(0, Math.min(scale.length - 1, startDeg));
+    let cursor = clamp(startDeg, 0, scale.length - 1);
     for (let i = 0; i < 8; i += 1) {
       if (resolveRoot && i === 7) {
         out.push(0);
@@ -726,7 +726,7 @@ export function synthesizeOfflineMusicWav(input: OfflineMusicGenerationInput): O
         out.push(-1);
       } else {
         const jump = rng() < 0.2 ? (Math.floor(rng() * 5) - 2) * 2 : Math.floor(rng() * 5) - 2;
-        cursor = Math.max(0, Math.min(scale.length - 1, cursor + jump + (rng() < highBias ? 1 : 0)));
+        cursor = clamp(cursor + jump + (rng() < highBias ? 1 : 0), 0, scale.length - 1);
         out.push(cursor);
       }
     }
