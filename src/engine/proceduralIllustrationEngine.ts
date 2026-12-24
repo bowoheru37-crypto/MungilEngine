@@ -14,7 +14,7 @@
  * Runs identically in browser and Node/headless tests.
  */
 
-import { clampByte, fnv1a32Text, parseHexRgb } from './runtime/core.ts';
+import { clamp, clampByte, fnv1a32Text, parseHexRgb } from './runtime/core.ts';
 import type { ArtStyleId } from './types.ts';
 
 export type IllustrationStyleId =
@@ -305,7 +305,7 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 function lerpRgb(a: RGB, b: RGB, t: number): [number, number, number] {
-  const c = Math.max(0, Math.min(1, t));
+  const c = clamp(t, 0, 1);
   return [lerp(a[0], b[0], c), lerp(a[1], b[1], c), lerp(a[2], b[2], c)];
 }
 
@@ -415,7 +415,7 @@ function drawFilledCircle(buf: Uint8ClampedArray, w: number, h: number, cx: numb
       const dx = x - cx;
       const d2 = dx * dx + dy * dy;
       if (d2 <= r2) {
-        const edge = r > 2 ? Math.max(0, Math.min(1, (r - Math.sqrt(d2)) * 1.4)) : 1;
+        const edge = r > 2 ? clamp((r - Math.sqrt(d2)) * 1.4, 0, 1) : 1;
         blendPixel(buf, w, h, x, y, col, alpha * edge);
       }
     }

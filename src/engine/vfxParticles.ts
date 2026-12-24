@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { clampFinite, writeHexRgbNorm } from './runtime/core.ts';
+import { clamp, clampFinite, writeHexRgbNorm } from './runtime/core.ts';
 
 export type VfxParticleKind = 'ember' | 'mist' | 'spark' | 'heal' | 'dash';
 export type ParticleEmitterPresetId = 'sparks' | 'dust' | 'magic_aura';
@@ -307,7 +307,7 @@ export class BoundedParticlePool {
   renderToCanvas2d(ctx: CanvasRenderingContext2D, offsetX = 0, offsetY = 0): void {
     for (let i = 0; i < this.capacity; i++) {
       if (this.active[i] === 0) continue;
-      const ratio = Math.max(0, Math.min(1, this.life[i]! / Math.max(0.01, this.maxLife[i]!)));
+      const ratio = clamp(this.life[i]! / Math.max(0.01, this.maxLife[i]!), 0, 1);
       const i3 = i * 3;
       const r = Math.round(this.col[i3]! * 255);
       const g = Math.round(this.col[i3 + 1]! * 255);

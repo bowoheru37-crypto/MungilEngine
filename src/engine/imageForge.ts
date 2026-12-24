@@ -17,7 +17,7 @@ import {
   type RenderPixelSpriteOptions,
   type RenderPixelSpriteSheetOptions,
 } from './pixelSpriteEngine.ts';
-import { base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb, rgbToHex, utf8ToBase64 } from './runtime/core.ts';
+import { clamp, base64ToUint8, clampByte, clampFinite, isValidBase64, parseHexRgb, rgbToHex, utf8ToBase64 } from './runtime/core.ts';
 import { inspectAssetBytes } from './storage.ts';
 import type { ArtStyleId, GenerationContext } from './types.ts';
 
@@ -174,7 +174,7 @@ export function createForgedImageFromPrompt(input: {
     let gBase = bgRgb[1];
     let bBase = bgRgb[2];
     if (backdropMode === 1) {
-      const diag = Math.max(0, Math.min(1, nx * 0.55 + ny * 0.65));
+      const diag = clamp(nx * 0.55 + ny * 0.65, 0, 1);
       rBase = bgRgb[0] * (1 - diag) + bgAltRgb[0] * diag;
       gBase = bgRgb[1] * (1 - diag) + bgAltRgb[1] * diag;
       bBase = bgRgb[2] * (1 - diag) + bgAltRgb[2] * diag;
@@ -224,8 +224,8 @@ export function createForgedImageFromPrompt(input: {
       const y0 = Math.max(0, Math.min(srcH - 1, Math.floor(gy)));
       const x1 = Math.max(0, Math.min(srcW - 1, x0 + 1));
       const y1 = Math.max(0, Math.min(srcH - 1, y0 + 1));
-      const fx = Math.max(0, Math.min(1, gx - x0));
-      const fy = Math.max(0, Math.min(1, gy - y0));
+      const fx = clamp(gx - x0, 0, 1);
+      const fy = clamp(gy - y0, 0, 1);
       const i00 = (y0 * srcW + x0) * 4;
       const i10 = (y0 * srcW + x1) * 4;
       const i01 = (y1 * srcW + x0) * 4;

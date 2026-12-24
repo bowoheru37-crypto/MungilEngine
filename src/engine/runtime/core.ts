@@ -727,6 +727,12 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+/** Cubic smoothstep with the runtime's historical 1e-6 minimum edge span. */
+export function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = clamp((value - edge0) / Math.max(1e-6, edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 /** Normalize one signed input axis using a scalar dead-zone remap. */
 export function normalizeAxisDeadZone(value: number, deadZone: number): number {
   if (!Number.isFinite(value) || !Number.isFinite(deadZone) || deadZone < 0 || deadZone >= 1) return 0;

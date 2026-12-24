@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp } from './runtime/core';
+import { clamp, smoothstep } from './runtime/core';
 import { MarchingCubes } from 'three/examples/jsm/objects/MarchingCubes.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { retargetClip } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -92,10 +92,6 @@ const QUALITY_SEGMENTS: Record<HumanoidQualityTier, { radial: number; vertical: 
   cinematic: { radial: 28, vertical: 22 },
 };
 
-const smoothstep = (a: number, b: number, v: number) => {
-  const t = clamp((v - a) / Math.max(1e-6, b - a), 0, 1);
-  return t * t * (3 - 2 * t);
-};
 
 /**
  * Samples a small, bounded horizontal centerline offset from constructive

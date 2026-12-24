@@ -10,6 +10,7 @@ import {
   resolveCompiledBundleFrame,
   type RegisteredImageAssetBundle,
 } from '../unifiedAssetPipeline.ts';
+import { clamp } from './core.ts';
 import {
   UNIVERSAL_STATE_TABLE,
   type UniversalStateName,
@@ -383,7 +384,7 @@ export function renderCommandScene2D(
       ctx.scale(item.ent.flipX ? -1 : 1, item.ent.flipY ? -1 : 1);
     }
     ctx.globalAlpha = Number.isFinite(item.ent.opacity)
-      ? Math.max(0, Math.min(1, item.ent.opacity as number))
+      ? clamp(item.ent.opacity as number, 0, 1)
       : 1;
 
     const rect = getSourceRect(item.ent, simulationTick);
@@ -411,7 +412,7 @@ export function renderCommandScene2D(
       Number.isFinite(item.ent.tintFlashAlpha) &&
       (item.ent.tintFlashAlpha as number) > 0
     ) {
-      ctx.globalAlpha = Math.max(0, Math.min(1, item.ent.tintFlashAlpha as number));
+      ctx.globalAlpha = clamp(item.ent.tintFlashAlpha as number, 0, 1);
       ctx.fillStyle = item.ent.tintFlashColor;
       ctx.fillRect(-item.ew * 0.5, -item.eh * 0.5, item.ew, item.eh);
       drawCalls += 1;

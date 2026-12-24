@@ -4,6 +4,7 @@
  * and RUN54 (Zero-GC Sweep-and-Prune broadphase + UniformGrid parity benchmark oracle).
  */
 
+import { clamp } from './core.ts';
 import { UniformSpatialGrid } from './spatial.ts';
 
 export const COLLISION_I32_MIN = -2147483648;
@@ -107,7 +108,7 @@ function closestSqDistPointSegment(
   const aby = by - ay;
   const denom = abx * abx + aby * aby;
   if (denom <= 1e-12) return { cx: ax, cy: ay };
-  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / denom));
+  const t = clamp(((px - ax) * abx + (py - ay) * aby) / denom, 0, 1);
   return { cx: ax + abx * t, cy: ay + aby * t };
 }
 

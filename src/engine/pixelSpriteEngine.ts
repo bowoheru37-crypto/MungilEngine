@@ -25,7 +25,7 @@ import {
 } from './constructiveDrawing.ts';
 import { computeChecksum } from './bytecode.ts';
 import type { HarmonicTriad, SilhouetteCraftSpec } from './conceptDiversifier.ts';
-import { clampByte, parseHexRgba } from './runtime/core.ts';
+import { clamp, clampByte, parseHexRgba } from './runtime/core.ts';
 import type {
   ArtStyleId,
   BrushTechniquePreset,
@@ -185,7 +185,7 @@ function scaleRgba(c: RGBA, mul: number): RGBA {
 }
 
 function mixRgba(a: RGBA, b: RGBA, t: number): RGBA {
-  const k = Math.max(0, Math.min(1, t));
+  const k = clamp(t, 0, 1);
   return [
     clampByte(a[0] + (b[0] - a[0]) * k),
     clampByte(a[1] + (b[1] - a[1]) * k),
@@ -493,7 +493,7 @@ class Raster {
     for (let y = y0; y <= y1; y += 1) {
       for (let x = x0; x <= x1; x += 1) {
         const distance = Math.hypot(x + 0.5 - cx, y + 0.5 - cy);
-        this._blendNative(x, y, c, Math.max(0, Math.min(1, radius + 0.5 - distance)));
+        this._blendNative(x, y, c, clamp(radius + 0.5 - distance, 0, 1));
       }
     }
   }
@@ -595,7 +595,7 @@ class Raster {
         const nx = (x + 0.5 - ncx) / rxI;
         const radial = Math.sqrt(nx * nx + ny2);
         if (this._continuous) {
-          const coverage = Math.max(0, Math.min(1, (1 - radial) * Math.min(rxI, ryI) + 0.5));
+          const coverage = clamp((1 - radial) * Math.min(rxI, ryI) + 0.5, 0, 1);
           this._blendNative(x, y, c, coverage);
         } else if (radial <= 1) {
           this._putNative(x, y, c);
@@ -719,7 +719,7 @@ class Raster {
         if (r2 > 1) continue;
         const radial = Math.sqrt(r2);
         const bayer = BAYER_4X4[((y & 3) << 2) | (x & 3)]! / 16;
-        const mixWeight = Math.max(0, Math.min(1, radial * 0.85 + (1 - thresholdBias) * 0.3));
+        const mixWeight = clamp(radial * 0.85 + (1 - thresholdBias) * 0.3, 0, 1);
         this._putNative(x, y, mixWeight > bayer ? colB : colA);
       }
     }
@@ -778,7 +778,7 @@ class Raster {
         const vy = y - ny1;
         const along = (vx * ux + vy * uy) / segLen;
         if (along < -0.02 || along > 1.02) continue;
-        const clampedAlong = Math.max(0, Math.min(1, along));
+        const clampedAlong = clamp(along, 0, 1);
         const halfW = hw1 + (hw2 - hw1) * clampedAlong;
         const perp = vx * px + vy * py;
         if (Math.abs(perp) > halfW) continue;
@@ -799,7 +799,7 @@ class Raster {
           else col = cDeep;
         } else {
           const proj = (px * nlx + py * nly) * u;
-          const t = Math.max(0, Math.min(1, (1 - proj) * 0.5 + clampedAlong * 0.14));
+          const t = clamp((1 - proj) * 0.5 + clampedAlong * 0.14, 0, 1);
           col =
             mode === 'cel' || mode === 'rim'
               ? t < 0.32
@@ -938,7 +938,7 @@ class Raster {
           c = this._pickTone(dist, ramp, x, y, dither);
         }
         if (this._continuous) {
-          const coverage = Math.max(0, Math.min(1, (1 - Math.sqrt(r2)) * Math.min(rxI, ryI) + 0.5));
+          const coverage = clamp((1 - Math.sqrt(r2)) * Math.min(rxI, ryI) + 0.5, 0, 1);
           this._blendNative(x, y, c, coverage);
         } else {
           this._putNative(x, y, c);
