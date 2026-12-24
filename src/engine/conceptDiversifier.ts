@@ -14,7 +14,7 @@ import {
   isPromptClauseNegatedAt,
   type ConceptAnalysis,
 } from './conceptIntelligence.ts';
-import { splitMix32, truncateCodePoints } from './runtime/core.ts';
+import { selectCyclePermutationIndex, splitMix32, truncateCodePoints } from './runtime/core.ts';
 import type { BehavioralStyle, GenerationContext, SkillMovement } from './types.ts';
 
 export type MantleCutKind =
@@ -695,22 +695,16 @@ function pickOrthogonalCycle<T>(
   salt: number,
   axisSalt: number,
 ): T {
-  const len = items.length;
-  if (len === 0) throw new RangeError('Empty creative axis pool');
-  const idx0 = (salt >>> 0);
-  const cycle = Math.floor(idx0 / len);
-  const pos = idx0 % len;
-  const perm = new Array<number>(len);
-  for (let i = 0; i < len; i += 1) perm[i] = i;
-  let state = splitMix32((baseSeed ^ axisSalt) + Math.imul(cycle + 1, 0x9e3779b1));
-  for (let i = len - 1; i > 0; i -= 1) {
-    state = splitMix32(state + i + (axisSalt & 0xffff));
-    const j = state % (i + 1);
-    const tmp = perm[i]!;
-    perm[i] = perm[j]!;
-    perm[j] = tmp;
-  }
-  return items[perm[pos]!]!;
+  if (items.length === 0) throw new RangeError('Empty creative axis pool');
+  const selected = selectCyclePermutationIndex(
+    items.length,
+    salt,
+    baseSeed,
+    axisSalt,
+    0x9e3779b1,
+    axisSalt & 0xffff,
+  );
+  return items[selected]!;
 }
 
 export function extractPromptBoundaries(
