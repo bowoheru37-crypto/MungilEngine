@@ -1,71 +1,65 @@
 # MungilEngine repository audit — 24 December 2026
 
-## Scope and source of truth
+## Scope
 
-Repository: https://github.com/bowoheru37-crypto/MungilEngine
+Canonical repository: https://github.com/bowoheru37-crypto/MungilEngine  
+Canonical branch: `main`  
+Current main SHA: `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`
 
-Canonical branch: `main`
+This checkpoint records GitHub branch/commit comparisons, PR metadata, workflow jobs and selected source-file inspection. It does not claim physical-device testing or a fresh full repository-wide jscpd/AST duplicate scan.
 
-Audited main SHA: `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`
+## Merged changes
 
-This checkpoint records GitHub branch/PR/commit inspection, file-level comparisons, workflow jobs, and documentation review. It does not claim a fresh full AST/jscpd scan, a local full build/test suite, physical-device testing, or production configuration validation.
+- **PR #681** — lockfile and dependency-security correction, squash merge `efffab09a99a2274bb1f8ab1a92e37c1eab9aafa`. Bun 1.4.5 regenerated `bun.lock`; frozen install and `bun audit` passed. Stale `@lmstudio/sdk` was not reintroduced. `@grpc/grpc-js` is pinned at `1.14.7`; Web Node 22/24/26, tests, type-check, lint, production build, static analysis, CodeQL, Dependency Review, and Cloud Run image/HTTP smoke passed on its exact head.
+- **PR #679** — ComfyUI accepted-job cancellation, squash merge `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`. Exact-head Web/TypeScript matrix, Cloud Run image/smoke, CodeQL, Dependency Review and Android scope passed. Android build/instrumentation/API 21 jobs were skipped because no Android paths changed.
 
-## Branch reconciliation performed
+## Current repository inventory
 
-- PR #679 branch `fix/comfyui-cancel-and-validation-2026-12-24` was advanced to current main with merge commit `5bd1a7c00b82916bec6a8c6728be9ec0f50fb424`. Its three intended files were retained. GitHub compare reports 4 commits ahead and 0 behind main.
-- PR #680 branch `docs/audit-sync-2026-12-24` was advanced to current main with merge commit `970737e196f70d00b53d0f42fa17bb189c7aaddd`. Its seven documentation files were retained. GitHub compare reports 8 commits ahead and 0 behind main.
-- PR #677 was not rewritten or merged. It remains 132 commits ahead and 3 behind main; 21 paths overlap with the three mainline commits and require semantic reconciliation.
-- No PR was merged to main. No branch or issue was deleted/closed.
+- Open PRs: **2** — #677 consolidation and #680 documentation synchronization.
+- Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- No open duplicate PR for the lockfile or ComfyUI change remains.
 
-## Current GitHub inventory
+## Mainline checks — SHA `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`
 
-- Open PRs: 3 — #677, #679 and #680. All remain Draft.
-- Open issues: 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445 and #670.
-- Default branch: `main`.
-
-## Mainline CI evidence
-
-Canonical main: `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`.
-
-| Workflow | Run | Result |
+| Workflow | Run | State at checkpoint |
 |---|---:|---|
-| Web & TypeScript CI | [51534441868](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441868) | FAIL — frozen Bun install on Node 22/24/26 |
-| Cloud Run image build/smoke | [51534441895](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441895) | FAIL — Docker build stops at frozen Bun install |
-| Android CI | [51534441916](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441916) | Workflow success; Android build, instrumentation and API 21 jobs skipped by path classification |
-| GitHub Pages | [51534439979](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439979) | PASS |
-| Gradle dependency submission | [51534439724](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439724) | PASS |
+| Cloud Run image + HTTP smoke | [51542170241](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170241) | PASS |
+| Android CI | [51542170409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170409) | PASS at workflow level; path-based Android subjob skips are recorded separately |
+| Web & TypeScript CI | [51542170302](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170302) | In progress at checkpoint |
 
-### Confirmed lockfile mismatch
+## PR #677 — runtime / shared-helper consolidation
 
-The current `package.json` no longer declares `@lmstudio/sdk`, while the root workspace dependency list in `bun.lock` still includes it. The manifest also includes the `glob: 14.0.9` override. Bun 1.4.5 rejects the frozen install and explicitly reports that package overrides changed since the lockfile was saved. Consequently, unit tests, type-check, production build and Cloud Run container smoke do not run. Regenerate `bun.lock` using pinned Bun 1.4.5 against the exact current manifest and review the dependency graph. Do not re-add the retired SDK, remove the override, or disable `--frozen-lockfile` to conceal the mismatch.
+Branch: `refactor/zero-gc-single-owner`  
+Latest head: `f3441ef250a205df934f9a07fe16719b39fcc3be` at the time of audit composition; a subsequent exact-head correction is recorded in the PR branch.  
+Comparison before latest code correction: 137 ahead / 0 behind, 67 changed files. GitHub reports mergeable; keep Draft until validation is green.
 
-## PR status
+### Consolidation performed
 
-### #677 — runtime/shared-helper consolidation
+- `runtime/core.ts` owns one Base64 decoder, shared byte readers (ASCII, U16/U32 endian), UTF-8 Base64 encoder, abort and escape helpers.
+- `iso9660Inspector.ts`, `storage.ts`, `assetIntake.ts`, `assetManager.ts` and UI callers use shared helpers instead of keeping duplicate implementations.
+- `assetIntake.ts` no longer keeps a trivial `isMidi` wrapper; it calls `isMidiBytes` directly.
+- `providerVaultStore.ts`, `upstashProductionRunJournalStore.ts`, and `upstashQuotaStore.ts` use one REST connection/request contract from `upstashRest.ts`. These are repository adapters only; no Upstash service was used for this work.
+- `promptTemplates.ts` retains mainline creative variation and consolidates prompt header ownership.
+- `zeroGc.ts` is a compatibility export facade to the canonical SoA world and prepared register VM owners; tests assert re-export identity.
+- The test script contains 128 unique test paths, including two PR-added suites.
 
-**HOLD / DRAFT.** Current head `07235c0722d1449b94910e6a940e9fbf78f24fb2`; 132 commits ahead and 3 behind main, merge state dirty. Twenty-one paths changed on both main and the PR branch, including package manifest, inspector/media UI, asset intake/staging, generation contracts, image/audio/video generation, prompt templates, provider vault, runtime core, server safety, storage, Upstash stores and blueprint adapter. Resolve each path semantically; do not select either side wholesale. Previous focused tests and clone scan are stale relative to this exact head. Fresh semantic/AST scan, regression suite, build and exact-head CI remain outstanding.
+### Exact-head validation history
 
-### #679 — ComfyUI accepted-job cancellation
+- Head `74cea5590f7dcdb38483d4de3a7da4a85d0a34b8`: Web unit tests reported 1,133 pass, 0 fail and 6 skipped; TypeScript identified a stale FLAC `ascii(0, 4)` reference. Cloud Run found duplicated imports in `GeneratedAssetsInspector.tsx`.
+- Both defects were fixed: duplicate imports removed, and FLAC signature validation now calls `readAscii(bytes, 0, 4)` from the canonical helper.
+- The branch has since been advanced onto the latest main containing #679. Exact-head checks for the corrected/synced head are running; do not use previous run results as final.
 
-**HOLD / DRAFT.** Current head `5bd1a7c00b82916bec6a8c6728be9ec0f50fb424`, containing current main plus the three PR files. Web run [51537505039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537505039) fails during frozen Bun install for Node 22/24/26. Cloud Run run [51537504975](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537504975) fails at image build for the same reason. Android run [51537505000](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537505000) passes the scope classifier; Android build, instrumentation and API 21 jobs are skipped because this PR changes no Android paths. CodeQL and Dependency Review pass. The mocked cancellation test exists but is not executed while dependency installation is blocked.
+## PR #680 — documentation status synchronization
 
-### #680 — documentation status synchronization
+Branch: `docs/audit-sync-2026-12-24`  
+Synced to main after #679 and #681. The docs content in this PR is being refreshed to reflect the current two-PR inventory and validation evidence. Its last pre-refresh Web and Android workflow checks passed; the refresh must pass its own exact-head checks before merge.
 
-**HOLD / DRAFT.** Current head `970737e196f70d00b53d0f42fa17bb189c7aaddd`; GitHub compare reports 8 commits ahead and 0 behind main. Web run [51537993825](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993825) was queued when this checkpoint was prepared; Android workflow [51537993842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993842) completed successfully, subject to path-based skip behavior. This PR is the canonical owner for live status and audit narrative; other documents should link here rather than duplicate inventories.
+## Open issue/release gates
 
-## Open issue register
+- **#110** remains the security/release gate; identity, tenant authorization, abuse limits, multi-instance behavior, CSRF/edge and deployment acceptance remain open.
+- **#670** still requires device-level llama.cpp inference and physical-device acceptance.
+- #106/#134 governance/import; #113/#114 typed contracts/language; #121 MCP; #183 provider parity; #265 portability; #328 asset I/O; #353 Android toolchain; #382 prompt-generator quality; #445 AI Studio provenance remain open.
 
-#110 remains the production security/release blocker. #670 still lacks completed on-device llama.cpp inference and physical-device acceptance. #113/#114/#121/#265 retain engine-contract, typed-language, MCP and portability work. #328 asset I/O, #382 generator quality, #353 Android toolchain, #183 local-provider parity, #445 AI Studio provenance, and #106/#134 governance/import work remain open. Follow each issue's live acceptance criteria.
+## Release disposition
 
-## Required next actions
-
-1. Regenerate `bun.lock` using pinned Bun 1.4.5 from the current manifest, review resolved dependencies, and rerun exact-head Web/TypeScript and Cloud Run image/smoke checks.
-2. Reconcile all 21 overlapping #677 paths with semantic three-way review; preserve current-main features and proven #677 consolidation changes.
-3. Run a fresh exact-head semantic/AST scan and focused regression tests after #677 reconciliation.
-4. Complete exact-head Web, applicable Android/API 21/instrumentation, CodeQL/Dependency Review and Cloud Run checks for each source PR.
-5. Reconcile #677's unique maintenance audit into this canonical documentation owner without duplicating live status.
-6. Keep production on HOLD until #110 and all release/platform acceptance gates have verified evidence.
-
-## Disposition
-
-**PRODUCTION: HOLD.** Branch reconciliation was performed only for #679 and #680. No PR was merged to main, no production deployment or secret change was made, and no branch or issue was deleted/closed.
+**PRODUCTION: HOLD.** #677 exact-head CI and #110 security acceptance remain open.
