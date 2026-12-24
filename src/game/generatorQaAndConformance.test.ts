@@ -53,23 +53,12 @@ import {
   SCENE3D_MAX_NODES,
 } from '../engine/runtime/math3d';
 import { inspectAssetBytes } from '../engine/storage';
+import { ART_STYLES as CANONICAL_ART_STYLES } from '../engine/artStyles';
 import type { ArtStyleId } from '../engine/types';
 
-const ALL_STYLE_IDS: readonly ArtStyleId[] = [
-  'pixel',
-  'retro',
-  'anime',
-  'clay',
-  'cyberpunk',
-  'dark',
-  'flat',
-  'vector',
-  'watercolor',
-  'isometric',
-  'raycast',
-  'realistis',
-  'lowpoly',
-];
+const ALL_STYLE_IDS: readonly ArtStyleId[] = Object.freeze(
+  Object.keys(CANONICAL_ART_STYLES) as ArtStyleId[],
+);
 
 test('style-adaptive Web Audio procedural music covers all 13 styles, distinct motifs, and finite bounds', () => {
   const seenSignatures = new Set<string>();
