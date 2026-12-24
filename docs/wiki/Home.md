@@ -2,7 +2,7 @@
 
 MungilEngine is a source-first, multi-platform game creation platform combining authoring tools, AI-assisted workflows, asset management and a portable execution direction.
 
-> **Documentation checkpoint: 24 December 2026.** This Wiki is a navigation and learning layer over the repository's maintained specifications. Source code, tests, canonical contracts and [live repository status](../ROADMAP_AND_STATUS.md) take precedence over summaries here.
+> **Documentation checkpoint: 25 December 2026.** This Wiki is a navigation and learning layer over the repository's maintained specifications. Source code, tests, canonical contracts and [live repository status](../ROADMAP_AND_STATUS.md) take precedence over summaries here.
 
 ## Start here
 

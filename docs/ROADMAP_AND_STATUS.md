@@ -1,45 +1,49 @@
-# Live repository status — 24 December 2026
+# Live repository status — 25 December 2026
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
-**Canonical main:** `1ae55f27c35845600f2c24ede68416104b40bb69`  
-**Authority:** this section owns live PR/issue/CI/release state. Historical checkpoints remain below for provenance. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+**Canonical branch:** `main`  
+**Canonical main SHA:** `4620b1353f0810aaf1e981906745d2b017ebb085`  
+**Latest main commit:** `fix(audio): separate offline music, SFX, ambience and voice tasks` (24 December 2026, 21:46:47 UTC).  
+**Authority:** this opening section owns live PR/issue/CI/release state. All dated sections below are historical evidence and must not override this inventory. Product direction and durable work-package acceptance remain in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
 
-## Current GitHub inventory
+## Current GitHub inventory — verified 25 December 2026
 
-- **Open PRs: 1** — #680 documentation status synchronization.
-- **Merged:** #681 Bun lockfile/dependency-security correction; #679 ComfyUI cancellation; #677 runtime/shared-helper consolidation.
-- **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- **Audited main snapshot: 0 open PRs.** GitHub REST `GET /pulls?state=open` returned an empty collection before this documentation refresh was opened. This documentation-only synchronization is now tracked by [PR #737](https://github.com/bowoheru37-crypto/MungilEngine/pull/737); it is not a runtime/code PR. The previous #680-only snapshot is obsolete.
+- **Open issues: 13** — [#106](https://github.com/bowoheru37-crypto/MungilEngine/issues/106), [#110](https://github.com/bowoheru37-crypto/MungilEngine/issues/110), [#113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113), [#114](https://github.com/bowoheru37-crypto/MungilEngine/issues/114), [#121](https://github.com/bowoheru37-crypto/MungilEngine/issues/121), [#134](https://github.com/bowoheru37-crypto/MungilEngine/issues/134), [#183](https://github.com/bowoheru37-crypto/MungilEngine/issues/183), [#265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265), [#328](https://github.com/bowoheru37-crypto/MungilEngine/issues/328), [#353](https://github.com/bowoheru37-crypto/MungilEngine/issues/353), [#382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382), [#445](https://github.com/bowoheru37-crypto/MungilEngine/issues/445), [#670](https://github.com/bowoheru37-crypto/MungilEngine/issues/670).
+- The recent implementation stream on the audited main includes merged PRs through #736, including GenQ selective integrations, provider-backed generation, creative variation, Loomis constructive drawing, Pixi atlas export, spatial audio, offline model/JNI work, 3D OBJ/STL export, subtitle/EDL interchange, browser-safety fixes, build splitting and offline audio task routing. Merge/close status must be read from GitHub, not inferred from a branch name.
+- Repository metadata confirms default branch `main`, public visibility, and connected GitHub access with admin/push permission.
 
-## Mainline checks — `1ae55f27c35845600f2c24ede68416104b40bb69`
+## Mainline CI and package evidence — exact SHA
 
-| Workflow | Run | Result at checkpoint |
-|---|---:|---|
-| Cloud Run image + HTTP smoke | [51543223959](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223959) | **PASS** |
-| Android CI | [51543223966](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223966) | Workflow **PASS**; platform-specific subjobs are path-scoped |
-| Web/TypeScript | [51543224015](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543224015) | In progress |
+| Workflow | Run | Result | Important boundary |
+|---|---:|---|---|
+| Web & TypeScript | [51672685824](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685824) | **PASS** | Node 22/24/26, CodeQL C/C++/JS-TS/Python/Actions and Dependency Review passed. Firebase emulator rule tests were skipped. |
+| Android CI | [51672685830](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685830) | Workflow **PASS** | Android scope passed; Android build, instrumentation and API 21 compatibility jobs were skipped. This is not fresh Android device/build acceptance. |
+| Cloud Run backup | [51672685880](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51672685880) | Image/HTTP smoke **PASS** | Actual Cloud Run deployment was skipped because deployment configuration was unavailable. |
+| GHCR package publication | [51673396039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51673396039) | **PASS** | Verified main image package publication workflow completed successfully. |
 
-## Consolidation and source ownership
+Do not collapse workflow-level PASS into every child job passing. A skipped deployment, emulator rule test, Android build or API 21 job is not a successful execution of that check.
 
-PR #677 is merged. Shared byte/Base64 helpers live in `runtime/core.ts`; asset and media callers reuse them. Three repository stores share `upstashRest.ts` as their REST request/connection owner. `zeroGc.ts` is a compatibility facade over canonical SoA/VM implementations, not a second runtime. The test script has 128 unique test paths. PR #677 exact-head CI passed Web Node 22/24/26, 1,139 tests (1,133 passed, 6 skipped), type-check, lint, production build, security scans, CodeQL, Dependency Review and Cloud Run image/HTTP smoke. Android build/instrumentation/API21 jobs were skipped by path scope because no Android source paths changed.
+## Current issue and release disposition
 
-## Documentation PR #680
+- **#110 — SECURITY / RELEASE BLOCKER.** Production identity and authorization, cross-tenant negative tests, abuse/rate/billing controls, CSRF/edge behavior, multi-instance OAuth/Redis lifecycle, real secret/runtime injection and authenticated production health still require issue-level evidence. A CI pass or Redis PING is not proof of deployed multi-instance security.
+- **#670 — LOCAL AI ACCEPTANCE OPEN.** The mainline has since received GGUF/model-store, llama.cpp/JNI and offline generation work (including merged PRs #672 and #717 and subsequent follow-ups). The issue's acceptance checklist still requires reconciliation against current source, airplane-mode/no-network tests, API 21+ physical low-end device measurements, memory/thermal/OOM behavior and lifecycle evidence. Do not repeat implemented code; close only with verified acceptance evidence.
+- **#382 — PROMPT/GENERATION ACCEPTANCE OPEN.** Provider-backed task routing, GenQ creative variation and modality work have advanced through subsequent merged PRs. Reconcile the full production DAG, provider artifact verification, real credential-backed model comparisons, cancellation/failure recovery, playable output and visual-quality criteria against current main before marking complete.
+- **#445 — AI STUDIO PROVENANCE AUDIT OPEN.** Its previous 20 December/174-commit review is stale. Reconcile all mainline commits since its recorded baseline, including the recent GenQ integrations and exact file ownership/license boundaries. This checkpoint is not a claim that the entire delta received a file-by-file security review.
+- **#106, #113, #114, #121, #134, #183, #265, #328 and #353** remain open under their own acceptance criteria. Their descriptions contain older SHAs and historical states; update each only after mapping criteria to current code/tests, not by copying old status text.
+- **Branch inventory is incomplete.** The first branches API page returned 100 entries and included numerous historical/backup branches. No branch count, orphan count or safe-to-delete determination is claimed; inspect every page and compare each candidate to main/open work before pruning.
 
-README, audit checkpoint, Actions history, live roadmap and Wiki navigation are the single current documentation synchronization package. The latest branch is based on current main and this document is the canonical live status source.
+## Consolidation and documentation ownership
 
-## Issue/release gates
-
-#110 remains the security/release gate for backend identity, tenant authorization, abuse controls, CSRF/edge behavior and deployment evidence. #670 retains device-level local AI acceptance. #106/#134, #113/#114/#121, #183, #265, #328, #353, #382 and #445 remain open according to their issue acceptance criteria.
-
-## Documentation ownership
-
-- This file owns live status.
-- [GitHub Actions history](GITHUB_ACTIONS_HISTORY_AND_POLICY.md) records workflow evidence.
-- `docs/wiki` is a navigation/explanation layer and links here.
-- `MASTER_PRODUCT_ROADMAP.md` owns durable product priorities.
+- `main` is the only canonical integration baseline. Do not mass-merge stale branches or copy entire GenQ/reference repositories.
+- Preserve one canonical compiler, typed IR, MBIN2 VM, runtime, asset registry, provider router, production DAG and orchestration owner. Extend existing owners and retain compatibility facades only where contracts require them.
+- The focused recent refactor series (#677 and subsequent shared-helper/catalog/seed/clamp changes) is merged. This does not establish that every semantic duplicate constructor, variable, document or asset in the repository has been exhaustively identified.
+- `ROADMAP_AND_STATUS.md` owns live status; `MASTER_PRODUCT_ROADMAP.md` owns durable product direction; `GITHUB_ACTIONS_HISTORY_AND_POLICY.md` owns workflow history/evidence; `docs/README.md` owns documentation navigation; Wiki pages explain and link but do not redefine status or contracts.
+- Keep dated audit reports as historical evidence. Do not append competing live dashboards or copy stale inventories into the Wiki.
 
 ## Release disposition
 
-**PRODUCTION: HOLD.** Code consolidation PRs are merged, but #110 and the remaining product/platform acceptance gates must close before production release.
+**PRODUCTION: HOLD.** Mainline CI and GHCR publication are green at the recorded SHA, but Cloud Run deployment was skipped, Android build/API 21 checks were skipped, Firebase emulator rule tests were skipped, and security/product acceptance issues remain open—especially #110. No production-ready claim is supported.
 
 ---
 
