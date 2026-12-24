@@ -373,6 +373,20 @@ function normalizeComfySampler(value: string): string {
   return known[key] || key.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
+async function interruptComfyPrompt(fetchImpl: typeof fetch, root: URL, promptId: string): Promise<void> {
+  try {
+    const response = await fetchWithTimeout(fetchImpl, new URL('/interrupt', root), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ prompt_id: promptId }),
+    }, 3_000);
+    await response.body?.cancel().catch(() => undefined);
+  } catch {
+    // Cancellation is best-effort: preserve the caller's abort result even if
+    // the local ComfyUI server is unavailable or has already completed the job.
+  }
+}
+
 async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageProviderEnvironment, fetchImpl: typeof fetch): Promise<ImageGenerationResult> {
   const root = safeBaseUrl(env.COMFYUI_BASE_URL, 'COMFYUI');
   if (!env.COMFYUI_WORKFLOW_JSON || env.COMFYUI_WORKFLOW_JSON.length > 1_000_000 || !env.COMFYUI_NODE_MAP_JSON || env.COMFYUI_NODE_MAP_JSON.length > 16_384) {
@@ -422,20 +436,28 @@ async function runComfyUi(input: ReturnType<typeof buildNormalized>, env: ImageP
   if (typeof promptId !== 'string' || !/^[a-f0-9-]{8,80}$/i.test(promptId)) throw new Error('COMFYUI_PROMPT_ID_INVALID');
   const deadline = Date.now() + DEFAULT_TIMEOUT_MS;
   let history: Record<string, unknown> | undefined;
-  while (Date.now() < deadline) {
-    const slept = await waitMsWithAbort(750, input.signal);
-    if (!slept || input.signal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
-    const pollTimeoutMs = Math.min(12_000, Math.max(1_000, deadline - Date.now()));
-    const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, pollTimeoutMs, input.signal);
-    if (!response.ok) { await readBoundedText(response, 1_024).catch(() => ''); continue; }
-    const payload = JSON.parse(await readBoundedText(response, 2 * 1024 * 1024)) as Record<string, unknown>;
-    const job = payload[promptId] as Record<string, unknown> | undefined;
-    if (!job) continue;
-    const status = job.status as Record<string, unknown> | undefined;
-    if (status?.status_str === 'error' || status?.completed === false && Array.isArray(status?.messages) && status.messages.some((m) => JSON.stringify(m).includes('execution_error'))) {
-      throw new Error('COMFYUI_EXECUTION_FAILED');
+  try {
+    while (Date.now() < deadline) {
+      const slept = await waitMsWithAbort(750, input.signal);
+      if (!slept || input.signal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
+      const pollTimeoutMs = Math.min(12_000, Math.max(1_000, deadline - Date.now()));
+      const response = await fetchWithTimeout(fetchImpl, new URL('/history/' + encodeURIComponent(promptId), root), { headers: { Accept: 'application/json' } }, pollTimeoutMs, input.signal);
+      if (!response.ok) { await readBoundedText(response, 1_024).catch(() => ''); continue; }
+      const payload = JSON.parse(await readBoundedText(response, 2 * 1024 * 1024)) as Record<string, unknown>;
+      const job = payload[promptId] as Record<string, unknown> | undefined;
+      if (!job) continue;
+      const status = job.status as Record<string, unknown> | undefined;
+      if (status?.status_str === 'error' || status?.completed === false && Array.isArray(status?.messages) && status.messages.some((m) => JSON.stringify(m).includes('execution_error'))) {
+        throw new Error('COMFYUI_EXECUTION_FAILED');
+      }
+      if (job.outputs && typeof job.outputs === 'object') { history = job; break; }
     }
-    if (job.outputs && typeof job.outputs === 'object') { history = job; break; }
+  } catch (error) {
+    if (input.signal?.aborted) {
+      await interruptComfyPrompt(fetchImpl, root, promptId);
+      throw new Error('IMAGE_GENERATION_ABORTED');
+    }
+    throw error;
   }
   if (!history) throw new Error('COMFYUI_GENERATION_TIMEOUT');
   const outputs = history.outputs as Record<string, { images?: Array<{ filename?: string; subfolder?: string; type?: string }> }>;
