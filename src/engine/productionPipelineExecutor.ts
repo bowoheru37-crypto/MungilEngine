@@ -976,7 +976,7 @@ async function defaultOfflineTaskExecutor(
   }
 
   if (task.kind === 'audio') {
-    const mode = /ambience|ambient|soundscape|room[- ]tone|suasana(?: lingkungan)?/i.test(task.prompt)
+    const mode = task.target === 'audio_ambience' || /ambience|ambient|soundscape|room[- ]tone|suasana(?: lingkungan)?/i.test(task.prompt)
       ? 'ambient'
       : 'bgm';
     const synth = synthesizeOfflineMusicWav({
