@@ -256,8 +256,8 @@ class LocalModelStore(
         if (!record.fileName.matches(Regex("model-[a-f0-9]{24}\\.gguf"))) {
             throw IOException("Model manifest contains an unsafe file name.")
         }
-        val file = File(root, record.fileName)
-        if (file.parentFile?.canonicalFile != root.canonicalFile) throw IOException("Model file escaped private storage.")
+        val file = File(root, record.fileName).canonicalFile
+        if (file.parentFile != root.canonicalFile) throw IOException("Model file escaped private storage.")
         return file
     }
 
