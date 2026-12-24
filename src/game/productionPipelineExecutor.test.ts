@@ -8,10 +8,31 @@ import {
 import { buildPromptDirectorPackageFallback } from '../engine/promptDirector.ts';
 import { encodeRgbaToPngBytes } from '../engine/browserMediaDecoder.ts';
 import {
+  deriveProductionTaskSeed,
   executeProductionPipeline,
   recoverProductionPipelineFromEvents,
 } from '../engine/productionPipelineExecutor.ts';
 import type { ProductionRunJournalEvent } from '../engine/productionRunJournal.ts';
+
+test('creative task seeds vary across fresh runs, replay within a run, and remain stable on resume', () => {
+  const compiled = compileGameProductionRequest({
+    prompt: 'Photorealistic lantern guardian in a rain-soaked island village',
+    seed: 2026,
+    platform: 'web',
+  });
+  const task = compiled.promptTasks[0];
+  assert.ok(task);
+  const first = deriveProductionTaskSeed(task, 'run_alpha');
+  const replay = deriveProductionTaskSeed(task, 'run_alpha');
+  const secondRun = deriveProductionTaskSeed(task, 'run_beta');
+  const resumed = deriveProductionTaskSeed(task, 'run_alpha_resume');
+  const resumedAgain = deriveProductionTaskSeed(task, 'run_alpha_resume_resume');
+  assert.equal(first, replay, 'the same logical run must replay exactly');
+  assert.notEqual(first, secondRun, 'a fresh run must not reuse the previous creative seed');
+  assert.equal(first, resumed, 'resume must preserve the original creative seed');
+  assert.equal(first, resumedAgain, 'multiple resumes must preserve the original creative seed');
+  assert.ok(Number.isInteger(first) && first >= 0 && first <= 0xffff_ffff);
+});
 
 test('executes compiled game production DAG deterministically with verified ProductionRunJournal replay', async () => {
   const compiled = compileGameProductionRequest({
