@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { distanceToSegment } from './racingSim';
 import {
   COLLISION_I32_MAX,
   COLLISION_I32_MIN,
@@ -132,4 +133,12 @@ test('physics module facade: FixedStepClock, WorldOriginRebaser, presets, hierar
   const cycA = { id: 'a', parentId: 'b', x: 0, y: 0 };
   const cycB = { id: 'b', parentId: 'a', x: 0, y: 0 };
   assert.equal(resolveWorldTransform(cycA, new Map([['a', cycA], ['b', cycB]])), null);
+});
+
+
+test('racing segment distance uses stable clamped projection for interior, exterior, and degenerate segments', () => {
+  assert.equal(distanceToSegment(5, 3, 0, 0, 10, 0), 3);
+  assert.equal(distanceToSegment(-2, 0, 0, 0, 10, 0), 2);
+  assert.equal(distanceToSegment(12, 0, 0, 0, 10, 0), 2);
+  assert.equal(distanceToSegment(3, 4, 1, 1, 1, 1),  Math.hypot(2, 3));
 });
