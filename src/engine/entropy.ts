@@ -1,3 +1,5 @@
+import { splitMix32 } from './runtime/core.ts';
+
 /**
  * Non-Repeating Creative Entropy Allocator (MungilEngine).
  *
@@ -15,12 +17,7 @@ const MAX_SCOPES = 32;
 const scopeHistory = new Map<string, number[]>();
 let monotonicSeq = 0;
 
-function splitMix32(x: number): number {
-  let z = ((x >>> 0) + 0x9e3779b9) >>> 0;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
+
 
 function readRawEntropy32(): number {
   monotonicSeq = (monotonicSeq + 1) >>> 0;
