@@ -197,8 +197,9 @@ Java_ai_mungil_engine_LlamaCppNative_nativeLoad(JNIEnv * env, jobject, jlong han
     if (session->closing.load(std::memory_order_relaxed) ||
         session->cancelled.load(std::memory_order_relaxed)) return JNI_FALSE;
     if (session->model != nullptr) {
-        if (session->loaded_path == path) return JNI_TRUE;
-        throw_java(env, "java/lang/IllegalStateException", "A different model is already resident in this native session.");
+        if (session->loaded_path == path && session->context != nullptr &&
+            session->batch != nullptr && session->vocab != nullptr) return JNI_TRUE;
+        throw_java(env, "java/lang/IllegalStateException", "A model is already resident or the native session is only partially initialized.");
         return JNI_FALSE;
     }
 
