@@ -1,7 +1,7 @@
 import type { ArtStyleId } from './types.ts';
 import { ART_STYLES } from './artStyles.ts';
 import { isPromptClauseNegatedAt } from './conceptIntelligence.ts';
-import { fnv1a32Text, splitMix32, truncateCodePoints } from './runtime/core.ts';
+import { fnv1a32Text, selectCyclePermutationIndex, splitMix32, truncateCodePoints } from './runtime/core.ts';
 
 export type ArtCameraPreset = 'portrait' | 'full-body' | 'three-quarter' | 'isometric' | 'orthographic' | 'wide-cinematic' | 'macro-detail';
 export type ArtPaletteDirection = 'warm-analogous' | 'cool-analogous' | 'complementary' | 'earth-muted' | 'high-key-pastel' | 'low-key-dramatic' | 'limited-accent' | 'naturalistic';
@@ -221,22 +221,15 @@ function pickOrthogonal<T>(
   axisSalt: number,
   stride: number,
 ): T {
-  const len = values.length;
-  const v = variation >>> 0;
-  const cycle = Math.floor(v / len);
-  const posInCycle = v % len;
-  // Build deterministic permutation for (base, axisSalt, cycle).
-  const perm = new Array<number>(len);
-  for (let i = 0; i < len; i += 1) perm[i] = i;
-  let state = splitMix32((base ^ axisSalt) + Math.imul(cycle + 1, Math.imul(stride, 0x9e3779b1)));
-  for (let i = len - 1; i > 0; i -= 1) {
-    state = splitMix32(state + i + stride);
-    const j = state % (i + 1);
-    const tmp = perm[i]!;
-    perm[i] = perm[j]!;
-    perm[j] = tmp;
-  }
-  return values[perm[posInCycle]!]!;
+  const selected = selectCyclePermutationIndex(
+    values.length,
+    variation,
+    base,
+    axisSalt,
+    Math.imul(stride, 0x9e3779b1),
+    stride,
+  );
+  return values[selected]!;
 }
 
 function findPositiveRegexMatch(prompt: string, pattern: RegExp): RegExpExecArray | null {
