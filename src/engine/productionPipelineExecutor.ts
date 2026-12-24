@@ -12,6 +12,7 @@
  *  - immutable journal replay verification (`replayProductionRunJournal`) and crash recovery.
  */
 
+import { randomUUID } from 'node:crypto';
 import { computeChecksum } from './bytecode.ts';
 import { base64ToUint8, clampInt } from './runtime/core.ts';
 import {
@@ -38,6 +39,19 @@ import {
   type ProductionRunJournalEvent,
   type ProductionRunSnapshot,
 } from './productionRunJournal.ts';
+
+/**
+ * Derive a stable per-task creative seed from the logical generation run.
+ * A fresh default run gets a fresh run ID; explicit run IDs remain replayable.
+ * Resume suffixes are excluded so unfinished tasks keep the original run's seed.
+ */
+export function deriveProductionTaskSeed(task: ProductionPromptTask, runId: string): number {
+  const logicalRunId = runId.replace(/(?:_resume)+$/, '');
+  const digest = computeChecksum(
+    [logicalRunId, task.id, task.target, computeChecksum(task.prompt)].join('|'),
+  );
+  return Number.parseInt(digest, 16) >>> 0;
+}
 
 export interface VerifiedPipelineArtifact {
   readonly artifactRef: string;
@@ -355,7 +369,7 @@ async function defaultOfflineTaskExecutor(
     sceneProviderCompare?: boolean;
   }
 ): Promise<ProductionTaskAttemptOutcome> {
-  const seed = Number.parseInt(computeChecksum(task.id + '|' + task.target + '|' + computeChecksum(task.prompt)), 16) || 2026;
+  const seed = deriveProductionTaskSeed(task, context.runId);
 
   if (task.kind === 'scene' && task.target === 'scene_environment') {
     if (context.signal?.aborted) return { ok: false, errorCode: 'ABORT_SIGNAL', retryable: false };
@@ -712,10 +726,7 @@ async function defaultOfflineTaskExecutor(
     let asset: import('./humanoidGenerator.ts').HumanoidAsset | null = null;
     try {
       const { generateHumanoidAsset, exportHumanoidGlb } = await import('./humanoidGenerator.ts');
-      const generationSeed = Number.parseInt(
-        computeChecksum(task.id + '|' + task.target + '|' + computeChecksum(task.prompt)),
-        16
-      ) >>> 0;
+      const generationSeed = deriveProductionTaskSeed(task, context.runId);
       const generationPrompt = extractHumanoidGenerationBrief(task.prompt);
       const artStyle = inferHumanoidArtStyle(task.prompt);
       const normalizedTaskPrompt = normalizeHumanoidPrompt(task.prompt);
@@ -750,7 +761,7 @@ async function defaultOfflineTaskExecutor(
         return { ok: false, errorCode: 'HUMANOID_GLB_BYTE_BUDGET_EXCEEDED', retryable: false };
       }
       const ref = sanitizeJournalToken(
-        'asset:glb:humanoid:' + task.id + ':' + computeChecksum(task.prompt),
+        'asset:glb:humanoid:' + task.id + ':' + generationSeed.toString(16) + ':' + computeChecksum(task.prompt),
         'asset:glb:humanoid:' + task.id,
         160
       );
@@ -1082,7 +1093,7 @@ export async function executeProductionPipeline(
   );
   const defaultRunId = options.previousReport
     ? `${options.previousReport.runId}_resume`
-    : `run_${computeChecksum(`${compiled.request.requestId}:${graphFingerprint}`)}`;
+    : `run_${randomUUID().replace(/-/g, '')}`;
   const runId = sanitizeJournalToken(
     options.runId ?? defaultRunId,
     'run_default',
