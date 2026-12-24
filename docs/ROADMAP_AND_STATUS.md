@@ -1,3 +1,53 @@
+# Live repository status — 24 December 2026 (current GitHub checkpoint)
+
+**Canonical repository:** `bowoheru37-crypto/MungilEngine`  
+**Canonical main:** `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`  
+**Authority:** this section owns current PR/issue/CI/release state. Historical checkpoints below are retained for provenance and must not override it. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+
+## Current GitHub inventory
+
+- **Open PRs: 3** — [#677](https://github.com/bowoheru37-crypto/MungilEngine/pull/677) (Draft; 132 commits ahead, 3 behind, 21 overlapping paths unresolved), [#679](https://github.com/bowoheru37-crypto/MungilEngine/pull/679) (Draft; branch advanced onto current main; exact-head Web/Cloud Run blocked by stale lockfile), and [#680](https://github.com/bowoheru37-crypto/MungilEngine/pull/680) (Draft; documentation branch advanced onto current main).
+- **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- No source PR is declared merged by this checkpoint. Do not merge or close PRs merely to reduce inventory.
+
+## Latest mainline CI — commit `7d07c3e4cac1f72b4c8a4de10e2f14c19db3924b`
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Web & TypeScript CI | [51534441868](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441868) | **FAIL** — frozen Bun install on Node 22/24/26 |
+| Cloud Run image build/smoke | [51534441895](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441895) | **FAIL** — Docker build stops at frozen Bun install |
+| Android CI | [51534441916](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534441916) | Workflow success; Android build, instrumentation and API 21 jobs skipped by path classifier |
+| GitHub Pages | [51534439979](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439979) | **PASS** |
+| Gradle dependency submission | [51534439724](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51534439724) | **PASS** |
+
+### Confirmed manifest/lockfile blocker
+
+The root dependency list in `bun.lock` still lists `@lmstudio/sdk`, while current `package.json` no longer does. The manifest also carries the `glob: 14.0.9` override. Bun 1.4.5 rejects the committed lockfile under frozen installation. Web tests/type-check/build and Cloud Run container smoke therefore do not execute. Regenerate `bun.lock` against the current manifest with pinned Bun 1.4.5 and review dependency resolution. Preserve `--frozen-lockfile`; do not re-add LM Studio or remove the override to conceal the mismatch.
+
+## PR disposition
+
+- **#677 — HOLD / DRAFT.** Head `07235c0722d1449b94910e6a940e9fbf78f24fb2`; 132 commits ahead and 3 behind main, merge state dirty. Twenty-one overlapping paths cover package manifest, inspector/media UI, asset intake/staging, generation contracts, image/audio/video generation, prompt templates, provider vault, runtime core, server safety, storage, Upstash stores and blueprint adapter. Resolve semantically; do not choose either branch side wholesale. Prior focused tests and clone scan are stale for the current head; fresh semantic/AST scan, regression suite and exact-head CI remain required.
+- **#679 — HOLD / DRAFT.** Head `5bd1a7c00b82916bec6a8c6728be9ec0f50fb424` contains current main plus three ComfyUI cancellation files. Web [51537505039](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537505039) and Cloud Run [51537504975](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537504975) fail at frozen Bun install. Android scope passes; Android build/instrumentation/API 21 are skipped because no Android files changed. CodeQL and Dependency Review pass.
+- **#680 — HOLD / DRAFT.** Head `970737e196f70d00b53d0f42fa17bb189c7aaddd`; compare reports 8 commits ahead and 0 behind main. Web run [51537993825](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993825) was queued at this checkpoint; Android workflow [51537993842](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51537993842) completed, with path-based scope behavior. Keep live status in this document; dated audits and Wiki pages must link here.
+
+## Open issue register
+
+#110 remains the production security/release blocker. #670 still lacks completed on-device llama.cpp inference and physical-device acceptance. #113/#114/#121/#265 retain engine-contract, typed-language, MCP and portability work. #328 asset I/O, #382 generator quality, #353 Android toolchain, #183 local-provider parity, #445 AI Studio provenance, and #106/#134 governance/import work remain open. Follow live issue acceptance criteria.
+
+## Documentation and Wiki policy
+
+- README, this document and GitHub Actions history point to this checkpoint.
+- `docs/wiki` remains a navigation layer; it links to canonical status instead of maintaining a second live PR/issue/CI inventory.
+- A separately hosted GitHub Wiki repository has not been independently verified.
+- The master product roadmap owns durable priorities; this document owns live execution status.
+
+## Release disposition
+
+**PRODUCTION: HOLD.** Web CI and Cloud Run image build are blocked by the verified manifest/lockfile mismatch. Issue #110 and remaining runtime/platform acceptance gates remain open. PR #677 is conflicted; #679 and #680 await exact-head validation after lockfile repair.
+
+
+---
+
 # Live repository status — 23 December 2026 (post-PR #651, #663, #666, #669 and #672)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
