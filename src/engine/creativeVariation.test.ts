@@ -114,7 +114,15 @@ test('prompt fingerprint changes with prompt content but not seed or variation i
 test('creative variation rejects invalid seed, index and explicit art-direction values', () => {
   assert.throws(
     () => buildCreativeVariationPlan({ prompt: 'robot', seed: Number.NaN, variationIndex: 0 }),
-    /CREATIVE_SEED_MUST_BE_A_SAFE_INTEGER/,
+    /CREATIVE_SEED_MUST_BE_UINT32/,
+  );
+  assert.throws(
+    () => buildCreativeVariationPlan({ prompt: 'robot', seed: -1, variationIndex: 0 }),
+    /CREATIVE_SEED_MUST_BE_UINT32/,
+  );
+  assert.throws(
+    () => buildCreativeVariationPlan({ prompt: 'robot', seed: 0x1_0000_0000, variationIndex: 0 }),
+    /CREATIVE_SEED_MUST_BE_UINT32/,
   );
   assert.throws(
     () => buildCreativeVariationPlan({ prompt: 'robot', seed: 1, variationIndex: -1 }),
