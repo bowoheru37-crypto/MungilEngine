@@ -218,6 +218,21 @@ export class AgentKnowledgeBase {
     return ranked.map((item) => this.entries.get(item.entry.id)!);
   }
 
+  searchApprovedPatterns(query: string, tags: readonly string[] = [], limit = 4): readonly KnowledgeEntry[] {
+    const scoped = new AgentKnowledgeBase(this.limits);
+    for (const entry of this.entries.values()) {
+      if (entry.kind === 'pattern' && entry.tags.includes('user-approved')) scoped.add(entry);
+    }
+    const matches = scoped.search(query, tags, limit);
+    for (const match of matches) {
+      const current = this.entries.get(match.id);
+      if (current) {
+        this.entries.set(match.id, Object.freeze({ ...current, hits: current.hits + 1 }));
+      }
+    }
+    return matches.map((match) => this.entries.get(match.id)!);
+  }
+
   recordSkillOutcome(skillId: string, success: boolean, now = Date.now()): KnowledgeResult<KnowledgeEntry> {
     if (!/^[A-Za-z0-9_-]{1,32}$/.test(skillId) || typeof success !== 'boolean' || !Number.isFinite(now)) {
       return { ok: false, error: 'INVALID_SKILL_OUTCOME' };
