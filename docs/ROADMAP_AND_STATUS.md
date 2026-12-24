@@ -1,34 +1,34 @@
 # Live repository status — 24 December 2026
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
-**Canonical main:** `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`  
-**Authority:** this section owns live PR/issue/CI/release state. Historical checkpoints below are retained for provenance. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+**Canonical main:** `1ae55f27c35845600f2c24ede68416104b40bb69`  
+**Authority:** this section owns live PR/issue/CI/release state. Historical checkpoints remain below for provenance. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
 
 ## Current GitHub inventory
 
-- **Open PRs: 2** — #677 consolidation (137 ahead / 0 behind; 67 changed files; exact-head validation active after source fixes) and #680 documentation synchronization (refreshed on current main).
-- **Merged today:** #681 lockfile/dependency security; #679 ComfyUI cancellation.
+- **Open PRs: 1** — #680 documentation status synchronization.
+- **Merged:** #681 Bun lockfile/dependency-security correction; #679 ComfyUI cancellation; #677 runtime/shared-helper consolidation.
 - **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
 
-## Mainline checks — `cdeb59a63763436c77ae23e6d1d1ca9e50ea25d5`
+## Mainline checks — `1ae55f27c35845600f2c24ede68416104b40bb69`
 
 | Workflow | Run | Result at checkpoint |
 |---|---:|---|
-| Cloud Run image + HTTP smoke | [51542170241](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170241) | **PASS** |
-| Android CI | [51542170409](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170409) | Workflow **PASS**, Android build/test subjobs are path-scoped |
-| Web/TypeScript | [51542170302](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51542170302) | In progress at checkpoint |
+| Cloud Run image + HTTP smoke | [51543223959](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223959) | **PASS** |
+| Android CI | [51543223966](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223966) | Workflow **PASS**; platform-specific subjobs are path-scoped |
+| Web/TypeScript | [51543224015](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543224015) | In progress |
 
-## PR #677 — runtime/shared-helper consolidation
+## Consolidation and source ownership
 
-Branch `refactor/zero-gc-single-owner`, latest head will be recorded with its exact run state in the PR. It is synchronized with main (137 ahead / 0 behind before the latest ASCII correction, 67 changed paths). It consolidates shared byte/Base64 readers and REST connection contract, removes redundant wrappers/imports, and makes the zero-GC old entry point a compatibility facade to canonical SoA/VM implementations. Previous CI found and fixed duplicate UI imports and a stale FLAC ASCII call. Exact-head checks after the latest fix are required before merge.
+PR #677 is merged. Shared byte/Base64 helpers live in `runtime/core.ts`; asset and media callers reuse them. Three repository stores share `upstashRest.ts` as their REST request/connection owner. `zeroGc.ts` is a compatibility facade over canonical SoA/VM implementations, not a second runtime. The test script has 128 unique test paths. PR #677 exact-head CI passed Web Node 22/24/26, 1,139 tests (1,133 passed, 6 skipped), type-check, lint, production build, security scans, CodeQL, Dependency Review and Cloud Run image/HTTP smoke. Android build/instrumentation/API21 jobs were skipped by path scope because no Android source paths changed.
 
-## PR #680 — documentation status
+## Documentation PR #680
 
-Branch `docs/audit-sync-2026-12-24` includes #679/#681 mainline state. README, audit checkpoint, GitHub Actions history, live roadmap, and Wiki navigation are kept as one status record. Pre-refresh Web/Android checks passed; refreshed head must pass its own exact-head checks before merge.
+README, audit checkpoint, Actions history, live roadmap and Wiki navigation are the single current documentation synchronization package. The latest branch is based on current main and this document is the canonical live status source.
 
-## Issue and release gates
+## Issue/release gates
 
-#110 remains the security/release gate for backend identity, tenant authorization, abuse controls, CSRF/edge behavior and deployment evidence. #670 retains device-level local AI acceptance. #106/#134, #113/#114/#121, #183, #265, #328, #353, #382 and #445 remain open under their issue acceptance criteria.
+#110 remains the security/release gate for backend identity, tenant authorization, abuse controls, CSRF/edge behavior and deployment evidence. #670 retains device-level local AI acceptance. #106/#134, #113/#114/#121, #183, #265, #328, #353, #382 and #445 remain open according to their issue acceptance criteria.
 
 ## Documentation ownership
 
@@ -39,7 +39,7 @@ Branch `docs/audit-sync-2026-12-24` includes #679/#681 mainline state. README, a
 
 ## Release disposition
 
-**PRODUCTION: HOLD.** Do not ship while #677 exact-head CI and issue #110 security acceptance remain open.
+**PRODUCTION: HOLD.** Code consolidation PRs are merged, but #110 and the remaining product/platform acceptance gates must close before production release.
 
 ---
 
