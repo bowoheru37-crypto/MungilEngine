@@ -92,12 +92,12 @@ test('reuses the canonical finite clamp for malformed MTL material channels', ()
     'v 0 1 0',
     'usemtl Guard',
     'f 1 2 3',
-  ].join('\\n');
+  ].join('\n');
   const mtl = [
     'newmtl Guard',
     'Kd NaN Infinity -1',
     'd NaN',
-  ].join('\\n');
+  ].join('\n');
   const glb = convertObjToGlb(new TextEncoder().encode(obj), 'model.obj', {
     companions: new Map([['material.mtl', new TextEncoder().encode(mtl)]]),
   });
