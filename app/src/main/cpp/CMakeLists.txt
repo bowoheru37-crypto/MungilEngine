@@ -6,6 +6,7 @@ include(FetchContent)
 # Portable CPU-only baseline. Optional acceleration must be separately built,
 # capability-probed and benchmarked; it is never assumed on API 21 devices.
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
