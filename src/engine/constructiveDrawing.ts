@@ -589,3 +589,189 @@ export function buildConstructiveDrawingPlan(prompt: string, seed = 0): Construc
     promptGuidance,
   };
 }
+
+
+/** Lightweight 2D construction primitives adapted from the owner's GenQ drawing work. */
+export type ConstructivePoint2D = Readonly<{ x: number; y: number }>;
+export type ConstructiveFacialExpression = 'neutral' | 'smile' | 'serious' | 'surprised' | 'determined';
+
+function requireFiniteDrawingValues(values: readonly number[], code: string): void {
+  if (values.some((value) => !Number.isFinite(value))) throw new RangeError(code);
+}
+
+/** Analytic two-bone IK with reachable-distance clamping and explicit bend direction. */
+export function solveConstructiveTwoBoneIk2D(
+  rootX: number,
+  rootY: number,
+  targetX: number,
+  targetY: number,
+  firstLength: number,
+  secondLength: number,
+  bendDirection: 1 | -1 = 1,
+): Readonly<{ elbow: ConstructivePoint2D; end: ConstructivePoint2D; clamped: boolean }> {
+  requireFiniteDrawingValues([rootX, rootY, targetX, targetY, firstLength, secondLength], 'DRAWING_IK_INPUT_MUST_BE_FINITE');
+  if (firstLength <= 0 || secondLength <= 0) throw new RangeError('DRAWING_IK_BONE_LENGTHS_MUST_BE_POSITIVE');
+  if (bendDirection !== 1 && bendDirection !== -1) throw new RangeError('DRAWING_IK_BEND_DIRECTION_INVALID');
+  const dx = targetX - rootX;
+  const dy = targetY - rootY;
+  const rawDistance = Math.hypot(dx, dy);
+  const minDistance = Math.abs(firstLength - secondLength) + 1e-4;
+  const maxDistance = firstLength + secondLength - 1e-4;
+  const distance = Math.max(minDistance, Math.min(maxDistance, rawDistance));
+  const clamped = Math.abs(distance - rawDistance) > 1e-3;
+  const baseAngle = Math.atan2(dy, dx);
+  const cosine = Math.max(-1, Math.min(1,
+    (firstLength * firstLength + distance * distance - secondLength * secondLength) /
+    (2 * firstLength * distance)));
+  const firstAngle = baseAngle + bendDirection * Math.acos(cosine);
+  const elbow = {
+    x: rootX + Math.cos(firstAngle) * firstLength,
+    y: rootY + Math.sin(firstAngle) * firstLength,
+  };
+  const end = clamped
+    ? { x: rootX + Math.cos(baseAngle) * distance, y: rootY + Math.sin(baseAngle) * distance }
+    : { x: targetX, y: targetY };
+  return { elbow, end, clamped };
+}
+
+/** Returns a deterministic 68-point construction scaffold (jaw, brows, nose, eyes, mouth). */
+export function generateConstructiveFaceLandmarks68(
+  centerX: number,
+  centerY: number,
+  radius: number,
+  yawRadians = 0,
+  pitchBias = 0,
+  expression: ConstructiveFacialExpression = 'neutral',
+): readonly ConstructivePoint2D[] {
+  requireFiniteDrawingValues([centerX, centerY, radius, yawRadians, pitchBias], 'DRAWING_FACE_INPUT_MUST_BE_FINITE');
+  if (radius <= 0) throw new RangeError('DRAWING_FACE_RADIUS_MUST_BE_POSITIVE');
+  if (!['neutral', 'smile', 'serious', 'surprised', 'determined'].includes(expression)) {
+    throw new RangeError('DRAWING_FACE_EXPRESSION_UNSUPPORTED');
+  }
+  const sinYaw = Math.sin(yawRadians);
+  const cosYaw = Math.cos(yawRadians);
+  const shift = sinYaw * radius * 0.65;
+  const xScale = Math.max(0.28, Math.abs(cosYaw));
+  const browY = centerY + pitchBias * radius * 0.5;
+  const noseY = browY + radius * 0.58;
+  const mouthY = browY + radius * 0.92;
+  const chinY = centerY + radius * 1.48;
+  const browLift = expression === 'surprised' ? -radius * 0.08
+    : expression === 'serious' || expression === 'determined' ? radius * 0.05 : 0;
+  const smileLift = expression === 'smile' ? -radius * 0.08 : expression === 'serious' ? radius * 0.04 : 0;
+  const points: ConstructivePoint2D[] = [];
+  for (let i = 0; i < 17; i++) {
+    const t = i / 16;
+    const angle = Math.PI * (0.08 + t * 0.84);
+    points.push({
+      x: centerX + Math.cos(angle) * radius * 0.86 + shift * 0.25 * Math.sin(t * Math.PI),
+      y: centerY + Math.sin(angle) * (chinY - centerY) * 0.96,
+    });
+  }
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4;
+    points.push({ x: centerX + shift - radius * (0.52 - t * 0.34) * xScale,
+      y: browY - Math.sin(t * Math.PI) * radius * 0.07 + browLift });
+  }
+  for (let i = 0; i < 5; i++) {
+    const t = i / 4;
+    points.push({ x: centerX + shift + radius * (0.18 + t * 0.34) * xScale,
+      y: browY - Math.sin(t * Math.PI) * radius * 0.07 + browLift });
+  }
+  for (let i = 0; i < 4; i++) {
+    points.push({ x: centerX + shift + sinYaw * radius * 0.08 * i,
+      y: browY + radius * 0.1 + i * radius * 0.15 });
+  }
+  for (let i = 0; i < 5; i++) {
+    const u = (i - 2) / 2;
+    points.push({ x: centerX + shift + sinYaw * radius * 0.3 + u * radius * 0.18 * xScale,
+      y: noseY + Math.abs(u) * radius * 0.03 });
+  }
+  const eyeOpen = expression === 'surprised' ? radius * 0.09 : radius * 0.055;
+  for (let eye = 0; eye < 2; eye++) {
+    for (let i = 0; i < 6; i++) {
+      const angle = (i / 6) * Math.PI * 2;
+      const side = eye === 0 ? -1 : 1;
+      points.push({
+        x: centerX + shift + side * radius * 0.28 * xScale + Math.cos(angle) * radius * 0.12 * xScale,
+        y: browY + radius * 0.18 + Math.sin(angle) * eyeOpen,
+      });
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * Math.PI * 2;
+    points.push({
+      x: centerX + shift + Math.cos(angle) * radius * 0.24 * xScale,
+      y: mouthY + Math.sin(angle) * radius * (expression === 'surprised' ? 0.09 : 0.05) +
+        Math.abs(Math.cos(angle)) * smileLift,
+    });
+  }
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    points.push({
+      x: centerX + shift + Math.cos(angle) * radius * 0.14 * xScale,
+      y: mouthY + Math.sin(angle) * radius * (expression === 'surprised' ? 0.05 : 0.02) + smileLift * 0.5,
+    });
+  }
+  if (points.length !== 68 || points.some((point) => !Number.isFinite(point.x) || !Number.isFinite(point.y))) {
+    throw new Error('DRAWING_FACE_LANDMARKS_INVALID');
+  }
+  return points;
+}
+
+function drawingLatticeHash(x: number, y: number, seed: number): number {
+  let value = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1442695041)) >>> 0;
+  value = Math.imul(value ^ (value >>> 13), 1274126177) >>> 0;
+  return ((value ^ (value >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Seeded smooth value noise in [0, 1], suitable for compact procedural material fields. */
+export function sampleConstructiveValueNoise2D(x: number, y: number, seed = 42): number {
+  requireFiniteDrawingValues([x, y, seed], 'DRAWING_NOISE_INPUT_MUST_BE_FINITE');
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = drawingLatticeHash(ix, iy, seed);
+  const b = drawingLatticeHash(ix + 1, iy, seed);
+  const c = drawingLatticeHash(ix, iy + 1, seed);
+  const d = drawingLatticeHash(ix + 1, iy + 1, seed);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+/** Bounded fractal Brownian motion; octave count is capped to keep mobile work predictable. */
+export function sampleConstructiveFbm2D(x: number, y: number, octaves = 4, seed = 42): number {
+  requireFiniteDrawingValues([x, y, octaves, seed], 'DRAWING_FBM_INPUT_MUST_BE_FINITE');
+  if (!Number.isInteger(octaves) || octaves < 1 || octaves > 8) throw new RangeError('DRAWING_FBM_OCTAVES_OUT_OF_RANGE');
+  let total = 0;
+  let amplitude = 0.5;
+  let frequency = 1;
+  let normalization = 0;
+  for (let i = 0; i < octaves; i++) {
+    total += sampleConstructiveValueNoise2D(x * frequency, y * frequency, seed + i * 31) * amplitude;
+    normalization += amplitude;
+    amplitude *= 0.5;
+    frequency *= 2.02;
+  }
+  return total / normalization;
+}
+
+/** Seeded Voronoi distance field in [0, 1], for stone, cellular and organic materials. */
+export function sampleConstructiveVoronoi2D(x: number, y: number, seed = 42): number {
+  requireFiniteDrawingValues([x, y, seed], 'DRAWING_VORONOI_INPUT_MUST_BE_FINITE');
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  let minimumDistance = 9;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cellX = ix + dx;
+      const cellY = iy + dy;
+      const px = cellX + drawingLatticeHash(cellX, cellY, seed);
+      const py = cellY + drawingLatticeHash(cellX, cellY, seed + 97);
+      minimumDistance = Math.min(minimumDistance, Math.hypot(x - px, y - py));
+    }
+  }
+  return Math.min(1, minimumDistance);
+}
