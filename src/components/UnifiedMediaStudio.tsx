@@ -465,19 +465,12 @@ const VIDEO_IMAGE_PRESETS: ReadonlyArray<{
   },
 ];
 
-const ART_STYLE_LIST: ReadonlyArray<{ id: ArtStyle; label: string }> = [
-  { id: 'anime_cel', label: 'Anime Cel' },
-  { id: 'watercolor_hand', label: 'Watercolor' },
-  { id: 'semi_realistic_pbr', label: 'Nature PBR' },
-  { id: 'cyberpunk_neon', label: 'Cyberpunk Neon' },
-  { id: 'clay_pastel', label: 'Clay Pastel' },
-  { id: 'dark_gothic', label: 'Dark Gothic' },
-  { id: 'flat_vector', label: 'Flat Vector' },
-  { id: 'isometric_tactical', label: 'Isometric' },
-  { id: 'pixel_art', label: 'Pixel Art' },
-  { id: 'retro_8bit', label: 'Retro 8-Bit' },
-  { id: 'retro_raycast', label: 'Retro Raycast' },
-];
+const ART_STYLE_LIST: ReadonlyArray<{ id: ArtStyle; label: string }> = Object.entries(ART_STYLE_TO_ENGINE).map(
+  ([id, engineStyleId]) => ({
+    id: id as ArtStyle,
+    label: ART_STYLES[engineStyleId].label,
+  }),
+);
 
 const SCENE_SLOT_CHOICES = LIVE_GAMEPLAY_SLOTS.filter((s) => s.id === '2d_backdrop' || s.id === '3d_texture');
 const SPRITE_SLOT_CHOICES = LIVE_GAMEPLAY_SLOTS.filter(
