@@ -14,7 +14,7 @@ import {
   isPromptClauseNegatedAt,
   type ConceptAnalysis,
 } from './conceptIntelligence.ts';
-import { truncateCodePoints } from './runtime/core.ts';
+import { splitMix32, truncateCodePoints } from './runtime/core.ts';
 import type { BehavioralStyle, GenerationContext, SkillMovement } from './types.ts';
 
 export type MantleCutKind =
@@ -683,12 +683,7 @@ const MOVEMENT_STYLES: readonly MovementStyleSpec[] = [
 ];
 
 /** Bijective 32-bit SplitMix finalizer for even dispersion across close salt integers. */
-function splitMix32(x: number): number {
-  let z = (x >>> 0) + 0x9e3779b9;
-  z = Math.imul(z ^ (z >>> 16), 0x85ebca6b) >>> 0;
-  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35) >>> 0;
-  return (z ^ (z >>> 16)) >>> 0;
-}
+
 
 /**
  * Cycle-seeded Fisher-Yates permutation guaranteeing zero repeats within each
