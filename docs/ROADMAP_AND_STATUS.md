@@ -1,3 +1,48 @@
+# Live repository status — 24 December 2026
+
+**Canonical repository:** `bowoheru37-crypto/MungilEngine`  
+**Canonical main:** `1ae55f27c35845600f2c24ede68416104b40bb69`  
+**Authority:** this section owns live PR/issue/CI/release state. Historical checkpoints remain below for provenance. Durable product direction remains in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+
+## Current GitHub inventory
+
+- **Open PRs: 1** — #680 documentation status synchronization.
+- **Merged:** #681 Bun lockfile/dependency-security correction; #679 ComfyUI cancellation; #677 runtime/shared-helper consolidation.
+- **Open issues: 13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+
+## Mainline checks — `1ae55f27c35845600f2c24ede68416104b40bb69`
+
+| Workflow | Run | Result at checkpoint |
+|---|---:|---|
+| Cloud Run image + HTTP smoke | [51543223959](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223959) | **PASS** |
+| Android CI | [51543223966](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543223966) | Workflow **PASS**; platform-specific subjobs are path-scoped |
+| Web/TypeScript | [51543224015](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51543224015) | In progress |
+
+## Consolidation and source ownership
+
+PR #677 is merged. Shared byte/Base64 helpers live in `runtime/core.ts`; asset and media callers reuse them. Three repository stores share `upstashRest.ts` as their REST request/connection owner. `zeroGc.ts` is a compatibility facade over canonical SoA/VM implementations, not a second runtime. The test script has 128 unique test paths. PR #677 exact-head CI passed Web Node 22/24/26, 1,139 tests (1,133 passed, 6 skipped), type-check, lint, production build, security scans, CodeQL, Dependency Review and Cloud Run image/HTTP smoke. Android build/instrumentation/API21 jobs were skipped by path scope because no Android source paths changed.
+
+## Documentation PR #680
+
+README, audit checkpoint, Actions history, live roadmap and Wiki navigation are the single current documentation synchronization package. The latest branch is based on current main and this document is the canonical live status source.
+
+## Issue/release gates
+
+#110 remains the security/release gate for backend identity, tenant authorization, abuse controls, CSRF/edge behavior and deployment evidence. #670 retains device-level local AI acceptance. #106/#134, #113/#114/#121, #183, #265, #328, #353, #382 and #445 remain open according to their issue acceptance criteria.
+
+## Documentation ownership
+
+- This file owns live status.
+- [GitHub Actions history](GITHUB_ACTIONS_HISTORY_AND_POLICY.md) records workflow evidence.
+- `docs/wiki` is a navigation/explanation layer and links here.
+- `MASTER_PRODUCT_ROADMAP.md` owns durable product priorities.
+
+## Release disposition
+
+**PRODUCTION: HOLD.** Code consolidation PRs are merged, but #110 and the remaining product/platform acceptance gates must close before production release.
+
+---
+
 # Live repository status — 23 December 2026 (post-PR #651, #663, #666, #669 and #672)
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
