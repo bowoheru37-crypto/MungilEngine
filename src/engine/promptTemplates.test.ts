@@ -118,7 +118,8 @@ test('humanoid model, sprite and animation prompts carry a bounded eight-directi
       assert.match(prompt, /4-column by 2-row atlas with eight exactly equal-size cells/i);
       assert.match(prompt, /row 1, left to right: yaw 0\/45\/90\/135/i);
       assert.match(prompt, /row 2, left to right: yaw 180\/225\/270\/315/i);
-      assert.match(prompt, /do not mirror, duplicate/i);
+      assert.match(prompt, /same selected pose\/action frame/i);
+      assert.match(prompt, /do not mirror, duplicate, change the pose, change focal length, or change camera elevation between cells/i);
       assert.match(prompt, /no labels, borders, gutters/i);
     } else {
       assert.doesNotMatch(prompt, /DIRECTIONAL SHEET LAYOUT/);
