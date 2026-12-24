@@ -31,6 +31,7 @@ test('ART_STYLE_TO_ENGINE maps every studio art style cleanly to a valid engine 
   assert.equal(ART_STYLE_TO_ENGINE.anime_cel, 'anime');
   assert.equal(ART_STYLE_TO_ENGINE.watercolor_hand, 'watercolor');
   assert.equal(ART_STYLE_TO_ENGINE.semi_realistic_pbr, 'realistis');
+  assert.equal(ART_STYLE_TO_ENGINE.lowpoly_3d, 'realistis');
 });
 
 test('buildTypedImagePrompt separates Scene environment framing from Sprite cutout framing', () => {
