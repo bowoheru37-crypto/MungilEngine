@@ -23,6 +23,7 @@ MungilEngine is a source-first, multi-platform game creation platform combining 
 - [Architecture contract](../ARCHITECTURE.md)
 - [Engine technical contracts](../ENGINE_TECHNICAL_CONTRACTS.md)
 - [Live roadmap and repository status](../ROADMAP_AND_STATUS.md)
+- [Audit checkpoint — 24 December 2026](../AUDIT_CHECKPOINT_2026-12-24.md)
 - [Master product roadmap](../MASTER_PRODUCT_ROADMAP.md)
 - [Development and quality](../DEVELOPMENT_AND_QUALITY.md)
 
