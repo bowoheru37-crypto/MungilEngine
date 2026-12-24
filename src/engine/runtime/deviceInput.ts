@@ -3,6 +3,8 @@
  * Only standard-mapped connected controllers are accepted; keyboard and touch
  * remain independent inputs and can be combined with this snapshot.
  */
+import { normalizeAxisDeadZone } from './core.ts';
+
 export interface GamepadButtonLike {
   pressed: boolean;
   value: number;
@@ -37,14 +39,6 @@ const ZERO_INPUT: StandardGamepadInput = Object.freeze({
   pressedButtons: [],
 });
 
-function applyDeadZone(value: number, deadZone: number): number {
-  if (!Number.isFinite(value)) return 0;
-  const clamped = Math.max(-1, Math.min(1, value));
-  const magnitude = Math.abs(clamped);
-  if (magnitude <= deadZone) return 0;
-  return Math.sign(clamped) * ((magnitude - deadZone) / (1 - deadZone));
-}
-
 /**
  * Reads the first connected standard-mapped gamepad.
  * Standard mapping: left stick moves; south/east/west/north = jump/dash/attack/heal.
@@ -77,8 +71,8 @@ export function readStandardGamepadInput(
 
   return {
     connected: true,
-    moveX: applyDeadZone(pad.axes[0] ?? 0, safeDeadZone),
-    moveY: applyDeadZone(pad.axes[1] ?? 0, safeDeadZone),
+    moveX: normalizeAxisDeadZone(pad.axes[0] ?? 0, safeDeadZone),
+    moveY: normalizeAxisDeadZone(pad.axes[1] ?? 0, safeDeadZone),
     jumpPressed: rising(0),
     dashPressed: rising(1) || rising(4),
     attackPressed: rising(2) || rising(5) || rising(7),
