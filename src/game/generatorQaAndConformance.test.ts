@@ -98,7 +98,7 @@ test('style-adaptive Web Audio procedural music covers all 13 styles, distinct m
     }
     seenSignatures.add(`${theme.tempoMs}:${theme.leadWave}:${theme.scaleHz.join(',')}`);
   }
-  assert.equal(seenSignatures.size, 12, 'every art style must map to a distinct musical profile');
+  assert.equal(seenSignatures.size, 13, 'every art style must map to a distinct musical profile');
 
   const bus = createMungilAudioBus();
   assert.equal(bus.getStyleTheme(), 'pixel');
