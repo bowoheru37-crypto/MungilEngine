@@ -27,7 +27,7 @@
 - Only one in-process model session may be resident at a time. Model paths are obtained only after manifest path, file size, GGUF header and full SHA-256 verification.
 - Model loading is gated by available RAM with reserved headroom for the KV cache and runtime. Model load, inference, cancellation and unload run away from the UI/game/render thread.
 - JNI names are retained for minified release builds. An Android instrumentation smoke test verifies native library load/version/session cleanup without requiring model weights.
-- The upstream MIT notice is stored at `licenses/llama.cpp-MIT.txt`.
+- The upstream MIT notice has one canonical source at `licenses/llama.cpp-MIT.txt` and is copied into the APK assets during Gradle `preBuild`; instrumentation verifies the packaged notice.
 
 **Important:** this branch is a build/runtime candidate, not evidence of successful native compilation, model inference, API-21 physical-device compatibility, or production performance. The upstream Android sample's higher API floor does not prove API 21 support; this project must pass its own API-21 build/install test before merge.
 
