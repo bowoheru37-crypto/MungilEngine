@@ -10,7 +10,7 @@
 
 - Open PRs: **1 — #741** (documentation reconciliation; mergeable at last check; exact-head CI running).
 - Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- GitHub branch pagination: **731 branches across eight pages** (seven pages of 100 and a final page of 31).
+- GitHub branch pagination: **734 branches across eight pages** (seven pages of 100 and a final page of 34).
 - No branches were deleted. The inventory contains backups, historical audit branches, old feature branches and potential active work; reachability and unique-diff analysis is required before deletion.
 - PR #737 synchronized README, live roadmap/status, Actions history and Wiki checkpoint. Its exact-head Web Node 22/24/26, Dependency Review and individual CodeQL language checks passed. Aggregate CodeQL was neutral because two language configurations were missing from the base branch.
 - Post-merge main Web/TypeScript run [51676820990](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676820990) was in progress when this record was written. Android workflow [51676821055](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676821055) passed at workflow level, but Android build, instrumentation and API 21 jobs were path-skipped. GitHub Pages run [51676819665](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676819665) passed.
@@ -46,7 +46,7 @@ Preserve one canonical compiler, Typed IR, MBIN2 VM/runtime, AssetRegistry, prov
 - PR #739 merged as `bfafb080fa0962cc81120e9b4d094f7405fd0318`; PR #740 merged as `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. GitHub REST `GET /pulls?state=open` confirms **0 open PRs**.
 - Open issues remain **13**: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
 - PR #739 exact-head Web/Android/Cloud Run workflows passed. PR #740 exact-head Web/Android workflows passed. Android child build/instrumentation/API 21 jobs were skipped for the static/docs-only scope.
-- The latest merge SHA has no post-merge push workflow run returned at this checkpoint; Vercel status is pending. Production remains HOLD.
+- The latest merge SHA has post-merge push evidence recorded below. Vercel production deployment/authenticated health remains unverified. Production remains HOLD.
 - GenQ integration is partially implemented. The 70-entry owner-provided archive was selectively assimilated into existing canonical knowledge retrieval and approved local-learning behavior; the later 61-file archive was design-reviewed only. No parallel generator, scene engine, audio engine, inference runtime or storage system should be added. See `docs/ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md`.
 - Issue #445 received a live-state update and a GenQ provenance correction. Full file-by-file provenance/security review remains incomplete.
 
