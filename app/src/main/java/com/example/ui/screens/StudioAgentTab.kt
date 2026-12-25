@@ -351,6 +351,28 @@ fun StudioAgentTab(
                             }
                             OutlinedTextField(value = localPrompt, onValueChange = { localPrompt = it.take(LocalLlmRequest.MAX_PROMPT_CHARS) }, label = { Text("Prompt inferensi offline") }, modifier = Modifier.fillMaxWidth().testTag("gguf_prompt"))
                             Button(onClick = { viewModel.generateWithLocalGguf(localPrompt) }, enabled = gguf.loaded && !gguf.busy && localPrompt.isNotBlank(), modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_generate")) { Text(if (gguf.busy) "Memproses..." else "Jalankan inferensi lokal") }
+                            Button(
+                                onClick = { viewModel.runLocalGgufGamePlan(localPrompt) },
+                                enabled = gguf.loaded && !gguf.busy && localPrompt.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_build_game_spec")
+                            ) { Text("Buat GameSpec tervalidasi + Blueprint") }
+                            gguf.lastHybridResult?.let { plan ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("GameSpec tervalidasi: ${plan.spec.title}", style = MaterialTheme.typography.titleSmall)
+                                    Text("${plan.spec.genre} · ${plan.spec.perspective} · ${plan.spec.visualStyle}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        if (plan.enhancement != null) "Review lokal terstruktur tervalidasi."
+                                        else "Tier-0 tetap otoritatif; review model tidak tersedia.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Button(
+                                        onClick = { viewModel.applyLocalGgufPlanToGame() },
+                                        enabled = !gguf.busy,
+                                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_apply_blueprint")
+                                    ) { Text("Terapkan ke game preview") }
+                                }
+                            }
                             gguf.response?.let { response ->
                                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
                                     Text(response, modifier = Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodySmall)
