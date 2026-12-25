@@ -113,7 +113,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val assetManager = AssetManager(2_097_152)
     private val savedLocalAiPatterns = storage.loadApprovedLocalAiPatterns()
     // Reuse one bounded index seeded only by curated and explicitly user-approved metadata.
-    private var localAiCore = LocalAiCore(
+    @Volatile private var localAiCore = LocalAiCore(
         approvedLearning = savedLocalAiPatterns.map(storage::toKnowledgeRecord)
     )
 
