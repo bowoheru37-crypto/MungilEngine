@@ -343,6 +343,15 @@ function getRequestProviderEnv(req: Request, allowedEnvKeys: readonly string[]):
   return env;
 }
 
+function rejectRemoteAiInOfflineMode(res: Response): boolean {
+  if (process.env.MUNGIL_AI_OFFLINE_ONLY?.trim().toLowerCase() !== 'true') return false;
+  res.status(503).json({
+    error: 'Remote AI provider execution is disabled by strict offline-only mode.',
+    code: 'OFFLINE_ONLY_REMOTE_PROVIDER_DISABLED',
+  });
+  return true;
+}
+
 function getGeminiClient(
   apiVersion?: 'v1' | 'v1beta',
   env: Record<string, string | undefined> = process.env,
@@ -1853,6 +1862,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/ai/web/search', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     if (!isPlainJsonObject(req.body) || typeof req.body.query !== 'string') {
       res.status(400).json({ error: 'A JSON object with a query string is required.' });
       return;
@@ -2220,6 +2230,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/ai/guide', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     if (!isPlainJsonObject(req.body)) {
       res.status(400).json({ error: 'Request body must be a JSON object.' });
       return;
@@ -2585,6 +2596,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/ai/generate-game', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     if (!isPlainJsonObject(req.body)) {
       res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
       return;
@@ -3114,6 +3126,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/images/gemini', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     if (!isPlainJsonObject(req.body)) {
       res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' });
       return;
@@ -3530,6 +3543,7 @@ export async function createApp(options: {
     '';
 
   app.get('/api/ai/video/jobs/:jobId', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     const interactionId = req.params.jobId;
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
     const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
@@ -3632,6 +3646,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/ai/video/jobs/:jobId/cancel', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     const interactionId = req.params.jobId;
     const signature = typeof req.query.sig === 'string' ? req.query.sig : '';
     const rawExpiry = typeof req.query.exp === 'string' ? req.query.exp : '';
@@ -3656,6 +3671,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/ai/video', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     if (!isPlainJsonObject(req.body)) { res.status(400).json({ error: 'Request body must be a JSON object.', code: 'INVALID_BODY' }); return; }
     const body = req.body;
     const validation = normalizeMungilVideoRequest({ ...body, prompt: body.prompt ?? body.sourceText });
@@ -3715,6 +3731,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/ai/music', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     if (!isPlainJsonObject(req.body)) {
       res.status(400).json({ error: 'Request body must be a JSON object.', code: 'MUSIC_INVALID_BODY' });
       return;
@@ -3827,6 +3844,7 @@ export async function createApp(options: {
   });
 
   app.post('/api/ai/playable-world/session', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     const parsed = normalizePlayableWorldRequest(req.body);
     if (!parsed.ok) {
       res.status(400).json({ error: parsed.error, code: parsed.code });
@@ -3917,6 +3935,7 @@ export async function createApp(options: {
 
   // --- Gemini Decisions API (`gemini-decision-1`: Sort, Score & Decide) ---
   app.post('/api/ai/decisions', async (req: Request, res: Response) => {
+    if (rejectRemoteAiInOfflineMode(res)) return;
     const validated = validateDecisionRequest(req.body);
     if (!validated.ok) {
       res.status(validated.status).json({ error: validated.error, code: 'DECISION_REQUEST_INVALID' });
