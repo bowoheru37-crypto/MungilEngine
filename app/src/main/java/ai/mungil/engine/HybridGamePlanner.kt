@@ -107,7 +107,7 @@ class HybridGamePlanner(
                 ?: return HybridGamePlanResult(
                     spec = spec,
                     tasks = tasks,
-                    warning = "LM_STUDIO_INVALID_ENHANCEMENT"
+                    warning = "MODEL_ENHANCEMENT_INVALID"
                 )
             HybridGamePlanResult(
                 spec = spec,
@@ -121,7 +121,7 @@ class HybridGamePlanner(
             HybridGamePlanResult(
                 spec = spec,
                 tasks = tasks,
-                warning = "LM_STUDIO_UNAVAILABLE"
+                warning = "MODEL_ENHANCEMENT_UNAVAILABLE"
             )
         }
     }
