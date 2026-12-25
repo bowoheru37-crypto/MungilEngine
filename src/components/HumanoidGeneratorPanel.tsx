@@ -359,7 +359,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         cameraOrbitAzimuthDeg: 0,
         framingPadding: 1.25,
         maxBytesPerView: 512 * 1024,
-        maxTotalBytes: 32 * 1024 * 1024,
+        maxTotalBytes: 20 * 1024 * 1024,
       });
       if (artifacts.length !== 96) throw new Error('HUMANOID_CAMERA_COVERAGE_INCOMPLETE');
 
@@ -374,7 +374,14 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         bytes: artifact.bytes,
       }));
       const modelBytes = await exportHumanoidGlb(asset);
+      if (modelBytes.byteLength > 24 * 1024 * 1024) {
+        throw new Error('HUMANOID_CAMERA_PACKAGE_MODEL_BYTE_BUDGET_EXCEEDED');
+      }
       files.push({ path: 'character.glb', bytes: modelBytes });
+      const packagePayloadBytes = files.reduce((total, file) => total + file.bytes.byteLength, 0);
+      if (packagePayloadBytes > 44 * 1024 * 1024) {
+        throw new Error('HUMANOID_CAMERA_PACKAGE_TOTAL_BYTE_BUDGET_EXCEEDED');
+      }
       const manifest = {
         schemaVersion: 1,
         assetType: 'humanoid-camera-coverage-package',
