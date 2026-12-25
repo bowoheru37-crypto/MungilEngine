@@ -566,6 +566,49 @@ test('Pollinations rejects malformed base64 and non-image provider payloads', as
 });
 
 
+test('strict offline-only image policy blocks explicit and automatic remote provider calls', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return pngResponse();
+  };
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'cloudflare-workers-ai', prompt: 'Offline landscape' },
+      { MUNGIL_AI_OFFLINE_ONLY: 'true', CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' },
+      fetchMock,
+      { provider: 'cloudflare-workers-ai', apiKey: 'session-token-12345', accountId: 'test-account' },
+    ),
+    /IMAGE_OFFLINE_ONLY_REMOTE_PROVIDER_DISABLED/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'auto', prompt: 'Offline landscape' },
+      { MUNGIL_AI_OFFLINE_ONLY: 'true', STABILITY_API_KEY: 'test-stability-key' },
+      fetchMock,
+    ),
+    /IMAGE_OFFLINE_ONLY_REMOTE_PROVIDER_DISABLED/,
+  );
+  assert.equal(calls, 0);
+});
+
+test('free-only image policy blocks explicit paid Stability and Pollinations selections', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return pngResponse();
+  };
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'stability-ai', prompt: 'No paid route' }, { STABILITY_API_KEY: 'test-stability-key' }, fetchMock),
+    /IMAGE_PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY/,
+  );
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'pollinations-ai', prompt: 'No paid route' }, { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456' }, fetchMock),
+    /IMAGE_PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY/,
+  );
+  assert.equal(calls, 0);
+});
+
 test('Pollinations is excluded from free-only auto routing but available after explicit paid opt-in', async () => {
   const key = 'sk_test_secret_123456';
   const freeOnlyFetch: typeof fetch = async () => pngResponse();
