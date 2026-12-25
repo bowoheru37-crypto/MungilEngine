@@ -454,7 +454,7 @@ class StorageRepository(context: Context) {
 
     private fun computeApprovedDesignAxesFingerprint(pattern: ApprovedLocalAiPattern): String {
         val canonical = buildString {
-            append("MUNGIL_APPROVED_DESIGN_AXES_V1\\n")
+            append("MUNGIL_APPROVED_DESIGN_AXES_V1\n")
             listOf(
                 pattern.genre,
                 pattern.platform,
@@ -464,7 +464,7 @@ class StorageRepository(context: Context) {
                 pattern.performanceTier
             ).forEach { value ->
                 val normalized = approvedAxisValue(value)
-                append(normalized.length).append(':').append(normalized).append('\\n')
+                append(normalized.length).append(':').append(normalized).append('\n')
             }
         }
         val digest = java.security.MessageDigest.getInstance("SHA-256")
