@@ -1019,7 +1019,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Memverifikasi dan memuat model di thread I/O...")) }
             try {
                 val benchmark = withContext(Dispatchers.IO) {
-                    localLlmCoordinator?.close()
+                    val previousCoordinator = localLlmCoordinator
+                    localLlmCoordinator = null
+                    previousCoordinator?.close()
                     val coordinator = localModelStore.createInProcessCoordinator(modelId)
                     localLlmCoordinator = coordinator
                     try {
@@ -1058,10 +1060,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { localLlmCoordinator?.close(); localLlmCoordinator = null }
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
             } catch (cancelled: CancellationException) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, statusMessage = "Proses unload dibatalkan.")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Proses unload dibatalkan; status model dipertahankan sampai penutupan terkonfirmasi.")) }
                 throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, statusMessage = "Unload selesai dengan peringatan: ${error.message?.take(120) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(
+                    busy = false,
+                    statusMessage = "Unload gagal; model tetap ditandai aktif demi mencegah penghapusan file yang masih digunakan: ${error.message?.take(100) ?: "error"}"
+                )) }
             }
         }
     }
