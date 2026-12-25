@@ -267,8 +267,23 @@ export function createForgedImageFromPrompt(input: {
   // One content fingerprint owns both the public asset identity and its cache key.
   // Including semantic prompt/style/variation prevents cross-prompt ID collisions
   // when callers intentionally reuse a pinned seed and salt.
-  const assetIdentitySource =
-    `${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${ctx.ArtStyle}`;
+  const assetIdentitySource = JSON.stringify([
+    input.prompt,
+    effectiveSeed,
+    diversification.variantSignature,
+    ctx.ArtStyle,
+    targetSize,
+    sprite.renderingMode,
+    keepTransparent,
+    ctx.CameraPerspective,
+    ctx.CameraAngle,
+    ctx.LightingBias,
+    ctx.BrushTechnique,
+    ctx.ColorMood,
+    ctx.DressStyle,
+    ctx.HairStyle,
+    ctx.DimensionMode,
+  ]);
   // computeChecksum is a 32-bit non-cryptographic hash. Use two domain-separated
   // hashes for a 64-bit stable identifier; this is identity, never a security digest.
   const assetFingerprint =
