@@ -222,3 +222,12 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - PR #746 was closed as superseded. Its stacked feature branch was divergent after #745 squash merge and GitHub reported it not mergeable. The exact incremental three-file change was reconstructed on the new mainline in PR #748; compare confirms three files only: facade export additions, panel import switch, and regression assertions.
 - PR #748 exact head `46655ea9e4e651426788aa2a04fc4888c7d4f1a3` is open/draft and directly based on main `a344a9fe5a97a1dd03f5d7dcb384ad3b016ca21b`. Web, Android and Cloud Run workflows [51698275322](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698275322), [51698275293](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698275293), and [51698275259](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698275259) were queued at the audit observation; no pass is claimed.
 - PR #747's latest documentation head `6815e5f6379a54bd9ac8bb11012017fbd9425b9c` still had Android pending with no jobs assigned; Web CI was in progress. This is runner scheduling before job execution. The docs-only Android scope gate remains necessary to publish required check contexts.
+
+
+## Live follow-up — after PR #748 merge (25 December 2026)
+
+- Canonical `main`: `a43c7b002fe832bfeb368c8db1938dcc37cb56e9` (PR #748 squash merge).
+- PR #747 exact head `5825887380a47d6dd4e34fb1552306b0f5eaceea`: Web/TypeScript run [51698356650](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698356650) and Android workflow [51698356662](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698356662) both completed successfully.
+- The Android result is a workflow-level success for a documentation-only diff. Do not infer native CMake/NDK, instrumentation, API 21 or physical-device acceptance; those path-scoped jobs were not the validation performed by this docs-only run.
+- PR #745 and #748 are merged; #746 is closed as superseded. PR #747 remains open/draft until its documentation branch is reconciled with current main and exact-head checks are refreshed.
+- Cloud Run image smoke is not deployment evidence. Vercel commit status is not authenticated production health.
