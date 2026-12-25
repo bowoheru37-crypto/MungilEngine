@@ -67,3 +67,23 @@ Preserve one canonical compiler, Typed IR, MBIN2 VM/runtime, AssetRegistry, prov
 - This corrects the earlier statement that no post-merge push workflow had been returned. It does not establish Vercel production deployment or authenticated application readiness.
 - Issue #110 was re-read: still OPEN. The simulated multi-instance OAuth tests are present, but real non-production Upstash/two-process execution, deployed secret injection, tenant-negative tests, CSRF/edge controls, provider billing caps and authenticated production health remain unverified.
 - Release disposition remains **PRODUCTION: HOLD**. No secrets, production configuration, or infrastructure were changed.
+
+
+
+## Focused source reconciliation — #328 and #445 — 25 December 2026
+
+### #328 — unified Asset I/O
+
+A focused read of canonical main `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` confirms the existing ownership chain:
+- `src/engine/assetIntake.ts` owns bounded intake classification, path normalization and byte-level validation.
+- `src/engine/assetStaging.ts` owns staged batches, dependency diagnostics, project archive staging and commit/rollback behavior.
+- The staging module imports the canonical registry types from `src/engine/runtime/assetRegistry.ts`. No separate `src/engine/assetRegistry.ts` file exists at this SHA; do not add one or duplicate the registry.
+- `docs/ASSET_IO_PRODUCTION_CONTRACT.md` remains the acceptance authority. Local intake/staging/ZIP paths are not evidence of secure remote Storage transfer.
+
+Issue #328 remains OPEN/PARTIAL. Outstanding acceptance remains authenticated resumable remote Storage transfer with approved bucket/rules/server adapter, durable cross-session offline bytes, complete scene/dependency round trips with fidelity/loss reports, verified format/FBX strategy, native Android API 21 and desktop adapters, and physical low-memory device/resource tests. Do not close based on file recognition or local archive tests.
+
+### #445 — AI Studio / GenQ provenance boundary
+
+The owner's supplied GenQ archive and the separately inspected public reference repository are distinct provenance sources. The user's explicit ownership/permission for their supplied GenQ project supports integration of that archive into existing Mungil owners; it does not grant a reuse license for unrelated third-party repositories, assets, weights or dependencies. Conversely, the public reference repository's missing root license must not be used to imply that the user's own supplied GenQ source is unlicensed.
+
+The 70-entry owner-provided archive remains recorded as selectively assimilated into canonical owners; the later 61-file archive was design-reviewed only. A complete file-by-file mapping of the current AI Studio workspace/push history to the current mainline remains outstanding. Preserve source provenance and review static artifacts, runtime references, licenses and secrets before claiming the audit complete. Issue #445 remains OPEN/PARTIAL.
