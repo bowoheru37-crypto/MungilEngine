@@ -1,6 +1,6 @@
 # Current audit checkpoint — 25 December 2026
 
-**Canonical main:** `e69c1cbaee3ee03897d45d3ff4bde64656ffbea8` (PR #744 squash merge).
+**Canonical main:** `a344a9fe5a97a1dd03f5d7dcb384ad3b016ca21b` (PR #745 squash merge).
 
 ## Current push and pull-request workflow reconciliation — 25 December 2026
 
@@ -11,7 +11,7 @@
 - PR #747 exact head `c370a84772bc72552890f57dc917c8019d03fe6d`: Web/TypeScript [51697312013](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697312013) passed. Android [51697312004](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697312004) was still `pending` at 07:59 WIB; the jobs endpoint returned no jobs, confirming no runner had started the workflow. The Android workflow's lightweight `android-scope` job must still be scheduled for docs-only PRs to publish the ruleset-required check contexts. This is a runner-queue/scheduling delay, not a Gradle failure. Do not cancel or re-run merely to clear the queue.
 - PR #746 targets PR #745's feature branch rather than `main`. Since Web/Android workflows trigger only for PRs targeting `main`, no PR workflow run is expected for #746 in its current stacked configuration. After #745 merges, reconcile #746's base and require fresh exact-head CI.
 - Vercel commit status for main is success, but this does not prove authenticated production health. Cloud Run image smoke likewise does not prove deployment.
-- Current open implementation PRs are #745 and #746. PR #744 is merged. Current open issue count remains 13. Production remains HOLD under #110.
+- PR #745 merged at `a344a9fe5a97a1dd03f5d7dcb384ad3b016ca21b`. PR #746 was closed as superseded; its consumer-only delta was recreated directly from main as PR #748. Current open implementation PR: #748. Open issue count remains 13. Production remains HOLD under #110.
 
 ## Historical PR-head and post-merge reconciliation — pre-PR #741 merge (25 December 2026)
 
@@ -213,3 +213,12 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - Current open PR inventory: **1 — #741** (`docs: reconcile post-merge repository audit after PRs 739 and 740`), based on the canonical main SHA above. The exact current head must be read from GitHub rather than copied from a prior checkpoint.
 - Latest observed PR-head Web/TypeScript workflow completed successfully; the Android workflow was still pending at the last poll. Do not merge until the Android workflow reaches a terminal successful conclusion and all required exact-head checks are reviewed. Android jobs skipped by path filters are not device acceptance.
 - The PR's continuation audit and Actions history were corrected to distinguish the earlier zero-open-PR snapshot from the current one-open-PR inventory. Production remains **HOLD** under #110.
+
+
+## Live follow-up — after PR #745 merge and PR #748 creation (25 December 2026, 08:00 WIB)
+
+- PR #745 was marked ready after exact-head validation and squash-merged to canonical main as `a344a9fe5a97a1dd03f5d7dcb384ad3b016ca21b`. Its facade re-exports the existing Loomis/constructive drawing, craniofacial anatomy and humanoid generation owners; it does not combine their implementation bodies into one oversized file or create a second runtime.
+- PR #745 exact-head Web/TypeScript run [51694695310](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695310) passed all listed Node 22/24/26, CodeQL and Dependency Review jobs. Android workflow [51694695316](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695316) passed `android-scope`; native build, instrumentation and API 21 jobs were skipped because no Android files changed. Cloud Run image smoke [51694695358](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695358) passed; deployment job was skipped.
+- PR #746 was closed as superseded. Its stacked feature branch was divergent after #745 squash merge and GitHub reported it not mergeable. The exact incremental three-file change was reconstructed on the new mainline in PR #748; compare confirms three files only: facade export additions, panel import switch, and regression assertions.
+- PR #748 exact head `46655ea9e4e651426788aa2a04fc4888c7d4f1a3` is open/draft and directly based on main `a344a9fe5a97a1dd03f5d7dcb384ad3b016ca21b`. Web, Android and Cloud Run workflows [51698275322](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698275322), [51698275293](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698275293), and [51698275259](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698275259) were queued at the audit observation; no pass is claimed.
+- PR #747's latest documentation head `6815e5f6379a54bd9ac8bb11012017fbd9425b9c` still had Android pending with no jobs assigned; Web CI was in progress. This is runner scheduling before job execution. The docs-only Android scope gate remains necessary to publish required check contexts.
