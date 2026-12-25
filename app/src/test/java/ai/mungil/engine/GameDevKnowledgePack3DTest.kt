@@ -73,6 +73,23 @@ class GameDevKnowledgePack3DTest {
         assertTrue(data.any { it.record.id == "ai-data-asset-pipeline" })
     }
 
+
+    @Test fun retrievesMultimodalSkillsFromIndonesianQueries() {
+        val ai = LocalAiCore()
+        assertTrue(ai.retrieve("gambar tekstur sprite transparansi atlas validasi berkas", 8)
+            .any { it.record.id == "ai-image-artifact-qa" })
+        assertTrue(ai.retrieve("karakter delapan arah sudut kamera perspektif kerangka", 8)
+            .any { it.record.id == "ai-character-eight-direction" })
+        assertTrue(ai.retrieve("anatomi wajah proporsi tubuh fotorealistis loomis", 8)
+            .any { it.record.id == "ai-photoreal-character-construction" })
+        assertTrue(ai.retrieve("adegan prosedural lingkungan latar medan parallax", 8)
+            .any { it.record.id == "ai-procedural-game-scene" })
+        assertTrue(ai.retrieve("suara musik efek suara ambien irama", 8)
+            .any { it.record.id == "ai-audio-asset-production" })
+        assertTrue(ai.retrieve("ai lokal pembelajaran memori perbaikan mandiri bukti", 8)
+            .any { it.record.id == "ai-local-learning-repair" })
+    }
+
     @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
         val ai = LocalAiCore()
         val context = ai.buildKnowledgeContext("shader material GLES3", 5, 1_024)
