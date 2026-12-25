@@ -87,3 +87,22 @@ Issue #328 remains OPEN/PARTIAL. Correction from a deeper current-main source re
 The owner's supplied GenQ archive and the separately inspected public reference repository are distinct provenance sources. The user's explicit ownership/permission for their supplied GenQ project supports integration of that archive into existing Mungil owners; it does not grant a reuse license for unrelated third-party repositories, assets, weights or dependencies. Conversely, the public reference repository's missing root license must not be used to imply that the user's own supplied GenQ source is unlicensed.
 
 The 70-entry owner-provided archive remains recorded as selectively assimilated into canonical owners; the later 61-file archive was design-reviewed only. A complete file-by-file mapping of the current AI Studio workspace/push history to the current mainline remains outstanding. Preserve source provenance and review static artifacts, runtime references, licenses and secrets before claiming the audit complete. Issue #445 remains OPEN/PARTIAL.
+
+
+## Live continuation correction — after PR #748 merge (25 December 2026)
+
+- Canonical `main` is `a43c7b002fe832bfeb368c8db1938dcc37cb56e9`, the squash merge of PR #748. Earlier live-status paragraphs in this dated audit that name `e69c1cba...`, describe PR #748 as open, or say PR #747 Android is pending are historical snapshots and are superseded by this section.
+- PR #745 and #748 are merged; PR #746 is closed as superseded. PR #747 remains an open draft documentation PR, but its branch is two commits behind current main and is non-mergeable; use a replacement branch based on current main.
+- PR #747 exact head `5825887380a47d6dd4e34fb1552306b0f5eaceea`: Web/TypeScript run #51698356650 and Android workflow #51698356662 both completed successfully. Android workflow success is scope-level for this documentation-only change; native build, instrumentation and API 21 child jobs are not evidence from this run.
+- GenQ provenance, human-character facade and consumer migration are merged. The facade is a single public entrypoint, not a second drawing or humanoid runtime.
+- Issue #670 remains open: Studio on-device GGUF management, real GGUF inference, offline/no-network proof, cancellation/OOM/lifecycle recovery and low-end API 21+ profiling are still unaccepted.
+- Issue #110 remains OPEN / PARTIAL; production remains HOLD. No deployment, secret, physical-device or real-model inference claim is made.
+
+
+## Live status correction — PR #749/#750 (25 December 2026)
+
+- PR #747 was closed as superseded (not merged). PR #749 is the replacement documentation reconciliation based on main `a43c7b002fe832bfeb368c8db1938dcc37cb56e9`; exact-head Web/TypeScript and Android workflows passed. Android native build, instrumentation and API 21 jobs were skipped because the diff is documentation-only.
+- PR #750 adds the Studio Android consumer for the existing private GGUF store/downloader and canonical llama.cpp JNI coordinator. It adds SAF import, HTTPS download/progress, model catalog, load/warm-up benchmark, unload/delete and bounded local inference. It does not add another runtime, registry or cloud fallback.
+- PR #750 exact-head Web/TypeScript CI passed. Android scope passed; native Android build and instrumentation jobs are queued at the last poll. No model/device acceptance is claimed.
+- #670 remains open pending real GGUF inference, offline/no-network tests, cancellation/OOM/lifecycle recovery and physical low-end API 21+ profiling. Prompt-to-validated-GameSpec-to-playtest integration remains follow-up work.
+- #110 remains OPEN/PARTIAL and production remains HOLD.
