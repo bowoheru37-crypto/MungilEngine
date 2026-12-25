@@ -216,6 +216,19 @@ test('identical prompts with different salts yield unique prompts, signatures, a
   const sp2 = generateProceduralSpriteAsset({ prompt, styleId: 'anime', seed: 2026, salt: 2 });
   assert.notEqual(sp1.variationSignature, sp2.variationSignature);
   assert.notEqual(sp1.dataUrl, sp2.dataUrl);
+  assert.match(sp1.forgedAsset.prompt, /CREATIVE VARIATION DIRECTION:/);
+  assert.match(sp2.forgedAsset.prompt, /CREATIVE VARIATION DIRECTION:/);
+  assert.notEqual(sp1.forgedAsset.prompt, sp2.forgedAsset.prompt);
+
+  const distinctPromptSprite = generateProceduralSpriteAsset({
+    prompt: 'Ancient moss-covered stone golem carrying a basalt hammer',
+    styleId: 'anime',
+    seed: 2026,
+    salt: 1,
+  });
+  assert.match(distinctPromptSprite.forgedAsset.prompt, /stone golem/i);
+  assert.notEqual(sp1.variationSignature, distinctPromptSprite.variationSignature);
+  assert.notEqual(sp1.dataUrl, distinctPromptSprite.dataUrl);
 
   const t1 = generateProceduralTextureAsset({ prompt: 'Mossy stone temple tiles', styleId: 'anime', seed: 2026, salt: 1, size: 64 });
   const t2 = generateProceduralTextureAsset({ prompt: 'Mossy stone temple tiles', styleId: 'anime', seed: 2026, salt: 2, size: 64 });
