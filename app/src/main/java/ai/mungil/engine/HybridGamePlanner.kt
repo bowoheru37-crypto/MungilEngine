@@ -13,7 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-enum class HybridPlanSource { OFFLINE_TIER_0, OFFLINE_TIER_0_LM_STUDIO }
+enum class HybridPlanSource { OFFLINE_TIER_0, OFFLINE_TIER_0_LM_STUDIO, OFFLINE_TIER_0_LOCAL_GGUF }
 
 data class GamePlanEnhancement(
     val summary: String,
@@ -29,8 +29,8 @@ data class HybridGamePlanResult(
 )
 
 /**
- * Tier 0 remains authoritative. LM Studio can add a small, validated review
- * payload only after explicit opt-in; it cannot mutate the canonical GameSpec
+ * Tier 0 remains authoritative. An explicitly selected model provider can add
+ * a small, validated review payload; it cannot mutate the canonical GameSpec
  * or execute tools, code, exports, or file operations.
  */
 class HybridGamePlanner(
@@ -41,7 +41,8 @@ class HybridGamePlanner(
     suspend fun createPlan(
         prompt: String,
         provider: StructuredAiProvider? = null,
-        enableModelEnhancement: Boolean = false
+        enableModelEnhancement: Boolean = false,
+        enhancementSource: HybridPlanSource = HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO
     ): HybridGamePlanResult {
         val spec = localAiCore.parsePrompt(prompt)
         val tasks = localAiCore.plan(spec)
@@ -106,13 +107,13 @@ class HybridGamePlanner(
                 ?: return HybridGamePlanResult(
                     spec = spec,
                     tasks = tasks,
-                    warning = "LM_STUDIO_INVALID_ENHANCEMENT"
+                    warning = "MODEL_ENHANCEMENT_INVALID"
                 )
             HybridGamePlanResult(
                 spec = spec,
                 tasks = tasks,
                 enhancement = enhancement,
-                source = HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO
+                source = enhancementSource
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -120,7 +121,7 @@ class HybridGamePlanner(
             HybridGamePlanResult(
                 spec = spec,
                 tasks = tasks,
-                warning = "LM_STUDIO_UNAVAILABLE"
+                warning = "MODEL_ENHANCEMENT_UNAVAILABLE"
             )
         }
     }

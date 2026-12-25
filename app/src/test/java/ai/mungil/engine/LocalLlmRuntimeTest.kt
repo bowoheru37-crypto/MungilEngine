@@ -150,4 +150,38 @@ class LocalLlmRuntimeTest {
         }
     }
 
+    @Test
+    fun failedWarmupClosesBackendExactlyOnceWhenNativeAllocationFails() = runBlocking {
+        val backend = ThrowingWarmupBackend(OutOfMemoryError("simulated native allocation failure"))
+        val coordinator = LocalLlmCoordinator(backend, "oom-model")
+        try {
+            coordinator.warmUpAndCloseOnFailure()
+            throw AssertionError("Expected simulated allocation failure")
+        } catch (_: OutOfMemoryError) {
+            assertEquals(1, backend.closeCalls)
+            assertEquals(LocalLlmState.DISABLED, coordinator.state)
+        }
+    }
+
+    @Test
+    fun cancelledWarmupClosesBackendExactlyOnceBeforePropagatingCancellation() = runBlocking {
+        val backend = ThrowingWarmupBackend(kotlinx.coroutines.CancellationException("simulated decode cancellation"))
+        val coordinator = LocalLlmCoordinator(backend, "cancelled-model")
+        try {
+            coordinator.warmUpAndCloseOnFailure()
+            throw AssertionError("Expected cancellation")
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            assertEquals(1, backend.closeCalls)
+            assertEquals(LocalLlmState.DISABLED, coordinator.state)
+        }
+    }
+
+    private class ThrowingWarmupBackend(private val failure: Throwable) : LocalLlmBackend {
+        override val id = "throwing-warmup"
+        var closeCalls = 0
+        override suspend fun probe() = true
+        override suspend fun generate(request: LocalLlmRequest): String = throw failure
+        override suspend fun close() { closeCalls++ }
+    }
+
 }
