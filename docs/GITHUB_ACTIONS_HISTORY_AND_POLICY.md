@@ -1,8 +1,17 @@
 # Current audit checkpoint — 25 December 2026
 
-**Canonical main:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` (PR #740 squash merge).
+**Canonical main:** `e69c1cbaee3ee03897d45d3ff4bde64656ffbea8` (PR #744 squash merge).
 
-## Latest PR-head and post-merge reconciliation — 25 December 2026
+## Current push and pull-request workflow reconciliation — 25 December 2026
+
+- Main push Web/TypeScript [51697052770](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697052770) was in progress for exact SHA `e69c1cbaee3ee03897d45d3ff4bde64656ffbea8` at this checkpoint. Android workflow [51697052742](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697052742) completed successfully with Android scope passed; native build, instrumentation and API 21 jobs were skipped by path filters. Vercel status is success but is not an authenticated production health check.
+- PR #744 merged at `e69c1cbaee3ee03897d45d3ff4bde64656ffbea8`; its exact-head Web [51693907516](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51693907516) and Android workflow [51693907549](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51693907549) passed. Android native/instrumentation/API 21 jobs were skipped.
+- PR #745 exact head `82c5d9f2347201d34bfcaa5ff2fa6ce7d1232f18`: Web [51694695310](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695310), Android workflow [51694695316](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695316), and Cloud Run image build/smoke [51694695358](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695358) passed. Android native/API 21 jobs and actual Cloud Run deployment were skipped.
+- PR #746 current head `05bf27a12e29072ae97c03ac3b14aa005a1ca835` has no pull-request workflow run returned. A Gradle dependency-submission event is not a substitute for exact-head Web/Android CI.
+- Vercel commit status for main is success, but this does not prove authenticated production health. Cloud Run image smoke likewise does not prove deployment.
+- Current open implementation PRs are #745 and #746. PR #744 is merged. Current open issue count remains 13. Production remains HOLD under #110.
+
+## Historical PR-head and post-merge reconciliation — pre-PR #741 merge (25 December 2026)
 
 - PR #739 merged at `bfafb080fa0962cc81120e9b4d094f7405fd0318`. Exact-head Web run [51678468985](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468985), Android workflow [51678468962](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468962), and Cloud Run workflow [51678468993](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468993) completed successfully.
 - PR #740 merged at `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. Exact-head Web run [51678830179](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830179) and Android workflow [51678830246](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830246) completed successfully.

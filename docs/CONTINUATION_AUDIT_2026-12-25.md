@@ -2,11 +2,17 @@
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Audited main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
-**Documentation PR:** [#741 — open](https://github.com/bowoheru37-crypto/MungilEngine/pull/741)  
-**PR head:** mutable; use the live head SHA on [PR #741](https://github.com/bowoheru37-crypto/MungilEngine/pull/741) when checking CI. Do not treat a previously recorded PR-head SHA as current after another commit is pushed.
+**Live main SHA at this continuation:** `e69c1cbaee3ee03897d45d3ff4bde64656ffbea8`  
+**Latest merged change:** PR #744, GenQ implementation provenance map.  
+**Current open implementation PRs:** #745 and #746. PR #744 is merged.  
+**Current open issues:** 13 — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445 and #670.
 
-## Current repository state
+This file records dated audit evidence. The live PR/issue/CI/release inventory belongs to [ROADMAP_AND_STATUS.md](ROADMAP_AND_STATUS.md); older SHA values and inventories below are historical checkpoints, not current state.
+
+## Historical inventory snapshot — pre-PR #741 merge
+
+The following inventory and workflow statements record the earlier audit checkpoint before PR #741 was merged. They are retained as history and are superseded by the live follow-up at the end of this file.
+
 
 - Open PRs: **1 — #741** (documentation reconciliation; mergeable at last check; exact-head CI running).
 - Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
@@ -87,3 +93,24 @@ Issue #328 remains OPEN/PARTIAL. Correction from a deeper current-main source re
 The owner's supplied GenQ archive and the separately inspected public reference repository are distinct provenance sources. The user's explicit ownership/permission for their supplied GenQ project supports integration of that archive into existing Mungil owners; it does not grant a reuse license for unrelated third-party repositories, assets, weights or dependencies. Conversely, the public reference repository's missing root license must not be used to imply that the user's own supplied GenQ source is unlicensed.
 
 The 70-entry owner-provided archive remains recorded as selectively assimilated into canonical owners; the later 61-file archive was design-reviewed only. A complete file-by-file mapping of the current AI Studio workspace/push history to the current mainline remains outstanding. Preserve source provenance and review static artifacts, runtime references, licenses and secrets before claiming the audit complete. Issue #445 remains OPEN/PARTIAL.
+
+## Historical follow-up — after PR #743 merge, before PR #744 merge (25 December 2026)
+
+- Canonical `main`: `10e492aaf03c4e36626497a28efc844349c934a0`, commit `docs: record post-merge PR 742 security audit (#743)`.
+- PR #741, #742 and #743 are merged. #742 atomically advances Firebase revocation watermarks using Redis Lua to avoid concurrent read/modify/write regression. Its tests are adapter-backed; real two-process Upstash acceptance remains open.
+- Current open PR inventory: #744 (GenQ commit provenance, ready for review), #745 (human-character facade, draft), and #746 (facade consumer migration, draft and stacked on #745). #746 must not merge before #745.
+- Main push Web/TypeScript [51693772562](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51693772562) and Android workflow [51693772765](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51693772765) completed successfully. Android native build, instrumentation and API 21 jobs were skipped; the workflow-level result is not physical-device acceptance.
+- PR #744 exact-head Web/Android runs [51693907516](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51693907516) and [51693907549](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51693907549) completed successfully; Android native/API 21 jobs were skipped.
+- PR #745 exact-head Web, Android workflow and Cloud Run container smoke runs [51694695310](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695310), [51694695316](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695316), and [51694695358](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51694695358) completed successfully. Android native/API 21 jobs and actual Cloud Run deployment were skipped.
+- PR #746 current head `05bf27a12e29072ae97c03ac3b14aa005a1ca835` had no pull-request workflow run returned at this audit point. Recheck exact-head CI before readiness or merge.
+- Issue #110 remains OPEN/PARTIAL and production remains HOLD. Issue #670 remains open until real GGUF inference, decode cancellation, OOM/unload recovery, airplane-mode operation and physical low-end API 21+ profiling pass. Issue #382 remains open until target-specific artifact verification and a playable prompt-to-game path are demonstrated.
+
+## Live follow-up — after PR #744 merge (25 December 2026)
+
+- Canonical `main`: `e69c1cbaee3ee03897d45d3ff4bde64656ffbea8`, squash merge of PR #744, `docs(ai): trace GenQ assimilation to canonical commits`.
+- PR #744 is merged. Its commit map records GenQ BM25 knowledge ranking, Loomis constructive math, Pixi atlas adapter/creative variation, spatial WAV/SFX and approved local-generator memory against canonical owners and regression tests. It explicitly does not claim artist-grade quality, cross-host audio parity, complete AI Studio push-history or neural inference.
+- Current open implementation PRs: #745 (human-character construction facade) and #746 (consumer migration stacked on #745). PR #746 remains blocked behind #745 and must be rechecked after its base is reconciled.
+- Main push Web/TypeScript run [51697052770](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697052770) was still in progress at this checkpoint. Android workflow [51697052742](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697052742) completed successfully with Android scope passed; native build/instrumentation/API 21 jobs were skipped on the docs-only path.
+- Vercel reports a successful commit status; no authenticated production health is inferred from that status.
+- Issue #110 remains OPEN/PARTIAL and production remains HOLD. Issue #670's native GGUF foundations are implemented, but the Compose/ViewModel on-device model management consumer, real GGUF inference, cancellation/OOM recovery, airplane-mode behavior and low-memory API 21+ device profiling remain unaccepted.
+
