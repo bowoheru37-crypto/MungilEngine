@@ -22,6 +22,20 @@ The following targeted fixes are merged:
 
 The PR heads passed Web 22/24/26, CodeQL language analyzers, Dependency Review and Cloud Run smoke checks. These changes close prompt-conditioning gaps but do not prove perceptual diversity, provider quality parity or photorealistic synthesis. The local-fast-raster renderer remains a bounded procedural rasterizer, not a neural diffusion model. A fresh interactive run must receive a new run ID; exact replay of the same logical run remains deterministic by design.
 
+### Deterministic run identity and image-forge regression — 25 December 2026
+
+PR #762 closes a concrete hand-off gap in the existing local Image Forge. The Forge already derived a run salt and used it for concept diversification, but it did not pass that same salt into `ProceduralSpriteDrawingEngine.generate`. The latter therefore allocated another salt when constructing the multi-pass prompt, so repeating an explicit logical run could produce different pixels. The fix passes the original base seed and exact uint32 variation salt through the canonical generator; it disables history-dependent recent-repeat mutation for explicitly identified runs. A new interactive run still receives a fresh non-repeating salt from the existing entropy owner.
+
+Regression coverage verifies:
+- Same prompt + seed + salt produces bit-exact RGBA replay, including a non-zero salt.
+- Different semantic prompts with pinned seed/salt change actual RGBA output.
+- Same prompt and seed with different run salts change actual RGBA output and variation signatures.
+- Seed/salt mixing uses explicit uint32 arithmetic for stable cross-runtime behavior.
+
+Exact-head Web/TypeScript CI on commit `94054b03af5621b4103fe52cfabc9082a720dba8` passed Node 22/24/26, configured CodeQL analyzers, and Dependency Review; the Cloud Run image build/smoke passed. A follow-up commit adds direct uint32-mixing assertions and is separately revalidated. Android CI is scope-skipped/cancelled for this web-only change and is not counted as an Android pass.
+
+**Evidence boundary:** pixel inequality proves that two deterministic raster outputs differ; it does not prove meaningful perceptual diversity, realistic anatomy, neural diffusion, premium-provider quality parity, or a playable asset. The local renderer remains a procedural raster fallback. Add image similarity / human-review gates and provider-backed byte-level benchmarks before making any stronger visual-quality claim.
+
 ## 2. Current implementation baseline
 
 The canonical template source currently exposes profiles for:
