@@ -452,6 +452,8 @@ test('image forge is replay-stable for a pinned run and prompt-sensitive across 
   assert.notDeepEqual(forestVariantA.rgba, forestVariantB.rgba, 'new run salts must produce distinct pixels for the same prompt');
   assert.notEqual(forestVariantA.variantSignature, forestVariantB.variantSignature);
   assert.notDeepEqual(ocean.rgba, forestFirst.rgba, 'different semantic prompts must change generated image pixels');
+  assert.equal(forestVariantA.seed, Math.imul(1, 2654435761) >>> 0, 'run salt must use exact uint32 seed mixing');
+  assert.equal(forestVariantB.seed, Math.imul(2, 2654435761) >>> 0, 'distinct run salts must produce distinct mixed seeds');
   assert.equal(forestFirst.rgba.length, 64 * 64 * 4);
   assert.equal(ocean.rgba.length, 64 * 64 * 4);
 });
