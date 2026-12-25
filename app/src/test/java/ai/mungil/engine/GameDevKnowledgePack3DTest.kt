@@ -73,6 +73,29 @@ class GameDevKnowledgePack3DTest {
         assertTrue(data.any { it.record.id == "ai-data-asset-pipeline" })
     }
 
+    @Test fun localAiCoreLoadsOnlyExplicitlyApprovedLearningMetadata() {
+        val approved = KnowledgeRecord(
+            id = "approved-aaaaaaaaaaaaaaaaaaaaaaaa",
+            domain = "approved-game-design",
+            title = "User-approved game design pattern",
+            body = "User-approved validated puzzle game design pattern for an isometric Android game.",
+            source = "user-approved-local-learning",
+            license = "user-approved",
+            version = "1",
+            tags = setOf("puzzle", "android", "isometric")
+        )
+        val unapproved = approved.copy(
+            id = "approved-bbbbbbbbbbbbbbbbbbbbbbbb",
+            source = "raw-model-output"
+        )
+        val ai = LocalAiCore(approvedLearning = listOf(approved, unapproved))
+        val hits = ai.retrieve("approved validated puzzle game design pattern isometric Android", 10)
+
+        assertTrue(hits.any { it.record.id == approved.id })
+        assertFalse(hits.any { it.record.id == unapproved.id })
+        assertFalse(runCatching { ai.addApprovedLearningRecord(unapproved) }.isSuccess)
+    }
+
     @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
         val ai = LocalAiCore()
         val context = ai.buildKnowledgeContext("shader material GLES3", 5, 1_024)
