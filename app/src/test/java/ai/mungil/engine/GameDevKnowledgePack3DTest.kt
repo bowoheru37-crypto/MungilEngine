@@ -12,7 +12,7 @@ class GameDevKnowledgePack3DTest {
             "prompt-engineering", "image-generation", "character-art", "procedural", "audio-pipeline",
             "local-ai", "source-code", "ui-assets"
         )))
-        assertTrue(GameDevKnowledgePack3D.records.size >= 18)
+        assertTrue(GameDevKnowledgePack3D.records.size >= 37)
         assertEquals(GameDevKnowledgePack3D.records.size, GameDevKnowledgePack3D.records.map { it.id }.toSet().size)
     }
 
