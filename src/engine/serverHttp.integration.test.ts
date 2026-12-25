@@ -93,6 +93,38 @@ after(async () => {
   fs.rmSync(testLogsDir, { recursive: true, force: true });
 });
 
+test('strict offline-only mode blocks direct Gemini image, music, video, game and decision endpoints', async () => {
+  const previous = process.env.MUNGIL_AI_OFFLINE_ONLY;
+  process.env.MUNGIL_AI_OFFLINE_ONLY = 'true';
+  try {
+    const cases: Array<{ method: 'POST' | 'GET'; path: string }> = [
+      { method: 'POST', path: '/api/ai/guide' },
+      { method: 'POST', path: '/api/ai/generate-game' },
+      { method: 'POST', path: '/api/ai/decisions' },
+      { method: 'POST', path: '/api/ai/music' },
+      { method: 'POST', path: '/api/ai/video' },
+      { method: 'POST', path: '/api/ai/playable-world/session' },
+      { method: 'GET', path: '/api/ai/video/jobs/not-a-real-job' },
+      { method: 'POST', path: '/api/ai/video/jobs/not-a-real-job/cancel' },
+      { method: 'POST', path: '/api/images/gemini' },
+      { method: 'POST', path: '/api/ai/web/search' },
+    ];
+    for (const item of cases) {
+      const response = await fetch(`${baseUrl}${item.path}`, {
+        method: item.method,
+        headers: item.method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+        body: item.method === 'POST' ? '{}' : undefined,
+      });
+      assert.equal(response.status, 503, item.method + ' ' + item.path);
+      const body = await response.json() as { code?: string };
+      assert.equal(body.code, 'OFFLINE_ONLY_REMOTE_PROVIDER_DISABLED', item.method + ' ' + item.path);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.MUNGIL_AI_OFFLINE_ONLY;
+    else process.env.MUNGIL_AI_OFFLINE_ONLY = previous;
+  }
+});
+
 test('serverless app factory serves health without exposing provider configuration', async () => {
   const response = await fetch(`${baseUrl}/api/health`);
   assert.equal(response.status, 200);
