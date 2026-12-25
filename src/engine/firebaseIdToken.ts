@@ -267,7 +267,14 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
     const raw = await this.execCommand<string | number | null>(['GET', this.storageKey(uid)]);
     if (raw === null || raw === undefined) return null;
     const num = typeof raw === 'number' ? raw : Number(String(raw).trim());
-    return Number.isSafeInteger(num) && num >= 0 ? num : null;
+    if (!Number.isSafeInteger(num) || num < 0) {
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_REVOCATION_UNAVAILABLE',
+        'Firebase revocation backend returned an invalid stored watermark.',
+        503,
+      );
+    }
+    return num;
   }
 
   async revokeSessionsAtSec(uid: string, revokedAtSec: number): Promise<void> {
