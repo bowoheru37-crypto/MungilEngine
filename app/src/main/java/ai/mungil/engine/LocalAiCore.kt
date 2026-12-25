@@ -98,8 +98,21 @@ class LocalAiCore(
                 record.body + "\n"
             val remaining = maxChars - output.length
             if (remaining <= 0) break
-            output.append(block.take(remaining))
-            if (block.length > remaining) break
+            if (block.length > remaining) {
+                val truncationMarker = "\n[context truncated]\n"
+                val contentBudget = (remaining - truncationMarker.length).coerceAtLeast(0)
+                if (contentBudget > 0) {
+                    val safeLength = if (
+                        contentBudget < block.length &&
+                        Character.isHighSurrogate(block[contentBudget - 1]) &&
+                        Character.isLowSurrogate(block[contentBudget])
+                    ) contentBudget - 1 else contentBudget
+                    if (safeLength > 0) output.append(block, 0, safeLength)
+                }
+                if (output.length + truncationMarker.length <= maxChars) output.append(truncationMarker)
+                break
+            }
+            output.append(block)
         }
         return output.toString()
     }
