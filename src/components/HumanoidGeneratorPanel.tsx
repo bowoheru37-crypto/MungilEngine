@@ -120,6 +120,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     fill.position.set(-4, 2, -3);
     scene.add(fill);
     const floor = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), new THREE.MeshStandardMaterial({ color: 0x263347, roughness: 0.95 }));
+    floor.name = 'HumanoidPreviewFloor';
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.015;
     scene.add(floor);
@@ -341,9 +342,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     const previousFloor = scene.getObjectByName('HumanoidPreviewFloor');
     const previousFloorVisible = previousFloor?.visible ?? true;
     const previousTurntableYaw = previewRoot.rotation.y;
-    const wasPlaying = animationPlaying;
-    mixerRef.current?.stopAllAction();
-    resetHumanoidRestPose(asset);
+    // The preview RAF loop is frozen by coverageExportingRef; leave the mixer
+    // untouched so both playing and paused animation poses are restored exactly.
     scene.background = null;
     if (previousFloor) previousFloor.visible = false;
 
@@ -425,16 +425,6 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       if (previousFloor) previousFloor.visible = previousFloorVisible;
       previewRoot.rotation.y = previousTurntableYaw;
       coverageExportingRef.current = false;
-      if (mountedRef.current && wasPlaying) {
-        const selectedClip = asset.animations.find((clip) => clip.name === selectedAnimation) ?? asset.animations[0];
-        if (selectedClip) {
-          const action = mixerRef.current?.clipAction(selectedClip);
-          action?.reset();
-          action?.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
-          action?.clampWhenFinished = !animationLoop;
-          action?.play();
-        }
-      }
       if (mountedRef.current) setBusy(false);
     }
   };
