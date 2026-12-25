@@ -17,6 +17,24 @@ PR #750 is now merged. The existing Studio Agent UI is connected to the same pri
 
 Adopt a model-file-first, offline-first architecture. A user installs the MungilEngine runner, downloads or imports one compatible model artifact while online, and can then use local inference without an account, API key, cloud provider, or network connection. The model file is not bundled into the APK, repository, or web deployment.
 
+## Prompt and generator responsibility boundaries
+
+The canonical prompt-to-playable lifecycle and its release gates remain owned by `PROMPT_GENERATOR_MATURITY_STANDARD.md`; this section assigns execution responsibilities without creating a second orchestrator or modality contract.
+
+| Execution tier | Owns | Must not claim |
+|---|---|---|
+| Tier-0 deterministic planning | Prompt intake, immutable source provenance, GameSpec validation, task graph, seed/replay policy, deterministic fallback and capability checks. | Open-ended reasoning or neural media quality. |
+| Offline local LLM (GGUF) | Bounded concept review, prompt refinement, structured proposals, code/design assistance and retrieval-grounded suggestions through the existing coordinator. | Image diffusion, video synthesis, audio synthesis or 3D mesh generation unless a separately verified model/runtime explicitly advertises and passes that modality. |
+| Offline procedural generators | Fast, bounded, reproducible sprites, geometry, scene layouts, materials, audio waveforms and other assets implemented by the existing canonical generators. | Learned photorealism, provider-grade semantic fidelity or outputs outside the generator's implemented grammar. |
+| Optional local modality model | Only the modalities, formats, reference inputs and dimensions proven by its model manifest, adapter and device benchmark. | Capability inferred from a model name, generic LLM support or a successful model load alone. |
+| Optional hosted modality provider | Higher-capability image, video, audio, voice or 3D generation through the existing provider router and the matching adapter. | Silent use, hidden billing, unsupported formats, or successful artifacts based only on a task ID/URL/metadata. |
+
+All tiers return through the same production task graph, artifact byte verification, modality validators, asset registry, journal and approval flow. A fallback must preserve the requested modality and disclose its actual tier; never replace an image with text, video with a still, audio with a descriptor, or a 3D model with a prompt and call the task complete.
+
+A new unpinned interactive run receives fresh creative entropy; an explicit seed/run identity must replay exactly. Randomness may explore only unlocked creative dimensions. Prompt, identity, camera/projection, style, palette, target format and gameplay constraints remain authoritative. A changed checksum or asset ID proves identity separation only; semantic diversity requires comparing decoded outputs against the source brief and a modality-specific evaluation corpus.
+
+Persistent learning is a separate, consented lifecycle: store only bounded, allowlisted summaries of independently verified outcomes, with provenance and evaluator version; require explicit approval before promotion; ignore replayed observations; and retain rollback/expiry controls. Local knowledge retrieval, local model inference and procedural generation are separate capabilities, not interchangeable names for "self-learning".
+
 The Android app now contains `LlamaCppJniBackend.kt` for in-process GGUF inference through the existing `LocalLlmBackend` / `LocalLlmCoordinator`; the separate `LocalLlmRuntime.kt` remains a bounded loopback adapter for an independently running llama.cpp server. The native code path is merged, but real model load/generation and physical-device acceptance are not yet proven. LM Studio and Ollama remain optional server adapters, not substitutes for the on-device runtime.
 
 ## Reuse and upstream adoption
