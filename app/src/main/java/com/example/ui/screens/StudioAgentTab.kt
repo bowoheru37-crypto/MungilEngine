@@ -381,9 +381,11 @@ fun StudioAgentTab(
                                     )
                                     Button(
                                         onClick = { viewModel.saveCurrentLocalGgufPatternToLocalMemory() },
-                                        enabled = !gguf.busy,
+                                        enabled = !gguf.busy && !gguf.approvedLearningSaving,
                                         modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_save_learning")
-                                    ) { Text("Setujui & simpan pola ke memori lokal") }
+                                    ) {
+                                        Text(if (gguf.approvedLearningSaving) "Menyimpan pola..." else "Setujui & simpan pola ke memori lokal")
+                                    }
                                     Text(
                                         "Hanya metadata desain tervalidasi dan fingerprint yang disimpan; prompt mentah dan respons model tidak disimpan.",
                                         style = MaterialTheme.typography.labelSmall,
