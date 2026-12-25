@@ -19,8 +19,13 @@ export {
 } from './humanoidAnatomy.ts';
 
 export {
+  autoRigHumanoidMesh,
+  exportHumanoidGlb,
   generateHumanoidAsset,
   generateHumanoidAsset as createHumanCharacter,
+  generateHumanoidLodSet,
+  resetHumanoidRestPose,
+  retargetHumanoidClip,
   sampleHumanoidGestureCenterline,
   validateHumanoidAsset,
 } from './humanoidGenerator.ts';
