@@ -10,9 +10,9 @@ class GameDevKnowledgePack3DTest {
             "architecture", "rendering", "assets", "platform",
             "optimization", "gameplay", "network", "security", "skill", "npc-ai",
             "prompt-engineering", "image-generation", "character-art", "procedural", "audio-pipeline",
-            "local-ai", "source-code", "ui-assets"
+            "local-ai", "source-code", "ui-assets", "3d-assets", "video-generation", "data-assets"
         )))
-        assertTrue(GameDevKnowledgePack3D.records.size >= 37)
+        assertTrue(GameDevKnowledgePack3D.records.size >= 40)
         assertEquals(GameDevKnowledgePack3D.records.size, GameDevKnowledgePack3D.records.map { it.id }.toSet().size)
     }
 
@@ -62,6 +62,15 @@ class GameDevKnowledgePack3DTest {
 
         val ui = ai.retrieve("responsive HUD web touch safe area accessibility overlap layout", 8)
         assertTrue(ui.any { it.record.id == "ai-hud-web-assets" })
+
+        val model3d = ai.retrieve("GLB glTF accessors inverse bind matrices rig skin animation artifact validation", 10)
+        assertTrue(model3d.any { it.record.id == "ai-3d-model-artifact-qa" })
+
+        val video = ai.retrieve("video clip codec frame timestamp flicker A/V synchronization loop validation", 10)
+        assertTrue(video.any { it.record.id == "ai-video-asset-production" })
+
+        val data = ai.retrieve("JSON CSV schema stable identifiers migration checksum unsafe paths", 10)
+        assertTrue(data.any { it.record.id == "ai-data-asset-pipeline" })
     }
 
     @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
