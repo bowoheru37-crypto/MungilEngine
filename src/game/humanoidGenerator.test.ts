@@ -1720,6 +1720,7 @@ test('humanoid generator applies matching bounded gesture centerline offsets to 
 });
 
 test('canonical human-character facade exposes the shared eight-direction and camera-coverage pipeline', () => {
+  assert.deepEqual(humanCharacterFacade.HUMANOID_CAMERA_ELEVATION_PRESETS, [10, 25, 45]);
   assert.equal(humanCharacterFacade.buildHumanoidDirectionalCameraSet, buildHumanoidDirectionalCameraSet);
   assert.equal(humanCharacterFacade.buildHumanoidCameraCoverageSet, buildHumanoidCameraCoverageSet);
   assert.equal(humanCharacterFacade.renderHumanoidDirectionalViews, renderHumanoidDirectionalViews);
