@@ -1058,7 +1058,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { localLlmCoordinator?.close(); localLlmCoordinator = null }
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
             } catch (cancelled: CancellationException) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Proses unload dibatalkan.")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, statusMessage = "Proses unload dibatalkan.")) }
                 throw cancelled
             } catch (error: Exception) {
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, statusMessage = "Unload selesai dengan peringatan: ${error.message?.take(120) ?: "error"}")) }
