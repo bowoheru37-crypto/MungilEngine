@@ -60,10 +60,23 @@ class HybridGamePlannerTest {
     }
 
     @Test
+    fun recordsLocalGgufAsTheEnhancementSource() = runBlocking {
+        val result = HybridGamePlanner().createPlan(
+            "Buat game puzzle Android",
+            FakeProvider(),
+            enableModelEnhancement = true,
+            enhancementSource = HybridPlanSource.OFFLINE_TIER_0_LOCAL_GGUF
+        )
+        assertEquals(HybridPlanSource.OFFLINE_TIER_0_LOCAL_GGUF, result.source)
+        assertNotNull(result.enhancement)
+        assertEquals("puzzle", result.spec.genre)
+    }
+
+    @Test
     fun fallsBackToOfflineWhenProviderFails() = runBlocking {
         val result = HybridGamePlanner().createPlan("Buat puzzle", FakeProvider(failure = true), true)
         assertEquals(HybridPlanSource.OFFLINE_TIER_0, result.source)
-        assertEquals("LM_STUDIO_UNAVAILABLE", result.warning)
+        assertEquals("MODEL_ENHANCEMENT_UNAVAILABLE", result.warning)
         assertEquals("puzzle", result.spec.genre)
     }
 
@@ -77,7 +90,7 @@ class HybridGamePlannerTest {
         }
         val result = HybridGamePlanner().createPlan("Buat RPG", FakeProvider(invalid), true)
         assertNull(result.enhancement)
-        assertEquals("LM_STUDIO_INVALID_ENHANCEMENT", result.warning)
+        assertEquals("MODEL_ENHANCEMENT_INVALID", result.warning)
         assertEquals("rpg", result.spec.genre)
     }
     private fun capturedSystemPrompt(provider: FakeProvider): String =
