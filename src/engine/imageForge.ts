@@ -264,11 +264,17 @@ export function createForgedImageFromPrompt(input: {
     }
   }
 
-  const mpak7Key = `forge/img_${computeChecksum(`${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${ctx.ArtStyle}`).slice(0, 10)}.mpak7`;
+  // One content fingerprint owns both the public asset identity and its cache key.
+  // Including semantic prompt/style/variation prevents cross-prompt ID collisions
+  // when callers intentionally reuse a pinned seed and salt.
+  const assetFingerprint = computeChecksum(
+    `${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${ctx.ArtStyle}`
+  ).slice(0, 12);
+  const mpak7Key = `forge/img_${assetFingerprint}.mpak7`;
   assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), targetSize, targetSize);
 
   return {
-    id: `img_${effectiveSeed.toString(36)}`,
+    id: `img_${assetFingerprint}`,
     prompt: input.prompt,
     width: targetSize,
     height: targetSize,
