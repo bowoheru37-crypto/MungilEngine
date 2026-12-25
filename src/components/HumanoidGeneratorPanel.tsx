@@ -342,6 +342,9 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     const previousFloor = scene.getObjectByName('HumanoidPreviewFloor');
     const previousFloorVisible = previousFloor?.visible ?? true;
     const previousTurntableYaw = previewRoot.rotation.y;
+    // Normalize the parent turntable so all eight facing yaws use the canonical
+    // world frame; restore the user's preview orientation after the batch.
+    previewRoot.rotation.y = 0;
     // The preview RAF loop is frozen by coverageExportingRef; leave the mixer
     // untouched so both playing and paused animation poses are restored exactly.
     scene.background = null;
