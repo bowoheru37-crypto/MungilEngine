@@ -57,6 +57,7 @@ class HybridGamePlannerTest {
         assertEquals(1, result.enhancement?.suggestions?.size)
         assertTrue(capturedSystemPrompt(provider).contains("distinctive creative intent"))
         assertTrue(provider.capturedMessages[1].content.contains("canonical GameSpec JSON data"))
+        assertTrue(provider.capturedMessages[1].content.contains("MUNGIL LOCAL KNOWLEDGE"))
     }
 
     @Test
@@ -95,7 +96,7 @@ class HybridGamePlannerTest {
     }
 
     @Test
-    fun addsCuratedKnowledgeAsReferenceOnlyForLocalGgufReview() = runBlocking {
+    fun addsCuratedKnowledgeAsReferenceOnlyForLocalModelReview() = runBlocking {
         val provider = FakeProvider()
         val result = HybridGamePlanner().createPlan(
             "Buat game puzzle Android dengan kontrol sentuh",
