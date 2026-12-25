@@ -270,7 +270,7 @@ function detectLanguageHint(prompt: string): PromptLanguageHint {
 
 function explicitStyle(prompt: string): ArtStyleId | undefined {
   const rules: ReadonlyArray<[RegExp, ArtStyleId]> = [
-    [/\b(pixel.?art|pixel sprite)\b/i, 'pixel'],
+    [/\b(pixel.?art|pixel sprite|seni piksel|gambar piksel)\b/i, 'pixel'],
     [/\b(8.?bit|16.?bit|retro game)\b/i, 'retro'],
     [/\b(anime|manga|cel.?shad|chibi)\b/i, 'anime'],
     [/\b(clay|plasticine|stop.?motion)\b/i, 'clay'],
@@ -278,20 +278,20 @@ function explicitStyle(prompt: string): ArtStyleId | undefined {
     [/\b(dark fantasy|gothic)\b/i, 'dark'],
     [/\b(flat design|minimalist vector)\b/i, 'flat'],
     [/\b(vector art|cutout illustration)\b/i, 'vector'],
-    [/\b(watercolor|watercolour|gouache wash)\b/i, 'watercolor'],
-    [/\b(isometric)\b/i, 'isometric'],
+    [/\b(watercolor|watercolour|gouache wash|cat air|lukisan cat air)\b/i, 'watercolor'],
+    [/\b(isometric|isometrik)\b/i, 'isometric'],
     [/\b(raycast|doom.?like)\b/i, 'raycast'],
-    [/\b(photoreal|photo.?realistic|realistic 3d|pbr)\b/i, 'realistis'],
+    [/\b(photoreal|photo.?realistic|realistic 3d|pbr|photorealistic|fotorealistis|fotorealistik|realisme fotografis|render realistis|sangat realistis|seperti foto)\b/i, 'realistis'],
   ];
   return rules.find(([pattern]) => findPositiveRegexMatch(prompt, pattern) !== null)?.[1];
 }
 
 function explicitCamera(prompt: string): ArtCameraPreset | undefined {
   const rules: ReadonlyArray<[RegExp, ArtCameraPreset]> = [
-    [/\b(isometric)\b/i, 'isometric'],
-    [/\b(orthographic|front view|side view|profile view|tampak depan|tampak samping)\b/i, 'orthographic'],
+    [/\b(isometric|isometrik|proyeksi isometrik)\b/i, 'isometric'],
+    [/\b(orthographic|orthographic projection|ortografis|ortografik|proyeksi ortografik|front view|side view|profile view|top view|back view|rear view|tampak depan|tampak samping|tampak belakang|tampak atas|pandangan atas|pandangan samping|pandangan belakang)\b/i, 'orthographic'],
     [/\b(macro|close.?up|detail shot)\b/i, 'macro-detail'],
-    [/\b(full.?body|head.?to.?toe)\b/i, 'full-body'],
+    [/\b(full.?body|head.?to.?toe|whole body|seluruh tubuh|badan penuh|kepala sampai kaki)\b/i, 'full-body'],
     [/\b(portrait|bust|headshot)\b/i, 'portrait'],
     [/\b(wide.?shot|wide cinematic|panoram|establishing shot)\b/i, 'wide-cinematic'],
     [/\b(three.?quarter|3\/4 view)\b/i, 'three-quarter'],
@@ -333,7 +333,7 @@ function extractConstraints(prompt: string, requestedColors: readonly string[]):
     }
     if (seenExclusions.size >= 8) break;
   }
-  if (findPositiveRegexMatch(prompt, /\b(front view|side view|profile view|top view|bird.?s eye|low angle|high angle|tampak depan|tampak samping)\b/i)) {
+  if (findPositiveRegexMatch(prompt, /\b(front view|side view|profile view|top view|back view|rear view|bird.?s eye|low angle|high angle|eye.?level|worm.?s eye|tampak depan|tampak samping|tampak belakang|tampak atas|pandangan atas|sudut rendah|sudut tinggi|sejajar mata|dari bawah|dari atas|dari belakang|dari depan)\b/i)) {
     constraints.push('Preserve the requested view or camera angle.');
   }
   if (findPositiveRegexMatch(prompt, /\b(full.?body|head.?to.?toe|close.?up|portrait|bust)\b/i)) {
