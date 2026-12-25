@@ -36,6 +36,19 @@ data class LmStudioUiState(
     val lastHybridResult: HybridGamePlanResult? = null
 )
 
+data class LocalGgufUiState(
+    val models: List<LocalModelRecord> = emptyList(),
+    val selectedModelId: String = "",
+    val modelIdInput: String = "local-model",
+    val licenseInput: String = "",
+    val sourceUrlInput: String = "",
+    val busy: Boolean = false,
+    val loaded: Boolean = false,
+    val benchmark: LocalLlmBenchmark? = null,
+    val response: String? = null,
+    val statusMessage: String = "Belum ada model GGUF yang dimuat."
+)
+
 data class AppUiState(
     val shellState: GameShellState = GameShellState.LANDING,
     val studioTab: StudioTab = StudioTab.PLAY,
@@ -84,6 +97,7 @@ data class AppUiState(
     val statusBanner: String? = null,
     val mcpLogs: List<String> = listOf("[MCP] ${AiMcpAgent.mcpStatusSummary()}"),
     val lmStudio: LmStudioUiState = LmStudioUiState(),
+    val localGguf: LocalGgufUiState = LocalGgufUiState(),
     val hasSandboxSave: Boolean = false,
     val sandboxSeed: Int = 4207,
     val projectLibrary: List<StorageRepository.ProjectLibraryEntry> = emptyList()
@@ -98,6 +112,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     private var lmStudioJob: Job? = null
     private var modelManagementJob: Job? = null
+    private val localModelStore by lazy { AndroidLocalModelStore(application) }
+    private var localLlmCoordinator: LocalLlmCoordinator? = null
 
     var activeWorld: GameWorld = GameSimulation.createLevelWorld(1)
         private set
@@ -915,6 +931,138 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 throw cancelled
             } catch (error: Exception) {
                 _state.update { it.copy(lmStudio = it.lmStudio.copy(modelManagementBusy = false, statusMessage = "Download status failed: ${error.message?.take(120) ?: "request failed"}")) }
+            }
+        }
+    }
+
+
+    fun updateLocalGgufDraft(modelId: String? = null, license: String? = null, sourceUrl: String? = null, selectedModelId: String? = null) {
+        _state.update { current -> current.copy(localGguf = current.localGguf.copy(
+            modelIdInput = modelId?.take(256) ?: current.localGguf.modelIdInput,
+            licenseInput = license?.take(128) ?: current.localGguf.licenseInput,
+            sourceUrlInput = sourceUrl?.take(2_048) ?: current.localGguf.sourceUrlInput,
+            selectedModelId = selectedModelId?.take(256) ?: current.localGguf.selectedModelId
+        )) }
+    }
+
+    fun refreshLocalGgufModels() {
+        if (_state.value.localGguf.busy) return
+        _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Memeriksa model lokal...")) }
+        viewModelScope.launch {
+            try {
+                val models = withContext(Dispatchers.IO) { localModelStore.listModels() }
+                _state.update { current ->
+                    val selected = current.localGguf.selectedModelId.takeIf { id -> models.any { it.id == id } }
+                        ?: models.firstOrNull()?.id.orEmpty()
+                    current.copy(localGguf = current.localGguf.copy(models = models, selectedModelId = selected, busy = false,
+                        statusMessage = if (models.isEmpty()) "Belum ada GGUF. Impor file atau unduh dari Hugging Face." else "\${models.size} model tersimpan di penyimpanan privat."))
+                }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false)) }; throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Gagal membaca model: \${error.message?.take(120) ?: "error"}")) }
+            }
+        }
+    }
+
+    fun importLocalGguf(uri: android.net.Uri, modelId: String, license: String) {
+        if (_state.value.localGguf.busy) return
+        _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Memvalidasi dan mengimpor GGUF...")) }
+        viewModelScope.launch {
+            try {
+                val record = withContext(Dispatchers.IO) { localModelStore.importFromUri(uri, modelId.trim(), license.trim()) }
+                val models = withContext(Dispatchers.IO) { localModelStore.listModels() }
+                _state.update { it.copy(localGguf = it.localGguf.copy(models = models, selectedModelId = record.id, busy = false,
+                    statusMessage = "Impor berhasil: \${record.id} · SHA-256 terverifikasi.")) }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false)) }; throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Impor gagal: \${error.message?.take(140) ?: "error"}")) }
+            }
+        }
+    }
+
+    fun downloadLocalGguf(modelId: String, sourceUrl: String, license: String) {
+        if (_state.value.localGguf.busy) return
+        _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Mengunduh GGUF melalui HTTPS...")) }
+        viewModelScope.launch {
+            try {
+                val record = withContext(Dispatchers.IO) {
+                    localModelStore.downloadFromHttps(LocalModelDownloadSpec(modelId.trim(), sourceUrl.trim(), license.trim()))
+                }
+                val models = withContext(Dispatchers.IO) { localModelStore.listModels() }
+                _state.update { it.copy(localGguf = it.localGguf.copy(models = models, selectedModelId = record.id, busy = false,
+                    statusMessage = "Unduhan selesai; GGUF dan SHA-256 lokal telah diverifikasi.")) }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Unduhan dibatalkan; unduhan parsial dapat dilanjutkan.")) }; throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Unduhan gagal: \${error.message?.take(140) ?: "error"}")) }
+            }
+        }
+    }
+
+    fun loadLocalGgufModel(modelId: String) {
+        if (_state.value.localGguf.busy || modelId.isBlank()) return
+        viewModelScope.launch {
+            _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Memverifikasi dan memuat model di thread I/O...")) }
+            try {
+                val benchmark = withContext(Dispatchers.IO) {
+                    localLlmCoordinator?.close()
+                    localModelStore.createInProcessCoordinator(modelId).also { localLlmCoordinator = it }.warmUpAndBenchmark()
+                }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = benchmark.passed, selectedModelId = modelId,
+                    benchmark = benchmark, response = null, statusMessage = benchmark.note)) }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Pemuatan model dibatalkan.")) }; throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Model gagal dimuat: \${error.message?.take(140) ?: "error"}")) }
+            }
+        }
+    }
+
+    fun unloadLocalGgufModel() {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { localLlmCoordinator?.close(); localLlmCoordinator = null }
+                _state.update { it.copy(localGguf = it.localGguf.copy(loaded = false, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(loaded = false, statusMessage = "Unload selesai dengan peringatan: \${error.message?.take(120) ?: "error"}")) }
+            }
+        }
+    }
+
+    fun deleteLocalGgufModel(modelId: String) {
+        if (_state.value.localGguf.busy) return
+        if (_state.value.localGguf.loaded && _state.value.localGguf.selectedModelId == modelId) {
+            showBanner("Lepas model sebelum menghapusnya."); return
+        }
+        viewModelScope.launch {
+            try {
+                val deleted = withContext(Dispatchers.IO) { localModelStore.deleteModel(modelId) }
+                val models = withContext(Dispatchers.IO) { localModelStore.listModels() }
+                _state.update { current -> current.copy(localGguf = current.localGguf.copy(models = models,
+                    selectedModelId = if (current.localGguf.selectedModelId == modelId) models.firstOrNull()?.id.orEmpty() else current.localGguf.selectedModelId,
+                    statusMessage = if (deleted) "Model dihapus dari penyimpanan privat." else "Model tidak ditemukan.")) }
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(statusMessage = "Hapus model gagal: \${error.message?.take(120) ?: "error"}")) }
+            }
+        }
+    }
+
+    fun generateWithLocalGguf(prompt: String) {
+        val coordinator = localLlmCoordinator ?: return
+        val boundedPrompt = prompt.trim().take(LocalLlmRequest.MAX_PROMPT_CHARS)
+        if (boundedPrompt.isBlank() || !_state.value.localGguf.loaded) return
+        viewModelScope.launch {
+            _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, response = null, statusMessage = "Inferensi lokal berjalan; tanpa cloud fallback.")) }
+            try {
+                val result = withContext(Dispatchers.IO) { coordinator.generate(LocalLlmRequest(prompt = boundedPrompt, maxOutputTokens = 256)) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, response = result.text, statusMessage = result.reason ?: "Inferensi lokal selesai.")) }
+            } catch (cancelled: CancellationException) {
+                coordinator.cancel()
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Inferensi dibatalkan.")) }; throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Inferensi gagal: \${error.message?.take(140) ?: "error"}")) }
             }
         }
     }
