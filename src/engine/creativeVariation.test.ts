@@ -218,6 +218,13 @@ test('Indonesian visual-style and framing language is interpreted as explicit cr
     variationIndex: 4,
   });
   assert.equal(isometric.camera, 'isometric');
+
+  const explicitIsometric = buildCreativeVariationPlan({
+    prompt: 'Bangunan fantasi dengan kamera isometrik',
+    seed: 1,
+    variationIndex: 0,
+  });
+  assert.equal(explicitIsometric.camera, 'isometric');
 });
 
 test('negated Indonesian style requests do not override the positive art direction', () => {
@@ -227,4 +234,14 @@ test('negated Indonesian style requests do not override the positive art directi
     variationIndex: 0,
   });
   assert.equal(plan.styleId, 'realistis');
+});
+
+test('Indonesian camera elevation and viewpoint terms are retained as constraints', () => {
+  const plan = buildCreativeVariationPlan({
+    prompt: 'Benteng kuno tampak belakang dari sudut rendah, kamera sejajar mata',
+    seed: 77,
+    variationIndex: 2,
+  });
+  assert.equal(plan.camera, 'orthographic');
+  assert.ok(plan.promptConstraints.some((item) => /requested view or camera angle/i.test(item)));
 });
