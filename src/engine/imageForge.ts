@@ -7,7 +7,7 @@
 
 import { getStyleSpec } from './artStyles.ts';
 import { assetManager } from './assetManager.ts';
-import { computeChecksum } from './bytecode.ts';
+import { computeBytesChecksumUint32, computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
 import { allocateNonRepeatingEntropy } from './entropy.ts';
 import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
@@ -560,7 +560,7 @@ export function createForgedSpriteSheetFromPrompt(input: {
     sheet.poses,
     sheet.frames[0]?.renderingMode ?? 'continuous',
     input.sheetOptions ?? null,
-    computeChecksum(`rgba:${Array.from(rgbaBytes).join(',')}`),
+    computeBytesChecksumUint32(rgbaBytes),
   ]);
   const fingerprint = createStableImageFingerprint(sheetIdentitySource);
   const mpak7Key = `forge/sheet_${fingerprint}.mpak7`;
