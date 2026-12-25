@@ -30,7 +30,7 @@ class StorageRepository(context: Context) {
         private const val KEY_APPROVED_LOCAL_AI_PATTERNS = "mungil_v7_approved_local_ai_patterns"
         private const val MAX_LIBRARY_PROJECTS = 32
         const val MAX_APPROVED_LOCAL_AI_PATTERNS = 48
-        const val MAX_APPROVED_LOCAL_AI_JSON_CHARS = 48 * 1_024
+        const val MAX_APPROVED_LOCAL_AI_JSON_BYTES = 48 * 1_024
         const val MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS = 192
     }
 
@@ -386,7 +386,7 @@ class StorageRepository(context: Context) {
      */
     fun loadApprovedLocalAiPatterns(): List<ApprovedLocalAiPattern> {
         val raw = prefs.getString(KEY_APPROVED_LOCAL_AI_PATTERNS, null) ?: return emptyList()
-        if (raw.length > MAX_APPROVED_LOCAL_AI_JSON_CHARS) return emptyList()
+        if (raw.length > MAX_APPROVED_LOCAL_AI_JSON_BYTES || raw.toByteArray(Charsets.UTF_8).size > MAX_APPROVED_LOCAL_AI_JSON_BYTES) return emptyList()
         val decoded = runCatching {
             json.decodeFromString<List<ApprovedLocalAiPattern>>(raw)
         }.getOrNull() ?: return emptyList()
@@ -410,7 +410,7 @@ class StorageRepository(context: Context) {
         if (current.any { it.patternFingerprintSha256 == pattern.patternFingerprintSha256 }) return false
         val bounded = (current + pattern).takeLast(MAX_APPROVED_LOCAL_AI_PATTERNS)
         val encoded = json.encodeToString(bounded)
-        require(encoded.length <= MAX_APPROVED_LOCAL_AI_JSON_CHARS) {
+        require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_APPROVED_LOCAL_AI_JSON_BYTES) {
             "APPROVED_LOCAL_AI_MEMORY_SIZE_LIMIT"
         }
         prefs.edit().putString(KEY_APPROVED_LOCAL_AI_PATTERNS, encoded).apply()
