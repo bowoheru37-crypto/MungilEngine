@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as humanCharacterFacade from '../engine/humanCharacterSystem';
 import {
+  computeHumanoidIdentityFingerprint,
+  computeHumanoidLightingFingerprint,
   exportHumanoidGlb,
   applyHumanoidEyePose,
   buildHumanoidDirectionalCameraSet,
@@ -1715,3 +1718,16 @@ test('humanoid generator applies matching bounded gesture centerline offsets to 
     asset.dispose();
   }
 });
+
+test('canonical human-character facade exposes the shared eight-direction and camera-coverage pipeline', () => {
+  assert.deepEqual(humanCharacterFacade.HUMANOID_CAMERA_ELEVATION_PRESETS, [10, 25, 45]);
+  assert.equal(humanCharacterFacade.buildHumanoidDirectionalCameraSet, buildHumanoidDirectionalCameraSet);
+  assert.equal(humanCharacterFacade.buildHumanoidCameraCoverageSet, buildHumanoidCameraCoverageSet);
+  assert.equal(humanCharacterFacade.renderHumanoidDirectionalViews, renderHumanoidDirectionalViews);
+  assert.equal(humanCharacterFacade.renderHumanoidCameraCoverageViews, renderHumanoidCameraCoverageViews);
+  assert.equal(humanCharacterFacade.renderHumanoidAnimationDirectionalViews, renderHumanoidAnimationDirectionalViews);
+  assert.equal(humanCharacterFacade.computeHumanoidIdentityFingerprint, computeHumanoidIdentityFingerprint);
+  assert.equal(humanCharacterFacade.computeHumanoidLightingFingerprint, computeHumanoidLightingFingerprint);
+  assert.equal(humanCharacterFacade.verifyHumanoidDirectionalConsistency, verifyHumanoidDirectionalConsistency);
+});
+
