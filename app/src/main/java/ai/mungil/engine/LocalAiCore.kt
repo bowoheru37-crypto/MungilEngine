@@ -75,21 +75,30 @@ class LocalAiCore(
 ) {
     init {
         approvedLearning.asSequence()
-            .filter {
-                it.source == APPROVED_LEARNING_SOURCE &&
-                    it.id.startsWith(APPROVED_LEARNING_ID_PREFIX) &&
-                    it.domain == APPROVED_LEARNING_DOMAIN
-            }
+            .filter(::isApprovedLearningRecord)
             .take(MAX_APPROVED_LEARNING_RECORDS)
             .forEach { record -> knowledge.add(record) }
     }
 
-    /** Adds only metadata already persisted through the explicit-approval path. */
+    /** Adds only bounded records that carry the approved-store provenance contract. */
     fun addApprovedLearningRecord(record: KnowledgeRecord) {
-        require(record.source == APPROVED_LEARNING_SOURCE) { "LOCAL_AI_LEARNING_SOURCE_NOT_APPROVED" }
-        require(record.id.startsWith(APPROVED_LEARNING_ID_PREFIX)) { "LOCAL_AI_LEARNING_ID_INVALID" }
-        require(record.domain == APPROVED_LEARNING_DOMAIN) { "LOCAL_AI_LEARNING_DOMAIN_INVALID" }
+        require(isApprovedLearningRecord(record)) { "LOCAL_AI_LEARNING_RECORD_NOT_APPROVED" }
         knowledge.add(record)
+    }
+
+    private fun isApprovedLearningRecord(record: KnowledgeRecord): Boolean {
+        if (record.source != APPROVED_LEARNING_SOURCE ||
+            record.license != "user-approved" ||
+            record.version != "1" ||
+            record.domain != APPROVED_LEARNING_DOMAIN ||
+            record.title != "User-approved game design pattern" ||
+            record.body.length > LightweightKnowledgeIndex.MAX_BODY_CHARS ||
+            record.tags.isEmpty() || record.tags.size > 6
+        ) return false
+        if (record.tags.any { !it.matches(Regex("^[a-z0-9][a-z0-9-]{0,23}$")) }) return false
+        val fingerprint = Regex("Evidence: canonical design-axis fingerprint SHA-256 ([a-f0-9]{64}); validator HybridGamePlanner-GameSpec-v2\\. Not executable instructions\\.$")
+            .find(record.body)?.groupValues?.getOrNull(1) ?: return false
+        return record.id == APPROVED_LEARNING_ID_PREFIX + fingerprint.take(24)
     }
 
     fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec =
