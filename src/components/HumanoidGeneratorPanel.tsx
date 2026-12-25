@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { Download, Pause, Play, RefreshCw, Sparkles } from 'lucide-react';
-import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanCharacterSystem';
+import { autoRigHumanoidMesh, exportHumanoidGlb, generateHumanoidAsset, generateHumanoidLodSet, renderHumanoidCameraCoverageViews, resetHumanoidRestPose, retargetHumanoidClip, type HumanoidAsset, type HumanoidArtStyle, type HumanoidBodyType, type HumanoidQualityTier } from '../engine/humanCharacterSystem';
+import { createZipArchive } from '../engine/zipArchive';
 import { liveAssetBridge, type LiveGameplaySlotId } from '../engine/liveAssetBridge';
 import { triggerBlobDownload } from '../engine/runtime/domUtils';
 import { preflightGltf } from '../engine/gltfPreflight';
@@ -69,6 +70,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
   const [previewError, setPreviewError] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const previewRootRef = useRef<THREE.Group | null>(null);
+  const coverageExportingRef = useRef(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -97,10 +102,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       setPreviewError('WebGL preview unavailable. GLB export remains active.');
       return;
     }
+    rendererRef.current = renderer;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const scene = new THREE.Scene();
+    sceneRef.current = scene;
     scene.background = new THREE.Color(0x101827);
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
     camera.position.set(2.55, 1.55, 3.6);
@@ -118,6 +125,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     scene.add(floor);
     const previewRoot = new THREE.Group();
     previewRoot.name = 'HumanoidPreviewTurntable';
+    previewRootRef.current = previewRoot;
     previewRoot.add(asset.root);
     scene.add(previewRoot);
     const mixer = new THREE.AnimationMixer(asset.root);
@@ -150,7 +158,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     resize();
     const frame = () => {
       if (!active) return;
-      if (!contextLost) {
+      if (!contextLost && !coverageExportingRef.current) {
         const delta = Math.min(clock.getDelta(), 0.05);
         mixer.update(delta);
         previewRoot.rotation.y += delta * 0.12;
@@ -167,6 +175,10 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       canvas.removeEventListener('webglcontextrestored', onContextRestored);
       mixer.stopAllAction();
       if (mixerRef.current === mixer) mixerRef.current = null;
+      if (rendererRef.current === renderer) rendererRef.current = null;
+      if (sceneRef.current === scene) sceneRef.current = null;
+      if (previewRootRef.current === previewRoot) previewRootRef.current = null;
+      coverageExportingRef.current = false;
       scene.remove(previewRoot);
       floor.geometry.dispose();
       (floor.material as THREE.Material).dispose();
@@ -312,6 +324,121 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
     }
   };
 
+  const exportCameraCoverage = async () => {
+    if (!asset || busy) return;
+    const renderer = rendererRef.current;
+    const scene = sceneRef.current;
+    const previewRoot = previewRootRef.current;
+    if (!renderer || !scene || !previewRoot) {
+      setStatus('Camera export requires an active WebGL preview context.');
+      return;
+    }
+
+    setBusy(true);
+    setStatus('Preparing 96 camera views; preserving one character identity and shared lighting…');
+    coverageExportingRef.current = true;
+    const previousBackground = scene.background;
+    const previousFloor = scene.getObjectByName('HumanoidPreviewFloor');
+    const previousFloorVisible = previousFloor?.visible ?? true;
+    const previousTurntableYaw = previewRoot.rotation.y;
+    const wasPlaying = animationPlaying;
+    mixerRef.current?.stopAllAction();
+    resetHumanoidRestPose(asset);
+    scene.background = null;
+    if (previousFloor) previousFloor.visible = false;
+
+    try {
+      const artifacts = await renderHumanoidCameraCoverageViews(asset, renderer, scene, {
+        width: 256,
+        height: 256,
+        mimeType: 'image/png',
+        quality: 0.92,
+        elevationsDeg: [10, 25, 45],
+        projections: ['orthographic', 'perspective'],
+        cameraOrbitModes: ['fixed', 'per-direction'],
+        cameraOrbitAzimuthDeg: 0,
+        framingPadding: 1.25,
+        maxBytesPerView: 512 * 1024,
+        maxTotalBytes: 32 * 1024 * 1024,
+      });
+      if (artifacts.length !== 96) throw new Error('HUMANOID_CAMERA_COVERAGE_INCOMPLETE');
+
+      const files = artifacts.map((artifact) => ({
+        path: [
+          'views',
+          artifact.direction,
+          'e' + artifact.elevationDeg,
+          artifact.projection,
+          artifact.cameraOrbitMode,
+        ].join('/') + '.png',
+        bytes: artifact.bytes,
+      }));
+      const manifest = {
+        schemaVersion: 1,
+        assetType: 'humanoid-camera-coverage',
+        prompt,
+        seed,
+        artStyle,
+        bodyType,
+        qualityTier,
+        viewCount: artifacts.length,
+        identityFingerprint: artifacts[0]?.identityFingerprint ?? null,
+        lightingFingerprint: artifacts[0]?.lightingFingerprint ?? null,
+        cameraMatrix: {
+          directions: 8,
+          elevationsDeg: [10, 25, 45],
+          projections: ['orthographic', 'perspective'],
+          orbitModes: ['fixed', 'per-direction'],
+        },
+        artifacts: artifacts.map((artifact, index) => ({
+          path: files[index]!.path,
+          coverageId: artifact.coverageId,
+          direction: artifact.direction,
+          subjectFacingYawDeg: artifact.subjectFacingYawDeg,
+          cameraOrbitAzimuthDeg: artifact.cameraOrbitAzimuthDeg,
+          elevationDeg: artifact.elevationDeg,
+          projection: artifact.projection,
+          cameraOrbitMode: artifact.cameraOrbitMode,
+          width: artifact.width,
+          height: artifact.height,
+          mimeType: artifact.mimeType,
+          byteLength: artifact.byteLength,
+          sha256: artifact.sha256,
+          identityFingerprint: artifact.identityFingerprint ?? null,
+          lightingFingerprint: artifact.lightingFingerprint ?? null,
+        })),
+      };
+      files.push({
+        path: 'manifest.json',
+        bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
+      });
+      const archive = createZipArchive(files, 48 * 1024 * 1024);
+      const filename = `${safeFilename(prompt)}_camera-coverage-96.zip`;
+      triggerBlobDownload(filename, toArrayBuffer(archive), 'application/zip', 1000);
+      if (mountedRef.current) {
+        setStatus(`Exported ${artifacts.length} verified views · 8 directions × 3 elevations × 2 projections × 2 orbit modes`);
+      }
+    } catch (error) {
+      if (mountedRef.current) setStatus(error instanceof Error ? error.message : 'HUMANOID_CAMERA_COVERAGE_EXPORT_FAILED');
+    } finally {
+      scene.background = previousBackground;
+      if (previousFloor) previousFloor.visible = previousFloorVisible;
+      previewRoot.rotation.y = previousTurntableYaw;
+      coverageExportingRef.current = false;
+      if (mountedRef.current && wasPlaying) {
+        const selectedClip = asset.animations.find((clip) => clip.name === selectedAnimation) ?? asset.animations[0];
+        if (selectedClip) {
+          const action = mixerRef.current?.clipAction(selectedClip);
+          action?.reset();
+          action?.setLoop(animationLoop ? THREE.LoopRepeat : THREE.LoopOnce, animationLoop ? Infinity : 1);
+          action?.clampWhenFinished = !animationLoop;
+          action?.play();
+        }
+      }
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
   const exportAndBind = async () => {
     if (!asset || busy) return;
     setBusy(true);
@@ -369,7 +496,8 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
             <button
               type="button"
               onClick={generate}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-amber-400 cursor-pointer"
+              disabled={busy}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-40 cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>Generate</span>
@@ -447,6 +575,15 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
           >
             <Download className="h-3.5 w-3.5" />
             <span>Export GLB</span>
+          </button>
+          <button
+            type="button"
+            onClick={exportCameraCoverage}
+            disabled={!asset || busy}
+            className="min-h-9 rounded-lg border border-slate-200 px-3 text-xs font-medium text-slate-700 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 cursor-pointer"
+            title="Export all 96 validated directional and camera variants"
+          >
+            96 camera views
           </button>
           <button
             type="button"
