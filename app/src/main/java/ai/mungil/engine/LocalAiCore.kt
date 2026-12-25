@@ -203,7 +203,8 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
             if (score > 0.0) scored.add(KnowledgeHit(document.record, score))
         }
 
-        return scored.sortedByDescending { it.score }.take(resultLimit)
+        // Stable ID tie-break prevents insertion order from changing equal-score retrieval.
+        return scored.sortedWith(compareByDescending<KnowledgeHit> { it.score }.thenBy { it.record.id }).take(resultLimit)
     }
 
     @Synchronized
