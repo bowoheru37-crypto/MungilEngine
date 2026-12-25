@@ -13,6 +13,15 @@ This standard extends existing owners. It does not authorize a parallel prompt r
 
 A prompt profile, provider catalog entry, target enum, workflow diagram or provider response is not proof that the corresponding end-to-end generator exists.
 
+### Implementation update — 25 December 2026
+
+The following targeted fixes are merged:
+- PR #753 passes the canonical creative variation brief into the actual procedural sprite renderer and verifies that different run salts and distinct subject prompts change the renderer input and artifact.
+- PR #754 passes the same canonical variation plan, seed, salt and signature into Gemini create-mode requests; edit/remove-background behavior remains outside create-only variation.
+- PR #755 extends Indonesian style and camera interpretation, including photorealism, watercolor, pixel art, isometric, orthographic, full-body, and explicit viewpoint/elevation vocabulary, with regression tests.
+
+The PR heads passed Web 22/24/26, CodeQL language analyzers, Dependency Review and Cloud Run smoke checks. These changes close prompt-conditioning gaps but do not prove perceptual diversity, provider quality parity or photorealistic synthesis. The local-fast-raster renderer remains a bounded procedural rasterizer, not a neural diffusion model. A fresh interactive run must receive a new run ID; exact replay of the same logical run remains deterministic by design.
+
 ## 2. Current implementation baseline
 
 The canonical template source currently exposes profiles for:
