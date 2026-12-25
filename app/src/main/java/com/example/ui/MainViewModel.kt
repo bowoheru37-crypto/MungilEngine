@@ -1014,14 +1014,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadLocalGgufModel(modelId: String) {
-        if (_state.value.localGguf.busy || modelId.isBlank()) return
+        val currentLocalState = _state.value.localGguf
+        if (currentLocalState.busy || modelId.isBlank()) return
+        if (currentLocalState.loaded) {
+            showBanner("Lepas model aktif sebelum memuat model lain.")
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Memverifikasi dan memuat model di thread I/O...")) }
             try {
                 val benchmark = withContext(Dispatchers.IO) {
-                    val previousCoordinator = localLlmCoordinator
-                    localLlmCoordinator = null
-                    previousCoordinator?.close()
+                    check(localLlmCoordinator == null) { "LOCAL_GGUF_ALREADY_HAS_A_COORDINATOR" }
                     val coordinator = localModelStore.createInProcessCoordinator(modelId)
                     localLlmCoordinator = coordinator
                     try {
