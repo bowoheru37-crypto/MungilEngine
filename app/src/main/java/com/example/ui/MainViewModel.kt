@@ -48,6 +48,7 @@ data class LocalGgufUiState(
     val downloadBytes: Long = 0L,
     val downloadTotalBytes: Long = 0L,
     val response: String? = null,
+    val lastHybridResult: HybridGamePlanResult? = null,
     val statusMessage: String = "Belum ada model GGUF yang dimuat."
 )
 
@@ -1089,9 +1090,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun applyHybridPlanToGame() {
-        val result = _state.value.lmStudio.lastHybridResult ?: return
-        val spec = result.spec
+    private fun launchBlueprintFromSpec(spec: GameSpec, sourceLabel: String) {
         val blueprintPrompt = buildString {
             append(spec.title.ifBlank { "Mungil Local AI Game" })
             append("; genre: ").append(spec.genre)
@@ -1108,7 +1107,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             activeModuleId = _state.value.activeMungilModuleId
         ).copy(title = spec.title.take(80).ifBlank { "Mungil Local AI Game" })
         launchBlueprint(blueprint)
-        showBanner("Playable blueprint launched from the validated Tier 0 plan.")
+        showBanner("Playable blueprint launched from $sourceLabel.")
+    }
+
+    fun applyHybridPlanToGame() {
+        val result = _state.value.lmStudio.lastHybridResult ?: return
+        launchBlueprintFromSpec(result.spec, "validated Tier 0 plan")
+    }
+
+    fun applyLocalGgufPlanToGame() {
+        val result = _state.value.localGguf.lastHybridResult ?: return
+        // The canonical Tier-0 GameSpec is authoritative; GGUF contributes only
+        // the planner's schema-validated review summary/suggestions.
+        launchBlueprintFromSpec(result.spec, "validated local GGUF plan")
+    }
+
+    fun runLocalGgufGamePlan(prompt: String) {
+        val coordinator = localLlmCoordinator
+        val cleanPrompt = prompt.trim().take(2_048)
+        if (coordinator == null || !_state.value.localGguf.loaded || cleanPrompt.isBlank() || _state.value.localGguf.busy) return
+        _state.update { it.copy(localGguf = it.localGguf.copy(
+            busy = true, response = null, lastHybridResult = null,
+            statusMessage = "Tier-0 GameSpec is being built; local GGUF will review it through the canonical schema."
+        )) }
+        viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    val provider = object : StructuredAiProvider {
+                        override suspend fun completeStructured(
+                            messages: List<LmStudioMessage>,
+                            schemaName: String,
+                            schema: kotlinx.serialization.json.JsonObject,
+                            maxTokens: Int
+                        ): kotlinx.serialization.json.JsonElement {
+                            val system = messages.firstOrNull { it.role == "system" }?.content
+                                ?.take(2_048)
+                                ?: "Review the supplied game specification. Return only the requested JSON."
+                            val requestText = messages.filter { it.role != "system" }
+                                .joinToString("\n") { message -> "${message.role}: ${message.content}" }
+                                .take(LocalLlmRequest.MAX_PROMPT_CHARS)
+                            val completion = coordinator.generate(LocalLlmRequest(
+                                prompt = requestText,
+                                systemInstruction = system,
+                                maxOutputTokens = maxTokens.coerceIn(16, 512),
+                                temperature = 0.1
+                            ))
+                            val output = completion.text ?: throw IllegalStateException(
+                                completion.reason ?: "Local GGUF returned no structured review."
+                            )
+                            return kotlinx.serialization.json.Json.parseToJsonElement(output)
+                        }
+                    }
+                    HybridGamePlanner(LocalAiCore()).createPlan(
+                        prompt = cleanPrompt,
+                        provider = provider,
+                        enableModelEnhancement = true,
+                        enhancementSource = HybridPlanSource.OFFLINE_TIER_0_LOCAL_GGUF
+                    )
+                }
+                val status = when {
+                    result.enhancement != null -> "Validated Tier-0 GameSpec ready; local GGUF review attached."
+                    result.warning != null -> "Tier-0 GameSpec ready; local GGUF review unavailable or invalid. No cloud fallback."
+                    else -> "Tier-0 GameSpec ready."
+                }
+                _state.update { it.copy(localGguf = it.localGguf.copy(
+                    busy = false, lastHybridResult = result,
+                    response = result.enhancement?.let { review ->
+                        buildString {
+                            append(review.summary)
+                            if (review.suggestions.isNotEmpty()) append("\n\nSuggestions:\n").append(review.suggestions.joinToString("\n") { "• $it" })
+                        }
+                    },
+                    statusMessage = status
+                )) }
+            } catch (cancelled: CancellationException) {
+                coordinator.cancel()
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Pembuatan GameSpec dibatalkan.")) }
+                throw cancelled
+            } catch (error: Exception) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Pembuatan GameSpec gagal: ${error.message?.take(140) ?: "error"}")) }
+            }
+        }
     }
 
     fun runHybridLmStudioPlan(
