@@ -211,3 +211,10 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - The Android result is a workflow-level success for a documentation-only diff. Do not infer native CMake/NDK, instrumentation, API 21 or physical-device acceptance.
 - PR #745 and #748 are merged; #746 is closed as superseded. PR #747 remains draft and is two commits behind main; the replacement documentation branch is based on current main.
 - Cloud Run image smoke is not deployment evidence. Vercel commit status is not authenticated production health.
+
+
+## Exact-head follow-up — PR #749/#750 (25 December 2026)
+
+- PR #749 exact head `6a6c1f96796465ccab8e7c8b9bea5d03d16d130b`: Web/TypeScript and Android workflow-level checks completed successfully. Android native build, instrumentation and API 21 jobs were skipped because the PR is documentation-only.
+- PR #750 exact head at the last poll: Web/TypeScript passed; Android scope passed; native Android build and instrumentation were queued. Treat this as pending, not passed or failed, until the child jobs finish.
+- The #750 change is Android UI/ViewModel wiring to existing GGUF and JNI owners. It does not prove real model load/generation, API 21 physical-device behavior, offline/no-network, OOM recovery or low-end-device performance.
