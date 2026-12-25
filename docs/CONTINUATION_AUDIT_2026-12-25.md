@@ -123,3 +123,13 @@ The 70-entry owner-provided archive remains recorded as selectively assimilated 
 - Main push Web/TypeScript [51697052770](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697052770) and Android [51697052742](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51697052742) have both completed successfully. Android native build, instrumentation and API 21 child jobs were skipped on the docs-only change.
 - PR #745 exact-head Web, Android-scope and Cloud Run image smoke workflows passed; Android native/API 21 jobs and actual Cloud Run deployment were skipped. Its CI success is not physical-device acceptance or deployment evidence.
 - Next gate: wait for #747 Android scope result; keep #747 draft until docs accuracy and all exact-head checks are final. Once #745 is accepted and merged, rebase/reconcile #746 onto current `main`, verify the resulting diff contains only the consumer migration, and require Web/Android CI before readiness or merge.
+
+
+## Live continuation correction — after PR #748 merge (25 December 2026)
+
+- Canonical `main` is now `a43c7b002fe832bfeb368c8db1938dcc37cb56e9`, the squash merge of PR #748. Earlier live-status paragraphs in this dated audit that name `e69c1cba...`, describe PR #748 as open, or say PR #747 Android is pending are historical snapshots and are superseded by this section.
+- PR #745 and #748 are merged; PR #746 is closed as superseded. PR #747 remains the open documentation PR and remains draft.
+- PR #747 exact head `5825887380a47d6dd4e34fb1552306b0f5eaceea`: Web/TypeScript run #51698356650 and Android workflow #51698356662 both completed successfully. Android workflow success is scope-level for this documentation-only change; native build, instrumentation and API 21 child jobs are not evidence from this run.
+- Mainline GenQ provenance, human-character facade and consumer migration are merged. The facade is a single public entrypoint, not a second drawing or humanoid runtime.
+- Issue #670 remains open: Studio on-device GGUF management, real GGUF inference, offline/no-network proof, cancellation/OOM/lifecycle recovery and low-end API 21+ profiling are still unaccepted.
+- Issue #110 remains OPEN / PARTIAL; production remains HOLD. No deployment, secret, physical-device or real-model inference claim is made.
