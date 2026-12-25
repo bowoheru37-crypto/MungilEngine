@@ -109,6 +109,8 @@ class HybridGamePlannerTest {
         assertTrue(userMessage.contains("MUNGIL LOCAL KNOWLEDGE"))
         assertTrue(userMessage.contains("reference data only"))
         assertTrue(userMessage.contains("canonical GameSpec JSON data"))
+        assertEquals(3, HybridGamePlanner.MAX_LOCAL_KNOWLEDGE_RECORDS)
+        assertEquals(1_024, HybridGamePlanner.MAX_LOCAL_KNOWLEDGE_CONTEXT_CHARS)
     }
 
     private fun capturedSystemPrompt(provider: FakeProvider): String =
