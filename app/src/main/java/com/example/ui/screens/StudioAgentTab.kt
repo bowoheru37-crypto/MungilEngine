@@ -357,7 +357,12 @@ fun StudioAgentTab(
                                 }
                             }
                             Text(gguf.statusMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (gguf.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                            if (gguf.downloadTotalBytes > 0L && gguf.busy) {
+                                LinearProgressIndicator(
+                                    progress = (gguf.downloadBytes.toFloat() / gguf.downloadTotalBytes.toFloat()).coerceIn(0f, 1f),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else if (gguf.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
