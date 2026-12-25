@@ -1,14 +1,16 @@
 package ai.mungil.engine
 
 /**
- * Small, offline-first 3D game-development knowledge pack.
+ * Offline-first game-development knowledge pack, expanded from its original
+ * 3D focus to shared prompt, image, character, scene, audio, source-code, UI,
+ * and local-AI production skills.
  *
  * Entries are original concise summaries and executable workflow guidance, not
  * copied third-party documentation. Source URLs are provenance pointers for
  * developers when network access is available. No network request is made here.
  */
 object GameDevKnowledgePack3D {
-    const val VERSION = "1.0.0"
+    const val VERSION = "1.1.0"
 
     private const val LICENSE = "Original MUNGIL summary; see source URL for upstream terms"
 
