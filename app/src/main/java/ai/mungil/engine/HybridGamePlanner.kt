@@ -13,7 +13,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-enum class HybridPlanSource { OFFLINE_TIER_0, OFFLINE_TIER_0_LM_STUDIO }
+enum class HybridPlanSource { OFFLINE_TIER_0, OFFLINE_TIER_0_LM_STUDIO, OFFLINE_TIER_0_LOCAL_GGUF }
 
 data class GamePlanEnhancement(
     val summary: String,
@@ -41,7 +41,8 @@ class HybridGamePlanner(
     suspend fun createPlan(
         prompt: String,
         provider: StructuredAiProvider? = null,
-        enableModelEnhancement: Boolean = false
+        enableModelEnhancement: Boolean = false,
+        enhancementSource: HybridPlanSource = HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO
     ): HybridGamePlanResult {
         val spec = localAiCore.parsePrompt(prompt)
         val tasks = localAiCore.plan(spec)
@@ -112,7 +113,7 @@ class HybridGamePlanner(
                 spec = spec,
                 tasks = tasks,
                 enhancement = enhancement,
-                source = HybridPlanSource.OFFLINE_TIER_0_LM_STUDIO
+                source = enhancementSource
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
