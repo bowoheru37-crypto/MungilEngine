@@ -45,6 +45,8 @@ data class LocalGgufUiState(
     val busy: Boolean = false,
     val loaded: Boolean = false,
     val benchmark: LocalLlmBenchmark? = null,
+    val downloadBytes: Long = 0L,
+    val downloadTotalBytes: Long = 0L,
     val response: String? = null,
     val statusMessage: String = "Belum ada model GGUF yang dimuat."
 )
@@ -988,10 +990,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 val record = withContext(Dispatchers.IO) {
-                    localModelStore.downloadFromHttps(LocalModelDownloadSpec(modelId.trim(), sourceUrl.trim(), license.trim()))
+                    localModelStore.downloadFromHttps(LocalModelDownloadSpec(modelId.trim(), sourceUrl.trim(), license.trim())) { progress ->
+                        _state.update { current -> current.copy(localGguf = current.localGguf.copy(
+                            downloadBytes = progress.downloadedBytes,
+                            downloadTotalBytes = progress.totalBytes,
+                            statusMessage = if (progress.totalBytes > 0L)
+                                "Unduhan GGUF: ${(progress.downloadedBytes * 100L / progress.totalBytes).coerceIn(0L, 100L)}%"
+                            else "Mengunduh GGUF..."
+                        )) }
+                    }
                 }
                 val models = withContext(Dispatchers.IO) { localModelStore.listModels() }
-                _state.update { it.copy(localGguf = it.localGguf.copy(models = models, selectedModelId = record.id, busy = false,
+                _state.update { it.copy(localGguf = it.localGguf.copy(models = models, selectedModelId = record.id, busy = false, downloadBytes = record.sizeBytes, downloadTotalBytes = record.sizeBytes,
                     statusMessage = "Unduhan selesai; GGUF dan SHA-256 lokal telah diverifikasi.")) }
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Unduhan dibatalkan; unduhan parsial dapat dilanjutkan.")) }; throw cancelled
