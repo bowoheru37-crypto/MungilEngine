@@ -186,7 +186,7 @@ const REVOKE_FIREBASE_SESSIONS_ATOMIC_SCRIPT = [
   "end",
   "redis.call('SET', KEYS[1], tostring(requested), 'EX', ARGV[2])",
   "return requested",
-].join('\\n');
+].join('\n');
 
 /**
  * Shared fail-closed Firebase session revocation store backed by Upstash Redis REST.
