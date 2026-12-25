@@ -85,6 +85,20 @@ The native and browser backends implement the existing `LocalLlmBackend` interfa
 
 The local model may propose and review a game concept, structured `GameSpec`, asset prompts, or bounded edits. All outputs pass existing schema validation, canonical engine contracts, deterministic seed rules, security validation, and asset pipeline acceptance checks. The model cannot directly execute generated code or bypass the game runtime. Tier-0 deterministic generation remains available offline even when no model is installed or a model fails its benchmark.
 
+### Android multimodal knowledge and learning boundary — 25 December 2026
+
+PR #759 extends the existing `GameDevKnowledgePack3D` / `LocalAiCore` retrieval path with bounded reference skills for prompt-to-asset contracts, image and texture artifact QA, eight-direction character/camera continuity, constructive anatomy, procedural scene/parallax composition, and real audio artifact validation. The existing `HybridGamePlanner` supplies only query-relevant records as supporting context; the canonical Tier-0 `GameSpec` remains authoritative. The added material is original MUNGIL workflow guidance with provenance links, not a copied or bundled third-party manual.
+
+This is **curated knowledge retrieval**, not neural model training, not a multimodal diffusion runtime, and not proof of image/audio/3D generation quality. The Android index is currently in-memory for the active process; persistent, user-approved cross-session Android learning remains an explicit follow-on acceptance item. The browser `AgentKnowledgeBase` already has bounded approved-pattern snapshots and verified skill outcome accounting; do not create another browser memory store.
+
+Learning policy:
+- Count a successful skill observation only when an independently verified artifact SHA-256 is present; count a failure only when a bounded error code was observed in the production journal.
+- Ignore replayed tasks so resume/retry does not inflate skill reliability.
+- Promote a generation pattern into trusted local memory only after explicit user approval and bounded provenance/evaluator evidence.
+- Reuse approved entries as inert allowlisted metadata, never as executable instructions or policy. Explicit prompt constraints, identity anchors, camera, style, format, and gameplay requirements take precedence.
+- Keep repairs minimal, evidence-based, bounded, cancellable, and independently revalidated. Local AI cannot apply unapproved project writes or teach itself from its own unverified output.
+
+
 ## Offline and security acceptance gates
 
 - Install the app, download/import a model, verify checksum, close/reopen, enable airplane mode, and complete a chat and a game-blueprint generation.
