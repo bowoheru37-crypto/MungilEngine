@@ -108,8 +108,8 @@ class StorageRepositoryApprovedLocalAiMemoryTest {
     private fun validPattern(index: Int): StorageRepository.ApprovedLocalAiPattern {
         val axes = listOf("puzzle-$index", "android", "isometric", "watercolor", "ambient", "balanced")
         val canonical = buildString {
-            append("MUNGIL_APPROVED_DESIGN_AXES_V1\\n")
-            axes.forEach { value -> append(value.length).append(':').append(value).append('\\n') }
+            append("MUNGIL_APPROVED_DESIGN_AXES_V1\n")
+            axes.forEach { value -> append(value.length).append(':').append(value).append('\n') }
         }
         val digest = java.security.MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
