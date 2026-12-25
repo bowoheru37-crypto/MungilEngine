@@ -1143,9 +1143,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val system = messages.firstOrNull { it.role == "system" }?.content
                                 ?.take(2_048)
                                 ?: "Review the supplied game specification. Return only the requested JSON."
-                            val requestText = messages.filter { it.role != "system" }
-                                .joinToString("\n") { message -> "${message.role}: ${message.content}" }
-                                .take(LocalLlmRequest.MAX_PROMPT_CHARS)
+                            val requestText = buildString {
+                                append("Required JSON schema ").append(schemaName).append(":\n")
+                                append(schema.toString()).append("\n\n")
+                                messages.filter { it.role != "system" }.forEach { message ->
+                                    append(message.role).append(": ").append(message.content).append("\n")
+                                }
+                            }.take(LocalLlmRequest.MAX_PROMPT_CHARS)
                             val completion = coordinator.generate(LocalLlmRequest(
                                 prompt = requestText,
                                 systemInstruction = system,
