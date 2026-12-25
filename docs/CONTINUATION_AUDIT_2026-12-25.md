@@ -97,3 +97,12 @@ The 70-entry owner-provided archive remains recorded as selectively assimilated 
 - GenQ provenance, human-character facade and consumer migration are merged. The facade is a single public entrypoint, not a second drawing or humanoid runtime.
 - Issue #670 remains open: Studio on-device GGUF management, real GGUF inference, offline/no-network proof, cancellation/OOM/lifecycle recovery and low-end API 21+ profiling are still unaccepted.
 - Issue #110 remains OPEN / PARTIAL; production remains HOLD. No deployment, secret, physical-device or real-model inference claim is made.
+
+
+## Live status correction — PR #749/#750 (25 December 2026)
+
+- PR #747 was closed as superseded (not merged). PR #749 is the replacement documentation reconciliation based on main `a43c7b002fe832bfeb368c8db1938dcc37cb56e9`; exact-head Web/TypeScript and Android workflows passed. Android native build, instrumentation and API 21 jobs were skipped because the diff is documentation-only.
+- PR #750 adds the Studio Android consumer for the existing private GGUF store/downloader and canonical llama.cpp JNI coordinator. It adds SAF import, HTTPS download/progress, model catalog, load/warm-up benchmark, unload/delete and bounded local inference. It does not add another runtime, registry or cloud fallback.
+- PR #750 exact-head Web/TypeScript CI passed. Android scope passed; native Android build and instrumentation jobs are queued at the last poll. No model/device acceptance is claimed.
+- #670 remains open pending real GGUF inference, offline/no-network tests, cancellation/OOM/lifecycle recovery and physical low-end API 21+ profiling. Prompt-to-validated-GameSpec-to-playtest integration remains follow-up work.
+- #110 remains OPEN/PARTIAL and production remains HOLD.
