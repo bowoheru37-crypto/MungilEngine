@@ -194,3 +194,37 @@ test('negated camera keywords do not falsely lock camera projection', () => {
   );
   assert.ok(seenCameras.size >= 4);
 });
+
+test('Indonesian visual-style and framing language is interpreted as explicit creative constraints', () => {
+  const photoreal = buildCreativeVariationPlan({
+    prompt: 'Karakter pendekar fotorealistis, render 3D realistis seperti foto, seluruh tubuh',
+    seed: 31,
+    variationIndex: 4,
+  });
+  assert.equal(photoreal.styleId, 'realistis');
+  assert.equal(photoreal.camera, 'full-body');
+
+  const watercolor = buildCreativeVariationPlan({
+    prompt: 'Lukisan cat air seorang penjaga hutan, tampak belakang dengan proyeksi ortografik',
+    seed: 31,
+    variationIndex: 4,
+  });
+  assert.equal(watercolor.styleId, 'watercolor');
+  assert.equal(watercolor.camera, 'orthographic');
+
+  const isometric = buildCreativeVariationPlan({
+    prompt: 'Kota fantasi isometrik dengan jembatan batu',
+    seed: 31,
+    variationIndex: 4,
+  });
+  assert.equal(isometric.camera, 'isometric');
+});
+
+test('negated Indonesian style requests do not override the positive art direction', () => {
+  const plan = buildCreativeVariationPlan({
+    prompt: 'Bukan seni piksel; buat karakter fotorealistis dengan detail kulit alami',
+    seed: 32,
+    variationIndex: 0,
+  });
+  assert.equal(plan.styleId, 'realistis');
+});
