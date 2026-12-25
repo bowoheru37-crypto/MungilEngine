@@ -986,7 +986,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun downloadLocalGguf(modelId: String, sourceUrl: String, license: String) {
         if (_state.value.localGguf.busy) return
-        _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Mengunduh GGUF melalui HTTPS...")) }
+        _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, downloadBytes = 0L, downloadTotalBytes = 0L, statusMessage = "Mengunduh GGUF melalui HTTPS...")) }
         viewModelScope.launch {
             try {
                 val record = withContext(Dispatchers.IO) {
