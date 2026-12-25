@@ -174,6 +174,19 @@ export interface UpstashFirebaseRevocationStoreOptions extends UpstashRestConnec
   ttlSeconds?: number;
 }
 
+const REVOKE_FIREBASE_SESSIONS_ATOMIC_SCRIPT = [
+  "local requested = tonumber(ARGV[1])",
+  "if not requested or requested < 0 then return redis.error_reply('invalid revocation watermark') end",
+  "local currentRaw = redis.call('GET', KEYS[1])",
+  "if currentRaw then",
+  "  local current = tonumber(currentRaw)",
+  "  if not current or current < 0 then return redis.error_reply('invalid stored revocation watermark') end",
+  "  if current > requested then requested = current end",
+  "end",
+  "redis.call('SET', KEYS[1], tostring(requested), 'EX', ARGV[2])",
+  "return requested",
+].join('\\n');
+
 /**
  * Shared fail-closed Firebase session revocation store backed by Upstash Redis REST.
  */
@@ -183,6 +196,7 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
   private readonly prefix: string;
   private readonly timeoutMs: number;
   private readonly ttlSeconds: number;
+  private readonly fetchImpl: typeof fetch;
 
   constructor(options: UpstashFirebaseRevocationStoreOptions) {
     const connection = resolveUpstashRestConnection(options);
@@ -192,6 +206,7 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
     this.timeoutMs = Math.max(100, Math.min(10_000, Math.floor(options.timeoutMs ?? 1_500)));
     // Retain revocation watermarks beyond standard Firebase refresh lifetime (14 days default)
     this.ttlSeconds = Math.max(3_600, Math.min(365 * 86_400, Math.floor(options.ttlSeconds ?? 14 * 86_400)));
+    this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
   private storageKey(uid: string): string {
@@ -202,7 +217,7 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
   private async execCommand<T>(command: unknown[]): Promise<T> {
     let response: Response;
     try {
-      response = await fetch(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
+      response = await this.fetchImpl(this.url, createUpstashRestRequest(command, this.token, this.timeoutMs));
     } catch {
       throw new FirebaseTokenVerificationError(
         'FIREBASE_REVOCATION_UNAVAILABLE',
@@ -258,9 +273,23 @@ export class UpstashFirebaseRevocationStore implements FirebaseRevocationWaterma
     if (!FIREBASE_UID_REGEX.test(uid) || !Number.isSafeInteger(revokedAtSec) || revokedAtSec < 0) {
       throw new FirebaseTokenVerificationError('FIREBASE_INVALID_UID', 'Invalid Firebase UID for session revocation.', 400);
     }
-    const existing = await this.getRevokedBeforeSec(uid);
-    const nextWatermark = existing === null ? revokedAtSec : Math.max(existing, revokedAtSec);
-    await this.execCommand(['SET', this.storageKey(uid), String(nextWatermark), 'EX', String(this.ttlSeconds)]);
+    // Keep the watermark monotonic across concurrent instances. A GET + SET pair
+    // can race and let an older revocation overwrite a newer one.
+    const result = await this.execCommand<number>([
+      'EVAL',
+      REVOKE_FIREBASE_SESSIONS_ATOMIC_SCRIPT,
+      '1',
+      this.storageKey(uid),
+      String(revokedAtSec),
+      String(this.ttlSeconds),
+    ]);
+    if (!Number.isSafeInteger(Number(result)) || Number(result) < revokedAtSec) {
+      throw new FirebaseTokenVerificationError(
+        'FIREBASE_REVOCATION_UNAVAILABLE',
+        'Firebase revocation backend returned an invalid watermark.',
+        503,
+      );
+    }
   }
 
   async ping(): Promise<boolean> {
