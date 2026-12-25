@@ -451,7 +451,7 @@ class StorageRepository(context: Context) {
         if (pattern.validatorVersion != "HybridGamePlanner-GameSpec-v2") return false
         if (pattern.approvedAtEpochMs <= 0L || pattern.approvedAtEpochMs > System.currentTimeMillis() + 300_000L) return false
         if (pattern.summary.isBlank() || pattern.summary.length > MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS) return false
-        if (pattern.summary.any { it == '\\n' || it == '\\r' || it == '\\u0000' }) return false
+        if (pattern.summary.any { it == '\n' || it == '\r' || it == '\u0000' }) return false
         if (pattern.tags.isEmpty() || pattern.tags.size > 6) return false
         if (pattern.tags.any { !it.matches(Regex("^[a-z0-9][a-z0-9-]{0,23}$")) }) return false
         return true
