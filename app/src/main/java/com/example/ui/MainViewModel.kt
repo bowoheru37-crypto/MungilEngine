@@ -110,6 +110,8 @@ data class AppUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val storage = StorageRepository(application)
     val assetManager = AssetManager(2_097_152)
+    // Reuse one bounded offline knowledge index across prompt/planning calls in this ViewModel.
+    private val localAiCore = LocalAiCore()
 
     private val settingsUpdateLock = Any()
     private val _state = MutableStateFlow(AppUiState())
@@ -1194,7 +1196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             return kotlinx.serialization.json.Json.parseToJsonElement(output)
                         }
                     }
-                    HybridGamePlanner(LocalAiCore()).createPlan(
+                    HybridGamePlanner(localAiCore).createPlan(
                         prompt = cleanPrompt,
                         provider = provider,
                         enableModelEnhancement = true,
@@ -1257,7 +1259,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         lmStudioJob = viewModelScope.launch {
             try {
-                val planner = HybridGamePlanner(LocalAiCore())
+                val planner = HybridGamePlanner(localAiCore)
                 val provider: StructuredAiProvider? = if (enableEnhancement) {
                     try {
                         LmStudioProvider(
