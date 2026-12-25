@@ -44,6 +44,7 @@ data class LocalGgufUiState(
     val sourceUrlInput: String = "",
     val busy: Boolean = false,
     val loaded: Boolean = false,
+    val loadedModelId: String? = null,
     val benchmark: LocalLlmBenchmark? = null,
     val downloadBytes: Long = 0L,
     val downloadTotalBytes: Long = 0L,
@@ -1032,12 +1033,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         throw failure
                     }
                 }
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = benchmark.passed, selectedModelId = modelId,
-                    benchmark = benchmark, response = null, statusMessage = benchmark.note)) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(
+                    busy = false,
+                    loaded = benchmark.passed,
+                    loadedModelId = modelId.takeIf { benchmark.passed },
+                    selectedModelId = modelId,
+                    benchmark = benchmark,
+                    response = null,
+                    statusMessage = benchmark.note
+                )) }
             } catch (cancelled: CancellationException) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Pemuatan model dibatalkan.")) }; throw cancelled
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, statusMessage = "Pemuatan model dibatalkan.")) }; throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Model gagal dimuat: ${error.message?.take(140) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, statusMessage = "Model gagal dimuat: ${error.message?.take(140) ?: "error"}")) }
             }
         }
     }
@@ -1048,19 +1056,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { localLlmCoordinator?.close(); localLlmCoordinator = null }
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Proses unload dibatalkan.")) }
                 throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Unload selesai dengan peringatan: ${error.message?.take(120) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, loadedModelId = null, statusMessage = "Unload selesai dengan peringatan: ${error.message?.take(120) ?: "error"}")) }
             }
         }
     }
 
     fun deleteLocalGgufModel(modelId: String) {
         if (_state.value.localGguf.busy || modelId.isBlank()) return
-        if (_state.value.localGguf.loaded && _state.value.localGguf.selectedModelId == modelId) {
+        if (_state.value.localGguf.loaded && _state.value.localGguf.loadedModelId == modelId) {
             showBanner("Lepas model sebelum menghapusnya."); return
         }
         // Serialize deletion with import/download/load/inference to avoid racing
