@@ -12,9 +12,14 @@ import {
 } from './constructiveDrawing.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
 import {
+  autoRigHumanoidMesh,
   buildConstructiveDrawingPlan as buildUnifiedCharacterPlan,
   createHumanCharacter,
+  exportHumanoidGlb,
   generateHumanoidAsset,
+  generateHumanoidLodSet,
+  resetHumanoidRestPose,
+  retargetHumanoidClip,
 } from './humanCharacterSystem.ts';
 import { buildCreativeVariationPlan } from './creativeVariation.ts';
 import { buildPixiSpritesheetManifest, buildSpriteAtlas, type PixiSpritesheetFrame } from './spriteAtlas.ts';
@@ -345,4 +350,9 @@ test('unified human character entrypoint reuses the canonical drawing and humano
   assert.deepEqual(unifiedPlan, directPlan);
   assert.equal(createHumanCharacter, generateHumanoidAsset);
   assert.equal(typeof createHumanCharacter, 'function');
+  assert.equal(typeof autoRigHumanoidMesh, 'function');
+  assert.equal(typeof exportHumanoidGlb, 'function');
+  assert.equal(typeof generateHumanoidLodSet, 'function');
+  assert.equal(typeof resetHumanoidRestPose, 'function');
+  assert.equal(typeof retargetHumanoidClip, 'function');
 });
