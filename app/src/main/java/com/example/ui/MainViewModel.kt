@@ -50,6 +50,7 @@ data class LocalGgufUiState(
     val downloadTotalBytes: Long = 0L,
     val response: String? = null,
     val lastHybridResult: HybridGamePlanResult? = null,
+    val approvedLearningCount: Int = 0,
     val statusMessage: String = "Belum ada model GGUF yang dimuat."
 )
 
@@ -110,11 +111,16 @@ data class AppUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
     val storage = StorageRepository(application)
     val assetManager = AssetManager(2_097_152)
-    // Reuse one bounded offline knowledge index across prompt/planning calls in this ViewModel.
-    private val localAiCore = LocalAiCore()
+    private val savedLocalAiPatterns = storage.loadApprovedLocalAiPatterns()
+    // Reuse one bounded index seeded only by curated and explicitly user-approved metadata.
+    private var localAiCore = LocalAiCore(
+        approvedLearning = savedLocalAiPatterns.map(storage::toKnowledgeRecord)
+    )
 
     private val settingsUpdateLock = Any()
-    private val _state = MutableStateFlow(AppUiState())
+    private val _state = MutableStateFlow(
+        AppUiState(localGguf = LocalGgufUiState(approvedLearningCount = savedLocalAiPatterns.size))
+    )
     val state: StateFlow<AppUiState> = _state.asStateFlow()
     private var lmStudioJob: Job? = null
     private var modelManagementJob: Job? = null
@@ -1147,6 +1153,126 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun applyHybridPlanToGame() {
         val result = _state.value.lmStudio.lastHybridResult ?: return
         launchBlueprintFromSpec(result.spec, "validated Tier 0 plan")
+    }
+
+    /**
+     * Explicit user approval persists only normalized design-axis metadata and
+     * a SHA-256 fingerprint; raw prompts, model responses, personal facts, and media
+     * bytes are never written into the learning store.
+     */
+    fun saveCurrentLocalGgufPatternToLocalMemory() {
+        val result = _state.value.localGguf.lastHybridResult
+        if (result == null) {
+            _state.update { it.copy(localGguf = it.localGguf.copy(
+                statusMessage = "Belum ada GameSpec tervalidasi untuk disimpan."
+            )) }
+            return
+        }
+
+        val spec = result.spec
+        val required = listOf(spec.genre, spec.platform, spec.perspective, spec.visualStyle)
+        if (required.any { it.isBlank() }) {
+            _state.update { it.copy(localGguf = it.localGguf.copy(
+                statusMessage = "GameSpec belum memiliki metadata desain yang cukup untuk disimpan."
+            )) }
+            return
+        }
+
+        val fingerprint = approvedDesignAxesFingerprint(spec)
+        val genre = cleanApprovedLearningValue(spec.genre)
+        val platform = cleanApprovedLearningValue(spec.platform)
+        val perspective = cleanApprovedLearningValue(spec.perspective)
+        val visual = cleanApprovedLearningValue(spec.visualStyle)
+        val audio = cleanApprovedLearningValue(spec.audioStyle)
+        val performance = cleanApprovedLearningValue(spec.performanceTier)
+        val tags = listOf(
+            spec.genre, spec.platform, spec.perspective,
+            spec.visualStyle, spec.audioStyle, spec.performanceTier
+        ).map(::approvedLearningTag).filter { it.isNotBlank() }.distinct().take(12)
+
+        val pattern = StorageRepository.ApprovedLocalAiPattern(
+            schemaVersion = 1,
+            id = "approved-" + fingerprint.take(24),
+            domain = "approved-game-design",
+            title = "User-approved game design pattern",
+            summary = listOf(
+                "genre=" + genre,
+                "platform=" + platform,
+                "perspective=" + perspective,
+                "visual=" + visual,
+                "audio=" + audio,
+                "performance=" + performance
+            ).joinToString("; ").take(1_024),
+            tags = tags,
+            patternFingerprintSha256 = fingerprint,
+            sourceTaskId = "tier0-design-axes:" + fingerprint,
+            validatorVersion = "HybridGamePlanner-GameSpec-v2",
+            userApproved = true,
+            approvedAtEpochMs = System.currentTimeMillis()
+        )
+
+        val saved = runCatching {
+            storage.saveApprovedLocalAiPattern(pattern, explicitUserApproval = true)
+        }.getOrElse { error ->
+            _state.update { it.copy(localGguf = it.localGguf.copy(
+                statusMessage = "Penyimpanan memori lokal gagal: " + (error.message?.take(100) ?: "error")
+            )) }
+            return
+        }
+
+        val persisted = storage.loadApprovedLocalAiPatterns()
+        // Rebuild only after an approval, keeping the in-memory index aligned with
+        // the bounded 48-record persistent set and avoiding stale evicted entries.
+        if (saved) {
+            localAiCore = LocalAiCore(
+                approvedLearning = persisted.map(storage::toKnowledgeRecord)
+            )
+        }
+        val count = persisted.size
+        val message = if (saved) {
+            "Pola desain tervalidasi disimpan dengan persetujuan. Memori lokal: " + count
+        } else {
+            "Pola desain ini sudah tersimpan. Memori lokal: " + count
+        }
+        _state.update { it.copy(localGguf = it.localGguf.copy(
+            approvedLearningCount = count,
+            statusMessage = message
+        )) }
+        showBanner(if (saved) "Pola disetujui dan disimpan ke memori AI lokal." else "Pola ini sudah ada di memori AI lokal.")
+    }
+
+    private fun cleanApprovedLearningValue(value: String): String =
+        value.filter { it.code >= 32 && it.code != 127 }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(96)
+
+    private fun approvedLearningTag(value: String): String =
+        value.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("[^a-z0-9]+"), "-")
+            .trim('-')
+            .take(48)
+
+    private fun approvedDesignAxesFingerprint(spec: GameSpec): String {
+        val canonical = buildString {
+            append("MUNGIL_APPROVED_DESIGN_AXES_V1\\n")
+            listOf(
+                spec.genre,
+                spec.platform,
+                spec.perspective,
+                spec.visualStyle,
+                spec.audioStyle,
+                spec.performanceTier
+            ).forEach { value ->
+                val normalized = cleanApprovedLearningValue(value)
+                append(normalized.length).append(':').append(normalized).append('\\n')
+            }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte ->
+            "%02x".format(byte.toInt() and 0xff)
+        }
     }
 
     fun applyLocalGgufPlanToGame() {
