@@ -90,6 +90,36 @@ class GameDevKnowledgePack3DTest {
             .any { it.record.id == "ai-local-learning-repair" })
     }
 
+    @Test fun bilingualAliasesRetrieveEnglishOnlyKnowledgeRecords() {
+        val records = listOf(
+            KnowledgeRecord(
+                id = "english-character",
+                domain = "character-art",
+                title = "Eight direction camera rig",
+                body = "Use consistent anatomy, perspective and photorealism across all views.",
+                tags = setOf("character", "eight", "direction", "camera", "rig", "anatomy", "perspective")
+            ),
+            KnowledgeRecord(
+                id = "english-scene",
+                domain = "procedural",
+                title = "Procedural terrain and environment scene",
+                body = "Compose terrain, background and environment layers.",
+                tags = setOf("procedural", "terrain", "environment", "scene", "background")
+            ),
+            KnowledgeRecord(
+                id = "english-learning",
+                domain = "local-ai",
+                title = "Verified learning and self repair",
+                body = "Store approved skill outcomes in memory with provenance.",
+                tags = setOf("learning", "repair", "memory", "skill")
+            )
+        )
+        val index = LightweightKnowledgeIndex(records)
+        assertEquals("english-character", index.search("delapan arah kamera kerangka anatomi perspektif", 1).first().record.id)
+        assertEquals("english-scene", index.search("adegan prosedural medan lingkungan latar", 1).first().record.id)
+        assertEquals("english-learning", index.search("pembelajaran perbaikan memori keterampilan", 1).first().record.id)
+    }
+
     @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
         val ai = LocalAiCore()
         val context = ai.buildKnowledgeContext("shader material GLES3", 5, 1_024)
