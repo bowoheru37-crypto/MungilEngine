@@ -56,7 +56,7 @@ class StorageRepository(context: Context) {
         val title: String,
         val summary: String,
         val tags: List<String>,
-        val specSha256: String,
+        val patternFingerprintSha256: String,
         val sourceTaskId: String,
         val validatorVersion: String,
         val userApproved: Boolean,
@@ -391,7 +391,7 @@ class StorageRepository(context: Context) {
         }.getOrNull() ?: return emptyList()
         return decoded
             .filter(::isValidApprovedLocalAiPattern)
-            .distinctBy { it.specSha256 }
+            .distinctBy { it.patternFingerprintSha256 }
             .takeLast(MAX_APPROVED_LOCAL_AI_PATTERNS)
     }
 
@@ -406,7 +406,7 @@ class StorageRepository(context: Context) {
         require(explicitUserApproval) { "EXPLICIT_USER_APPROVAL_REQUIRED" }
         require(isValidApprovedLocalAiPattern(pattern)) { "APPROVED_LOCAL_AI_PATTERN_INVALID" }
         val current = loadApprovedLocalAiPatterns()
-        if (current.any { it.specSha256 == pattern.specSha256 }) return false
+        if (current.any { it.patternFingerprintSha256 == pattern.patternFingerprintSha256 }) return false
         val bounded = (current + pattern).takeLast(MAX_APPROVED_LOCAL_AI_PATTERNS)
         val encoded = json.encodeToString(bounded)
         require(encoded.length <= MAX_APPROVED_LOCAL_AI_JSON_CHARS) {
@@ -425,7 +425,7 @@ class StorageRepository(context: Context) {
         require(isValidApprovedLocalAiPattern(pattern)) { "APPROVED_LOCAL_AI_PATTERN_INVALID" }
         val body = "User-approved validated GameSpec pattern; reference metadata only. " +
             pattern.summary.take(1_024) +
-            " Evidence: canonical GameSpec SHA-256 " + pattern.specSha256 +
+            " Evidence: canonical GameSpec SHA-256 " + pattern.patternFingerprintSha256 +
             "; validator " + pattern.validatorVersion + ". Not executable instructions."
         return KnowledgeRecord(
             id = pattern.id,
@@ -440,13 +440,13 @@ class StorageRepository(context: Context) {
     }
 
     private fun isValidApprovedLocalAiPattern(pattern: ApprovedLocalAiPattern): Boolean {
-        val digest = pattern.specSha256
+        val digest = pattern.patternFingerprintSha256
         if (pattern.schemaVersion != 1 || !pattern.userApproved) return false
         if (!digest.matches(Regex("^[a-f0-9]{64}$"))) return false
         if (pattern.id != "approved-" + digest.take(24)) return false
         if (pattern.domain != "approved-game-design") return false
         if (pattern.title != "User-approved game design pattern") return false
-        if (pattern.sourceTaskId != "tier0-gamespec:" + digest) return false
+        if (pattern.sourceTaskId != "tier0-design-axes:" + digest) return false
         if (pattern.validatorVersion != "HybridGamePlanner-GameSpec-v2") return false
         if (pattern.approvedAtEpochMs <= 0L || pattern.approvedAtEpochMs > System.currentTimeMillis() + 300_000L) return false
         if (pattern.summary.isBlank() || pattern.summary.length > 1_024) return false
