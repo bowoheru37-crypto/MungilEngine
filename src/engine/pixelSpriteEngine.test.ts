@@ -11,7 +11,7 @@ import {
   type PixelShadingMode,
   type ShapeLanguage,
 } from './pixelSpriteEngine.ts';
-import { createForgedImageFromPrompt, renderPromptPreviewTile } from './imageForge.ts';
+import { createForgedImageFromPrompt, createForgedSpriteSheetFromPrompt, renderPromptPreviewTile } from './imageForge.ts';
 import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
 
 function bufferSig(rgba: Uint8ClampedArray): string {
@@ -428,4 +428,110 @@ test('humanoid continuous styles and explicit body/clothing descriptors change c
   assert.equal(anime.renderingMode, 'continuous');
   assert.equal(realistic.renderingMode, 'continuous');
   assert.equal(armoredMan.renderingMode, 'continuous');
+});
+
+test('image forge is replay-stable for a pinned run and prompt-sensitive across distinct concepts', () => {
+  clearPixelSpriteCache();
+  const pinned = {
+    seed: 0,
+    salt: 0,
+    size: 64 as const,
+  };
+  const forestPrompt = 'Photorealistic forest shrine with moss-covered stone arches and a waterfall';
+  const oceanPrompt = 'Isometric underwater coral city with glass domes and glowing jellyfish';
+
+  const forestFirst = createForgedImageFromPrompt({ ...pinned, prompt: forestPrompt });
+  const forestReplay = createForgedImageFromPrompt({ ...pinned, prompt: forestPrompt });
+  const ocean = createForgedImageFromPrompt({ ...pinned, prompt: oceanPrompt });
+  const forestVariantA = createForgedImageFromPrompt({ ...pinned, salt: 1, prompt: forestPrompt });
+  const forestVariantAReplay = createForgedImageFromPrompt({ ...pinned, salt: 1, prompt: forestPrompt });
+  const forestVariantB = createForgedImageFromPrompt({ ...pinned, salt: 2, prompt: forestPrompt });
+  const forestLarge = createForgedImageFromPrompt({ ...pinned, size: 128, prompt: forestPrompt });
+  const forestCutout = createForgedImageFromPrompt({ ...pinned, transparentBackground: true, prompt: forestPrompt });
+
+  assert.deepEqual(forestReplay.rgba, forestFirst.rgba, 'the same prompt and pinned baseline run must replay bit-exactly');
+  assert.equal(forestReplay.id, forestFirst.id, 'replayed content must retain the same stable asset identity');
+  assert.notEqual(forestFirst.id, ocean.id, 'different semantic prompts must never collide on public asset identity');
+  assert.notEqual(forestVariantA.id, forestVariantB.id, 'distinct creative variations must have distinct public asset identities');
+  assert.notEqual(forestFirst.id, forestLarge.id, 'different output dimensions must have distinct public asset identities');
+  assert.notEqual(forestFirst.id, forestCutout.id, 'transparent cutouts must not collide with composited backgrounds');
+  assert.deepEqual(forestVariantAReplay.rgba, forestVariantA.rgba, 'the same non-zero run salt must also replay bit-exactly');
+  assert.notDeepEqual(forestVariantA.rgba, forestVariantB.rgba, 'new run salts must produce distinct pixels for the same prompt');
+  assert.notEqual(forestVariantA.variantSignature, forestVariantB.variantSignature);
+  assert.notDeepEqual(ocean.rgba, forestFirst.rgba, 'different semantic prompts must change generated image pixels');
+  assert.equal(forestVariantA.seed, Math.imul(1, 2654435761) >>> 0, 'run salt must use exact uint32 seed mixing');
+  assert.equal(forestVariantB.seed, Math.imul(2, 2654435761) >>> 0, 'distinct run salts must produce distinct mixed seeds');
+  assert.equal(forestFirst.rgba.length, 64 * 64 * 4);
+  assert.equal(ocean.rgba.length, 64 * 64 * 4);
+});
+
+test('forged sprite sheets replay exactly per run and vary across distinct salts', () => {
+  clearPixelSpriteCache();
+  const prompt = 'Photorealistic red-cloaked forest guardian with a curved silver sword';
+  const first = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 1,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const replay = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 1,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const nextRun = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 2,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const automaticRunA = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const automaticRunB = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+
+  const differentSize = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 1,
+    sheetOptions: { size: 64, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+
+  assert.deepEqual(replay.rgba, first.rgba, 'same sprite-sheet run identity must replay bit-exactly');
+  assert.notDeepEqual(nextRun.rgba, first.rgba, 'a new sprite-sheet run salt must change generated pixels');
+  assert.notEqual(nextRun.variantSignature, first.variantSignature);
+  assert.deepEqual(first.poses, ['idle', 'walk', 'attack', 'jump']);
+  assert.equal(replay.id, first.id, 'identical sheet metadata and pixels must have stable asset identity');
+  assert.notEqual(differentSize.id, first.id, 'different sheet dimensions must never reuse the same asset identity');
+  assert.equal(first.rgba.length, first.width * first.height * 4);
+  assert.notEqual(automaticRunA.salt, automaticRunB.salt, 'new requests without an explicit salt must receive unique run identities');
+  assert.notDeepEqual(automaticRunA.rgba, automaticRunB.rgba, 'new requests with the same prompt must not silently repeat the same sprite sheet');
+  const pinnedBaseline = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 0,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const pinnedBaselineReplay = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 0,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  assert.deepEqual(pinnedBaselineReplay.rgba, pinnedBaseline.rgba, 'explicit salt zero remains a reproducible baseline');
 });

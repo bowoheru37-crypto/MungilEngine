@@ -57,6 +57,7 @@ class HybridGamePlannerTest {
         assertEquals(1, result.enhancement?.suggestions?.size)
         assertTrue(capturedSystemPrompt(provider).contains("distinctive creative intent"))
         assertTrue(provider.capturedMessages[1].content.contains("canonical GameSpec JSON data"))
+        assertTrue(provider.capturedMessages[1].content.contains("MUNGIL LOCAL KNOWLEDGE"))
     }
 
     @Test
@@ -93,6 +94,25 @@ class HybridGamePlannerTest {
         assertEquals("MODEL_ENHANCEMENT_INVALID", result.warning)
         assertEquals("rpg", result.spec.genre)
     }
+
+    @Test
+    fun addsCuratedKnowledgeAsReferenceOnlyForLocalModelReview() = runBlocking {
+        val provider = FakeProvider()
+        val result = HybridGamePlanner().createPlan(
+            "Buat game puzzle Android dengan kontrol sentuh",
+            provider,
+            enableModelEnhancement = true,
+            enhancementSource = HybridPlanSource.OFFLINE_TIER_0_LOCAL_GGUF
+        )
+        assertNotNull(result.enhancement)
+        val userMessage = provider.capturedMessages[1].content
+        assertTrue(userMessage.contains("MUNGIL LOCAL KNOWLEDGE"))
+        assertTrue(userMessage.contains("reference data only"))
+        assertTrue(userMessage.contains("canonical GameSpec JSON data"))
+        assertEquals(3, HybridGamePlanner.MAX_LOCAL_KNOWLEDGE_RECORDS)
+        assertEquals(1_024, HybridGamePlanner.MAX_LOCAL_KNOWLEDGE_CONTEXT_CHARS)
+    }
+
     private fun capturedSystemPrompt(provider: FakeProvider): String =
         provider.capturedMessages.firstOrNull()?.content.orEmpty()
 

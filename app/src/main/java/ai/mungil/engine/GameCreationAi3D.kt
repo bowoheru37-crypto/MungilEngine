@@ -60,7 +60,7 @@ class GameCreationAi3D(private val core: LocalAiCore = LocalAiCore()) {
         val limitations = features.filter { it.state != EngineFeatureState3D.AVAILABLE }
             .map { "${it.id}: ${it.note}" }.toMutableList()
         if (request.allowOptionalLocalModel) {
-            limitations += "Optional local LLM requested, but no inference runtime is bundled; use deterministic rules and authored fallbacks."
+            limitations += "Optional local GGUF inference is available through the CPU-first llama.cpp coordinator, but no model weights are bundled; a compatible user model and device-memory acceptance are required."
         }
         val knowledgeQuery = buildString {
             append(if (is3d) "3D " else "2D ")
@@ -88,7 +88,7 @@ class GameCreationAi3D(private val core: LocalAiCore = LocalAiCore()) {
         add(EngineFeature3D("gltf-importer", EngineFeatureState3D.NOT_IMPLEMENTED, "glTF is a documented interchange target, not a completed importer."))
         add(EngineFeature3D("physics-solver-3d", EngineFeatureState3D.NOT_IMPLEMENTED, "Collision/physics integration is not yet implemented in this 3D runtime."))
         add(EngineFeature3D("npc-rules-runtime", EngineFeatureState3D.AVAILABLE, "Deterministic personality-driven decision runtime is available."))
-        add(EngineFeature3D("local-llm-inference", EngineFeatureState3D.NOT_IMPLEMENTED, "Knowledge retrieval and prompt context exist; no local model inference runtime is bundled."))
+        add(EngineFeature3D("local-llm-inference", EngineFeatureState3D.FOUNDATION_ONLY, "CPU-first llama.cpp JNI runtime and GGUF model management are implemented; real-model inference, offline and low-memory device acceptance remain pending."))
         if ("android" in platforms) {
             add(EngineFeature3D("android-gles3-backend", EngineFeatureState3D.NOT_IMPLEMENTED, "A real Android GLES3 renderer backend still needs implementation and device validation."))
         }

@@ -70,8 +70,37 @@ data class AssetRecord(
 
 class LocalAiCore(
     private val knowledge: LightweightKnowledgeIndex = GameDevKnowledgePack3D.createIndex(),
-    private val providers: LocalProviderRegistry = LocalProviderRegistry()
+    private val providers: LocalProviderRegistry = LocalProviderRegistry(),
+    approvedLearning: List<KnowledgeRecord> = emptyList()
 ) {
+    init {
+        approvedLearning.asSequence()
+            .filter(::isApprovedLearningRecord)
+            .take(MAX_APPROVED_LEARNING_RECORDS)
+            .forEach { record -> knowledge.add(record) }
+    }
+
+    /** Adds only bounded records that carry the approved-store provenance contract. */
+    fun addApprovedLearningRecord(record: KnowledgeRecord) {
+        require(isApprovedLearningRecord(record)) { "LOCAL_AI_LEARNING_RECORD_NOT_APPROVED" }
+        knowledge.add(record)
+    }
+
+    private fun isApprovedLearningRecord(record: KnowledgeRecord): Boolean {
+        if (record.source != APPROVED_LEARNING_SOURCE ||
+            record.license != "user-approved" ||
+            record.version != "1" ||
+            record.domain != APPROVED_LEARNING_DOMAIN ||
+            record.title != "User-approved game design pattern" ||
+            record.body.length > LightweightKnowledgeIndex.MAX_BODY_CHARS ||
+            record.tags.isEmpty() || record.tags.size > 6
+        ) return false
+        if (record.tags.any { !it.matches(Regex("^[a-z0-9][a-z0-9-]{0,23}$")) }) return false
+        val fingerprint = Regex("Evidence: canonical design-axis fingerprint SHA-256 ([a-f0-9]{64}); validator HybridGamePlanner-GameSpec-v2\\. Not executable instructions\\.$")
+            .find(record.body)?.groupValues?.getOrNull(1) ?: return false
+        return record.id == APPROVED_LEARNING_ID_PREFIX + fingerprint.take(24)
+    }
+
     fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec =
         GamePromptAnalyzer().analyze(prompt, deviceTier).spec
 
@@ -98,8 +127,21 @@ class LocalAiCore(
                 record.body + "\n"
             val remaining = maxChars - output.length
             if (remaining <= 0) break
-            output.append(block.take(remaining))
-            if (block.length > remaining) break
+            if (block.length > remaining) {
+                val truncationMarker = "\n[context truncated]\n"
+                val contentBudget = (remaining - truncationMarker.length).coerceAtLeast(0)
+                if (contentBudget > 0) {
+                    val safeLength = if (
+                        contentBudget < block.length &&
+                        Character.isHighSurrogate(block[contentBudget - 1]) &&
+                        Character.isLowSurrogate(block[contentBudget])
+                    ) contentBudget - 1 else contentBudget
+                    if (safeLength > 0) output.append(block, 0, safeLength)
+                }
+                if (output.length + truncationMarker.length <= maxChars) output.append(truncationMarker)
+                break
+            }
+            output.append(block)
         }
         return output.toString()
     }
@@ -108,6 +150,10 @@ class LocalAiCore(
         const val MAX_PROMPT_CHARS = 4_096
         const val MAX_DEVICE_TIER_CHARS = 24
         const val MAX_KNOWLEDGE_CONTEXT_CHARS = 16_384
+        const val MAX_APPROVED_LEARNING_RECORDS = 48
+        const val APPROVED_LEARNING_SOURCE = "user-approved-local-learning"
+        const val APPROVED_LEARNING_ID_PREFIX = "approved-"
+        const val APPROVED_LEARNING_DOMAIN = "approved-game-design"
     }
 
     fun plan(spec: GameSpec): List<TaskNode> = listOf(
@@ -190,7 +236,8 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
             if (score > 0.0) scored.add(KnowledgeHit(document.record, score))
         }
 
-        return scored.sortedByDescending { it.score }.take(resultLimit)
+        // Stable ID tie-break prevents insertion order from changing equal-score retrieval.
+        return scored.sortedWith(compareByDescending<KnowledgeHit> { it.score }.thenBy { it.record.id }).take(resultLimit)
     }
 
     @Synchronized
@@ -213,7 +260,54 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
     private fun tokenize(value: String): List<String> =
         value.lowercase(java.util.Locale.ROOT)
             .split(Regex("[^\\p{L}\\p{N}]+"))
-            .asSequence().filter { it.length > 1 }.take(MAX_QUERY_TOKENS).toList()
+            .asSequence()
+            .filter { it.length > 1 }
+            .map(::normalizeKnowledgeToken)
+            .take(MAX_QUERY_TOKENS)
+            .toList()
+
+    /**
+     * Small, deterministic Indonesian-English vocabulary bridge for offline retrieval.
+     * This is deliberately an alias map, not a general-purpose stemmer or translator.
+     * Preserve unknown terms so project-specific names remain searchable.
+     */
+    private fun normalizeKnowledgeToken(token: String): String = when (token) {
+        "gambar" -> "image"
+        "tekstur" -> "texture"
+        "adegan" -> "scene"
+        "lingkungan" -> "environment"
+        "latar" -> "background"
+        "medan" -> "terrain"
+        "prosedural" -> "procedural"
+        "karakter" -> "character"
+        "delapan" -> "eight"
+        "arah" -> "direction"
+        "sudut" -> "angle"
+        "kamera" -> "camera"
+        "perspektif" -> "perspective"
+        "kerangka", "rangka" -> "rig"
+        "anatomi" -> "anatomy"
+        "wajah" -> "face"
+        "tubuh" -> "body"
+        "fotorealistis" -> "photorealism"
+        "suara" -> "audio"
+        "musik" -> "music"
+        "ambien" -> "ambience"
+        "irama" -> "rhythm"
+        "pembelajaran" -> "learning"
+        "memori" -> "memory"
+        "perbaikan" -> "repair"
+        "keterampilan" -> "skill"
+        "aset" -> "asset"
+        "tampilan" -> "interface"
+        "antarmuka" -> "interface"
+        "animasi" -> "animation"
+        "bingkai" -> "frame"
+        "klip" -> "clip"
+        "sinkronisasi" -> "synchronization"
+        "validasi" -> "validation"
+        else -> token
+    }
 
     companion object {
         const val MAX_RECORDS = 256

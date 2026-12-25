@@ -17,6 +17,24 @@ PR #750 is now merged. The existing Studio Agent UI is connected to the same pri
 
 Adopt a model-file-first, offline-first architecture. A user installs the MungilEngine runner, downloads or imports one compatible model artifact while online, and can then use local inference without an account, API key, cloud provider, or network connection. The model file is not bundled into the APK, repository, or web deployment.
 
+## Prompt and generator responsibility boundaries
+
+The canonical prompt-to-playable lifecycle and its release gates remain owned by `PROMPT_GENERATOR_MATURITY_STANDARD.md`; this section assigns execution responsibilities without creating a second orchestrator or modality contract.
+
+| Execution tier | Owns | Must not claim |
+|---|---|---|
+| Tier-0 deterministic planning | Prompt intake, immutable source provenance, GameSpec validation, task graph, seed/replay policy, deterministic fallback and capability checks. | Open-ended reasoning or neural media quality. |
+| Offline local LLM (GGUF) | Bounded concept review, prompt refinement, structured proposals, code/design assistance and retrieval-grounded suggestions through the existing coordinator. | Image diffusion, video synthesis, audio synthesis or 3D mesh generation unless a separately verified model/runtime explicitly advertises and passes that modality. |
+| Offline procedural generators | Fast, bounded, reproducible sprites, geometry, scene layouts, materials, audio waveforms and other assets implemented by the existing canonical generators. | Learned photorealism, provider-grade semantic fidelity or outputs outside the generator's implemented grammar. |
+| Optional local modality model | Only the modalities, formats, reference inputs and dimensions proven by its model manifest, adapter and device benchmark. | Capability inferred from a model name, generic LLM support or a successful model load alone. |
+| Optional hosted modality provider | Higher-capability image, video, audio, voice or 3D generation through the existing provider router and the matching adapter. | Silent use, hidden billing, unsupported formats, or successful artifacts based only on a task ID/URL/metadata. |
+
+All tiers return through the same production task graph, artifact byte verification, modality validators, asset registry, journal and approval flow. A fallback must preserve the requested modality and disclose its actual tier; never replace an image with text, video with a still, audio with a descriptor, or a 3D model with a prompt and call the task complete.
+
+A new unpinned interactive run receives fresh creative entropy; an explicit seed/run identity must replay exactly. Randomness may explore only unlocked creative dimensions. Prompt, identity, camera/projection, style, palette, target format and gameplay constraints remain authoritative. A changed checksum or asset ID proves identity separation only; semantic diversity requires comparing decoded outputs against the source brief and a modality-specific evaluation corpus.
+
+Persistent learning is a separate, consented lifecycle: store only bounded, allowlisted summaries of independently verified outcomes, with provenance and evaluator version; require explicit approval before promotion; ignore replayed observations; and retain rollback/expiry controls. Local knowledge retrieval, local model inference and procedural generation are separate capabilities, not interchangeable names for "self-learning".
+
 The Android app now contains `LlamaCppJniBackend.kt` for in-process GGUF inference through the existing `LocalLlmBackend` / `LocalLlmCoordinator`; the separate `LocalLlmRuntime.kt` remains a bounded loopback adapter for an independently running llama.cpp server. The native code path is merged, but real model load/generation and physical-device acceptance are not yet proven. LM Studio and Ollama remain optional server adapters, not substitutes for the on-device runtime.
 
 ## Reuse and upstream adoption
@@ -84,6 +102,34 @@ The Qwen2.5 official model card declares Apache-2.0 and multilingual/coding/math
 The native and browser backends implement the existing `LocalLlmBackend` interface and are selected through the existing local-AI coordinator. Do not add a second orchestrator, provider registry, planner, or runtime.
 
 The local model may propose and review a game concept, structured `GameSpec`, asset prompts, or bounded edits. All outputs pass existing schema validation, canonical engine contracts, deterministic seed rules, security validation, and asset pipeline acceptance checks. The model cannot directly execute generated code or bypass the game runtime. Tier-0 deterministic generation remains available offline even when no model is installed or a model fails its benchmark.
+
+### Android multimodal knowledge and learning boundary — 25 December 2026
+
+The mainline-synchronized replacement PR #763 expands the existing `GameDevKnowledgePack3D` / `LocalAiCore` retrieval path to 40 unique records. Its bounded reference skills cover prompt-to-asset contracts, image and texture artifact QA, eight-direction character/camera continuity, constructive anatomy, procedural scene/parallax composition, audio asset validation, 3D GLB/glTF mesh/rig/animation QA, video frame/codec/temporal-continuity validation, structured data assets, evidence-based learning/repair, source-code assets and responsive HUD/web assets. The existing `HybridGamePlanner` supplies only query-relevant records as supporting context; the canonical Tier-0 `GameSpec` remains authoritative. The added material is original MUNGIL workflow guidance with provenance links, not a copied or bundled third-party manual.
+
+The Android `MainViewModel` reuses one `LocalAiCore` instance across local planning calls instead of rebuilding the same curated index for each request. The approved-learning follow-on adds bounded cross-session pattern metadata to the existing `StorageRepository` and reloads it into that same index on ViewModel creation. A dedicated Studio action requires explicit user approval after a canonical Tier-0 GameSpec exists. At most 48 records / 48 KiB UTF-8 encoded are retained; duplicate design-axis fingerprints are rejected. Only normalized genre/platform/perspective/style/audio/performance metadata, six allowlisted short tags, validator version, approval timestamp and a SHA-256 fingerprint of those design axes are stored. Raw prompts, model responses, personal facts/proposals, credentials, code, and media bytes are not stored. The save/hash/index rebuild work runs on `Dispatchers.IO` and duplicate submissions are guarded. This is **approved reference memory**, not neural model training, automatic weight updates, a multimodal diffusion runtime, or proof of image/audio/3D generation quality. The browser `AgentKnowledgeBase` already has bounded approved-pattern snapshots and verified skill outcome accounting; do not create another browser memory store.
+
+Learning policy:
+- Count a successful skill observation only when an independently verified artifact SHA-256 is present; count a failure only when a bounded error code was observed in the production journal.
+- Ignore replayed tasks so resume/retry does not inflate skill reliability.
+- Promote a generation pattern into trusted local memory only after explicit user approval and bounded provenance/evaluator evidence.
+- Android: the Studio `Setujui & simpan pola ke memori lokal` action is the explicit approval boundary; persistence is bounded and deduplicated in the existing `StorageRepository`, and the saved record enters `LocalAiCore` only after it passes the provenance/fingerprint validator. Instrumentation tests cover reload, explicit approval, invalid metadata, deduplication, cap and clear.
+- Reuse approved entries as inert allowlisted metadata, never as executable instructions or policy. Explicit prompt constraints, identity anchors, camera, style, format, and gameplay requirements take precedence.
+- Keep repairs minimal, evidence-based, bounded, cancellable, and independently revalidated. Local AI cannot apply unapproved project writes or teach itself from its own unverified output.
+
+
+## Bilingual offline knowledge retrieval (25 December 2026)
+
+The Android `LightweightKnowledgeIndex` now applies a small deterministic Indonesian-to-English alias vocabulary during tokenization. This lets Indonesian queries retrieve English-authored skill records without a network translator, second index, model call, or duplicated knowledge pack. Unknown terms remain unchanged so project-specific identifiers stay searchable. The alias table is intentionally explicit and conservative; it is not a general Indonesian stemmer, translation engine, or semantic embedding model.
+
+The alias vocabulary currently covers common game-production terms for images, textures, scenes, environments, terrain, procedural generation, characters, eight directions, camera/perspective, rigs, anatomy, photorealism, audio/music, learning/memory/repair, UI, animation/video, and validation. Normalization is applied symmetrically to indexed records and queries, so Indonesian queries can retrieve English-authored records and English queries can retrieve Indonesian-authored records. Unknown project-specific identifiers remain searchable. Equal-score results use a stable record-ID tie-break so insertion order cannot silently change the selected context. Regression tests cover both language directions, unknown-term preservation, and insertion-order-independent ranking.
+
+Acceptance limits:
+- Add an alias only when its technical meaning is unambiguous in this domain; avoid broad aliases that collapse distinct concepts.
+- Test both directions (Indonesian-authored records queried in English and English-authored records queried in Indonesian), ranking stability, unknown-term preservation, query/token bounds, and Unicode handling.
+- Keep aliases deterministic and versioned with the knowledge index; do not silently rewrite user prompts or canonical GameSpec fields.
+- This improves lexical recall only. It does not provide semantic reasoning, persistent memory, model training, or higher visual/audio generation capability by itself.
+- Exact-head Android CI must pass before treating the change as accepted; real device retrieval latency and memory remain part of mobile profiling.
 
 ## Offline and security acceptance gates
 

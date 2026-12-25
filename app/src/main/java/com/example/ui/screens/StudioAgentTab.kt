@@ -374,6 +374,23 @@ fun StudioAgentTab(
                                         enabled = !gguf.busy,
                                         modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_apply_blueprint")
                                     ) { Text("Terapkan ke game preview") }
+                                    Text(
+                                        "Memori lokal tersimpan: ${gguf.approvedLearningCount} pola",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Button(
+                                        onClick = { viewModel.saveCurrentLocalGgufPatternToLocalMemory() },
+                                        enabled = !gguf.busy && !gguf.approvedLearningSaving,
+                                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_save_learning")
+                                    ) {
+                                        Text(if (gguf.approvedLearningSaving) "Menyimpan pola..." else "Setujui & simpan pola ke memori lokal")
+                                    }
+                                    Text(
+                                        "Hanya metadata desain tervalidasi dan fingerprint yang disimpan; prompt mentah dan respons model tidak disimpan.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                             gguf.response?.let { response ->

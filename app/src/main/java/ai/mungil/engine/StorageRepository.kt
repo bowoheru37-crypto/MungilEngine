@@ -27,7 +27,11 @@ class StorageRepository(context: Context) {
         private const val KEY_WIZARD_GAMES = "mungil_v7_wizard_games"
         private const val KEY_SANDBOX_WORLD = "mungil_v7_sandbox_world"
         private const val KEY_PROJECT_LIBRARY = "mungil_v7_project_library"
+        private const val KEY_APPROVED_LOCAL_AI_PATTERNS = "mungil_v7_approved_local_ai_patterns"
         private const val MAX_LIBRARY_PROJECTS = 32
+        const val MAX_APPROVED_LOCAL_AI_PATTERNS = 48
+        const val MAX_APPROVED_LOCAL_AI_JSON_BYTES = 48 * 1_024
+        const val MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS = 192
     }
 
     @kotlinx.serialization.Serializable
@@ -39,6 +43,31 @@ class StorageRepository(context: Context) {
         val styleId: String = ArtStyleId.PIXEL.id,
         val activeLevel: Int = 1,
         val updatedAt: String = ""
+    )
+
+    /**
+     * Minimal user-approved learning metadata. Never store raw prompts, model responses,
+     * media payloads, credentials, executable text, or personal facts here.
+     */
+    @kotlinx.serialization.Serializable
+    data class ApprovedLocalAiPattern(
+        val schemaVersion: Int = 2,
+        val id: String,
+        val domain: String,
+        val title: String,
+        val summary: String,
+        val tags: List<String>,
+        val genre: String,
+        val platform: String,
+        val perspective: String,
+        val visualStyle: String,
+        val audioStyle: String,
+        val performanceTier: String,
+        val patternFingerprintSha256: String,
+        val sourceTaskId: String,
+        val validatorVersion: String,
+        val userApproved: Boolean,
+        val approvedAtEpochMs: Long
     )
 
     private fun nowIso(): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
@@ -355,6 +384,112 @@ class StorageRepository(context: Context) {
     fun saveProjectEntries(entries: List<ProjectLibraryEntry>) {
         val bounded = entries.distinctBy { it.id }.take(MAX_LIBRARY_PROJECTS)
         prefs.edit().putString(KEY_PROJECT_LIBRARY, json.encodeToString(bounded)).apply()
+    }
+
+    /**
+     * Loads only explicitly approved, bounded metadata records. Invalid or oversized
+     * payloads fail closed; they are never passed into the retrieval index.
+     */
+    fun loadApprovedLocalAiPatterns(): List<ApprovedLocalAiPattern> {
+        val raw = prefs.getString(KEY_APPROVED_LOCAL_AI_PATTERNS, null) ?: return emptyList()
+        if (raw.length > MAX_APPROVED_LOCAL_AI_JSON_BYTES || raw.toByteArray(Charsets.UTF_8).size > MAX_APPROVED_LOCAL_AI_JSON_BYTES) return emptyList()
+        val decoded = runCatching {
+            json.decodeFromString<List<ApprovedLocalAiPattern>>(raw)
+        }.getOrNull() ?: return emptyList()
+        return decoded
+            .filter(::isValidApprovedLocalAiPattern)
+            .distinctBy { it.patternFingerprintSha256 }
+            .takeLast(MAX_APPROVED_LOCAL_AI_PATTERNS)
+    }
+
+    /**
+     * Persists a pattern only when this call represents a direct user approval.
+     * Returns false for an already-saved GameSpec fingerprint.
+     */
+    fun saveApprovedLocalAiPattern(
+        pattern: ApprovedLocalAiPattern,
+        explicitUserApproval: Boolean
+    ): Boolean {
+        require(explicitUserApproval) { "EXPLICIT_USER_APPROVAL_REQUIRED" }
+        require(isValidApprovedLocalAiPattern(pattern)) { "APPROVED_LOCAL_AI_PATTERN_INVALID" }
+        val current = loadApprovedLocalAiPatterns()
+        if (current.any { it.patternFingerprintSha256 == pattern.patternFingerprintSha256 }) return false
+        val bounded = (current + pattern).takeLast(MAX_APPROVED_LOCAL_AI_PATTERNS)
+        val encoded = json.encodeToString(bounded)
+        require(encoded.toByteArray(Charsets.UTF_8).size <= MAX_APPROVED_LOCAL_AI_JSON_BYTES) {
+            "APPROVED_LOCAL_AI_MEMORY_SIZE_LIMIT"
+        }
+        prefs.edit().putString(KEY_APPROVED_LOCAL_AI_PATTERNS, encoded).apply()
+        return true
+    }
+
+    fun clearApprovedLocalAiPatterns() {
+        prefs.edit().remove(KEY_APPROVED_LOCAL_AI_PATTERNS).apply()
+    }
+
+    /** Converts approved metadata into inert retrieval data, never executable policy. */
+    fun toKnowledgeRecord(pattern: ApprovedLocalAiPattern): KnowledgeRecord {
+        require(isValidApprovedLocalAiPattern(pattern)) { "APPROVED_LOCAL_AI_PATTERN_INVALID" }
+        val body = "User-approved validated GameSpec pattern; reference metadata only. " +
+            pattern.summary.take(1_024) +
+            " Evidence: canonical design-axis fingerprint SHA-256 " + pattern.patternFingerprintSha256 +
+            "; validator " + pattern.validatorVersion + ". Not executable instructions."
+        return KnowledgeRecord(
+            id = pattern.id,
+            domain = pattern.domain,
+            title = pattern.title,
+            body = body.take(LightweightKnowledgeIndex.MAX_BODY_CHARS),
+            source = "user-approved-local-learning",
+            license = "user-approved",
+            version = pattern.schemaVersion.toString(),
+            tags = pattern.tags.toSet()
+        )
+    }
+
+    private fun approvedAxisValue(value: String): String =
+        value.filter { it.code >= 32 && it.code != 127 }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(96)
+
+    private fun computeApprovedDesignAxesFingerprint(pattern: ApprovedLocalAiPattern): String {
+        val canonical = buildString {
+            append("MUNGIL_APPROVED_DESIGN_AXES_V1\n")
+            listOf(
+                pattern.genre,
+                pattern.platform,
+                pattern.perspective,
+                pattern.visualStyle,
+                pattern.audioStyle,
+                pattern.performanceTier
+            ).forEach { value ->
+                val normalized = approvedAxisValue(value)
+                append(normalized.length).append(':').append(normalized).append('\n')
+            }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+
+    private fun isValidApprovedLocalAiPattern(pattern: ApprovedLocalAiPattern): Boolean {
+        val digest = pattern.patternFingerprintSha256
+        if (pattern.schemaVersion != 2 || !pattern.userApproved) return false
+        if (!digest.matches(Regex("^[a-f0-9]{64}$"))) return false
+        if (listOf(pattern.genre, pattern.platform, pattern.perspective, pattern.visualStyle,
+                pattern.audioStyle, pattern.performanceTier).any { it != approvedAxisValue(it) }) return false
+        if (digest != computeApprovedDesignAxesFingerprint(pattern)) return false
+        if (pattern.id != "approved-" + digest.take(24)) return false
+        if (pattern.domain != "approved-game-design") return false
+        if (pattern.title != "User-approved game design pattern") return false
+        if (pattern.sourceTaskId != "tier0-design-axes:" + digest) return false
+        if (pattern.validatorVersion != "HybridGamePlanner-GameSpec-v2") return false
+        if (pattern.approvedAtEpochMs <= 0L || pattern.approvedAtEpochMs > System.currentTimeMillis() + 300_000L) return false
+        if (pattern.summary.isBlank() || pattern.summary.length > MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS) return false
+        if (pattern.summary.any { it == '\n' || it == '\r' || it == '\u0000' }) return false
+        if (pattern.tags.isEmpty() || pattern.tags.size > 6) return false
+        if (pattern.tags.any { !it.matches(Regex("^[a-z0-9][a-z0-9-]{0,23}$")) }) return false
+        return true
     }
 
     fun createProjectEntry(
