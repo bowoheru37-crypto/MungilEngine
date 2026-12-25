@@ -187,3 +187,10 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - PR #649 was narrowed to a single dependency change: kotlinx-coroutines-android 1.10.2 -> 1.11.0. New exact head ec7c6dec792690f91eea183351d010be59fa98dd; new runs: Android [51286986279](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51286986279) and Web/TypeScript [51286986406](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51286986406). At this note, Dependency Review and Android scope classification passed; Android build/instrumentation and several Node/CodeQL jobs were queued or running. This head is NOT accepted or merged until every required job passes, including API21 compatibility.
 - PR #650 was CLOSED WITHOUT MERGE after exact-head Android run [51179887769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51179887769) failed manifest merge: Firebase App Check Debug 20.1.1 declares minSdk 24, conflicting with the API21 product floor. No tools:overrideLibrary workaround or minSdk increase was used.
 - Current PR inventory after this disposition: #649 open pending exact-head CI; #650 closed unmerged. A closed PR is not a merged change. The coordinated toolchain/dependency issue #353 remains open.
+
+
+## 2026-12-25 post-merge push verification — canonical main `fc9897d`
+
+- Web/TypeScript run [51689155918](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155918) completed successfully. Node 22/24/26, CodeQL JavaScript/TypeScript, C/C++, Python and Actions, and Dependency Review passed.
+- Android workflow [51689155997](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155997) completed successfully at workflow level; `android-scope` passed. Native Android build, instrumentation and API 21 jobs were skipped by path filters, so this is not fresh Android acceptance.
+- This replaces the earlier checkpoint statement that no post-merge push run had been returned. Do not infer Vercel deployment or authenticated application readiness from these CI results.
