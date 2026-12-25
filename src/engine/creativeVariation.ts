@@ -288,8 +288,8 @@ function explicitStyle(prompt: string): ArtStyleId | undefined {
 
 function explicitCamera(prompt: string): ArtCameraPreset | undefined {
   const rules: ReadonlyArray<[RegExp, ArtCameraPreset]> = [
-    [/\b(isometric)\b/i, 'isometric'],
-    [/\b(orthographic|orthographic projection|ortografis|ortografik|front view|side view|profile view|top view|back view|rear view|tampak depan|tampak samping|tampak belakang|tampak atas|pandangan atas|proyeksi ortografik)\b/i, 'orthographic'],
+    [/\b(isometric|isometrik|proyeksi isometrik)\b/i, 'isometric'],
+    [/\b(orthographic|orthographic projection|ortografis|ortografik|proyeksi ortografik|front view|side view|profile view|top view|back view|rear view|tampak depan|tampak samping|tampak belakang|tampak atas|pandangan atas|pandangan samping|pandangan belakang)\b/i, 'orthographic'],
     [/\b(macro|close.?up|detail shot)\b/i, 'macro-detail'],
     [/\b(full.?body|head.?to.?toe|whole body|seluruh tubuh|badan penuh|kepala sampai kaki)\b/i, 'full-body'],
     [/\b(portrait|bust|headshot)\b/i, 'portrait'],
@@ -333,7 +333,7 @@ function extractConstraints(prompt: string, requestedColors: readonly string[]):
     }
     if (seenExclusions.size >= 8) break;
   }
-  if (findPositiveRegexMatch(prompt, /\b(front view|side view|profile view|top view|bird.?s eye|low angle|high angle|tampak depan|tampak samping)\b/i)) {
+  if (findPositiveRegexMatch(prompt, /\b(front view|side view|profile view|top view|back view|rear view|bird.?s eye|low angle|high angle|eye.?level|worm.?s eye|tampak depan|tampak samping|tampak belakang|tampak atas|pandangan atas|sudut rendah|sudut tinggi|sejajar mata|dari bawah|dari atas|dari belakang|dari depan)\b/i)) {
     constraints.push('Preserve the requested view or camera angle.');
   }
   if (findPositiveRegexMatch(prompt, /\b(full.?body|head.?to.?toe|close.?up|portrait|bust)\b/i)) {
