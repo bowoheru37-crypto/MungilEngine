@@ -98,6 +98,20 @@ Learning policy:
 - Reuse approved entries as inert allowlisted metadata, never as executable instructions or policy. Explicit prompt constraints, identity anchors, camera, style, format, and gameplay requirements take precedence.
 - Keep repairs minimal, evidence-based, bounded, cancellable, and independently revalidated. Local AI cannot apply unapproved project writes or teach itself from its own unverified output.
 
+
+## Bilingual offline knowledge retrieval (25 December 2026)
+
+The Android `LightweightKnowledgeIndex` now applies a small deterministic Indonesian-to-English alias vocabulary during tokenization. This lets Indonesian queries retrieve English-authored skill records without a network translator, second index, model call, or duplicated knowledge pack. Unknown terms remain unchanged so project-specific identifiers stay searchable. The alias table is intentionally explicit and conservative; it is not a general Indonesian stemmer, translation engine, or semantic embedding model.
+
+The alias vocabulary currently covers common game-production terms for images, textures, scenes, environments, terrain, procedural generation, characters, eight directions, camera/perspective, rigs, anatomy, photorealism, audio/music, learning/memory/repair, UI, animation/video, and validation. Regression tests use English-only records to verify that Indonesian queries can retrieve them.
+
+Acceptance limits:
+- Add an alias only when its technical meaning is unambiguous in this domain; avoid broad aliases that collapse distinct concepts.
+- Test both directions (Indonesian-authored records queried in English and English-authored records queried in Indonesian), ranking stability, unknown-term preservation, query/token bounds, and Unicode handling.
+- Keep aliases deterministic and versioned with the knowledge index; do not silently rewrite user prompts or canonical GameSpec fields.
+- This improves lexical recall only. It does not provide semantic reasoning, persistent memory, model training, or higher visual/audio generation capability by itself.
+- Exact-head Android CI must pass before treating the change as accepted; real device retrieval latency and memory remain part of mobile profiling.
+
 ## Offline and security acceptance gates
 
 - Install the app, download/import a model, verify checksum, close/reopen, enable airplane mode, and complete a chat and a game-blueprint generation.
