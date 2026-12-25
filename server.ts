@@ -58,6 +58,7 @@ import {
   type AiGameDimension,
 } from './src/engine/aiGameGenerator.ts';
 import { buildMungilProductionPrompt } from './src/engine/promptTemplates.ts';
+import { buildCreativeVariationPlan, formatCreativeVariationBrief } from './src/engine/creativeVariation.ts';
 import { handleMetaMcpMessage } from './src/engine/metaMcp.ts';
 import { diversifyConceptPrompt } from './src/engine/conceptDiversifier.ts';
 import { allocateVariationSalt } from './src/engine/generators.ts';
@@ -3220,10 +3221,22 @@ export async function createApp(options: {
 
     try {
       const seed = normalizeFiniteSeed(body.seed, 2026);
-      const salt = allocateVariationSalt();
+      const requestedSalt = typeof body.variationSalt === 'number' &&
+        Number.isSafeInteger(body.variationSalt) && body.variationSalt >= 0
+        ? body.variationSalt >>> 0
+        : null;
+      const salt = requestedSalt ?? allocateVariationSalt();
       const rawPromptWithBg = transparentBackground && mode !== 'remove_bg'
         ? `${rawPrompt}. Isolate subject on a clean transparent background without backdrop clutter.`
         : rawPrompt;
+      // The prior route allocated a salt but never conditioned Gemini on it.
+      // Keep create runs reproducible from (prompt, seed, salt), and preserve edit identity.
+      const creativePlan = mode === 'create'
+        ? buildCreativeVariationPlan({ prompt: rawPromptWithBg, seed, variationIndex: salt })
+        : null;
+      const variationBrief = creativePlan
+        ? formatCreativeVariationBrief(creativePlan, { includeConstraints: true })
+        : '';
 
       const imageProfile = mode === 'remove_bg' ? 'image-background-removal'
         : mode === 'edit' ? 'image-edit' : 'image';
@@ -3253,6 +3266,11 @@ export async function createApp(options: {
           ...(sourceImageBase64 ? ['Use the attached source image as the visual reference and preserve all unrequested details.'] : []),
           ...(referenceImages.length ? ['Use every attached reference image to guide subject identity, materials, palette and style while preserving the written brief.'] : []),
           ...(transparentBackground ? ['Return a clean transparent background with accurate alpha edges.'] : []),
+          ...(variationBrief ? [
+            `Creative variation ID: ${creativePlan!.variantSignature}.`,
+            `Deterministic variation direction: ${variationBrief}.`,
+            'Treat the variation direction as art direction only. Preserve the exact requested subject, action, identity, required objects and explicit constraints. Do not substitute the subject or add unrelated props.',
+          ] : []),
           'Do not add text, logos, watermarks or unrelated objects unless explicitly requested.',
         ],
       });
@@ -3380,6 +3398,9 @@ export async function createApp(options: {
           byteLength: rawImageBytes.byteLength,
           sha256: imageSha256,
           verificationStatus: 'artifact-validated',
+          seed,
+          variationSalt: salt,
+          ...(creativePlan ? { variantSignature: creativePlan.variantSignature } : {}),
           dataUrl,
           mpak7Key,
           notes: notesText,
