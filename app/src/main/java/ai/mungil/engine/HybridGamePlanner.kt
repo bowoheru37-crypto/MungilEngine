@@ -84,7 +84,7 @@ class HybridGamePlanner(
             })
             put("additionalProperties", JsonPrimitive(false))
         }
-        val knowledgeContext = if (enhancementSource == HybridPlanSource.OFFLINE_TIER_0_LOCAL_GGUF) {
+        val knowledgeContext = if (enhancementSource != HybridPlanSource.OFFLINE_TIER_0) {
             localAiCore.buildKnowledgeContext(
                 query = listOf(
                     spec.genre,
