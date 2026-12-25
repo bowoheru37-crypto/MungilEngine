@@ -70,8 +70,28 @@ data class AssetRecord(
 
 class LocalAiCore(
     private val knowledge: LightweightKnowledgeIndex = GameDevKnowledgePack3D.createIndex(),
-    private val providers: LocalProviderRegistry = LocalProviderRegistry()
+    private val providers: LocalProviderRegistry = LocalProviderRegistry(),
+    approvedLearning: List<KnowledgeRecord> = emptyList()
 ) {
+    init {
+        approvedLearning.asSequence()
+            .filter {
+                it.source == APPROVED_LEARNING_SOURCE &&
+                    it.id.startsWith(APPROVED_LEARNING_ID_PREFIX) &&
+                    it.domain == APPROVED_LEARNING_DOMAIN
+            }
+            .take(MAX_APPROVED_LEARNING_RECORDS)
+            .forEach { record -> knowledge.add(record) }
+    }
+
+    /** Adds only metadata already persisted through the explicit-approval path. */
+    fun addApprovedLearningRecord(record: KnowledgeRecord) {
+        require(record.source == APPROVED_LEARNING_SOURCE) { "LOCAL_AI_LEARNING_SOURCE_NOT_APPROVED" }
+        require(record.id.startsWith(APPROVED_LEARNING_ID_PREFIX)) { "LOCAL_AI_LEARNING_ID_INVALID" }
+        require(record.domain == APPROVED_LEARNING_DOMAIN) { "LOCAL_AI_LEARNING_DOMAIN_INVALID" }
+        knowledge.add(record)
+    }
+
     fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec =
         GamePromptAnalyzer().analyze(prompt, deviceTier).spec
 
@@ -121,6 +141,10 @@ class LocalAiCore(
         const val MAX_PROMPT_CHARS = 4_096
         const val MAX_DEVICE_TIER_CHARS = 24
         const val MAX_KNOWLEDGE_CONTEXT_CHARS = 16_384
+        const val MAX_APPROVED_LEARNING_RECORDS = 48
+        const val APPROVED_LEARNING_SOURCE = "user-approved-local-learning"
+        const val APPROVED_LEARNING_ID_PREFIX = "approved-"
+        const val APPROVED_LEARNING_DOMAIN = "approved-game-design"
     }
 
     fun plan(spec: GameSpec): List<TaskNode> = listOf(
