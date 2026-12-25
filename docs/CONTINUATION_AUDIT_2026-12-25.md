@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Audited main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
 **Documentation PR:** [#741 — open](https://github.com/bowoheru37-crypto/MungilEngine/pull/741)  
-**Current PR head at this audit update:** `e6fe381e0def7e090eeae6da9eaca2dbe00425e8`
+**PR head:** mutable; use the live head SHA on [PR #741](https://github.com/bowoheru37-crypto/MungilEngine/pull/741) when checking CI. Do not treat a previously recorded PR-head SHA as current after another commit is pushed.
 
 ## Current repository state
 
