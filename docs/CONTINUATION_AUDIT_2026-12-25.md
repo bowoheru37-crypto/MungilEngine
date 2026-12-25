@@ -3,12 +3,12 @@
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
 **Audited main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
-**Documentation PR:** [#737 — merged](https://github.com/bowoheru37-crypto/MungilEngine/pull/737)  
-**Merge commit:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb`
+**Documentation PR:** [#741 — open](https://github.com/bowoheru37-crypto/MungilEngine/pull/741)  
+**Current PR head:** `5e23100eaa68dbd1754d715fcaa4ee226f133198`
 
 ## Current repository state
 
-- Open PRs: **0**.
+- Open PRs: **1 — #741** (documentation reconciliation; mergeable at last check; exact-head CI running).
 - Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
 - GitHub branch pagination: **731 branches across eight pages** (seven pages of 100 and a final page of 31).
 - No branches were deleted. The inventory contains backups, historical audit branches, old feature branches and potential active work; reachability and unique-diff analysis is required before deletion.
