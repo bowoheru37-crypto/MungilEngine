@@ -373,9 +373,12 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         ].join('/') + '.png',
         bytes: artifact.bytes,
       }));
+      const modelBytes = await exportHumanoidGlb(asset);
+      files.push({ path: 'character.glb', bytes: modelBytes });
       const manifest = {
         schemaVersion: 1,
-        assetType: 'humanoid-camera-coverage',
+        assetType: 'humanoid-camera-coverage-package',
+        sourceModelPath: 'character.glb',
         prompt,
         seed,
         artStyle,
