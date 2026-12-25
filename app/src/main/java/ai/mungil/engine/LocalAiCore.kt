@@ -226,7 +226,54 @@ class LightweightKnowledgeIndex(records: List<KnowledgeRecord> = emptyList()) {
     private fun tokenize(value: String): List<String> =
         value.lowercase(java.util.Locale.ROOT)
             .split(Regex("[^\\p{L}\\p{N}]+"))
-            .asSequence().filter { it.length > 1 }.take(MAX_QUERY_TOKENS).toList()
+            .asSequence()
+            .filter { it.length > 1 }
+            .map(::normalizeKnowledgeToken)
+            .take(MAX_QUERY_TOKENS)
+            .toList()
+
+    /**
+     * Small, deterministic Indonesian-English vocabulary bridge for offline retrieval.
+     * This is deliberately an alias map, not a general-purpose stemmer or translator.
+     * Preserve unknown terms so project-specific names remain searchable.
+     */
+    private fun normalizeKnowledgeToken(token: String): String = when (token) {
+        "gambar" -> "image"
+        "tekstur" -> "texture"
+        "adegan" -> "scene"
+        "lingkungan" -> "environment"
+        "latar" -> "background"
+        "medan" -> "terrain"
+        "prosedural" -> "procedural"
+        "karakter" -> "character"
+        "delapan" -> "eight"
+        "arah" -> "direction"
+        "sudut" -> "angle"
+        "kamera" -> "camera"
+        "perspektif" -> "perspective"
+        "kerangka", "rangka" -> "rig"
+        "anatomi" -> "anatomy"
+        "wajah" -> "face"
+        "tubuh" -> "body"
+        "fotorealistis" -> "photorealism"
+        "suara" -> "audio"
+        "musik" -> "music"
+        "ambien" -> "ambience"
+        "irama" -> "rhythm"
+        "pembelajaran" -> "learning"
+        "memori" -> "memory"
+        "perbaikan" -> "repair"
+        "keterampilan" -> "skill"
+        "aset" -> "asset"
+        "tampilan" -> "interface"
+        "antarmuka" -> "interface"
+        "animasi" -> "animation"
+        "bingkai" -> "frame"
+        "klip" -> "clip"
+        "sinkronisasi" -> "synchronization"
+        "validasi" -> "validation"
+        else -> token
+    }
 
     companion object {
         const val MAX_RECORDS = 256
