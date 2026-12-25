@@ -112,7 +112,7 @@ test('strict offline-only mode blocks direct Gemini image, music, video, game an
     for (const item of cases) {
       const response = await fetch(`${baseUrl}${item.path}`, {
         method: item.method,
-        headers: item.method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+        headers: { Origin: 'https://external.example', ...(item.method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
         body: item.method === 'POST' ? '{}' : undefined,
       });
       assert.equal(response.status, 503, item.method + ' ' + item.path);
