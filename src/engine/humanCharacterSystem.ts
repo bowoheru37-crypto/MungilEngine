@@ -19,15 +19,24 @@ export {
 } from './humanoidAnatomy.ts';
 
 export {
+  applyHumanoidEyePose,
   autoRigHumanoidMesh,
+  buildHumanoidCameraCoverageSet,
+  buildHumanoidDirectionalCameraSet,
+  computeHumanoidIdentityFingerprint,
+  computeHumanoidLightingFingerprint,
   exportHumanoidGlb,
   generateHumanoidAsset,
   generateHumanoidAsset as createHumanCharacter,
   generateHumanoidLodSet,
+  renderHumanoidAnimationDirectionalViews,
+  renderHumanoidCameraCoverageViews,
+  renderHumanoidDirectionalViews,
   resetHumanoidRestPose,
   retargetHumanoidClip,
   sampleHumanoidGestureCenterline,
   validateHumanoidAsset,
+  verifyHumanoidDirectionalConsistency,
 } from './humanoidGenerator.ts';
 
 export type {
@@ -52,9 +61,20 @@ export type {
 } from './humanoidAnatomy.ts';
 
 export type {
+  HumanoidAnimationDirectionalRenderOptions,
+  HumanoidAnimationDirectionalRenderedArtifact,
   HumanoidArtStyle,
   HumanoidAsset,
   HumanoidBodyType,
+  HumanoidCameraCoverageOptions,
+  HumanoidCameraCoverageRenderOptions,
+  HumanoidCameraCoverageRenderedArtifact,
+  HumanoidCameraCoverageView,
+  HumanoidDirectionalCameraOptions,
+  HumanoidDirectionalRenderOptions,
+  HumanoidDirectionalRenderedArtifact,
+  HumanoidDirectionalView,
+  HumanoidFacingDirection,
   HumanoidEyePose,
   HumanoidGenerationOptions,
   HumanoidQualityReport,
