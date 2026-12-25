@@ -51,12 +51,18 @@ class StorageRepository(context: Context) {
      */
     @kotlinx.serialization.Serializable
     data class ApprovedLocalAiPattern(
-        val schemaVersion: Int = 1,
+        val schemaVersion: Int = 2,
         val id: String,
         val domain: String,
         val title: String,
         val summary: String,
         val tags: List<String>,
+        val genre: String,
+        val platform: String,
+        val perspective: String,
+        val visualStyle: String,
+        val audioStyle: String,
+        val performanceTier: String,
         val patternFingerprintSha256: String,
         val sourceTaskId: String,
         val validatorVersion: String,
@@ -440,10 +446,39 @@ class StorageRepository(context: Context) {
         )
     }
 
+    private fun approvedAxisValue(value: String): String =
+        value.filter { it.code >= 32 && it.code != 127 }
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(96)
+
+    private fun computeApprovedDesignAxesFingerprint(pattern: ApprovedLocalAiPattern): String {
+        val canonical = buildString {
+            append("MUNGIL_APPROVED_DESIGN_AXES_V1\\n")
+            listOf(
+                pattern.genre,
+                pattern.platform,
+                pattern.perspective,
+                pattern.visualStyle,
+                pattern.audioStyle,
+                pattern.performanceTier
+            ).forEach { value ->
+                val normalized = approvedAxisValue(value)
+                append(normalized.length).append(':').append(normalized).append('\\n')
+            }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+
     private fun isValidApprovedLocalAiPattern(pattern: ApprovedLocalAiPattern): Boolean {
         val digest = pattern.patternFingerprintSha256
-        if (pattern.schemaVersion != 1 || !pattern.userApproved) return false
+        if (pattern.schemaVersion != 2 || !pattern.userApproved) return false
         if (!digest.matches(Regex("^[a-f0-9]{64}$"))) return false
+        if (listOf(pattern.genre, pattern.platform, pattern.perspective, pattern.visualStyle,
+                pattern.audioStyle, pattern.performanceTier).any { it != approvedAxisValue(it) }) return false
+        if (digest != computeApprovedDesignAxesFingerprint(pattern)) return false
         if (pattern.id != "approved-" + digest.take(24)) return false
         if (pattern.domain != "approved-game-design") return false
         if (pattern.title != "User-approved game design pattern") return false
