@@ -9,6 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -302,6 +304,60 @@ fun StudioAgentTab(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                item {
+                    val gguf = state.localGguf
+                    var localPrompt by remember { mutableStateOf("Buat rancangan game platformer sederhana dengan kontrol sentuh dan aturan permainan yang aman.") }
+                    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        if (uri != null) viewModel.importLocalGguf(uri, gguf.modelIdInput, gguf.licenseInput)
+                    }
+                    Card(shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Local GGUF Model Manager", style = MaterialTheme.typography.titleMedium)
+                            Text("Runtime llama.cpp CPU di perangkat. Model disimpan privat, diverifikasi sebelum dimuat, dan tidak otomatis beralih ke cloud.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedTextField(value = gguf.modelIdInput, onValueChange = { viewModel.updateLocalGgufDraft(modelId = it) }, label = { Text("ID model") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("gguf_model_id"))
+                            OutlinedTextField(value = gguf.licenseInput, onValueChange = { viewModel.updateLocalGgufDraft(license = it) }, label = { Text("Lisensi model (wajib)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("gguf_license"))
+                            OutlinedTextField(value = gguf.sourceUrlInput, onValueChange = { viewModel.updateLocalGgufDraft(sourceUrl = it) }, label = { Text("URL HTTPS Hugging Face (opsional)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("gguf_source_url"))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = { importLauncher.launch(arrayOf("*/*")) }, enabled = !gguf.busy && gguf.modelIdInput.isNotBlank() && gguf.licenseInput.isNotBlank(), modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("gguf_import")) { Text("Impor GGUF") }
+                                OutlinedButton(onClick = { viewModel.downloadLocalGguf(gguf.modelIdInput, gguf.sourceUrlInput, gguf.licenseInput) }, enabled = !gguf.busy && gguf.modelIdInput.isNotBlank() && gguf.licenseInput.isNotBlank() && gguf.sourceUrlInput.startsWith("https://"), modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("gguf_download")) { Text("Unduh") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(onClick = { viewModel.refreshLocalGgufModels() }, enabled = !gguf.busy, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("gguf_refresh")) { Text("Refresh") }
+                                if (gguf.loaded) {
+                                    Button(onClick = { viewModel.unloadLocalGgufModel() }, enabled = !gguf.busy, modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("gguf_unload")) { Text("Unload") }
+                                } else {
+                                    Button(onClick = { viewModel.loadLocalGgufModel(gguf.selectedModelId) }, enabled = !gguf.busy && gguf.selectedModelId.isNotBlank(), modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("gguf_load")) { Text("Load + Benchmark") }
+                                }
+                            }
+                            if (gguf.models.isNotEmpty()) {
+                                Text("Model tersimpan (\${gguf.models.size})", style = MaterialTheme.typography.titleSmall)
+                                gguf.models.forEach { model ->
+                                    Row(modifier = Modifier.fillMaxWidth().clickable { viewModel.updateLocalGgufDraft(selectedModelId = model.id) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        RadioButton(selected = gguf.selectedModelId == model.id, onClick = { viewModel.updateLocalGgufDraft(selectedModelId = model.id) })
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(model.id, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                            Text("\${model.format} · \${model.quantization ?: "quantization tidak tercatat"} · \${model.sizeBytes / (1024L * 1024L)} MiB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        TextButton(onClick = { viewModel.deleteLocalGgufModel(model.id) }, enabled = !gguf.busy && !(gguf.loaded && gguf.selectedModelId == model.id)) { Text("Hapus") }
+                                    }
+                                }
+                            }
+                            gguf.benchmark?.let { benchmark ->
+                                Text("Benchmark: \${if (benchmark.passed) "PASS" else "FAIL"} · \${benchmark.elapsedMs} ms · estimasi \${benchmark.estimatedTokensPerSecond.toInt()} token/detik", style = MaterialTheme.typography.labelSmall, color = if (benchmark.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                            }
+                            OutlinedTextField(value = localPrompt, onValueChange = { localPrompt = it.take(LocalLlmRequest.MAX_PROMPT_CHARS) }, label = { Text("Prompt inferensi offline") }, modifier = Modifier.fillMaxWidth().testTag("gguf_prompt"))
+                            Button(onClick = { viewModel.generateWithLocalGguf(localPrompt) }, enabled = gguf.loaded && !gguf.busy && localPrompt.isNotBlank(), modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_generate")) { Text(if (gguf.busy) "Memproses..." else "Jalankan inferensi lokal") }
+                            gguf.response?.let { response ->
+                                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(10.dp)) {
+                                    Text(response, modifier = Modifier.fillMaxWidth().padding(10.dp), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            Text(gguf.statusMessage, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (gguf.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                     }
                 }
