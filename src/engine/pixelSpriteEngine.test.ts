@@ -502,10 +502,20 @@ test('forged sprite sheets replay exactly per run and vary across distinct salts
     sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
   });
 
+  const differentSize = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 1,
+    sheetOptions: { size: 64, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+
   assert.deepEqual(replay.rgba, first.rgba, 'same sprite-sheet run identity must replay bit-exactly');
   assert.notDeepEqual(nextRun.rgba, first.rgba, 'a new sprite-sheet run salt must change generated pixels');
   assert.notEqual(nextRun.variantSignature, first.variantSignature);
   assert.deepEqual(first.poses, ['idle', 'walk', 'attack', 'jump']);
+  assert.equal(replay.id, first.id, 'identical sheet metadata and pixels must have stable asset identity');
+  assert.notEqual(differentSize.id, first.id, 'different sheet dimensions must never reuse the same asset identity');
   assert.equal(first.rgba.length, first.width * first.height * 4);
   assert.notEqual(automaticRunA.salt, automaticRunB.salt, 'new requests without an explicit salt must receive unique run identities');
   assert.notDeepEqual(automaticRunA.rgba, automaticRunB.rgba, 'new requests with the same prompt must not silently repeat the same sprite sheet');
