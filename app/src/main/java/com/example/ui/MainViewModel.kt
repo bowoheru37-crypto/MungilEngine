@@ -1255,7 +1255,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun approvedDesignAxesFingerprint(spec: GameSpec): String {
         val canonical = buildString {
-            append("MUNGIL_APPROVED_DESIGN_AXES_V1\\n")
+            append("MUNGIL_APPROVED_DESIGN_AXES_V1\n")
             listOf(
                 spec.genre,
                 spec.platform,
@@ -1265,7 +1265,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 spec.performanceTier
             ).forEach { value ->
                 val normalized = cleanApprovedLearningValue(value)
-                append(normalized.length).append(':').append(normalized).append('\\n')
+                append(normalized.length).append(':').append(normalized).append('\n')
             }
         }
         val digest = java.security.MessageDigest.getInstance("SHA-256")
