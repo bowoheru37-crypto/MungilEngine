@@ -99,6 +99,18 @@ class StorageRepositoryApprovedLocalAiMemoryTest {
     }
 
     @Test
+    fun rejectsPersistedDesignAxisTamperingDuringLoad() {
+        val pattern = validPattern(5)
+        assertTrue(storage.saveApprovedLocalAiPattern(pattern, explicitUserApproval = true))
+        val preferences = context.getSharedPreferences("mungil_v7_prefs", Context.MODE_PRIVATE)
+        val raw = requireNotNull(preferences.getString("mungil_v7_approved_local_ai_patterns", null))
+        val tampered = raw.replace("\"genre\":\"" + pattern.genre + "\"", "\"genre\":\"tampered-genre\"")
+        assertTrue(tampered != raw)
+        preferences.edit().putString("mungil_v7_approved_local_ai_patterns", tampered).commit()
+        assertTrue(storage.loadApprovedLocalAiPatterns().isEmpty())
+    }
+
+    @Test
     fun clearRemovesOnlyApprovedLocalAiMemory() {
         storage.saveApprovedLocalAiPattern(validPattern(60), explicitUserApproval = true)
         storage.clearApprovedLocalAiPatterns()
