@@ -334,20 +334,20 @@ fun StudioAgentTab(
                                 }
                             }
                             if (gguf.models.isNotEmpty()) {
-                                Text("Model tersimpan (\${gguf.models.size})", style = MaterialTheme.typography.titleSmall)
+                                Text("Model tersimpan (${gguf.models.size})", style = MaterialTheme.typography.titleSmall)
                                 gguf.models.forEach { model ->
                                     Row(modifier = Modifier.fillMaxWidth().clickable { viewModel.updateLocalGgufDraft(selectedModelId = model.id) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         RadioButton(selected = gguf.selectedModelId == model.id, onClick = { viewModel.updateLocalGgufDraft(selectedModelId = model.id) })
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(model.id, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                            Text("\${model.format} · \${model.quantization ?: "quantization tidak tercatat"} · \${model.sizeBytes / (1024L * 1024L)} MiB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("${model.format} · ${model.quantization ?: "quantization tidak tercatat"} · ${model.sizeBytes / (1024L * 1024L)} MiB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         TextButton(onClick = { viewModel.deleteLocalGgufModel(model.id) }, enabled = !gguf.busy && !(gguf.loaded && gguf.selectedModelId == model.id)) { Text("Hapus") }
                                     }
                                 }
                             }
                             gguf.benchmark?.let { benchmark ->
-                                Text("Benchmark: \${if (benchmark.passed) "PASS" else "FAIL"} · \${benchmark.elapsedMs} ms · estimasi \${benchmark.estimatedTokensPerSecond.toInt()} token/detik", style = MaterialTheme.typography.labelSmall, color = if (benchmark.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                                Text("Benchmark: ${if (benchmark.passed) "PASS" else "FAIL"} · ${benchmark.elapsedMs} ms · estimasi ${benchmark.estimatedTokensPerSecond.toInt()} token/detik", style = MaterialTheme.typography.labelSmall, color = if (benchmark.passed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                             }
                             OutlinedTextField(value = localPrompt, onValueChange = { localPrompt = it.take(LocalLlmRequest.MAX_PROMPT_CHARS) }, label = { Text("Prompt inferensi offline") }, modifier = Modifier.fillMaxWidth().testTag("gguf_prompt"))
                             Button(onClick = { viewModel.generateWithLocalGguf(localPrompt) }, enabled = gguf.loaded && !gguf.busy && localPrompt.isNotBlank(), modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("gguf_generate")) { Text(if (gguf.busy) "Memproses..." else "Jalankan inferensi lokal") }
