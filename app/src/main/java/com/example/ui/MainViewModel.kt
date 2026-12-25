@@ -1038,12 +1038,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun unloadLocalGgufModel() {
+        if (_state.value.localGguf.busy) return
+        _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Menghentikan inferensi dan melepas model...")) }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { localLlmCoordinator?.close(); localLlmCoordinator = null }
-                _state.update { it.copy(localGguf = it.localGguf.copy(loaded = false, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Proses unload dibatalkan.")) }
+                throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(loaded = false, statusMessage = "Unload selesai dengan peringatan: ${error.message?.take(120) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Unload selesai dengan peringatan: ${error.message?.take(120) ?: "error"}")) }
             }
         }
     }
@@ -1241,7 +1246,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         lmStudioJob?.cancel()
         modelManagementJob?.cancel()
-        localLlmCoordinator?.cancel()
+        localLlmCoordinator?.let { coordinator ->
+            coordinator.cancel()
+            // ViewModel teardown is synchronous; finish native cleanup on a
+            // short-lived IO scope after cancellation, never on the UI thread.
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { coordinator.close() }
+            }
+        }
+        localLlmCoordinator = null
         SoundEngine.stopTracker()
         SoundEngine.shutdownTts()
         super.onCleared()
