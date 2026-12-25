@@ -443,8 +443,11 @@ test('image forge is replay-stable for a pinned run and prompt-sensitive across 
   const forestFirst = createForgedImageFromPrompt({ ...pinned, prompt: forestPrompt });
   const forestReplay = createForgedImageFromPrompt({ ...pinned, prompt: forestPrompt });
   const ocean = createForgedImageFromPrompt({ ...pinned, prompt: oceanPrompt });
+  const forestVariantA = createForgedImageFromPrompt({ ...pinned, salt: 1, prompt: forestPrompt });
+  const forestVariantB = createForgedImageFromPrompt({ ...pinned, salt: 2, prompt: forestPrompt });
 
   assert.deepEqual(forestReplay.rgba, forestFirst.rgba, 'the same prompt and pinned run must replay bit-exactly');
+  assert.notDeepEqual(forestVariantA.rgba, forestVariantB.rgba, 'new run salts must produce distinct pixels for the same prompt');
   assert.notDeepEqual(ocean.rgba, forestFirst.rgba, 'different semantic prompts must change generated image pixels');
   assert.equal(forestFirst.rgba.length, 64 * 64 * 4);
   assert.equal(ocean.rgba.length, 64 * 64 * 4);
