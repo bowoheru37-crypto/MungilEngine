@@ -184,3 +184,28 @@ Implemented in this continuation:
 - Regression tests cover approved-memory prompt-injection filtering and multilingual/prefix-aware retrieval; the test file is included in the repository's test command.
 
 Still not claimed complete: local LLM inference on every device tier, model download/quantization manifests, image diffusion, artist-grade image generation, 3D semantic import, audio/video decode, self-modifying code, autonomous source repair, or provider-equivalent quality. These require real model/runtime assets, adapter execution, device measurements, and exact-head acceptance evidence. GenQ dependencies and any bundled model/data assets retain their own license and provenance review.
+
+
+## GenQ implementation provenance map — 25 December 2026
+
+The following current-main commits were inspected directly, including their changed-path metadata. This supplements the archive-to-owner design map above with source-level commit traceability:
+
+| Commit | Assimilated behavior | Canonical implementation and regression paths |
+|---|---|---|
+| [94ec87e](https://github.com/bowoheru37-crypto/MungilEngine/commit/94ec87e3f6c6b7ae8524846867238ce763edc634) | GenQ BM25 knowledge ranking blended with existing cosine/tag/exact-term relevance | `src/engine/knowledgeBase.ts`; `src/game/knowledgeBase.test.ts` |
+| [65886f2](https://github.com/bowoheru37-crypto/MungilEngine/commit/65886f2e92ea499800802ab358a85a38733e7b65) | Loomis construction math, face inverse-kinematics and procedural material math | `src/engine/constructiveDrawing.ts`; `src/engine/constructiveDrawing.test.ts` |
+| [8124c8d](https://github.com/bowoheru37-crypto/MungilEngine/commit/8124c8d8ab8652bdc0d1662183be826f89387947) | Creative variation salt tied to logical production run; PixiJS atlas export adapter | `src/engine/productionPipelineExecutor.ts`; `src/engine/spriteAtlas.ts`; corresponding production-pipeline and constructive-drawing tests |
+| [426eb21](https://github.com/bowoheru37-crypto/MungilEngine/commit/426eb213de6f20b71a777761f4159b414db09c4a) | Spatial stereo/5.1 PCM WAV export and deterministic arcade SFX presets | `src/engine/offlineMusicSynth.ts`; `src/engine/offlineMusicSynth.test.ts` |
+| [ad0c003](https://github.com/bowoheru37-crypto/MungilEngine/commit/ad0c0030ac25eebf9662b0b25ff2ee3f2a3cd04d) | Approved local generator memory, prompt-safe memory formatting and bounded retrieval | `src/engine/knowledgeBase.ts`; `src/components/UnifiedMediaStudio.tsx`; `src/game/knowledgeBase.test.ts`; operating-model documentation |
+
+### Current-source checks
+
+- `AgentKnowledgeBase` remains the canonical bounded knowledge owner. Current search combines cosine similarity, exact-term and tag hits with BM25; the implementation builds a bounded per-search index from the existing entries and does not add a second semantic database, worker or persistent cache.
+- Loomis construction behavior is integrated into the existing constructive-drawing owner, not a parallel character renderer.
+- PixiJS export is an adapter over the canonical sprite atlas, not a second atlas registry.
+- Spatial WAV and arcade SFX behavior extend the existing offline synthesizer, not a second audio engine.
+- Local generator memory is converted to allowlisted metadata before prompt use. This is bounded retrieval/context, not automatic model training or proof of neural inference.
+
+### Acceptance limits
+
+Changed-file metadata and source inspection establish that these implementation slices are present on main. They do not alone establish artist-grade anatomy/identity consistency, real provider-generated visual diversity, Pixi runtime consumption in every target, audio playback parity across hosts, complete Google AI Studio push-history coverage, or production acceptance. Keep those gates separately measured with focused tests and runtime/device evidence. The later `GenQ-main-next.zip` remains design-review-only; do not conflate it with the owner-authorized 70-entry archive and the commits above.
