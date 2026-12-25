@@ -5,6 +5,7 @@ import {
   FirebaseIdTokenVerifier,
   FirebaseTokenVerificationError,
   InMemoryFirebaseRevocationStore,
+  UpstashFirebaseRevocationStore,
   lookupFirebaseAccountStatus,
   type FirebaseAccountStatus,
 } from './firebaseIdToken.ts';
@@ -290,4 +291,46 @@ test('Firebase account lookup returns only bounded account status fields for rev
   };
   const result = await lookupFirebaseAccountStatus('sensitive-token', { webApiKey: 'test-key', fetchImpl });
   assert.deepEqual(result, expected);
+});
+
+
+test('Upstash Firebase revocation watermark advances atomically under concurrent writes', async () => {
+  const values = new Map<string, string>();
+  const commands: string[][] = [];
+  const fetchImpl: typeof fetch = async (_input, init) => {
+    const command = JSON.parse(String(init?.body ?? '[]')) as string[];
+    commands.push(command);
+    const op = String(command[0] ?? '').toUpperCase();
+    if (op === 'EVAL') {
+      const key = command[3] ?? '';
+      const requested = Number(command[4]);
+      const current = values.has(key) ? Number(values.get(key)) : null;
+      const next = current === null ? requested : Math.max(current, requested);
+      values.set(key, String(next));
+      return new Response(JSON.stringify({ result: next }), { status: 200 });
+    }
+    if (op === 'GET') {
+      return new Response(JSON.stringify({ result: values.get(command[1] ?? '') ?? null }), { status: 200 });
+    }
+    if (op === 'PING') {
+      return new Response(JSON.stringify({ result: 'PONG' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ error: 'unsupported command' }), { status: 400 });
+  };
+
+  const store = new UpstashFirebaseRevocationStore({
+    url: 'https://redis.example.com',
+    token: 'redis_test_token_0123456789',
+    fetchImpl,
+  });
+
+  await Promise.all([
+    store.revokeSessionsAtSec('firebase_uid_race', 1_800_000_200),
+    store.revokeSessionsAtSec('firebase_uid_race', 1_800_000_100),
+    store.revokeSessionsAtSec('firebase_uid_race', 1_800_000_300),
+  ]);
+
+  assert.equal(await store.getRevokedBeforeSec('firebase_uid_race'), 1_800_000_300);
+  assert.equal(commands.filter((command) => command[0] === 'EVAL').length, 3);
+  assert.equal(commands.filter((command) => command[0] === 'SET').length, 0);
 });
