@@ -52,6 +52,7 @@ class LlamaCppJniBackend(
 
     private val handle = AtomicLong(0L)
     private val loadMutex = Mutex()
+    private val inferenceMutex = Mutex()
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val seedCounter = AtomicInteger((System.nanoTime() xor modelId.hashCode().toLong()).toInt())
 
@@ -92,7 +93,7 @@ class LlamaCppJniBackend(
         loaded
     }
 
-    override suspend fun generate(request: LocalLlmRequest): String {
+    override suspend fun generate(request: LocalLlmRequest): String = inferenceMutex.withLock {
         val nativeHandle = handle.get()
         if (nativeHandle == 0L) throw IllegalStateException("No verified local GGUF model is loaded.")
         val output = generateNative(
@@ -103,7 +104,7 @@ class LlamaCppJniBackend(
             request.temperature.toFloat(),
             seedCounter.getAndIncrement()
         ) ?: throw CancellationException("Local llama.cpp inference was cancelled.")
-        return output.decodeToString()
+        output.decodeToString()
     }
 
     override fun cancel() {
@@ -114,8 +115,12 @@ class LlamaCppJniBackend(
     }
 
     override suspend fun close() {
+        // Cancel first, then wait for any in-flight JNI generation to leave the
+        // native call before freeing its handle. This prevents use-after-free.
         cancel()
-        loadMutex.withLock { closeNativeHandle() }
+        inferenceMutex.withLock {
+            loadMutex.withLock { closeNativeHandle() }
+        }
     }
 
     private suspend fun loadNativeModel(nativeHandle: Long, path: ByteArray): Boolean =
