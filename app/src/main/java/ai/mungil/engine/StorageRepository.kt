@@ -30,7 +30,8 @@ class StorageRepository(context: Context) {
         private const val KEY_APPROVED_LOCAL_AI_PATTERNS = "mungil_v7_approved_local_ai_patterns"
         private const val MAX_LIBRARY_PROJECTS = 32
         const val MAX_APPROVED_LOCAL_AI_PATTERNS = 48
-        const val MAX_APPROVED_LOCAL_AI_JSON_CHARS = 32 * 1_024
+        const val MAX_APPROVED_LOCAL_AI_JSON_CHARS = 48 * 1_024
+        const val MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS = 192
     }
 
     @kotlinx.serialization.Serializable
@@ -425,7 +426,7 @@ class StorageRepository(context: Context) {
         require(isValidApprovedLocalAiPattern(pattern)) { "APPROVED_LOCAL_AI_PATTERN_INVALID" }
         val body = "User-approved validated GameSpec pattern; reference metadata only. " +
             pattern.summary.take(1_024) +
-            " Evidence: canonical GameSpec SHA-256 " + pattern.patternFingerprintSha256 +
+            " Evidence: canonical design-axis fingerprint SHA-256 " + pattern.patternFingerprintSha256 +
             "; validator " + pattern.validatorVersion + ". Not executable instructions."
         return KnowledgeRecord(
             id = pattern.id,
@@ -449,10 +450,10 @@ class StorageRepository(context: Context) {
         if (pattern.sourceTaskId != "tier0-design-axes:" + digest) return false
         if (pattern.validatorVersion != "HybridGamePlanner-GameSpec-v2") return false
         if (pattern.approvedAtEpochMs <= 0L || pattern.approvedAtEpochMs > System.currentTimeMillis() + 300_000L) return false
-        if (pattern.summary.isBlank() || pattern.summary.length > 1_024) return false
+        if (pattern.summary.isBlank() || pattern.summary.length > MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS) return false
         if (pattern.summary.any { it == '\\n' || it == '\\r' || it == '\\u0000' }) return false
-        if (pattern.tags.isEmpty() || pattern.tags.size > 12) return false
-        if (pattern.tags.any { !it.matches(Regex("^[a-z0-9][a-z0-9-]{0,47}$")) }) return false
+        if (pattern.tags.isEmpty() || pattern.tags.size > 6) return false
+        if (pattern.tags.any { !it.matches(Regex("^[a-z0-9][a-z0-9-]{0,23}$")) }) return false
         return true
     }
 
