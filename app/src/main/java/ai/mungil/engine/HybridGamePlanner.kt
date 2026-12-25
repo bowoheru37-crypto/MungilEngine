@@ -96,8 +96,8 @@ class HybridGamePlanner(
                     spec.controls.joinToString(" "),
                     spec.mechanics.joinToString(" ")
                 ).joinToString(" "),
-                limit = 5,
-                maxChars = 4_096
+                limit = MAX_LOCAL_KNOWLEDGE_RECORDS,
+                maxChars = MAX_LOCAL_KNOWLEDGE_CONTEXT_CHARS
             )
         } else {
             ""
@@ -165,6 +165,8 @@ class HybridGamePlanner(
     }
 
     companion object {
+        const val MAX_LOCAL_KNOWLEDGE_RECORDS = 3
+        const val MAX_LOCAL_KNOWLEDGE_CONTEXT_CHARS = 1_024
         const val MAX_SUMMARY_CHARS = 360
         const val MAX_SUGGESTION_CHARS = 180
         const val MAX_SUGGESTIONS = 3
