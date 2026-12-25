@@ -130,17 +130,21 @@ export function createForgedImageFromPrompt(input: {
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
   const effectiveSeed = (baseSeed ^ (salt * 2654435761)) >>> 0;
 
+  // The salt is the logical run identity: keep the complete local path stateless
+  // for explicit (seed, salt) pairs so retries and replay produce identical bytes.
+  // Fresh interactive runs already receive a unique salt from nextForgeSalt().
   const diversification = diversifyConceptPrompt({
     prompt: input.prompt,
     seed: baseSeed,
     variationSalt: salt,
     context: ctx,
-    avoidRecentRepeat: true,
+    avoidRecentRepeat: false,
   });
 
   const isAtelierRealistic = usesPhysicalAtelierShading(ctx.ArtStyle);
-  const loomis = proceduralSpriteEngine.generate(input.prompt, effectiveSeed, ctx, {
+  const loomis = proceduralSpriteEngine.generate(input.prompt, baseSeed, ctx, {
     diversification,
+    variationSalt: salt,
     ...(isAtelierRealistic
       ? {
           size: 256,
