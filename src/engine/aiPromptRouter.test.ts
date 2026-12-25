@@ -541,6 +541,35 @@ test('OpenAI uses the official Chat Completions endpoint and server-side key', a
   assert.equal(JSON.stringify(result).includes('server-openai-test-key'), false);
 });
 
+test('strict offline-only policy blocks every remote text provider even with explicit credentials and paid opt-out', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return new Response(JSON.stringify({ choices: [{ message: { content: '{"shouldNotRun":true}' } }] }), { status: 200 });
+  };
+  const outcome = await generateStructuredPromptDetailed(
+    { prompt: 'Create an offline game blueprint.' },
+    () => true,
+    {
+      MUNGIL_AI_OFFLINE_ONLY: 'true',
+      MUNGIL_AI_FREE_ONLY: 'false',
+      OPENAI_API_KEY: 'paid-openai-test-key',
+      GEMINI_API_KEY: 'gemini-test-key',
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434',
+    },
+    fetchMock,
+    { provider: 'openai', apiKey: 'session-openai-test-key' },
+  );
+  assert.equal(calls, 0);
+  assert.deepEqual(outcome, {
+    ok: false,
+    attempts: [],
+    errorCode: 'NO_ELIGIBLE_PROVIDER',
+    freeOnlyApplied: false,
+    skippedProviders: [{ provider: 'remote-text-router', reason: 'offline_only_policy' }],
+  });
+});
+
 test('OpenAI is not silently used when free-only routing is enabled', async () => {
   let calls = 0;
   const fetchMock: typeof fetch = async () => {
