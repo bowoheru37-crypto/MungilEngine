@@ -168,6 +168,19 @@ class GameDevKnowledgePack3DTest {
         assertTrue(behavior.any { it.record.id == "npc-architecture" || it.record.id == "skill-npc-behavior" })
     }
 
+    @Test fun equalScoreKnowledgeRetrievalIsStableAcrossInsertionOrders() {
+        val records = listOf(
+            KnowledgeRecord(id = "z-record", domain = "test", title = "Shared retrieval phrase", body = "Shared deterministic fixture", tags = setOf("shared")),
+            KnowledgeRecord(id = "a-record", domain = "test", title = "Shared retrieval phrase", body = "Shared deterministic fixture", tags = setOf("shared")),
+            KnowledgeRecord(id = "m-record", domain = "test", title = "Shared retrieval phrase", body = "Shared deterministic fixture", tags = setOf("shared"))
+        )
+        val forward = LightweightKnowledgeIndex(records).search("shared", 3).map { it.record.id }
+        val reversed = LightweightKnowledgeIndex(records.reversed()).search("shared", 3).map { it.record.id }
+
+        assertEquals(listOf("a-record", "m-record", "z-record"), forward)
+        assertEquals(forward, reversed)
+    }
+
     @Test fun explicitKnowledgeIndexRemainsSupported() {
         val custom = KnowledgeRecord(
             id = "custom-test",
