@@ -21,6 +21,7 @@ export {
 export {
   applyHumanoidEyePose,
   autoRigHumanoidMesh,
+  HUMANOID_CAMERA_ELEVATION_PRESETS,
   buildHumanoidCameraCoverageSet,
   buildHumanoidDirectionalCameraSet,
   computeHumanoidIdentityFingerprint,
@@ -70,6 +71,7 @@ export type {
   HumanoidCameraCoverageRenderOptions,
   HumanoidCameraCoverageRenderedArtifact,
   HumanoidCameraCoverageView,
+  HumanoidCameraElevationPreset,
   HumanoidDirectionalCameraOptions,
   HumanoidDirectionalRenderOptions,
   HumanoidDirectionalRenderedArtifact,
