@@ -1162,7 +1162,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * bytes are never written into the learning store.
      */
     fun saveCurrentLocalGgufPatternToLocalMemory() {
-        if (_state.value.localGguf.approvedLearningSaving) return@launch
+        if (_state.value.localGguf.approvedLearningSaving) return
         _state.update { it.copy(localGguf = it.localGguf.copy(approvedLearningSaving = true)) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
