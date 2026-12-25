@@ -11,6 +11,11 @@ import {
   inferShapeLanguage,
 } from './constructiveDrawing.ts';
 import { renderPixelSpriteFromPrompt } from './pixelSpriteEngine.ts';
+import {
+  buildConstructiveDrawingPlan as buildUnifiedCharacterPlan,
+  createHumanCharacter,
+  generateHumanoidAsset,
+} from './humanCharacterSystem.ts';
 import { buildCreativeVariationPlan } from './creativeVariation.ts';
 import { buildPixiSpritesheetManifest, buildSpriteAtlas, type PixiSpritesheetFrame } from './spriteAtlas.ts';
 
@@ -331,4 +336,13 @@ test('GenQ-derived procedural material fields are deterministic, seed-sensitive 
   const voronoi = sampleConstructiveVoronoi2D(2.1, 3.4, 91);
   assert.ok(voronoi >= 0 && voronoi <= 1);
   assert.throws(() => sampleConstructiveFbm2D(0, 0, 9, 1), /DRAWING_FBM_OCTAVES_OUT_OF_RANGE/);
+});
+
+
+test('unified human character entrypoint reuses the canonical drawing and humanoid generator owners', () => {
+  const directPlan = buildConstructiveDrawingPlan('anime human character, three-quarter pose', 314);
+  const unifiedPlan = buildUnifiedCharacterPlan('anime human character, three-quarter pose', 314);
+  assert.deepEqual(unifiedPlan, directPlan);
+  assert.equal(createHumanCharacter, generateHumanoidAsset);
+  assert.equal(typeof createHumanCharacter, 'function');
 });
