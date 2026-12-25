@@ -446,11 +446,15 @@ test('image forge is replay-stable for a pinned run and prompt-sensitive across 
   const forestVariantA = createForgedImageFromPrompt({ ...pinned, salt: 1, prompt: forestPrompt });
   const forestVariantAReplay = createForgedImageFromPrompt({ ...pinned, salt: 1, prompt: forestPrompt });
   const forestVariantB = createForgedImageFromPrompt({ ...pinned, salt: 2, prompt: forestPrompt });
+  const forestLarge = createForgedImageFromPrompt({ ...pinned, size: 128, prompt: forestPrompt });
+  const forestCutout = createForgedImageFromPrompt({ ...pinned, transparentBackground: true, prompt: forestPrompt });
 
   assert.deepEqual(forestReplay.rgba, forestFirst.rgba, 'the same prompt and pinned baseline run must replay bit-exactly');
   assert.equal(forestReplay.id, forestFirst.id, 'replayed content must retain the same stable asset identity');
   assert.notEqual(forestFirst.id, ocean.id, 'different semantic prompts must never collide on public asset identity');
   assert.notEqual(forestVariantA.id, forestVariantB.id, 'distinct creative variations must have distinct public asset identities');
+  assert.notEqual(forestFirst.id, forestLarge.id, 'different output dimensions must have distinct public asset identities');
+  assert.notEqual(forestFirst.id, forestCutout.id, 'transparent cutouts must not collide with composited backgrounds');
   assert.deepEqual(forestVariantAReplay.rgba, forestVariantA.rgba, 'the same non-zero run salt must also replay bit-exactly');
   assert.notDeepEqual(forestVariantA.rgba, forestVariantB.rgba, 'new run salts must produce distinct pixels for the same prompt');
   assert.notEqual(forestVariantA.variantSignature, forestVariantB.variantSignature);
