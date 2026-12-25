@@ -44,6 +44,8 @@ A follow-up in PR #762 makes the Image Forge public asset ID and MPAK7 cache key
 
 The change improves identity/provenance integrity; it does not change the renderer's visual capability or establish perceptual quality. Exact-head CI for the follow-up commits is pending and must be reported separately from the earlier passing head.
 
+The sprite-sheet path now uses the same domain-separated identity helper and includes the complete sheet dimensions, frame dimensions/count, pose list, render mode, effective run identity, requested sheet options and a bounded byte-level RGBA checksum. This closes cache-key collisions between otherwise identical sheet prompts rendered at different sizes or output configurations. The byte checksum is a fast non-cryptographic identity input; verified artifact integrity continues to require the SHA-256 byte-verification path in the generation contract.
+
 ## 2. Current implementation baseline
 
 The canonical template source currently exposes profiles for:
