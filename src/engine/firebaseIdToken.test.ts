@@ -333,4 +333,13 @@ test('Upstash Firebase revocation watermark advances atomically under concurrent
   assert.equal(await store.getRevokedBeforeSec('firebase_uid_race'), 1_800_000_300);
   assert.equal(commands.filter((command) => command[0] === 'EVAL').length, 3);
   assert.equal(commands.filter((command) => command[0] === 'SET').length, 0);
+
+  // Corrupt persisted state must not be interpreted as "no revocation".
+  const storedKey = [...values.keys()][0]!;
+  values.set(storedKey, 'not-a-timestamp');
+  await assert.rejects(
+    () => store.getRevokedBeforeSec('firebase_uid_race'),
+    (error) => error instanceof FirebaseTokenVerificationError &&
+      error.code === 'FIREBASE_REVOCATION_UNAVAILABLE' && error.status === 503,
+  );
 });
