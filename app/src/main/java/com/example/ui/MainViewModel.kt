@@ -1008,7 +1008,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val benchmark = withContext(Dispatchers.IO) {
                     localLlmCoordinator?.close()
-                    localModelStore.createInProcessCoordinator(modelId).also { localLlmCoordinator = it }.warmUpAndBenchmark()
+                    val coordinator = localModelStore.createInProcessCoordinator(modelId)
+                    localLlmCoordinator = coordinator
+                    val result = coordinator.warmUpAndBenchmark()
+                    if (!result.passed) {
+                        coordinator.close()
+                        if (localLlmCoordinator === coordinator) localLlmCoordinator = null
+                    }
+                    result
                 }
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = benchmark.passed, selectedModelId = modelId,
                     benchmark = benchmark, response = null, statusMessage = benchmark.note)) }
