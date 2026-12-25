@@ -7,7 +7,7 @@
 
 import { getStyleSpec } from './artStyles.ts';
 import { assetManager } from './assetManager.ts';
-import { computeChecksum } from './bytecode.ts';
+import { computeBytesChecksumUint32, computeChecksum } from './bytecode.ts';
 import { diversifyConceptPrompt } from './conceptDiversifier.ts';
 import { allocateNonRepeatingEntropy } from './entropy.ts';
 import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
@@ -114,6 +114,12 @@ export function nextForgeSalt(): number {
   return allocateNonRepeatingEntropy('image-forge');
 }
 
+/** Stable, domain-separated asset identity; not a cryptographic integrity digest. */
+function createStableImageFingerprint(identitySource: string): string {
+  return computeChecksum(`mungil-image-id-v1:${identitySource}`) +
+    computeChecksum(`mungil-image-id-v2:${identitySource}`);
+}
+
 /**
  * Generates a bounded deterministic game image/sprite buffer with zero external paid API dependency.
  */
@@ -126,21 +132,27 @@ export function createForgedImageFromPrompt(input: {
   transparentBackground?: boolean;
 }): ForgedImageAsset {
   const ctx: GenerationContext = { ...DEFAULT_GENERATION_CONTEXT, ...input.context };
-  const salt = input.salt ?? nextForgeSalt();
+  const salt = input.salt === undefined || !Number.isFinite(input.salt)
+    ? nextForgeSalt()
+    : (input.salt >>> 0);
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
-  const effectiveSeed = (baseSeed ^ (salt * 2654435761)) >>> 0;
+  const effectiveSeed = (baseSeed ^ Math.imul(salt >>> 0, 2654435761)) >>> 0;
 
+  // The salt is the logical run identity: keep the complete local path stateless
+  // for explicit (seed, salt) pairs so retries and replay produce identical bytes.
+  // Fresh interactive runs already receive a unique salt from nextForgeSalt().
   const diversification = diversifyConceptPrompt({
     prompt: input.prompt,
     seed: baseSeed,
     variationSalt: salt,
     context: ctx,
-    avoidRecentRepeat: true,
+    avoidRecentRepeat: false,
   });
 
   const isAtelierRealistic = usesPhysicalAtelierShading(ctx.ArtStyle);
-  const loomis = proceduralSpriteEngine.generate(input.prompt, effectiveSeed, ctx, {
+  const loomis = proceduralSpriteEngine.generate(input.prompt, baseSeed, ctx, {
     diversification,
+    variationSalt: salt,
     ...(isAtelierRealistic
       ? {
           size: 256,
@@ -260,11 +272,33 @@ export function createForgedImageFromPrompt(input: {
     }
   }
 
-  const mpak7Key = `forge/img_${computeChecksum(`${input.prompt}:${effectiveSeed}:${diversification.variantSignature}:${ctx.ArtStyle}`).slice(0, 10)}.mpak7`;
+  // One content fingerprint owns both the public asset identity and its cache key.
+  // Including semantic prompt/style/variation prevents cross-prompt ID collisions
+  // when callers intentionally reuse a pinned seed and salt.
+  const assetIdentitySource = JSON.stringify([
+    input.prompt,
+    effectiveSeed,
+    diversification.variantSignature,
+    ctx.ArtStyle,
+    targetSize,
+    sprite.renderingMode,
+    keepTransparent,
+    ctx.CameraPerspective,
+    ctx.CameraAngle,
+    ctx.LightingBias,
+    ctx.BrushTechnique,
+    ctx.ColorMood,
+    ctx.DressStyle,
+    ctx.HairStyle,
+    ctx.DimensionMode,
+  ]);
+  // This stable fingerprint is an asset/cache identity, never a security digest.
+  const assetFingerprint = createStableImageFingerprint(assetIdentitySource);
+  const mpak7Key = `forge/img_${assetFingerprint}.mpak7`;
   assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), targetSize, targetSize);
 
   return {
-    id: `img_${effectiveSeed.toString(36)}`,
+    id: `img_${assetFingerprint}`,
     prompt: input.prompt,
     width: targetSize,
     height: targetSize,
@@ -481,8 +515,8 @@ export interface ForgedSpriteSheetAsset extends ForgedImageAsset {
 }
 
 /**
- * Generates a deterministic V8 multi-frame / multi-pose sprite sheet, encodes a crisp
- * PNG/SVG DataURL for export, and registers the sheet in the MPAK7 binary asset cache.
+ * Generates a V8 multi-frame / multi-pose sprite sheet with a fresh run salt by default.
+ * Explicit prompt/seed/salt tuples replay deterministically; salt 0 pins the baseline.
  */
 export function createForgedSpriteSheetFromPrompt(input: {
   prompt: string;
@@ -492,9 +526,11 @@ export function createForgedSpriteSheetFromPrompt(input: {
   sheetOptions?: RenderPixelSpriteSheetOptions;
 }): ForgedSpriteSheetAsset {
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
+  // Every new interactive sprite-sheet request gets a fresh run identity.
+  // Pass variationSalt: 0 explicitly when a reproducible baseline is required.
   const salt = input.variationSalt !== undefined && Number.isFinite(input.variationSalt)
     ? (input.variationSalt >>> 0)
-    : 0;
+    : nextForgeSalt();
   const effectiveSeed = salt === 0 ? baseSeed : ((baseSeed ^ Math.imul(salt, 2654435761)) >>> 0);
   const diversification = salt === 0
     ? undefined
@@ -502,19 +538,36 @@ export function createForgedSpriteSheetFromPrompt(input: {
         prompt: input.prompt,
         seed: baseSeed,
         variationSalt: salt,
-        avoidRecentRepeat: true,
+        // Explicit run identity must replay independently of process history.
+        // New interactive runs already receive a fresh variationSalt upstream.
+        avoidRecentRepeat: false,
       });
   const effectivePrompt = diversification ? diversification.enrichedPrompt : input.prompt;
   const sheet = renderPixelSpriteSheetFromPrompt(effectiveSeed, effectivePrompt, input.styleId, input.sheetOptions);
   const rgba = new Uint8ClampedArray(sheet.rgba);
-  const checksum = computeChecksum(
-    `${effectiveSeed}:${salt}:${input.prompt}:${input.styleId}:${sheet.frameCount}:${sheet.frameWidth}:${sheet.poses.join(',')}`
-  ).slice(0, 10);
-  const mpak7Key = `forge/sheet_${checksum}.mpak7`;
-  assetManager.putBinaryAsset(mpak7Key, 'sprite', new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength), sheet.width, sheet.height);
+  const rgbaBytes = new Uint8Array(rgba.buffer, rgba.byteOffset, rgba.byteLength);
+  const sheetIdentitySource = JSON.stringify([
+    'image-forge-sheet-v2',
+    input.prompt,
+    effectiveSeed,
+    salt,
+    input.styleId,
+    sheet.width,
+    sheet.height,
+    sheet.frameWidth,
+    sheet.frameHeight,
+    sheet.frameCount,
+    sheet.poses,
+    sheet.frames[0]?.renderingMode ?? 'continuous',
+    input.sheetOptions ?? null,
+    computeBytesChecksumUint32(rgbaBytes),
+  ]);
+  const fingerprint = createStableImageFingerprint(sheetIdentitySource);
+  const mpak7Key = `forge/sheet_${fingerprint}.mpak7`;
+  assetManager.putBinaryAsset(mpak7Key, 'sprite', rgbaBytes, sheet.width, sheet.height);
 
   return {
-    id: `sheet_${checksum}`,
+    id: `sheet_${fingerprint}`,
     prompt: input.prompt,
     width: sheet.width,
     height: sheet.height,
