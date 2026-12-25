@@ -333,6 +333,9 @@ fun StudioAgentTab(
                                     Button(onClick = { viewModel.loadLocalGgufModel(gguf.selectedModelId) }, enabled = !gguf.busy && gguf.selectedModelId.isNotBlank(), modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("gguf_load")) { Text("Load + Benchmark") }
                                 }
                             }
+                            if (gguf.loadedModelId != null) {
+                                Text("Model aktif: ${gguf.loadedModelId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                             if (gguf.models.isNotEmpty()) {
                                 Text("Model tersimpan (${gguf.models.size})", style = MaterialTheme.typography.titleSmall)
                                 gguf.models.forEach { model ->
@@ -342,7 +345,7 @@ fun StudioAgentTab(
                                             Text(model.id, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                             Text("${model.format} · ${model.quantization ?: "quantization tidak tercatat"} · ${model.sizeBytes / (1024L * 1024L)} MiB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        TextButton(onClick = { viewModel.deleteLocalGgufModel(model.id) }, enabled = !gguf.busy && !(gguf.loaded && gguf.selectedModelId == model.id)) { Text("Hapus") }
+                                        TextButton(onClick = { viewModel.deleteLocalGgufModel(model.id) }, enabled = !gguf.busy && gguf.loadedModelId != model.id) { Text("Hapus") }
                                     }
                                 }
                             }
