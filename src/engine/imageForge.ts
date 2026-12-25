@@ -531,7 +531,9 @@ export function createForgedSpriteSheetFromPrompt(input: {
         prompt: input.prompt,
         seed: baseSeed,
         variationSalt: salt,
-        avoidRecentRepeat: true,
+        // Explicit run identity must replay independently of process history.
+        // New interactive runs already receive a fresh variationSalt upstream.
+        avoidRecentRepeat: false,
       });
   const effectivePrompt = diversification ? diversification.enrichedPrompt : input.prompt;
   const sheet = renderPixelSpriteSheetFromPrompt(effectiveSeed, effectivePrompt, input.styleId, input.sheetOptions);
