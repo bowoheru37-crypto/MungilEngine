@@ -9,7 +9,8 @@ class GameDevKnowledgePack3DTest {
         assertTrue(domains.containsAll(setOf(
             "architecture", "rendering", "assets", "platform",
             "optimization", "gameplay", "network", "security", "skill", "npc-ai",
-            "prompt-engineering", "image-generation", "character-art", "procedural", "audio-pipeline"
+            "prompt-engineering", "image-generation", "character-art", "procedural", "audio-pipeline",
+            "local-ai", "source-code", "ui-assets"
         )))
         assertTrue(GameDevKnowledgePack3D.records.size >= 18)
         assertEquals(GameDevKnowledgePack3D.records.size, GameDevKnowledgePack3D.records.map { it.id }.toSet().size)
@@ -52,6 +53,15 @@ class GameDevKnowledgePack3DTest {
 
         val audio = ai.retrieve("audio pipeline BPM stems WAV OGG sample rate loop seam", 8)
         assertTrue(audio.any { it.record.id == "ai-audio-asset-production" })
+
+        val learning = ai.retrieve("verified skill outcomes approved memory self repair provenance replay", 8)
+        assertTrue(learning.any { it.record.id == "ai-local-learning-repair" })
+
+        val code = ai.retrieve("typed contracts code generation sandbox compile Rust Kotlin WASM tests", 8)
+        assertTrue(code.any { it.record.id == "ai-source-code-assets" })
+
+        val ui = ai.retrieve("responsive HUD web touch safe area accessibility overlap layout", 8)
+        assertTrue(ui.any { it.record.id == "ai-hud-web-assets" })
     }
 
     @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
