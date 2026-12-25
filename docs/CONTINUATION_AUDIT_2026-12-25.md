@@ -2,15 +2,15 @@
 
 **Repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Audited main SHA:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb`  
-**Documentation PR:** [#737 — merged](https://github.com/bowoheru37-crypto/MungilEngine/pull/737)  
-**Merge commit:** `64f611fd8a9cb2dbb0115d6d7a7b336540e9adcb`
+**Audited main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
+**Documentation PR:** [#741 — open](https://github.com/bowoheru37-crypto/MungilEngine/pull/741)  
+**PR head:** mutable; use the live head SHA on [PR #741](https://github.com/bowoheru37-crypto/MungilEngine/pull/741) when checking CI. Do not treat a previously recorded PR-head SHA as current after another commit is pushed.
 
 ## Current repository state
 
-- Open PRs: **0**.
+- Open PRs: **1 — #741** (documentation reconciliation; mergeable at last check; exact-head CI running).
 - Open issues: **13** — #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
-- GitHub branch pagination: **731 branches across eight pages** (seven pages of 100 and a final page of 31).
+- GitHub branch pagination: **734 branches across eight pages** (seven pages of 100 and a final page of 34).
 - No branches were deleted. The inventory contains backups, historical audit branches, old feature branches and potential active work; reachability and unique-diff analysis is required before deletion.
 - PR #737 synchronized README, live roadmap/status, Actions history and Wiki checkpoint. Its exact-head Web Node 22/24/26, Dependency Review and individual CodeQL language checks passed. Aggregate CodeQL was neutral because two language configurations were missing from the base branch.
 - Post-merge main Web/TypeScript run [51676820990](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676820990) was in progress when this record was written. Android workflow [51676821055](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676821055) passed at workflow level, but Android build, instrumentation and API 21 jobs were path-skipped. GitHub Pages run [51676819665](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51676819665) passed.
@@ -36,3 +36,54 @@ Preserve one canonical compiler, Typed IR, MBIN2 VM/runtime, AssetRegistry, prov
 ## Release disposition
 
 **PRODUCTION: HOLD.** Mainline source and PR-head CI have advanced, but skipped Android native/API 21 checks, unfinished live security acceptance, real device/local AI acceptance and incomplete AI Studio provenance prevent a production-ready claim.
+
+
+---
+
+## Post-merge continuation — 25 December 2026 (after PR #739/#740)
+
+- Latest canonical `main`: `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`, squash merge of PR #740.
+- PR #739 merged as `bfafb080fa0962cc81120e9b4d094f7405fd0318`; PR #740 merged as `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. At that historical snapshot, before PR #741 was opened, GitHub REST `GET /pulls?state=open` showed **0 open PRs**.
+- Open issues remain **13**: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
+- PR #739 exact-head Web/Android/Cloud Run workflows passed. PR #740 exact-head Web/Android workflows passed. Android child build/instrumentation/API 21 jobs were skipped for the static/docs-only scope.
+- The latest merge SHA has post-merge push evidence recorded below. Vercel production deployment/authenticated health remains unverified. Production remains HOLD.
+- GenQ integration is partially implemented. The 70-entry owner-provided archive was selectively assimilated into existing canonical knowledge retrieval and approved local-learning behavior; the later 61-file archive was design-reviewed only. No parallel generator, scene engine, audio engine, inference runtime or storage system should be added. See `docs/ai/GAME_PROMPT_WORKFLOW_OPERATING_MODEL.md`.
+- Issue #445 received a live-state update and a GenQ provenance correction. Full file-by-file provenance/security review remains incomplete.
+
+### Next evidence-gated work
+
+1. Complete the mainline file-by-file audit for high-risk `server.ts`, Android/JNI, Provider Vault, portable-core interfaces and static AI Studio assets.
+2. Reconcile all 13 open issues to current source and exact acceptance evidence; preserve #110 and #328 until their real integration gates pass.
+3. Obtain post-merge CI and deployment evidence for the current main SHA; do not reuse PR-head evidence.
+4. Continue deduplication only when source/history proves equivalent behavior and compatibility requirements are preserved.
+5. Keep local AI acceptance open until real GGUF inference, offline/no-network, cancellation/OOM, and physical API 21+ device tests pass.
+
+
+## Live follow-up — 25 December 2026 (post-merge push recheck)
+
+- Rechecked canonical main `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` with GitHub Actions event=`push`.
+- Web/TypeScript run [51689155918](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155918) completed successfully: Node 22/24/26, CodeQL JavaScript/TypeScript, C/C++, Python and Actions, plus Dependency Review all passed.
+- Android workflow [51689155997](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155997) completed successfully at workflow level. Its `android-scope` job passed; native Android build, instrumentation and API 21 compatibility jobs were skipped by path filters. This is not fresh device acceptance.
+- This corrects the earlier statement that no post-merge push workflow had been returned. It does not establish Vercel production deployment or authenticated application readiness.
+- Issue #110 was re-read: still OPEN. The simulated multi-instance OAuth tests are present, but real non-production Upstash/two-process execution, deployed secret injection, tenant-negative tests, CSRF/edge controls, provider billing caps and authenticated production health remain unverified.
+- Release disposition remains **PRODUCTION: HOLD**. No secrets, production configuration, or infrastructure were changed.
+
+
+
+## Focused source reconciliation — #328 and #445 — 25 December 2026
+
+### #328 — unified Asset I/O
+
+A focused read of canonical main `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` confirms the existing ownership chain:
+- `src/engine/assetIntake.ts` owns bounded intake classification, path normalization and byte-level validation.
+- `src/engine/assetStaging.ts` owns staged batches, dependency diagnostics, project archive staging and commit/rollback behavior.
+- The staging module imports the canonical registry types from `src/engine/runtime/assetRegistry.ts`. No separate `src/engine/assetRegistry.ts` file exists at this SHA; do not add one or duplicate the registry.
+- `docs/ASSET_IO_PRODUCTION_CONTRACT.md` remains the acceptance authority. Local intake/staging/ZIP paths are not evidence of secure remote Storage transfer.
+
+Issue #328 remains OPEN/PARTIAL. Correction from a deeper current-main source read: resumable authenticated Firebase archive transport is already implemented in `firebaseProjectArchive.ts`; `storage.rules` and `firebaseRules.test.ts` provide owner-scoped Storage policy and emulator coverage. The transport uses verified UID scoping, content-addressed paths, resumable upload, cancellation/progress, SHA-256 checks, bounded ZIP size, Firestore revision transactions and verified download. Do not report remote transfer as wholly absent. Remaining acceptance is production bucket/rules deployment verification, real-account cross-device backup/restore, quota/billing/CORS and offline/conflict recovery, durable cross-session offline bytes, project-scoped arbitrary scene/procedural dependency closure, full scene/map/level round trips and fidelity/loss reports, verified format/FBX strategy, native Android API 21/desktop adapters, and physical low-memory device/resource tests. Emulator success is not production acceptance.
+
+### #445 — AI Studio / GenQ provenance boundary
+
+The owner's supplied GenQ archive and the separately inspected public reference repository are distinct provenance sources. The user's explicit ownership/permission for their supplied GenQ project supports integration of that archive into existing Mungil owners; it does not grant a reuse license for unrelated third-party repositories, assets, weights or dependencies. Conversely, the public reference repository's missing root license must not be used to imply that the user's own supplied GenQ source is unlicensed.
+
+The 70-entry owner-provided archive remains recorded as selectively assimilated into canonical owners; the later 61-file archive was design-reviewed only. A complete file-by-file mapping of the current AI Studio workspace/push history to the current mainline remains outstanding. Preserve source provenance and review static artifacts, runtime references, licenses and secrets before claiming the audit complete. Issue #445 remains OPEN/PARTIAL.

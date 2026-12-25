@@ -1,6 +1,14 @@
 # Current audit checkpoint — 25 December 2026
 
-**Canonical main:** `5fdebcd0fc45e30124a73d5f82c7f6884eadb5f6` (PR #738 squash merge).
+**Canonical main:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` (PR #740 squash merge).
+
+## Latest PR-head and post-merge reconciliation — 25 December 2026
+
+- PR #739 merged at `bfafb080fa0962cc81120e9b4d094f7405fd0318`. Exact-head Web run [51678468985](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468985), Android workflow [51678468962](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468962), and Cloud Run workflow [51678468993](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678468993) completed successfully.
+- PR #740 merged at `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. Exact-head Web run [51678830179](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830179) and Android workflow [51678830246](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830246) completed successfully.
+- Android build/instrumentation/API 21 child jobs were path-skipped for these static/docs-only changes. Workflow success must not be represented as device acceptance.
+- No post-merge push workflow runs were returned for `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` at this checkpoint; Vercel status is pending. PR-head runs are not merge-SHA evidence.
+- At the historical snapshot immediately after PR #740 and before PR #741 opened, GitHub REST showed 0 open PRs and 13 open issues. Production remained HOLD under #110.
 
 | Workflow | Run | Result |
 |---|---:|---|
@@ -179,3 +187,18 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - PR #649 was narrowed to a single dependency change: kotlinx-coroutines-android 1.10.2 -> 1.11.0. New exact head ec7c6dec792690f91eea183351d010be59fa98dd; new runs: Android [51286986279](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51286986279) and Web/TypeScript [51286986406](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51286986406). At this note, Dependency Review and Android scope classification passed; Android build/instrumentation and several Node/CodeQL jobs were queued or running. This head is NOT accepted or merged until every required job passes, including API21 compatibility.
 - PR #650 was CLOSED WITHOUT MERGE after exact-head Android run [51179887769](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51179887769) failed manifest merge: Firebase App Check Debug 20.1.1 declares minSdk 24, conflicting with the API21 product floor. No tools:overrideLibrary workaround or minSdk increase was used.
 - Current PR inventory after this disposition: #649 open pending exact-head CI; #650 closed unmerged. A closed PR is not a merged change. The coordinated toolchain/dependency issue #353 remains open.
+
+
+## 2026-12-25 post-merge push verification — canonical main `fc9897d`
+
+- Web/TypeScript run [51689155918](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155918) completed successfully. Node 22/24/26, CodeQL JavaScript/TypeScript, C/C++, Python and Actions, and Dependency Review passed.
+- Android workflow [51689155997](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155997) completed successfully at workflow level; `android-scope` passed. Native Android build, instrumentation and API 21 jobs were skipped by path filters, so this is not fresh Android acceptance.
+- This replaces the earlier checkpoint statement that no post-merge push run had been returned. Do not infer Vercel deployment or authenticated application readiness from these CI results.
+
+
+## Live PR inventory refresh — 25 December 2026
+
+- Current canonical `main`: `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`.
+- Current open PR inventory: **1 — #741** (`docs: reconcile post-merge repository audit after PRs 739 and 740`), based on the canonical main SHA above. The exact current head must be read from GitHub rather than copied from a prior checkpoint.
+- Latest observed PR-head Web/TypeScript workflow completed successfully; the Android workflow was still pending at the last poll. Do not merge until the Android workflow reaches a terminal successful conclusion and all required exact-head checks are reviewed. Android jobs skipped by path filters are not device acceptance.
+- The PR's continuation audit and Actions history were corrected to distinguish the earlier zero-open-PR snapshot from the current one-open-PR inventory. Production remains **HOLD** under #110.
