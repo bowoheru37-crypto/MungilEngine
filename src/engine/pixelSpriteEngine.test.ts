@@ -429,3 +429,24 @@ test('humanoid continuous styles and explicit body/clothing descriptors change c
   assert.equal(realistic.renderingMode, 'continuous');
   assert.equal(armoredMan.renderingMode, 'continuous');
 });
+
+test('image forge is replay-stable for a pinned run and prompt-sensitive across distinct concepts', () => {
+  clearPixelSpriteCache();
+  const pinned = {
+    seed: 0,
+    salt: 0,
+    size: 64 as const,
+  };
+  const forestPrompt = 'Photorealistic forest shrine with moss-covered stone arches and a waterfall';
+  const oceanPrompt = 'Isometric underwater coral city with glass domes and glowing jellyfish';
+
+  const forestFirst = createForgedImageFromPrompt({ ...pinned, prompt: forestPrompt });
+  const forestReplay = createForgedImageFromPrompt({ ...pinned, prompt: forestPrompt });
+  const ocean = createForgedImageFromPrompt({ ...pinned, prompt: oceanPrompt });
+
+  assert.deepEqual(forestReplay.rgba, forestFirst.rgba, 'the same prompt and pinned run must replay bit-exactly');
+  assert.notDeepEqual(ocean.rgba, forestFirst.rgba, 'different semantic prompts must change generated image pixels');
+  assert.notEqual(ocean.styleId, forestFirst.styleId, 'distinct explicit art directions should remain distinct when inferred');
+  assert.equal(forestFirst.rgba.length, 64 * 64 * 4);
+  assert.equal(ocean.rgba.length, 64 * 64 * 4);
+});
