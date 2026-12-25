@@ -3221,7 +3221,11 @@ export async function createApp(options: {
 
     try {
       const seed = normalizeFiniteSeed(body.seed, 2026);
-      const salt = allocateVariationSalt();
+      const requestedSalt = typeof body.variationSalt === 'number' &&
+        Number.isSafeInteger(body.variationSalt) && body.variationSalt >= 0
+        ? body.variationSalt >>> 0
+        : null;
+      const salt = requestedSalt ?? allocateVariationSalt();
       const rawPromptWithBg = transparentBackground && mode !== 'remove_bg'
         ? `${rawPrompt}. Isolate subject on a clean transparent background without backdrop clutter.`
         : rawPrompt;
