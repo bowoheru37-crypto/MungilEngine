@@ -955,12 +955,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val selected = current.localGguf.selectedModelId.takeIf { id -> models.any { it.id == id } }
                         ?: models.firstOrNull()?.id.orEmpty()
                     current.copy(localGguf = current.localGguf.copy(models = models, selectedModelId = selected, busy = false,
-                        statusMessage = if (models.isEmpty()) "Belum ada GGUF. Impor file atau unduh dari Hugging Face." else "\${models.size} model tersimpan di penyimpanan privat."))
+                        statusMessage = if (models.isEmpty()) "Belum ada GGUF. Impor file atau unduh dari Hugging Face." else "${models.size} model tersimpan di penyimpanan privat."))
                 }
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false)) }; throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Gagal membaca model: \${error.message?.take(120) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Gagal membaca model: ${error.message?.take(120) ?: "error"}")) }
             }
         }
     }
@@ -973,11 +973,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val record = withContext(Dispatchers.IO) { localModelStore.importFromUri(uri, modelId.trim(), license.trim()) }
                 val models = withContext(Dispatchers.IO) { localModelStore.listModels() }
                 _state.update { it.copy(localGguf = it.localGguf.copy(models = models, selectedModelId = record.id, busy = false,
-                    statusMessage = "Impor berhasil: \${record.id} · SHA-256 terverifikasi.")) }
+                    statusMessage = "Impor berhasil: ${record.id} · SHA-256 terverifikasi.")) }
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false)) }; throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Impor gagal: \${error.message?.take(140) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Impor gagal: ${error.message?.take(140) ?: "error"}")) }
             }
         }
     }
@@ -996,7 +996,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Unduhan dibatalkan; unduhan parsial dapat dilanjutkan.")) }; throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Unduhan gagal: \${error.message?.take(140) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Unduhan gagal: ${error.message?.take(140) ?: "error"}")) }
             }
         }
     }
@@ -1015,7 +1015,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } catch (cancelled: CancellationException) {
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Pemuatan model dibatalkan.")) }; throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Model gagal dimuat: \${error.message?.take(140) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, loaded = false, statusMessage = "Model gagal dimuat: ${error.message?.take(140) ?: "error"}")) }
             }
         }
     }
@@ -1026,7 +1026,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) { localLlmCoordinator?.close(); localLlmCoordinator = null }
                 _state.update { it.copy(localGguf = it.localGguf.copy(loaded = false, benchmark = null, response = null, statusMessage = "Model dilepas; resource runtime ditutup.")) }
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(loaded = false, statusMessage = "Unload selesai dengan peringatan: \${error.message?.take(120) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(loaded = false, statusMessage = "Unload selesai dengan peringatan: ${error.message?.take(120) ?: "error"}")) }
             }
         }
     }
@@ -1044,7 +1044,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     selectedModelId = if (current.localGguf.selectedModelId == modelId) models.firstOrNull()?.id.orEmpty() else current.localGguf.selectedModelId,
                     statusMessage = if (deleted) "Model dihapus dari penyimpanan privat." else "Model tidak ditemukan.")) }
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(statusMessage = "Hapus model gagal: \${error.message?.take(120) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(statusMessage = "Hapus model gagal: ${error.message?.take(120) ?: "error"}")) }
             }
         }
     }
@@ -1062,7 +1062,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 coordinator.cancel()
                 _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Inferensi dibatalkan.")) }; throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Inferensi gagal: \${error.message?.take(140) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Inferensi gagal: ${error.message?.take(140) ?: "error"}")) }
             }
         }
     }
