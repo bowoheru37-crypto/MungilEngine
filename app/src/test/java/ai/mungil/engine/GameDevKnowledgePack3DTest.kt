@@ -112,12 +112,32 @@ class GameDevKnowledgePack3DTest {
                 title = "Verified learning and self repair",
                 body = "Store approved skill outcomes in memory with provenance.",
                 tags = setOf("learning", "repair", "memory", "skill")
+            ),
+            KnowledgeRecord(
+                id = "indonesian-character",
+                domain = "character-art",
+                title = "Karakter fotorealistis delapan arah",
+                body = "Gunakan kamera perspektif dan kerangka anatomi yang konsisten.",
+                tags = setOf("karakter", "fotorealistis", "delapan", "arah", "kamera", "perspektif", "kerangka", "anatomi")
+            ),
+            KnowledgeRecord(
+                id = "project-specific",
+                domain = "project",
+                title = "GenQKappa asset workflow",
+                body = "Preserve the GenQKappa project identifier.",
+                tags = setOf("GenQKappa", "asset")
             )
         )
         val index = LightweightKnowledgeIndex(records)
         assertEquals("english-character", index.search("delapan arah kamera kerangka anatomi perspektif", 1).first().record.id)
         assertEquals("english-scene", index.search("adegan prosedural medan lingkungan latar", 1).first().record.id)
         assertEquals("english-learning", index.search("pembelajaran perbaikan memori keterampilan", 1).first().record.id)
+
+        // The same normalization is applied to indexed records, so English queries
+        // also retrieve Indonesian-authored knowledge without a second translation pass.
+        assertEquals("indonesian-character", index.search("photorealism eight direction camera perspective rig anatomy", 1).first().record.id)
+        // Unknown project-specific vocabulary must remain searchable, not be discarded.
+        assertEquals("project-specific", index.search("GenQKappa", 1).first().record.id)
     }
 
     @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
