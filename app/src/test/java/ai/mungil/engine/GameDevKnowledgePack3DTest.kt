@@ -74,11 +74,13 @@ class GameDevKnowledgePack3DTest {
     }
 
     @Test fun localAiCoreLoadsOnlyExplicitlyApprovedLearningMetadata() {
+        val fingerprint = "a".repeat(64)
         val approved = KnowledgeRecord(
-            id = "approved-aaaaaaaaaaaaaaaaaaaaaaaa",
+            id = "approved-" + fingerprint.take(24),
             domain = "approved-game-design",
             title = "User-approved game design pattern",
-            body = "User-approved validated puzzle game design pattern for an isometric Android game.",
+            body = "User-approved validated puzzle game design pattern. Evidence: canonical design-axis fingerprint SHA-256 " +
+                fingerprint + "; validator HybridGamePlanner-GameSpec-v2. Not executable instructions.",
             source = "user-approved-local-learning",
             license = "user-approved",
             version = "1",
