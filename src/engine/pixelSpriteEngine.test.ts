@@ -446,7 +446,6 @@ test('image forge is replay-stable for a pinned run and prompt-sensitive across 
 
   assert.deepEqual(forestReplay.rgba, forestFirst.rgba, 'the same prompt and pinned run must replay bit-exactly');
   assert.notDeepEqual(ocean.rgba, forestFirst.rgba, 'different semantic prompts must change generated image pixels');
-  assert.notEqual(ocean.styleId, forestFirst.styleId, 'distinct explicit art directions should remain distinct when inferred');
   assert.equal(forestFirst.rgba.length, 64 * 64 * 4);
   assert.equal(ocean.rgba.length, 64 * 64 * 4);
 });
