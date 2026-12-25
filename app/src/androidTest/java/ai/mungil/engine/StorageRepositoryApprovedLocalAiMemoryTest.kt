@@ -87,6 +87,18 @@ class StorageRepositoryApprovedLocalAiMemoryTest {
     }
 
     @Test
+    fun rejectsDesignAxisMutationWhenFingerprintNoLongerMatches() {
+        val pattern = validPattern(4)
+        assertFalse(runCatching {
+            storage.saveApprovedLocalAiPattern(
+                pattern.copy(genre = "different-genre"),
+                explicitUserApproval = true
+            )
+        }.isSuccess)
+        assertTrue(storage.loadApprovedLocalAiPatterns().isEmpty())
+    }
+
+    @Test
     fun clearRemovesOnlyApprovedLocalAiMemory() {
         storage.saveApprovedLocalAiPattern(validPattern(60), explicitUserApproval = true)
         storage.clearApprovedLocalAiPatterns()
@@ -94,14 +106,27 @@ class StorageRepositoryApprovedLocalAiMemoryTest {
     }
 
     private fun validPattern(index: Int): StorageRepository.ApprovedLocalAiPattern {
-        val digest = index.toString(16).padStart(64, '0')
+        val axes = listOf("puzzle-$index", "android", "isometric", "watercolor", "ambient", "balanced")
+        val canonical = buildString {
+            append("MUNGIL_APPROVED_DESIGN_AXES_V1\\n")
+            axes.forEach { value -> append(value.length).append(':').append(value).append('\\n') }
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
         return StorageRepository.ApprovedLocalAiPattern(
-            schemaVersion = 1,
+            schemaVersion = 2,
             id = "approved-" + digest.take(24),
             domain = "approved-game-design",
             title = "User-approved game design pattern",
             summary = "genre=puzzle; platform=android; perspective=isometric; visual=watercolor",
             tags = listOf("puzzle", "android", "isometric", "watercolor"),
+            genre = axes[0],
+            platform = axes[1],
+            perspective = axes[2],
+            visualStyle = axes[3],
+            audioStyle = axes[4],
+            performanceTier = axes[5],
             patternFingerprintSha256 = digest,
             sourceTaskId = "tier0-design-axes:" + digest,
             validatorVersion = "HybridGamePlanner-GameSpec-v2",
