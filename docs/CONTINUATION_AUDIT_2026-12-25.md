@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Audited main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
 **Documentation PR:** [#741 — open](https://github.com/bowoheru37-crypto/MungilEngine/pull/741)  
-**Current PR head:** `5e23100eaa68dbd1754d715fcaa4ee226f133198`
+**Current PR head at this audit update:** `e6fe381e0def7e090eeae6da9eaca2dbe00425e8`
 
 ## Current repository state
 
@@ -43,7 +43,7 @@ Preserve one canonical compiler, Typed IR, MBIN2 VM/runtime, AssetRegistry, prov
 ## Post-merge continuation — 25 December 2026 (after PR #739/#740)
 
 - Latest canonical `main`: `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`, squash merge of PR #740.
-- PR #739 merged as `bfafb080fa0962cc81120e9b4d094f7405fd0318`; PR #740 merged as `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. GitHub REST `GET /pulls?state=open` confirms **0 open PRs**.
+- PR #739 merged as `bfafb080fa0962cc81120e9b4d094f7405fd0318`; PR #740 merged as `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. At that historical snapshot, before PR #741 was opened, GitHub REST `GET /pulls?state=open` showed **0 open PRs**.
 - Open issues remain **13**: #106, #110, #113, #114, #121, #134, #183, #265, #328, #353, #382, #445, #670.
 - PR #739 exact-head Web/Android/Cloud Run workflows passed. PR #740 exact-head Web/Android workflows passed. Android child build/instrumentation/API 21 jobs were skipped for the static/docs-only scope.
 - The latest merge SHA has post-merge push evidence recorded below. Vercel production deployment/authenticated health remains unverified. Production remains HOLD.
