@@ -36,6 +36,12 @@ Exact-head Web/TypeScript CI on commit `94054b03af5621b4103fe52cfabc9082a720dba8
 
 **Evidence boundary:** pixel inequality proves that two deterministic raster outputs differ; it does not prove meaningful perceptual diversity, realistic anatomy, neural diffusion, premium-provider quality parity, or a playable asset. The local renderer remains a procedural raster fallback. Add image similarity / human-review gates and provider-backed byte-level benchmarks before making any stronger visual-quality claim.
 
+### Asset identity and cache-key integrity — 25 December 2026
+
+A follow-up in PR #762 makes the Image Forge public asset ID and MPAK7 cache key derive from one shared content fingerprint containing the original semantic prompt, effective run seed, variation signature and art style. This prevents two different prompts from receiving the same public image ID merely because they reused a pinned seed and salt. Regression assertions cover stable IDs for exact replay and distinct IDs across semantic prompts and creative variations.
+
+The change improves identity/provenance integrity; it does not change the renderer's visual capability or establish perceptual quality. Exact-head CI for the follow-up commits is pending and must be reported separately from the earlier passing head.
+
 ## 2. Current implementation baseline
 
 The canonical template source currently exposes profiles for:
