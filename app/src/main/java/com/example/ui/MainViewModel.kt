@@ -1196,7 +1196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ).map(::approvedLearningTag).filter { it.isNotBlank() }.distinct().take(6)
 
         val pattern = StorageRepository.ApprovedLocalAiPattern(
-            schemaVersion = 1,
+            schemaVersion = 2,
             id = "approved-" + fingerprint.take(24),
             domain = "approved-game-design",
             title = "User-approved game design pattern",
@@ -1209,6 +1209,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "performance=" + performance.take(24)
             ).joinToString("; ").take(StorageRepository.MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS),
             tags = tags,
+            genre = genre,
+            platform = platform,
+            perspective = perspective,
+            visualStyle = visual,
+            audioStyle = audio,
+            performanceTier = performance,
             patternFingerprintSha256 = fingerprint,
             sourceTaskId = "tier0-design-axes:" + fingerprint,
             validatorVersion = "HybridGamePlanner-GameSpec-v2",
