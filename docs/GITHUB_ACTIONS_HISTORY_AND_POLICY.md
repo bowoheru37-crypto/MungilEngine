@@ -8,7 +8,7 @@
 - PR #740 merged at `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`. Exact-head Web run [51678830179](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830179) and Android workflow [51678830246](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51678830246) completed successfully.
 - Android build/instrumentation/API 21 child jobs were path-skipped for these static/docs-only changes. Workflow success must not be represented as device acceptance.
 - No post-merge push workflow runs were returned for `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb` at this checkpoint; Vercel status is pending. PR-head runs are not merge-SHA evidence.
-- GitHub REST confirms 0 open PRs and 13 open issues. Production remains HOLD under #110.
+- At the historical snapshot immediately after PR #740 and before PR #741 opened, GitHub REST showed 0 open PRs and 13 open issues. Production remained HOLD under #110.
 
 | Workflow | Run | Result |
 |---|---:|---|
@@ -194,3 +194,11 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - Web/TypeScript run [51689155918](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155918) completed successfully. Node 22/24/26, CodeQL JavaScript/TypeScript, C/C++, Python and Actions, and Dependency Review passed.
 - Android workflow [51689155997](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51689155997) completed successfully at workflow level; `android-scope` passed. Native Android build, instrumentation and API 21 jobs were skipped by path filters, so this is not fresh Android acceptance.
 - This replaces the earlier checkpoint statement that no post-merge push run had been returned. Do not infer Vercel deployment or authenticated application readiness from these CI results.
+
+
+## Live PR inventory refresh — 25 December 2026
+
+- Current canonical `main`: `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`.
+- Current open PR inventory: **1 — #741** (`docs: reconcile post-merge repository audit after PRs 739 and 740`), based on the canonical main SHA above. The exact current head must be read from GitHub rather than copied from a prior checkpoint.
+- Latest observed PR-head Web/TypeScript workflow completed successfully; the Android workflow was still pending at the last poll. Do not merge until the Android workflow reaches a terminal successful conclusion and all required exact-head checks are reviewed. Android jobs skipped by path filters are not device acceptance.
+- The PR's continuation audit and Actions history were corrected to distinguish the earlier zero-open-PR snapshot from the current one-open-PR inventory. Production remains **HOLD** under #110.
