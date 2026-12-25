@@ -489,10 +489,39 @@ test('forged sprite sheets replay exactly per run and vary across distinct salts
     variationSalt: 2,
     sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
   });
+  const automaticRunA = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const automaticRunB = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
 
   assert.deepEqual(replay.rgba, first.rgba, 'same sprite-sheet run identity must replay bit-exactly');
   assert.notDeepEqual(nextRun.rgba, first.rgba, 'a new sprite-sheet run salt must change generated pixels');
   assert.notEqual(nextRun.variantSignature, first.variantSignature);
   assert.deepEqual(first.poses, ['idle', 'walk', 'attack', 'jump']);
   assert.equal(first.rgba.length, first.width * first.height * 4);
+  assert.notEqual(automaticRunA.salt, automaticRunB.salt, 'new requests without an explicit salt must receive unique run identities');
+  assert.notDeepEqual(automaticRunA.rgba, automaticRunB.rgba, 'new requests with the same prompt must not silently repeat the same sprite sheet');
+  const pinnedBaseline = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 0,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const pinnedBaselineReplay = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 0,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  assert.deepEqual(pinnedBaselineReplay.rgba, pinnedBaseline.rgba, 'explicit salt zero remains a reproducible baseline');
 });
