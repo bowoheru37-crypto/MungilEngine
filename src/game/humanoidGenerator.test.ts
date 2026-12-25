@@ -774,6 +774,7 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   let activeRenderTarget: THREE.WebGLRenderTarget | null = priorRenderTarget;
   const renderedCameras: THREE.Camera[] = [];
   const renderedLegPoses: number[][] = [];
+  const renderedHandWorldPositions: number[][] = [];
   const renderedCameraBounds: string[] = [];
   const renderer = {
     domElement: canvas,
@@ -800,6 +801,9 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
       assert.equal(activeScissorTest, false, 'capture must not inherit editor clipping');
       renderedCameras.push(camera);
       renderedLegPoses.push(asset.bones.get('LeftUpperLeg')!.quaternion.toArray());
+      const leftHandWorld = new THREE.Vector3();
+      asset.bones.get('LeftHand')!.getWorldPosition(leftHandWorld);
+      renderedHandWorldPositions.push(leftHandWorld.toArray());
       renderedCameraBounds.push(JSON.stringify(camera.userData.worldBounds));
     },
   } as unknown as THREE.WebGLRenderer;
@@ -818,6 +822,12 @@ test('renders and byte-verifies eight directional PNG artifacts while restoring 
   assert.equal(new Set(artifacts.map((item) => item.sha256)).size, 1, 'same fixture bytes must produce the same verified digest');
   assert.ok(artifacts.every((item) => item.byteLength === png.byteLength && item.mimeType === 'image/png'));
   assert.equal(renderedCameras.length, 8);
+  assert.equal(renderedHandWorldPositions.length, 8);
+  assert.equal(
+    new Set(renderedHandWorldPositions.slice(0, 8).map((position) => position.map((value) => value.toFixed(5)).join(','))).size,
+    8,
+    'each direction must rotate real asymmetric rig geometry, not only change its direction label',
+  );
   assert.ok(renderedCameras.every((camera) => camera instanceof THREE.OrthographicCamera));
   assert.ok(renderedCameras.every((camera) => camera.matrixWorld.elements.every(Number.isFinite)));
   assert.ok(asset.root.quaternion.toArray().every((value, index) => Math.abs(value - originalQuaternion.toArray()[index]!) < 1e-12), 'subject orientation must be restored');
