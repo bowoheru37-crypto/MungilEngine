@@ -172,6 +172,7 @@ export interface UpstashFirebaseRevocationStoreOptions extends UpstashRestConnec
   prefix?: string;
   timeoutMs?: number;
   ttlSeconds?: number;
+  fetchImpl?: typeof fetch;
 }
 
 const REVOKE_FIREBASE_SESSIONS_ATOMIC_SCRIPT = [
