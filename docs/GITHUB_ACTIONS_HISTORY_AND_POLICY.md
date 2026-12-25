@@ -202,3 +202,12 @@ Canonical main checkpoint: `d0ddb2f1917c8e7c0110f0e80d032415aab118c2`.
 - Current open PR inventory: **1 — #741** (`docs: reconcile post-merge repository audit after PRs 739 and 740`), based on the canonical main SHA above. The exact current head must be read from GitHub rather than copied from a prior checkpoint.
 - Latest observed PR-head Web/TypeScript workflow completed successfully; the Android workflow was still pending at the last poll. Do not merge until the Android workflow reaches a terminal successful conclusion and all required exact-head checks are reviewed. Android jobs skipped by path filters are not device acceptance.
 - The PR's continuation audit and Actions history were corrected to distinguish the earlier zero-open-PR snapshot from the current one-open-PR inventory. Production remains **HOLD** under #110.
+
+
+## Live follow-up — after PR #748 merge (25 December 2026)
+
+- Canonical `main`: `a43c7b002fe832bfeb368c8db1938dcc37cb56e9` (PR #748 squash merge).
+- PR #747 exact head `5825887380a47d6dd4e34fb1552306b0f5eaceea`: Web/TypeScript run [51698356650](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698356650) and Android workflow [51698356662](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51698356662) both completed successfully.
+- The Android result is a workflow-level success for a documentation-only diff. Do not infer native CMake/NDK, instrumentation, API 21 or physical-device acceptance.
+- PR #745 and #748 are merged; #746 is closed as superseded. PR #747 remains draft and is two commits behind main; the replacement documentation branch is based on current main.
+- Cloud Run image smoke is not deployment evidence. Vercel commit status is not authenticated production health.
