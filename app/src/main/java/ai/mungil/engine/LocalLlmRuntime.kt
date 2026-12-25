@@ -3,6 +3,8 @@ package ai.mungil.engine
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -187,6 +189,24 @@ class LocalLlmCoordinator(
         const val MAX_MODEL_LOAD_MS = 120_000L
         const val MAX_WARMUP_MS = 45_000L
         const val MAX_OUTPUT_CHARS = 16_384
+    }
+}
+
+
+/**
+ * Run the initial model warm-up and guarantee backend cleanup when it fails.
+ * Cancellation cleanup is non-cancellable so native handles are not leaked.
+ */
+internal suspend fun LocalLlmCoordinator.warmUpAndCloseOnFailure(): LocalLlmBenchmark {
+    try {
+        val benchmark = warmUpAndBenchmark()
+        if (!benchmark.passed) {
+            withContext(NonCancellable) { close() }
+        }
+        return benchmark
+    } catch (failure: Throwable) {
+        withContext(NonCancellable) { close() }
+        throw failure
     }
 }
 
