@@ -1059,19 +1059,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteLocalGgufModel(modelId: String) {
-        if (_state.value.localGguf.busy) return
+        if (_state.value.localGguf.busy || modelId.isBlank()) return
         if (_state.value.localGguf.loaded && _state.value.localGguf.selectedModelId == modelId) {
             showBanner("Lepas model sebelum menghapusnya."); return
         }
+        // Serialize deletion with import/download/load/inference to avoid racing
+        // the private model index or removing a model as it is being loaded.
+        _state.update { it.copy(localGguf = it.localGguf.copy(busy = true, statusMessage = "Menghapus model dari penyimpanan privat...")) }
         viewModelScope.launch {
             try {
                 val deleted = withContext(Dispatchers.IO) { localModelStore.deleteModel(modelId) }
                 val models = withContext(Dispatchers.IO) { localModelStore.listModels() }
-                _state.update { current -> current.copy(localGguf = current.localGguf.copy(models = models,
+                _state.update { current -> current.copy(localGguf = current.localGguf.copy(
+                    models = models,
                     selectedModelId = if (current.localGguf.selectedModelId == modelId) models.firstOrNull()?.id.orEmpty() else current.localGguf.selectedModelId,
-                    statusMessage = if (deleted) "Model dihapus dari penyimpanan privat." else "Model tidak ditemukan.")) }
+                    busy = false,
+                    statusMessage = if (deleted) "Model dihapus dari penyimpanan privat." else "Model tidak ditemukan."
+                )) }
+            } catch (cancelled: CancellationException) {
+                _state.update { it.copy(localGguf = it.localGguf.copy(busy = false, statusMessage = "Penghapusan model dibatalkan.")) }
+                throw cancelled
             } catch (error: Exception) {
-                _state.update { it.copy(localGguf = it.localGguf.copy(statusMessage = "Hapus model gagal: ${error.message?.take(120) ?: "error"}")) }
+                _state.update { it.copy(localGguf = it.localGguf.copy(
+                    busy = false,
+                    statusMessage = "Hapus model gagal: ${error.message?.take(120) ?: "error"}"
+                )) }
             }
         }
     }
