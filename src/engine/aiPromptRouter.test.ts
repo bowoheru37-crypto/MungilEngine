@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateStructuredPrompt } from './aiPromptRouter';
+import { generateStructuredPrompt, generateStructuredPromptDetailed } from './aiPromptRouter';
 
 test('structured prompt router falls back after a provider rate limit', async () => {
   const calls: string[] = [];
