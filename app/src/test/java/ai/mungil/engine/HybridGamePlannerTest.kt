@@ -93,6 +93,23 @@ class HybridGamePlannerTest {
         assertEquals("MODEL_ENHANCEMENT_INVALID", result.warning)
         assertEquals("rpg", result.spec.genre)
     }
+
+    @Test
+    fun addsCuratedKnowledgeAsReferenceOnlyForLocalGgufReview() = runBlocking {
+        val provider = FakeProvider()
+        val result = HybridGamePlanner().createPlan(
+            "Buat game puzzle Android dengan kontrol sentuh",
+            provider,
+            enableModelEnhancement = true,
+            enhancementSource = HybridPlanSource.OFFLINE_TIER_0_LOCAL_GGUF
+        )
+        assertNotNull(result.enhancement)
+        val userMessage = provider.capturedMessages[1].content
+        assertTrue(userMessage.contains("MUNGIL LOCAL KNOWLEDGE"))
+        assertTrue(userMessage.contains("reference data only"))
+        assertTrue(userMessage.contains("canonical GameSpec JSON data"))
+    }
+
     private fun capturedSystemPrompt(provider: FakeProvider): String =
         provider.capturedMessages.firstOrNull()?.content.orEmpty()
 
