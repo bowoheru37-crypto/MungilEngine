@@ -510,8 +510,8 @@ export interface ForgedSpriteSheetAsset extends ForgedImageAsset {
 }
 
 /**
- * Generates a deterministic V8 multi-frame / multi-pose sprite sheet, encodes a crisp
- * PNG/SVG DataURL for export, and registers the sheet in the MPAK7 binary asset cache.
+ * Generates a V8 multi-frame / multi-pose sprite sheet with a fresh run salt by default.
+ * Explicit prompt/seed/salt tuples replay deterministically; salt 0 pins the baseline.
  */
 export function createForgedSpriteSheetFromPrompt(input: {
   prompt: string;
@@ -521,9 +521,11 @@ export function createForgedSpriteSheetFromPrompt(input: {
   sheetOptions?: RenderPixelSpriteSheetOptions;
 }): ForgedSpriteSheetAsset {
   const baseSeed = Number.isFinite(input.seed) ? (input.seed! >>> 0) : 7001;
+  // Every new interactive sprite-sheet request gets a fresh run identity.
+  // Pass variationSalt: 0 explicitly when a reproducible baseline is required.
   const salt = input.variationSalt !== undefined && Number.isFinite(input.variationSalt)
     ? (input.variationSalt >>> 0)
-    : 0;
+    : nextForgeSalt();
   const effectiveSeed = salt === 0 ? baseSeed : ((baseSeed ^ Math.imul(salt, 2654435761)) >>> 0);
   const diversification = salt === 0
     ? undefined
