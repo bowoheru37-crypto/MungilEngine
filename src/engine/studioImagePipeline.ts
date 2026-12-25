@@ -652,7 +652,7 @@ export function generateProceduralSpriteAsset(input: {
   });
   const variationDirection = formatCreativeVariationBrief(creativePlan, { compact: true });
   const variationPrompt = basePrompt.length + variationDirection.length + 40 <= 8_192
-    ? basePrompt + '\\n\\nCREATIVE VARIATION DIRECTION: ' + variationDirection
+    ? basePrompt + '\n\nCREATIVE VARIATION DIRECTION: ' + variationDirection
     : basePrompt;
   const created = createForgedImageFromPrompt({
     // Feed the variation plan into the actual raster renderer, not only its label.
