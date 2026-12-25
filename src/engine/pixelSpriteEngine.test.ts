@@ -11,7 +11,7 @@ import {
   type PixelShadingMode,
   type ShapeLanguage,
 } from './pixelSpriteEngine.ts';
-import { createForgedImageFromPrompt, renderPromptPreviewTile } from './imageForge.ts';
+import { createForgedImageFromPrompt, createForgedSpriteSheetFromPrompt, renderPromptPreviewTile } from './imageForge.ts';
 import { DEFAULT_GENERATION_CONTEXT, proceduralSpriteEngine } from './generators.ts';
 
 function bufferSig(rgba: Uint8ClampedArray): string {
@@ -463,4 +463,36 @@ test('image forge is replay-stable for a pinned run and prompt-sensitive across 
   assert.equal(forestVariantB.seed, Math.imul(2, 2654435761) >>> 0, 'distinct run salts must produce distinct mixed seeds');
   assert.equal(forestFirst.rgba.length, 64 * 64 * 4);
   assert.equal(ocean.rgba.length, 64 * 64 * 4);
+});
+
+test('forged sprite sheets replay exactly per run and vary across distinct salts', () => {
+  clearPixelSpriteCache();
+  const prompt = 'Photorealistic red-cloaked forest guardian with a curved silver sword';
+  const first = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 1,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const replay = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 1,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+  const nextRun = createForgedSpriteSheetFromPrompt({
+    prompt,
+    styleId: 'realistis',
+    seed: 73,
+    variationSalt: 2,
+    sheetOptions: { size: 32, poses: ['idle', 'walk', 'attack', 'jump'] },
+  });
+
+  assert.deepEqual(replay.rgba, first.rgba, 'same sprite-sheet run identity must replay bit-exactly');
+  assert.notDeepEqual(nextRun.rgba, first.rgba, 'a new sprite-sheet run salt must change generated pixels');
+  assert.notEqual(nextRun.variantSignature, first.variantSignature);
+  assert.deepEqual(first.poses, ['idle', 'walk', 'attack', 'jump']);
+  assert.equal(first.rgba.length, first.width * first.height * 4);
 });
