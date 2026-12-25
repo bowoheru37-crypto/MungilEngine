@@ -70,8 +70,37 @@ data class AssetRecord(
 
 class LocalAiCore(
     private val knowledge: LightweightKnowledgeIndex = GameDevKnowledgePack3D.createIndex(),
-    private val providers: LocalProviderRegistry = LocalProviderRegistry()
+    private val providers: LocalProviderRegistry = LocalProviderRegistry(),
+    approvedLearning: List<KnowledgeRecord> = emptyList()
 ) {
+    init {
+        approvedLearning.asSequence()
+            .filter(::isApprovedLearningRecord)
+            .take(MAX_APPROVED_LEARNING_RECORDS)
+            .forEach { record -> knowledge.add(record) }
+    }
+
+    /** Adds only bounded records that carry the approved-store provenance contract. */
+    fun addApprovedLearningRecord(record: KnowledgeRecord) {
+        require(isApprovedLearningRecord(record)) { "LOCAL_AI_LEARNING_RECORD_NOT_APPROVED" }
+        knowledge.add(record)
+    }
+
+    private fun isApprovedLearningRecord(record: KnowledgeRecord): Boolean {
+        if (record.source != APPROVED_LEARNING_SOURCE ||
+            record.license != "user-approved" ||
+            record.version != "1" ||
+            record.domain != APPROVED_LEARNING_DOMAIN ||
+            record.title != "User-approved game design pattern" ||
+            record.body.length > LightweightKnowledgeIndex.MAX_BODY_CHARS ||
+            record.tags.isEmpty() || record.tags.size > 6
+        ) return false
+        if (record.tags.any { !it.matches(Regex("^[a-z0-9][a-z0-9-]{0,23}$")) }) return false
+        val fingerprint = Regex("Evidence: canonical design-axis fingerprint SHA-256 ([a-f0-9]{64}); validator HybridGamePlanner-GameSpec-v2\\. Not executable instructions\\.$")
+            .find(record.body)?.groupValues?.getOrNull(1) ?: return false
+        return record.id == APPROVED_LEARNING_ID_PREFIX + fingerprint.take(24)
+    }
+
     fun parsePrompt(prompt: String, deviceTier: String = "eco"): GameSpec =
         GamePromptAnalyzer().analyze(prompt, deviceTier).spec
 
@@ -121,6 +150,10 @@ class LocalAiCore(
         const val MAX_PROMPT_CHARS = 4_096
         const val MAX_DEVICE_TIER_CHARS = 24
         const val MAX_KNOWLEDGE_CONTEXT_CHARS = 16_384
+        const val MAX_APPROVED_LEARNING_RECORDS = 48
+        const val APPROVED_LEARNING_SOURCE = "user-approved-local-learning"
+        const val APPROVED_LEARNING_ID_PREFIX = "approved-"
+        const val APPROVED_LEARNING_DOMAIN = "approved-game-design"
     }
 
     fun plan(spec: GameSpec): List<TaskNode> = listOf(
