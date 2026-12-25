@@ -388,6 +388,16 @@ interface BuiltAttemptPlan {
 }
 
 function buildAttempts(input: unknown, env: Record<string, string | undefined>, override?: TextAiProviderOverride): BuiltAttemptPlan {
+  // Strict offline mode is a hard network boundary for this server-side router.
+  // On-device Android inference and the in-process procedural renderer are separate
+  // local execution paths and must be invoked directly by their canonical owners.
+  if (env.MUNGIL_AI_OFFLINE_ONLY?.trim().toLowerCase() === 'true') {
+    return {
+      attempts: [],
+      freeOnlyApplied: env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false',
+      skippedProviders: [{ provider: 'remote-text-router', reason: 'offline_only_policy' }],
+    };
+  }
   let effectiveEnv = env;
   if (override) {
     const scopedEnv: Record<string, string | undefined> = { ...env };

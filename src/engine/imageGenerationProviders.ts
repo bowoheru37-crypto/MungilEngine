@@ -67,6 +67,7 @@ export interface ImageGenerationResult {
 }
 export interface ImageProviderEnvironment {
   MUNGIL_AI_FREE_ONLY?: string;
+  MUNGIL_AI_OFFLINE_ONLY?: string;
   IMAGE_GENERATION_PROVIDER?: string;
   STABILITY_API_KEY?: string;
   CLOUDFLARE_API_TOKEN?: string;
@@ -712,8 +713,13 @@ export async function generateImageWithProvider(
   requestCredentials?: ImageProviderRequestCredentials,
 ): Promise<ImageGenerationResult> {
   if (options.signal?.aborted) throw new Error('IMAGE_GENERATION_ABORTED');
-  const input = buildNormalized(options);
   const requested = options.provider || 'auto';
+  // This adapter performs network-backed model inference only. Strict offline
+  // requests must use the canonical local Image Forge/procedural renderer instead.
+  if (env.MUNGIL_AI_OFFLINE_ONLY?.trim().toLowerCase() === 'true') {
+    throw new Error('IMAGE_OFFLINE_ONLY_REMOTE_PROVIDER_DISABLED');
+  }
+  const input = buildNormalized(options);
   if (requestCredentials) {
     if (requestCredentials.provider !== requested) throw new Error('IMAGE_CREDENTIAL_PROVIDER_MISMATCH');
     if (requestCredentials.apiKey.trim().length < 9 || requestCredentials.apiKey.length > 512 ||
@@ -737,6 +743,9 @@ export async function generateImageWithProvider(
   if (requested === 'local-fast-raster') throw new Error('LOCAL_FAST_RASTER_IS_HANDLED_BY_IMAGE_FORGE');
 
   const freeOnly = env.MUNGIL_AI_FREE_ONLY?.trim().toLowerCase() !== 'false';
+  if (freeOnly && (requested === 'stability-ai' || requested === 'pollinations-ai')) {
+    throw new Error('IMAGE_PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY');
+  }
   const skippedProviders: Array<{ provider: string; reason: string }> = [];
   const attempts: Array<{ id: Exclude<ImageProviderId, 'auto' | 'local-fast-raster'>; run: () => Promise<ImageGenerationResult> }> = [];
   if (requested === 'auto' || requested === 'stable-diffusion-webui') attempts.push({ id: 'stable-diffusion-webui', run: () => runStableDiffusionWebUi(input, env, fetchImpl) });

@@ -13,6 +13,18 @@ PR #717 exact-head Android run [51664375411](https://github.com/bowoheru37-crypt
 
 PR #750 is now merged. The existing Studio Agent UI is connected to the same private GGUF store and `LocalLlmCoordinator`: import, HTTPS download, list/select, load + warm-up benchmark, unload, delete, local inference, and validated Tier-0 GameSpec review are exposed without adding a second runtime or provider registry. The ViewModel now serializes deletion against other model operations, tracks the actual loaded model ID independently from the selected model, requires explicit unload before switching, and preserves active-model protection when native close fails or is cancelled. Exact-head Web 22/24/26, CodeQL and Dependency Review checks passed for PR #750; the separate `submit-gradle` check only submitted the dependency graph and is not an Android build. Full `MUNGIL Android CI` run [51757226419](https://github.com/bowoheru37-crypto/MungilEngine/actions/runs/51757226419) is still pending for head `ea264291bddf237054365a8271a7764bc6a58e30`; Android compilation, instrumentation and API 21 compatibility must not be marked passed until its jobs complete. Real model token generation and physical-device performance also remain outstanding.
 
+## Strict zero-network mode — 25 December 2026
+
+Set `MUNGIL_AI_OFFLINE_ONLY=true` to enforce a hard no-network boundary for server-side text and remote image-provider adapters.
+
+- The structured text router returns `NO_ELIGIBLE_PROVIDER` before invoking fetch, even if provider credentials or a paid opt-out are present. The on-device Android `LocalLlmCoordinator` remains the intended local text inference path.
+- The remote image adapter rejects every provider selection before network execution. Local image work must enter the existing Image Forge / procedural renderer directly; this renderer is not a neural diffusion model.
+- No cloud fallback is allowed when the local model or local renderer is unavailable. The UI must report unsupported/unavailable and preserve prior successful assets.
+- `MUNGIL_AI_FREE_ONLY=true` separately prevents explicit Stability and Pollinations image selections, closing the previous explicit-provider bypass. Other hosted free-tier adapters are not a zero-cost guarantee: quotas, billing terms and account configuration may change. Strict zero-network mode is the only guarantee that these adapters are not contacted.
+- Offline mode does not download model weights. The user must import or download a model beforehand, and then verify airplane-mode operation.
+
+This setting is a routing guard, not proof that all product features are offline-capable. Browser neural image/audio/video/3D inference remains unsupported until its model runtime and offline artifact lifecycle are implemented and tested.
+
 ## Decision
 
 Adopt a model-file-first, offline-first architecture. A user installs the MungilEngine runner, downloads or imports one compatible model artifact while online, and can then use local inference without an account, API key, cloud provider, or network connection. The model file is not bundled into the APK, repository, or web deployment.

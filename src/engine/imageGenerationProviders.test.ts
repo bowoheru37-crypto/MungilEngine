@@ -190,7 +190,7 @@ test('Stability AI adapter uses documented multipart fields and reports unsuppor
   const result = await generateImageWithProvider({
     provider: 'stability-ai', prompt: 'A paper-cut mountain temple', seed: 4, variationSalt: 8,
     aspectRatio: '3:2', stylePreset: 'fantasy-art', steps: 50,
-  }, { STABILITY_API_KEY: 'test-key' }, fetchMock);
+  }, { STABILITY_API_KEY: 'test-key', MUNGIL_AI_FREE_ONLY: 'false' }, fetchMock);
   assert.equal(form?.get('prompt'), 'A paper-cut mountain temple');
   const submittedSeed = Number(form?.get('seed'));
   assert.ok(Number.isInteger(submittedSeed) && submittedSeed > 0 && submittedSeed <= 4_294_967_294);
@@ -318,7 +318,7 @@ test('remote providers reject insecure non-local endpoints, link-local metadata,
     /COMFYUI_URL_UNSAFE/,
   );
   await assert.rejects(
-    generateImageWithProvider({ provider: 'stability-ai', prompt: 'x' }, {}),
+    generateImageWithProvider({ provider: 'stability-ai', prompt: 'x' }, { MUNGIL_AI_FREE_ONLY: 'false' }),
     /STABILITY_IMAGE_NOT_CONFIGURED/,
   );
 });
@@ -341,9 +341,9 @@ test('session Stability API key is used for a real image request without server 
   };
   const result = await generateImageWithProvider(
     { provider: 'stability-ai', prompt: 'A hand-painted floating island game asset', seed: 8, variationSalt: 99, aspectRatio: '1:1' },
-    {},
+    { MUNGIL_AI_FREE_ONLY: 'false' },
     fetchMock,
-    { provider: 'stability-ai', apiKey: 'session-stability-key' },
+    { provider: 'stability-ai', apiKey: 'session-stability-key' }, 
   );
   assert.equal(authorization, 'Bearer session-stability-key');
   assert.equal(prompt, 'A hand-painted floating island game asset');
@@ -401,7 +401,7 @@ test('image provider requests reject redirects before credentials can reach anot
   };
   await generateImageWithProvider(
     { provider: 'stability-ai', prompt: 'bounded request' },
-    { STABILITY_API_KEY: 'test-stability-key' },
+    { STABILITY_API_KEY: 'test-stability-key', MUNGIL_AI_FREE_ONLY: 'false' },
     fetchMock,
   );
   assert.equal(redirectPolicy, 'error');
@@ -490,7 +490,7 @@ test('Pollinations uses the server-only secret, locks the configured model and v
     provider: 'pollinations-ai',
     prompt: 'A small copper observatory above the clouds',
     seed: 41, variationSalt: 7, width: 768, height: 512,
-  }, { MUNGIL_T2I_02_API_KEY: key }, fetchMock);
+  }, { MUNGIL_T2I_02_API_KEY: key, MUNGIL_AI_FREE_ONLY: 'false' }, fetchMock);
 
   assert.equal(requestUrl, 'https://gen.pollinations.ai/v1/images/generations');
   assert.equal(requestHeaders?.get('authorization'), 'Bearer ' + key);
@@ -515,13 +515,13 @@ test('Pollinations rejects missing, App Keys, invalid models and caller model ov
     return Response.json({ data: [{ b64_json: Buffer.from(png).toString('base64') }] });
   };
   await assert.rejects(
-    generateImageWithProvider({ provider: 'pollinations-ai', prompt: 'A paper kite' }, {}, fetchMock),
+    generateImageWithProvider({ provider: 'pollinations-ai', prompt: 'A paper kite' }, { MUNGIL_AI_FREE_ONLY: 'false' }, fetchMock),
     /POLLINATIONS_IMAGE_NOT_CONFIGURED/,
   );
   await assert.rejects(
     generateImageWithProvider(
       { provider: 'pollinations-ai', prompt: 'A paper kite' },
-      { MUNGIL_T2I_02_API_KEY: 'pk_application_key_12345' },
+      { MUNGIL_T2I_02_API_KEY: 'pk_application_key_12345', MUNGIL_AI_FREE_ONLY: 'false' }, 
       fetchMock,
     ),
     /POLLINATIONS_IMAGE_KEY_INVALID/,
@@ -529,7 +529,7 @@ test('Pollinations rejects missing, App Keys, invalid models and caller model ov
   await assert.rejects(
     generateImageWithProvider(
       { provider: 'pollinations-ai', prompt: 'A paper kite', model: 'google/gemini-3.1-flash-image' },
-      { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456' },
+      { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456', MUNGIL_AI_FREE_ONLY: 'false' }, 
       fetchMock,
     ),
     /POLLINATIONS_IMAGE_MODEL_OVERRIDE_DENIED/,
@@ -537,7 +537,7 @@ test('Pollinations rejects missing, App Keys, invalid models and caller model ov
   await assert.rejects(
     generateImageWithProvider(
       { provider: 'pollinations-ai', prompt: 'A paper kite' },
-      { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456', MUNGIL_T2I_02_MODEL: 'invalid model id' },
+      { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456', MUNGIL_T2I_02_MODEL: 'invalid model id', MUNGIL_AI_FREE_ONLY: 'false' }, 
       fetchMock,
     ),
     /POLLINATIONS_IMAGE_MODEL_INVALID/,
@@ -550,7 +550,7 @@ test('Pollinations rejects malformed base64 and non-image provider payloads', as
   await assert.rejects(
     generateImageWithProvider(
       { provider: 'pollinations-ai', prompt: 'A paper kite' },
-      { MUNGIL_T2I_02_API_KEY: key },
+      { MUNGIL_T2I_02_API_KEY: key, MUNGIL_AI_FREE_ONLY: 'false' },
       (async () => Response.json({ data: [{ b64_json: 'not-base64'.padEnd(40, '!') }] })) as typeof fetch,
     ),
     /POLLINATIONS_IMAGE_RESPONSE_INVALID/,
@@ -558,13 +558,56 @@ test('Pollinations rejects malformed base64 and non-image provider payloads', as
   await assert.rejects(
     generateImageWithProvider(
       { provider: 'pollinations-ai', prompt: 'A paper kite' },
-      { MUNGIL_T2I_02_API_KEY: key },
+      { MUNGIL_T2I_02_API_KEY: key, MUNGIL_AI_FREE_ONLY: 'false' },
       (async () => Response.json({ data: [{ b64_json: Buffer.from('not a real image payload with enough bytes').toString('base64') }] })) as typeof fetch,
     ),
     /IMAGE_OUTPUT_SIGNATURE_INVALID/,
   );
 });
 
+
+test('strict offline-only image policy blocks explicit and automatic remote provider calls', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return pngResponse();
+  };
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'cloudflare-workers-ai', prompt: 'Offline landscape' },
+      { MUNGIL_AI_OFFLINE_ONLY: 'true', CLOUDFLARE_API_TOKEN: 'test-token', CLOUDFLARE_ACCOUNT_ID: 'test-account' },
+      fetchMock,
+      { provider: 'cloudflare-workers-ai', apiKey: 'session-token-12345', accountId: 'test-account' },
+    ),
+    /IMAGE_OFFLINE_ONLY_REMOTE_PROVIDER_DISABLED/,
+  );
+  await assert.rejects(
+    generateImageWithProvider(
+      { provider: 'auto', prompt: 'Offline landscape' },
+      { MUNGIL_AI_OFFLINE_ONLY: 'true', STABILITY_API_KEY: 'test-stability-key' },
+      fetchMock,
+    ),
+    /IMAGE_OFFLINE_ONLY_REMOTE_PROVIDER_DISABLED/,
+  );
+  assert.equal(calls, 0);
+});
+
+test('free-only image policy blocks explicit paid Stability and Pollinations selections', async () => {
+  let calls = 0;
+  const fetchMock: typeof fetch = async () => {
+    calls += 1;
+    return pngResponse();
+  };
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'stability-ai', prompt: 'No paid route' }, { STABILITY_API_KEY: 'test-stability-key' }, fetchMock),
+    /IMAGE_PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY/,
+  );
+  await assert.rejects(
+    generateImageWithProvider({ provider: 'pollinations-ai', prompt: 'No paid route' }, { MUNGIL_T2I_02_API_KEY: 'sk_test_secret_123456' }, fetchMock),
+    /IMAGE_PROVIDER_BLOCKED_BY_FREE_ONLY_POLICY/,
+  );
+  assert.equal(calls, 0);
+});
 
 test('Pollinations is excluded from free-only auto routing but available after explicit paid opt-in', async () => {
   const key = 'sk_test_secret_123456';
