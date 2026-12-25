@@ -29,8 +29,8 @@ data class HybridGamePlanResult(
 )
 
 /**
- * Tier 0 remains authoritative. LM Studio can add a small, validated review
- * payload only after explicit opt-in; it cannot mutate the canonical GameSpec
+ * Tier 0 remains authoritative. An explicitly selected model provider can add
+ * a small, validated review payload; it cannot mutate the canonical GameSpec
  * or execute tools, code, exports, or file operations.
  */
 class HybridGamePlanner(
