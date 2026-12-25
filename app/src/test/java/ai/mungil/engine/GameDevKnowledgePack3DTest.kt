@@ -8,7 +8,8 @@ class GameDevKnowledgePack3DTest {
         val domains = GameDevKnowledgePack3D.domains()
         assertTrue(domains.containsAll(setOf(
             "architecture", "rendering", "assets", "platform",
-            "optimization", "gameplay", "network", "security", "skill", "npc-ai"
+            "optimization", "gameplay", "network", "security", "skill", "npc-ai",
+            "prompt-engineering", "image-generation", "character-art", "procedural", "audio-pipeline"
         )))
         assertTrue(GameDevKnowledgePack3D.records.size >= 18)
         assertEquals(GameDevKnowledgePack3D.records.size, GameDevKnowledgePack3D.records.map { it.id }.toSet().size)
@@ -30,6 +31,27 @@ class GameDevKnowledgePack3DTest {
         assertTrue(skill.any { it.record.id == "skill-optimize" })
         assertTrue(skill.any { it.record.id == "skill-qa" })
         assertTrue(skill.all { it.record.body.isNotBlank() && it.record.source.isNotBlank() })
+    }
+
+    @Test fun retrievesOfflineMultimodalAssetProductionSkills() {
+        val ai = LocalAiCore()
+        val image = ai.retrieve("image sprite texture alpha atlas seam artifact validation", 8)
+        assertTrue(image.any { it.record.id == "ai-image-artifact-qa" })
+
+        val prompt = ai.retrieve("multimodal prompt compiler subject camera composition provider routing", 8)
+        assertTrue(prompt.any { it.record.id == "ai-prompt-asset-contract" })
+
+        val turnaround = ai.retrieve("eight direction turnaround perspective orthographic camera yaw rig", 8)
+        assertTrue(turnaround.any { it.record.id == "ai-character-eight-direction" })
+
+        val anatomy = ai.retrieve("Loomis Bridgman Vilppu Reilly Asaro Bargue photoreal anatomy skin PBR", 8)
+        assertTrue(anatomy.any { it.record.id == "ai-photoreal-character-construction" })
+
+        val scene = ai.retrieve("procedural parallax isometric terrain biome collision scene", 8)
+        assertTrue(scene.any { it.record.id == "ai-procedural-game-scene" })
+
+        val audio = ai.retrieve("audio pipeline BPM stems WAV OGG sample rate loop seam", 8)
+        assertTrue(audio.any { it.record.id == "ai-audio-asset-production" })
     }
 
     @Test fun buildsBoundedGroundedContextForOptionalLocalModel() {
