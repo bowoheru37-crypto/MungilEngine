@@ -38,7 +38,7 @@ Exact-head Web/TypeScript CI on commit `94054b03af5621b4103fe52cfabc9082a720dba8
 
 ### Asset identity and cache-key integrity — 25 December 2026
 
-A follow-up in PR #762 makes the Image Forge public asset ID and MPAK7 cache key derive from one shared content identity containing the original semantic prompt, effective run seed, variation signature and art style. The identifier combines two domain-separated 32-bit non-cryptographic checksums (64 bits total); it is not an integrity or security digest. This prevents the known same-seed/salt cross-prompt ID collision without adding a second registry. Regression assertions cover stable IDs for exact replay and distinct IDs across semantic prompts and creative variations.
+A follow-up in PR #762 makes the Image Forge public asset ID and MPAK7 cache key derive from one shared content identity containing the original semantic prompt, effective run seed, variation signature, art style, output dimensions, transparency mode, render mode and output-affecting camera/style context. The identifier combines two domain-separated 32-bit non-cryptographic checksums (64 bits total); it is not an integrity or security digest. This prevents the known same-seed/salt cross-prompt ID collision without adding a second registry. Regression assertions cover stable IDs for exact replay and distinct IDs across semantic prompts and creative variations.
 
 The change improves identity/provenance integrity; it does not change the renderer's visual capability or establish perceptual quality. Exact-head CI for the follow-up commits is pending and must be reported separately from the earlier passing head.
 
