@@ -51,6 +51,7 @@ data class LocalGgufUiState(
     val response: String? = null,
     val lastHybridResult: HybridGamePlanResult? = null,
     val approvedLearningCount: Int = 0,
+    val approvedLearningSaving: Boolean = false,
     val statusMessage: String = "Belum ada model GGUF yang dimuat."
 )
 
@@ -1161,12 +1162,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * bytes are never written into the learning store.
      */
     fun saveCurrentLocalGgufPatternToLocalMemory() {
-        val result = _state.value.localGguf.lastHybridResult
+        if (_state.value.localGguf.approvedLearningSaving) return@launch
+        _state.update { it.copy(localGguf = it.localGguf.copy(approvedLearningSaving = true)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val result = _state.value.localGguf.lastHybridResult
         if (result == null) {
             _state.update { it.copy(localGguf = it.localGguf.copy(
                 statusMessage = "Belum ada GameSpec tervalidasi untuk disimpan."
             )) }
-            return
+            return@launch
         }
 
         val spec = result.spec
@@ -1175,7 +1180,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(localGguf = it.localGguf.copy(
                 statusMessage = "GameSpec belum memiliki metadata desain yang cukup untuk disimpan."
             )) }
-            return
+            return@launch
         }
 
         val fingerprint = approvedDesignAxesFingerprint(spec)
@@ -1217,7 +1222,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(localGguf = it.localGguf.copy(
                 statusMessage = "Penyimpanan memori lokal gagal: " + (error.message?.take(100) ?: "error")
             )) }
-            return
+            return@launch
         }
 
         val persisted = storage.loadApprovedLocalAiPatterns()
@@ -1239,6 +1244,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             statusMessage = message
         )) }
         showBanner(if (saved) "Pola disetujui dan disimpan ke memori AI lokal." else "Pola ini sudah ada di memori AI lokal.")
+            } finally {
+                _state.update { it.copy(localGguf = it.localGguf.copy(approvedLearningSaving = false)) }
+            }
+        }
     }
 
     private fun cleanApprovedLearningValue(value: String): String =
