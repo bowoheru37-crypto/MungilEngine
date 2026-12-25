@@ -1186,9 +1186,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val audio = cleanApprovedLearningValue(spec.audioStyle)
         val performance = cleanApprovedLearningValue(spec.performanceTier)
         val tags = listOf(
-            spec.genre, spec.platform, spec.perspective,
+            "game-design", spec.genre, spec.platform, spec.perspective,
             spec.visualStyle, spec.audioStyle, spec.performanceTier
-        ).map(::approvedLearningTag).filter { it.isNotBlank() }.distinct().take(12)
+        ).map(::approvedLearningTag).filter { it.isNotBlank() }.distinct().take(6)
 
         val pattern = StorageRepository.ApprovedLocalAiPattern(
             schemaVersion = 1,
@@ -1196,13 +1196,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             domain = "approved-game-design",
             title = "User-approved game design pattern",
             summary = listOf(
-                "genre=" + genre,
-                "platform=" + platform,
-                "perspective=" + perspective,
-                "visual=" + visual,
-                "audio=" + audio,
-                "performance=" + performance
-            ).joinToString("; ").take(1_024),
+                "genre=" + genre.take(24),
+                "platform=" + platform.take(24),
+                "perspective=" + perspective.take(24),
+                "visual=" + visual.take(24),
+                "audio=" + audio.take(24),
+                "performance=" + performance.take(24)
+            ).joinToString("; ").take(StorageRepository.MAX_APPROVED_LOCAL_AI_SUMMARY_CHARS),
             tags = tags,
             patternFingerprintSha256 = fingerprint,
             sourceTaskId = "tier0-design-axes:" + fingerprint,
@@ -1251,7 +1251,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         value.lowercase(java.util.Locale.ROOT)
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
-            .take(48)
+            .take(24)
 
     private fun approvedDesignAxesFingerprint(spec: GameSpec): String {
         val canonical = buildString {
