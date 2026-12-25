@@ -2,17 +2,19 @@
 
 **Canonical repository:** `bowoheru37-crypto/MungilEngine`  
 **Canonical branch:** `main`  
-**Canonical main SHA:** `fc9897d5656d7dde9a8c0d0c55b70f5b7db9cbcb`  
-**Latest main commit:** `docs: refresh mainline CI and local AI acceptance evidence` (PR #740 squash merge).  
-**Authority:** this opening section owns live PR/issue/CI/release state. All dated sections below are historical evidence and must not override this inventory. Product direction and durable work-package acceptance remain in [MASTER_PRODUCT_ROADMAP.md](MASTER_PRODUCT_ROADMAP.md).
+**Canonical main SHA:** `a43c7b002fe832bfeb368c8db1938dcc37cb56e9`  
+**Latest main commit:** `refactor(engine): route humanoid UI through canonical facade (#748)`.  
+**Authority:** this opening section owns the current inventory. Dated sections below are historical evidence and must not override it.
 
 ## Current GitHub inventory — verified 25 December 2026
 
-- **Open PRs: 1 — #741** (documentation reconciliation; open and mergeable at last live check). Exact-head Web CI is running; Android workflow completed with `android-scope` passed and native build/instrumentation/API 21 jobs skipped.
-- **Open issues: 13** — [#106](https://github.com/bowoheru37-crypto/MungilEngine/issues/106), [#110](https://github.com/bowoheru37-crypto/MungilEngine/issues/110), [#113](https://github.com/bowoheru37-crypto/MungilEngine/issues/113), [#114](https://github.com/bowoheru37-crypto/MungilEngine/issues/114), [#121](https://github.com/bowoheru37-crypto/MungilEngine/issues/121), [#134](https://github.com/bowoheru37-crypto/MungilEngine/issues/134), [#183](https://github.com/bowoheru37-crypto/MungilEngine/issues/183), [#265](https://github.com/bowoheru37-crypto/MungilEngine/issues/265), [#328](https://github.com/bowoheru37-crypto/MungilEngine/issues/328), [#353](https://github.com/bowoheru37-crypto/MungilEngine/issues/353), [#382](https://github.com/bowoheru37-crypto/MungilEngine/issues/382), [#445](https://github.com/bowoheru37-crypto/MungilEngine/issues/445), [#670](https://github.com/bowoheru37-crypto/MungilEngine/issues/670).
-- The recent implementation stream on the audited main includes merged PRs through #736, including GenQ selective integrations, provider-backed generation, creative variation, Loomis constructive drawing, Pixi atlas export, spatial audio, offline model/JNI work, 3D OBJ/STL export, subtitle/EDL interchange, browser-safety fixes, build splitting and offline audio task routing. Merge/close status must be read from GitHub, not inferred from a branch name.
-- Repository metadata confirms default branch `main`, public visibility, and connected GitHub access with admin/push permission.
-- **Branches: 734** across eight GitHub REST pages (seven pages of 100 and a final page of 34). This is inventory debt, not a deletion list. No branch has been deleted: branch reachability, unique commits, open-PR references, backup purpose and diff impact must be checked before pruning.
+- **Open PR:** #747 (documentation reconciliation; draft). PRs #745 and #748 are merged; #746 is closed as superseded. PR #747's earlier branch is two commits behind main and currently non-mergeable; do not merge it. A replacement documentation branch is being prepared from current main.
+- **Current mainline integration:** GenQ provenance documentation (#744), canonical human-character facade (#745), and UI consumer migration (#748) are merged. The UI consumer now imports the facade; implementation logic remains in existing canonical owners.
+- **Issue #670 — local AI:** GGUF private storage/import, resumable downloader, and the single CPU-first llama.cpp JNI backend are implemented foundations. The Studio Compose/ViewModel consumer, real model inference, offline/no-network acceptance, cancellation/OOM/unload recovery, and physical low-end API 21+ profiling remain open.
+- **Issue #110 — security:** remains OPEN / PARTIAL and is the production release blocker. Multi-instance Redis/OAuth, tenant authorization negatives, CSRF/edge controls, production secret/runtime verification, provider spend controls, and authenticated production health remain outstanding.
+- **CI boundary:** PR #747 exact head `5825887380a47d6dd4e34fb1552306b0f5eaceea` has successful Web/TypeScript run #51698356650 and Android workflow #51698356662. This was a docs-only change; Android native build, instrumentation, API 21 and physical-device acceptance are not implied.
+- **Deployment boundary:** Cloud Run image smoke is not a deployment; a Vercel commit status is not authenticated production health.
+- **Branch cleanup:** no historical branch is deleted by this audit. Reachability, unique commits, open-PR references and backup purpose must be checked before pruning.
 
 ## Historical mainline CI and package evidence — pre-#739/#740 main SHA `5fdebcd0`
 
