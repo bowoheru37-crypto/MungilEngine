@@ -362,7 +362,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         cameraOrbitAzimuthDeg: 0,
         framingPadding: 1.25,
         maxBytesPerView: 512 * 1024,
-        maxTotalBytes: 20 * 1024 * 1024,
+        maxTotalBytes: 12 * 1024 * 1024,
       });
       if (artifacts.length !== 96) throw new Error('HUMANOID_CAMERA_COVERAGE_INCOMPLETE');
 
@@ -382,7 +382,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
       }
       files.push({ path: 'character.glb', bytes: modelBytes });
       const packagePayloadBytes = files.reduce((total, file) => total + file.bytes.byteLength, 0);
-      if (packagePayloadBytes > 44 * 1024 * 1024) {
+      if (packagePayloadBytes > 36 * 1024 * 1024) {
         throw new Error('HUMANOID_CAMERA_PACKAGE_TOTAL_BYTE_BUDGET_EXCEEDED');
       }
       const manifest = {
@@ -431,7 +431,7 @@ export const HumanoidGeneratorPanel: React.FC<HumanoidGeneratorPanelProps> = ({ 
         path: 'manifest.json',
         bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2)),
       });
-      const archive = createZipArchive(files, 48 * 1024 * 1024);
+      const archive = createZipArchive(files, 40 * 1024 * 1024);
       const filename = `${safeFilename(prompt)}_camera-coverage-96.zip`;
       triggerBlobDownload(filename, toArrayBuffer(archive), 'application/zip', 1000);
       if (mountedRef.current) {
