@@ -67,6 +67,7 @@ export interface ImageGenerationResult {
 }
 export interface ImageProviderEnvironment {
   MUNGIL_AI_FREE_ONLY?: string;
+  MUNGIL_AI_OFFLINE_ONLY?: string;
   IMAGE_GENERATION_PROVIDER?: string;
   STABILITY_API_KEY?: string;
   CLOUDFLARE_API_TOKEN?: string;
