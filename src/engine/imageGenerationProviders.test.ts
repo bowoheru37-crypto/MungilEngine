@@ -318,7 +318,7 @@ test('remote providers reject insecure non-local endpoints, link-local metadata,
     /COMFYUI_URL_UNSAFE/,
   );
   await assert.rejects(
-    generateImageWithProvider({ provider: 'stability-ai', prompt: 'x' }, {}),
+    generateImageWithProvider({ provider: 'stability-ai', prompt: 'x' }, { MUNGIL_AI_FREE_ONLY: 'false' }),
     /STABILITY_IMAGE_NOT_CONFIGURED/,
   );
 });
